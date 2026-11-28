@@ -125,15 +125,17 @@ function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s:
   const menu = useSongMenu();
   const playAt = useCallback((i: number) => player.playList(songs, i, context), [player.playList, songs, context]);
   useEffect(() => setShown(PAGE), [songs]);
+  // sem álbum nas tags (playlists do Spotify sem login não trazem), a coluna some
+  const hasAlbum = useMemo(() => songs.some((s) => s.album), [songs]);
   return (
-    <>
+    <div className={`song-list ${hasAlbum ? "" : "no-album"}`}>
       <div className="track track-head small faint" aria-hidden="true">
         <span>#</span>
         <span />
         <span>Título</span>
         <span className="track-album">Álbum</span>
         <span className="track-dur">Tempo</span>
-        <span>{extra ? "Vezes" : "Tamanho"}</span>
+        <span className="track-status">{extra ? "Vezes" : "Tamanho"}</span>
         <span />
       </div>
       <ol className="track-list" aria-label="Músicas">
@@ -158,7 +160,7 @@ function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s:
         </div>
       )}
       {menu.element}
-    </>
+    </div>
   );
 }
 

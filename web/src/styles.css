@@ -386,13 +386,6 @@ h2 {
   align-items: center;
   color: var(--warn);
 }
-.server-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 8px;
-}
-
 /* tema */
 .theme-toggle {
   width: 54px;
@@ -2785,5 +2778,93 @@ button.lyrics-line:focus-visible {
   }
   .np-card.has-lyrics .np-stage {
     padding-top: 4px;
+  }
+}
+
+/* ───────────── tema: botão no rodapé da lateral e em Ajustes ───────────── */
+.topbar {
+  min-height: 0;
+}
+.topbar:empty {
+  display: none; /* sem aviso de conexão, a barra de cima não ocupa espaço */
+}
+.theme-toggle {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  background: var(--glass-2);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+.theme-toggle:hover {
+  color: var(--text);
+}
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sidebar-theme {
+  display: flex;
+  padding: 0 4px;
+}
+
+/* celular: a barra do player fica mais estreita que as abas, sem encostar nas bordas delas */
+@media (max-width: 860px) {
+  .player-bar {
+    left: 26px;
+    right: 26px;
+  }
+}
+
+/* ───────────── biblioteca: coluna de álbum só quando há álbum ───────────── */
+.song-list {
+  display: contents;
+}
+.no-album .track-album {
+  display: none;
+}
+.library-list .no-album .track {
+  grid-template-columns: 28px 44px minmax(0, 1fr) 52px 84px 34px;
+}
+
+/* ───────────── Tocando agora em tela cheia: sem cartão, botões juntos ───────────── */
+.np-overlay {
+  justify-content: safe center; /* janela baixa: rola em vez de esconder a barra de cima */
+}
+.np-card {
+  min-height: 0;
+}
+.np-stage {
+  min-height: min(460px, calc(100dvh - 180px));
+}
+.np-controls {
+  gap: 4px;
+}
+.np-controls .player-btn.np-play {
+  margin-inline: 6px;
+}
+
+/* ───────────── celular: degradê atrás das abas e do player ───────────── */
+@media (max-width: 860px) {
+  body::after {
+    content: "";
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 19; /* acima da página, abaixo das abas (20) e do player (21) */
+    height: 120px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, color-mix(in oklab, var(--bg) 86%, transparent) 55%);
+  }
+  :root[data-player] body::after {
+    height: 210px;
+  }
+}
+@media (min-width: 761px) {
+  /* janela baixa: o disco cabe na altura, ao lado do título e dos controles */
+  .np-stage .np-art:not(.is-compact) {
+    width: min(100%, 470px, calc(100dvh - 150px));
   }
 }

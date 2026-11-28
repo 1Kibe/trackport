@@ -2,8 +2,10 @@ import { FolderSetting } from "../components/FolderSetting";
 import { Icon } from "../components/Icon";
 import { PlayerSettings } from "../components/PlayerSettings";
 import { SpotifySetup } from "../components/SpotifySetup";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { YouTubeSetup } from "../components/YouTubeSetup";
 import { quality } from "../format";
+import type { Theme } from "../theme";
 import type { Health, Settings as SettingsData } from "../types";
 
 function Row({ label, value, mono = false }: { label: string; value: React.ReactNode; mono?: boolean }) {
@@ -28,13 +30,19 @@ interface Props {
   settings: SettingsData | null;
   onSettingsChange: (s: SettingsData) => void;
   onSpotifyChange: () => void;
+  theme: Theme;
+  onToggleTheme: (origin: HTMLElement | null) => void;
 }
 
-export function Settings({ health, settings, onSettingsChange, onSpotifyChange }: Props) {
+export function Settings({ health, settings, onSettingsChange, onSpotifyChange, theme, onToggleTheme }: Props) {
   return (
     <div className="settings">
       <section className="panel glass pane">
         <h1>Configurações</h1>
+        <div className="kv theme-row">
+          <span className="muted">Tema</span>
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+        </div>
         {settings && (
           <>
             <FolderSetting settings={settings} onChange={onSettingsChange} />
@@ -65,6 +73,8 @@ export function Settings({ health, settings, onSettingsChange, onSpotifyChange }
               label="Runtime JS"
               value={<Ok ok={!!health.dependencies.js_runtime} yes={health.dependencies.js_runtime ?? ""} no="instale Deno ou Node.js 20+" />}
             />
+            <Row label="Endereço" value={location.host} mono />
+            <Row label="Acesso" value={health.local ? "neste computador" : "pela rede"} />
             <Row label="Versão" value={health.version} mono />
           </div>
         )}

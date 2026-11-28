@@ -3,6 +3,7 @@ import { useRef } from "react";
 import type { Theme } from "../theme";
 import { Icon } from "./Icon";
 
+/** Botão redondo do tema: o sol leva ao claro, a lua ao escuro. A troca nasce do botão. */
 export function ThemeToggle({ theme, onToggle }: { theme: Theme; onToggle: (origin: HTMLElement | null) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const label = theme === "dark" ? "Mudar para o tema claro" : "Mudar para o tema escuro";
@@ -10,7 +11,7 @@ export function ThemeToggle({ theme, onToggle }: { theme: Theme; onToggle: (orig
     <motion.button
       ref={ref}
       type="button"
-      className="theme-toggle glass"
+      className="theme-toggle"
       aria-label={label}
       title={label}
       onClick={() => onToggle(ref.current)}
@@ -25,7 +26,7 @@ export function ThemeToggle({ theme, onToggle }: { theme: Theme; onToggle: (orig
           transition={{ duration: 0.25 }}
           className="theme-icon"
         >
-          <Icon name={theme === "dark" ? "sun" : "moon"} />
+          <Icon name={theme === "dark" ? "sun" : "moon"} size={18} />
         </motion.span>
       </AnimatePresence>
     </motion.button>

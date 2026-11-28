@@ -269,7 +269,7 @@ export function NowPlaying({ open, onClose, onMini, lyricsFirst = false }: { ope
           </div>
           <QueuePanel open={queue} onClose={() => setQueue(false)} />
           <motion.section
-            className={`np-card glass pane ${lyrics ? "has-lyrics" : ""}`}
+            className={`np-card ${lyrics ? "has-lyrics" : ""}`}
             style={{ "--glow": glow } as React.CSSProperties}
             initial={{ opacity: 0, y: 16, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}

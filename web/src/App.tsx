@@ -5,7 +5,6 @@ import { ControlBar } from "./components/ControlBar";
 import { PlayerBar } from "./components/PlayerBar";
 import { Icon } from "./components/Icon";
 import { MobileTabs, Sidebar, type View } from "./components/Sidebar";
-import { ThemeToggle } from "./components/ThemeToggle";
 import { LibraryProvider } from "./library";
 import { PlayerProvider } from "./player";
 import { SilkBackground } from "./silk/SilkBackground";
@@ -72,7 +71,15 @@ export function App() {
       <LibraryProvider finished={finishedCount}>
       <SilkBackground theme={theme} />
       <div className="shell">
-        <Sidebar view={view} onNavigate={navigate} activeCount={activeCount} health={health} settings={settings} />
+        <Sidebar
+          view={view}
+          onNavigate={navigate}
+          activeCount={activeCount}
+          health={health}
+          settings={settings}
+          theme={theme}
+          onToggleTheme={toggle}
+        />
         <main className="main" id="conteudo">
           <div className="topbar">
             <AnimatePresence>
@@ -91,7 +98,6 @@ export function App() {
                 </motion.div>
               )}
             </AnimatePresence>
-            <ThemeToggle theme={theme} onToggle={toggle} />
           </div>
 
           <AnimatePresence mode="wait" initial={false}>
@@ -126,7 +132,7 @@ export function App() {
                 />
               )}
               {view === "biblioteca" && <Library local={health?.local ?? true} onCreated={onCreated} />}
-              {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} onSpotifyChange={refreshSettings} />}
+              {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} onSpotifyChange={refreshSettings} theme={theme} onToggleTheme={toggle} />}
             </motion.div>
           </AnimatePresence>
         </main>

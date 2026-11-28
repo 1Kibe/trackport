@@ -1,10 +1,12 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { FAVORITES, useLibrary } from "../library";
+import type { Theme } from "../theme";
 import type { Health, Settings } from "../types";
 import { SongCover } from "../views/Library";
 import { Icon, type IconName } from "./Icon";
 import { Logo } from "./Logo";
+import { ThemeToggle } from "./ThemeToggle";
 
 const HIDE_SPOTIFY = "trackport:hide-spotify-card";
 
@@ -33,6 +35,8 @@ interface Props {
   activeCount: number;
   health: Health | null;
   settings: Settings | null;
+  theme: Theme;
+  onToggleTheme: (origin: HTMLElement | null) => void;
 }
 
 /** Playlists na barra lateral: as Favoritas primeiro, depois as pastas da biblioteca. */
@@ -82,7 +86,7 @@ function SidebarPlaylists({ view, onNavigate }: { view: View; onNavigate: (v: Vi
   );
 }
 
-export function Sidebar({ view, onNavigate, activeCount, health, settings }: Props) {
+export function Sidebar({ view, onNavigate, activeCount, health, settings, theme, onToggleTheme }: Props) {
   const missing = health && (!health.dependencies.ffmpeg || !health.dependencies.js_runtime);
   const [hideSpotify, setHideSpotify] = useState(spotifyHidden);
   const dismissSpotify = () => {
@@ -154,10 +158,8 @@ export function Sidebar({ view, onNavigate, activeCount, health, settings }: Pro
             </span>
           </div>
         )}
-        <div className="server-status small faint">
-          <span className="dot pulse" />
-          <span>{health?.local === false ? "Rodando na rede" : "Rodando localmente"}</span>
-          <span className="mono push">{location.host}</span>
+        <div className="sidebar-theme">
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         </div>
       </div>
     </aside>

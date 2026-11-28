@@ -136,7 +136,12 @@ fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
   let normal = cross(right, down);
   let eye = vec3f(0.0, 0.0, 4.5);
   let ray = normalize(vec3f(screen, -4.5));
-  let hit = eye - ray * (dot(eye, normal) / dot(ray, normal));
+  // com o disco de perfil, há uma linha da tela em que o raio corre paralelo ao plano: a divisão
+  // por quase zero dava NaN e pintava um risco; ali (e atrás do olho) não há disco
+  let denom = dot(ray, normal);
+  let t = -dot(eye, normal) / select(denom, 1e-6, abs(denom) < 1e-6);
+  let onPlane = abs(denom) >= 1e-6 && t > 0.0;
+  let hit = eye + ray * select(0.0, t, onPlane);
   var p = vec2f(dot(hit, right), dot(hit, down));
   let view = normalize(eye - hit);
   let back = dot(normal, view) < 0.0; // vendo o lado de dados
@@ -145,11 +150,13 @@ fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
   }
   let r = length(p);
   let aa = max(length(fwidth(p)) * 1.2, 0.0012);
-  let coverage = (1.0 - smoothstep(1.0 - aa, 1.0 + aa, r)) * smoothstep(HOLE - aa, HOLE + aa, r);
+  let coverage = select(0.0, (1.0 - smoothstep(1.0 - aa, 1.0 + aa, r)) * smoothstep(HOLE - aa, HOLE + aa, r), onPlane);
 
-  // sombra macia no "chão", fora do disco
-  let shadowDist = length(screen - vec2f(0.05, 0.09)) - 0.98;
-  let shadow = exp(-max(shadowDist, 0.0) * 7.0) * 0.32 * smoothstep(-0.2, 0.02, shadowDist);
+  // sombra macia no "chão", fora do disco: estreita junto com o disco quando ele vira de lado
+  // (antes ficava redonda e virava um anel vazio com o disco de perfil)
+  let squash = max(abs(cy * cos(params.tilt.y)), 0.04);
+  let shadowDist = length((screen - vec2f(0.05, 0.09)) / vec2f(squash, 1.0)) - 0.98;
+  let shadow = exp(-max(shadowDist, 0.0) * 7.0) * 0.32 * smoothstep(-0.2, 0.02, shadowDist) * mix(0.35, 1.0, squash);
   // fora do disco e no furo: só a sombra (corta o shader inteiro em ~1/4 dos pixels)
   if (coverage <= 0.0) {
     return vec4f(0.0, 0.0, 0.0, shadow);

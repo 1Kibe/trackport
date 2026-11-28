@@ -24,6 +24,7 @@ import re
 import shutil
 import sys
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -262,17 +263,35 @@ def resolve(link: str, spotify_api=None) -> Collection:
 
 # ─────────────────────────── busca no YouTube Music ───────────────────────────
 
+_BAD_WORDS = ("live", "ao vivo", "cover", "karaoke", "remix", "8d", "slowed", "sped up")
+
+
+def norm(s: str) -> str:
+    """Minúsculas, sem acento e com pontuação virando espaço: 'Teku-Ising' == 'teku ising'."""
+    s = unicodedata.normalize("NFKD", s.lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[\W_]+", " ", s).split())
+
+
+def has_words(text: str, words: str) -> bool:
+    """`words` aparece em `text` como palavras inteiras (ambos já normalizados)."""
+    return bool(words) and f" {words} " in f" {text} "
+
+
 def score(track: Track, result: dict) -> float:
-    """Quanto menor, melhor. Penaliza diferença de duração e artista diferente."""
+    """Quanto menor, melhor. Penaliza diferença de duração, artista/título diferentes
+    e versões alternativas (ao vivo, cover, remix...)."""
     dur = result.get("duration_seconds") or 0
     d = abs(dur - track.duration) if track.duration and dur else 15
-    res_artists = " ".join(a.get("name", "") for a in result.get("artists") or []).lower()
-    artist_hit = any(a.lower() in res_artists for a in track.artists)
-    title_hit = track.title.lower().split(" (")[0].split(" - ")[0] in (result.get("title") or "").lower()
-    bad = any(w in (result.get("title") or "").lower()
-              for w in ("live", "ao vivo", "cover", "karaoke", "remix", "8d", "slowed", "sped up")
-              if w not in track.title.lower())
-    return d + (0 if artist_hit else 30) + (0 if title_hit else 15) + (40 if bad else 0)
+    res_title = norm(result.get("title") or "")
+    res_artists = norm(" ".join(a.get("name", "") for a in result.get("artists") or []))
+    my_title = norm(track.title)
+    base_title = norm(re.split(r" \(| \[| - ", track.title)[0])
+    artist_hit = any(has_words(res_artists, norm(a)) for a in track.artists)
+    title_hit = has_words(res_title, base_title)
+    bad = any(has_words(res_title, w) and not has_words(my_title, w) for w in _BAD_WORDS)
+    return (d + (0 if artist_hit else 30) + (0 if title_hit else 15) + (40 if bad else 0)
+            + (0 if artist_hit or title_hit else 100))   # nem artista nem título: outra música
 
 
 def pick_best(track: Track, results: list[dict]) -> dict | None:

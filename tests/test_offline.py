@@ -55,6 +55,20 @@ res = [
 ]
 assert p.pick_best(t,res)["videoId"]=="good"
 assert p.pick_best(t,[{"videoId":"x","title":"Outra coisa (karaoke)","artists":[{"name":"Z"}],"duration_seconds":30}]) is None
+# acento/pontuação não atrapalham
+t2 = p.Track("Evidencias",["Chitaozinho & Xororo"],duration=281)
+assert p.pick_best(t2,[{"videoId":"ok","title":"Evidências","artists":[{"name":"Chitãozinho & Xororó"}],"duration_seconds":282}])["videoId"]=="ok"
+# caso real: faixa que não existe no YT Music; candidatos com duração parecida mas sem artista nem título
+t3 = p.Track("TEKU-ISING (Shirako Takamoto Theme) [Hot Wheels Acceleracers]",["TV-FM"],duration=173)
+assert p.pick_best(t3,[
+ {"videoId":"a","title":"AcceleRacers OST - Mark Mrdeza - Go","artists":[{"name":"Wordgamelive"}],"duration_seconds":166},
+ {"videoId":"b","title":"Bassline","artists":[{"name":"DJCaponex"}],"duration_seconds":164},
+ {"videoId":"c","title":"Battle Spec (Shirako Takamoto)","artists":[{"name":"AcePopcorn"}],"duration_seconds":158},
+]) is None
+assert p.pick_best(t3,[{"videoId":"ok","title":"Teku-Ising","artists":[{"name":"TV FM"}],"duration_seconds":174}])["videoId"]=="ok"
+# "live" só como palavra inteira
+assert p.score(p.Track("Oliver",["X"],duration=100),{"title":"Oliver","artists":[{"name":"X"}],"duration_seconds":100})==0
+assert p.score(p.Track("Song",["X"],duration=100),{"title":"Song (Live)","artists":[{"name":"X"}],"duration_seconds":100})==40
 print("matching ok")
 
 # 5) Pipeline real: yt-dlp pós-processador + ffmpeg + tags, com arquivo local no lugar do YouTube

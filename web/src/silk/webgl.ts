@@ -96,24 +96,38 @@ vec2 cornerNormal(vec2 p, vec2 b, float r, vec2 fallback) {
   vec2 s = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
   return normalize(mix(fallback, s * (m / len), w));
 }
+vec4 visible(vec4 rect) {
+  vec2 lo = max(rect.xy, vec2(0.0));
+  vec2 hi = max(min(rect.xy + rect.zw, S), lo + vec2(1.0));
+  return vec4(lo, hi - lo);
+}
 vec4 lens(vec2 px, vec4 rect, float radius, bool inner) {
   vec2 b = rect.zw * 0.5;
   vec2 center = rect.xy + b;
   float shortSide = min(rect.z, rect.w);
   float influence = 1.0 - smoothstep(0.0, 0.45 * shortSide, length(px - F.xy));
-  vec2 p = px - F.zw * influence - center;
+  vec2 pd = px - F.zw * influence;
+  vec2 p = pd - center;
+  vec4 vis = visible(rect);
+  vec2 focus = vis.xy + vis.zw * 0.5;
   float depth = -roundedSd(p, b, radius);
   float edge = 1.0 - smoothstep(0.0, (inner ? 0.137 : 0.22) * shortSide, depth);
   float amount = (edge * 0.022 + pow(edge, 10.0) * (inner ? 0.07 : 0.13)) * S.x;
   float centreBlend = smoothstep(0.15, 0.45, length(p / shortSide));
   vec2 dir = cornerNormal(p, b, radius, normalize(p / shortSide + vec2(1e-6)));
-  return vec4(center + p / (inner ? 1.05 : 1.12), dir * amount * centreBlend);
+  return vec4(focus + (pd - focus) / (inner ? 1.05 : 1.12), dir * amount * centreBlend);
+}
+vec2 refracted(vec4 o) {
+  vec2 s = o.xy + o.zw;
+  float oob = max(max(-s.x, s.x - S.x), max(-s.y, s.y - S.y));
+  return mix(o.xy, s, 1.0 - smoothstep(0.0, 24.0, oob));
 }
 vec3 finish(vec3 c0, vec2 px, vec4 rect, bool inner) {
   vec4 dye = inner ? vec4(0.0, 0.0, 0.0, 0.2) : vec4(0.1, 0.11, 0.26, 0.3);
   vec3 c = mix(c0, c0 * dye.rgb, dye.a * (1.0 - L));
   c = mix(c, vec3(1.0), (inner ? 0.18 : 0.12) * L);
-  vec2 uv = (px - rect.xy) / rect.zw;
+  vec4 vis = visible(rect);
+  vec2 uv = (px - vis.xy) / vis.zw;
   vec2 lp1 = vec2(sin(T * 0.2), cos(T * 0.3)) * 0.6 + 0.5;
   vec2 lp2 = vec2(sin(-T * 0.4 + 1.5), cos(T * 0.25 - 0.5)) * 0.6 + 0.5;
   float h = smoothstep(0.4, 0.0, distance(uv, lp1)) * 0.05 + smoothstep(0.5, 0.0, distance(uv, lp2)) * 0.04;
@@ -122,7 +136,7 @@ vec3 finish(vec3 c0, vec2 px, vec4 rect, bool inner) {
 vec3 outerGlass(vec2 px, vec4 rect, vec4 style, bool aberration) {
   if (paneSd(px, rect, style.x) > 0.0) return back(px);
   vec4 o = lens(px, rect, style.x, false);
-  vec2 s = o.xy + o.zw;
+  vec2 s = refracted(o);
   vec3 c;
   if (aberration && dot(o.zw, o.zw) > 0.25) {
     vec2 ch = o.zw * 0.75;
@@ -134,7 +148,7 @@ vec3 outerGlass(vec2 px, vec4 rect, vec4 style, bool aberration) {
 }
 vec3 innerGlass(vec2 px, vec4 rect, vec4 style, vec4 prect, vec4 pstyle) {
   vec4 o = lens(px, rect, style.x, true);
-  vec2 s = o.xy + o.zw;
+  vec2 s = refracted(o);
   vec3 c;
   if (dot(o.zw, o.zw) > 0.25) {
     vec2 ch = o.zw * 0.24;

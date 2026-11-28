@@ -189,7 +189,9 @@ function knurledKnob(): THREE.BufferGeometry {
 
 export function createCdPlayer(canvas: HTMLCanvasElement, opts: Options): CdPlayer {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // a janela do canvas: pode ser a do mini player (Picture-in-Picture), não a principal
+  const win = (canvas.ownerDocument.defaultView ?? window) as Window & typeof globalThis;
+  renderer.setPixelRatio(Math.min(win.devicePixelRatio, 2));
   // Neutral mantém o laranja das teclas e as cores da capa (o AgX desbotava)
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.1;
@@ -446,13 +448,13 @@ export function createCdPlayer(canvas: HTMLCanvasElement, opts: Options): CdPlay
     camera.position.z = Math.max(distH, distW);
     camera.updateProjectionMatrix();
   }
-  const ro = new ResizeObserver(resize);
+  const ro = new win.ResizeObserver(resize);
   ro.observe(canvas);
   resize();
 
   function frame() {
     if (disposed) return;
-    raf = requestAnimationFrame(frame);
+    raf = win.requestAnimationFrame(frame);
     const now = performance.now();
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
@@ -587,7 +589,7 @@ export function createCdPlayer(canvas: HTMLCanvasElement, opts: Options): CdPlay
   canvas.addEventListener("pointercancel", onUp);
   canvas.addEventListener("wheel", onWheel, { passive: false });
 
-  raf = requestAnimationFrame(frame);
+  raf = win.requestAnimationFrame(frame);
 
   const loader = new THREE.ImageLoader();
 
@@ -630,7 +632,7 @@ export function createCdPlayer(canvas: HTMLCanvasElement, opts: Options): CdPlay
     },
     dispose() {
       disposed = true;
-      cancelAnimationFrame(raf);
+      win.cancelAnimationFrame(raf);
       ro.disconnect();
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);

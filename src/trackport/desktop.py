@@ -50,6 +50,84 @@ def log_to_file() -> None:
     sys.stdout = sys.stderr = log
 
 
+MINI_SIZE = (340, 500)
+MIN_SIZE = (240, 320)  # pequeno o bastante para o mini player
+
+
+def _find_hwnd(title: str) -> int:
+    """Janela visível deste processo com esse título (Windows)."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    pid = os.getpid()
+    found = ctypes.c_void_p(0)
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def check(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd):
+            buf = ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(hwnd, buf, 256)
+            if buf.value == title:
+                found.value = hwnd
+                return False
+        return True
+
+    user32.EnumWindows(check, 0)
+    return found.value or 0
+
+
+class Bridge:
+    """Funções que a página da janela pode chamar (window.pywebview.api). Só o mini player:
+    encolher a janela e deixá-la por cima das outras, e voltar ao tamanho de antes.
+
+    No Windows usa o SetWindowPos direto: o pywebview muda o "sempre por cima" a partir da thread
+    da chamada, fora da thread da janela, e isso travava a interface."""
+
+    def __init__(self) -> None:
+        self._window = None
+        self._normal: tuple[int, int, int, int] | None = None  # x, y, largura, altura (físicos)
+
+    def attach(self, window) -> None:
+        self._window = window
+
+    def mini(self, on: bool) -> bool:
+        if sys.platform == "win32":
+            return self._mini_windows(bool(on))
+        w = self._window
+        if w is None:
+            return False
+        w.on_top = bool(on)
+        w.resize(*(MINI_SIZE if on else (1280, 840)))
+        return True
+
+    def _mini_windows(self, on: bool) -> bool:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        hwnd = _find_hwnd("TrackPort")
+        if not hwnd:
+            return False
+        topmost, notopmost = wintypes.HWND(-1), wintypes.HWND(-2)
+        no_activate = 0x0010
+        if on:
+            rect = wintypes.RECT()
+            user32.GetWindowRect(hwnd, ctypes.byref(rect))
+            if self._normal is None:
+                self._normal = (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+            scale = (user32.GetDpiForWindow(hwnd) or 96) / 96
+            w, h = int(MINI_SIZE[0] * scale), int(MINI_SIZE[1] * scale)
+            user32.SetWindowPos(hwnd, topmost, rect.left, rect.top, w, h, no_activate)
+        else:
+            x, y, w, h = self._normal or (100, 100, 1280, 840)
+            user32.SetWindowPos(hwnd, notopmost, x, y, w, h, no_activate)
+            self._normal = None
+        return True
+
+
 def _active(manager) -> list[dict]:
     return [j for j in manager.list_jobs() if j["status"] in ACTIVE]
 
@@ -98,14 +176,17 @@ def run(**options) -> int:
         return 1
 
     # ?desktop=1: a interface sabe que está na janela (sem service worker, links no navegador)
+    bridge = Bridge()
     window = webview.create_window(
         "TrackPort",
         f"{p.url}/?desktop=1",
         width=1280,
         height=840,
-        min_size=(380, 560),
+        min_size=MIN_SIZE,
         background_color="#05061a",
+        js_api=bridge,
     )
+    bridge.attach(window)
 
     def pick(start: Path) -> str | None:
         chosen = window.create_file_dialog(webview.FileDialog.FOLDER, directory=str(start))

@@ -2651,3 +2651,99 @@ button.lyrics-line:focus-visible {
   align-items: center;
   gap: 8px;
 }
+
+/* ───────────── mini player ───────────── */
+:root[data-mini] .shell,
+:root[data-mini] .player-bar,
+:root[data-mini] .tabbar,
+:root[data-mini] .np-overlay,
+:root[data-mini] .control-bar {
+  display: none !important;
+}
+.mini-desktop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+}
+.mini-body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  background: radial-gradient(120% 90% at 20% 0%, #2a2470 0%, #0b0d2a 55%, #05061a 100%);
+  color: var(--text);
+  font-family: var(--font);
+  overflow: hidden;
+}
+:root[data-theme="light"] .mini-body {
+  background: radial-gradient(120% 90% at 20% 0%, #ffffff 0%, #e2dcf5 60%, #d6cdf0 100%);
+}
+.mini {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px 16px;
+  min-width: 0;
+}
+.mini-desktop .mini {
+  background: radial-gradient(120% 90% at 20% 0%, rgba(42, 36, 112, 0.6) 0%, rgba(5, 6, 26, 0.2) 100%);
+}
+.mini-stage {
+  position: relative;
+  flex: 1;
+  min-height: 180px;
+  display: grid;
+  place-items: center;
+}
+.mini-stage .np-stage {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+}
+.mini-disc-wrap {
+  padding: 0;
+  width: min(100%, 260px);
+}
+.mini-well {
+  border-radius: 22px;
+}
+.mini-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: center;
+}
+.mini-title,
+.mini-artist {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mini-progress {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--track);
+  overflow: hidden;
+}
+.mini-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+}
+.mini-time {
+  display: flex;
+  justify-content: space-between;
+}
+.mini-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  position: relative;
+}
+.mini-exit {
+  position: absolute;
+  right: 0;
+}

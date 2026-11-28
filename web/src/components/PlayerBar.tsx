@@ -1,9 +1,10 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { clock } from "../format";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { COVERS } from "./TrackList";
 import { Icon } from "./Icon";
+import { useMiniPlayer } from "./MiniPlayer";
 import { NowPlaying } from "./NowPlaying";
 import { QueuePanel, SleepMenu } from "./QueuePanel";
 
@@ -81,12 +82,21 @@ export function PlayerBar() {
   const [expanded, setExpanded] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
+  const mini = useMiniPlayer();
   const muted = p.volume === 0;
+  const openMini = () => {
+    setExpanded(false);
+    void mini.open();
+  };
+  useEffect(() => {
+    if (!song && mini.active) mini.close();
+  }, [song, mini]);
   const repeatLabel = p.repeat === "off" ? "Repetir: desligado" : p.repeat === "all" ? "Repetir: a fila" : "Repetir: esta música";
 
   return (
     <>
-      <NowPlaying open={expanded} onClose={() => setExpanded(false)} />
+      <NowPlaying open={expanded} onClose={() => setExpanded(false)} onMini={mini.supported ? openMini : undefined} />
+      {mini.element}
       <QueuePanel open={queueOpen} onClose={() => setQueueOpen(false)} />
       <AnimatePresence>
         {song && (
@@ -206,6 +216,11 @@ export function PlayerBar() {
                       )}
                     </AnimatePresence>
                   </div>
+                  {mini.supported && (
+                    <button type="button" className="player-btn player-extra" aria-label="Mini player" title="Mini player (fica por cima das outras janelas)" onClick={openMini}>
+                      <Icon name="pip" size={16} />
+                    </button>
+                  )}
                   <button type="button" className="player-btn" aria-label="Abrir Tocando agora" title="Tocando agora" onClick={() => setExpanded(true)}>
                     <Icon name="expand" size={16} />
                   </button>

@@ -15,7 +15,7 @@ import { COVERS } from "./TrackList";
 type Mode = "3d" | "simples";
 const MODE_KEY = "trackport:cd-mode";
 
-function savedMode(): Mode {
+export function savedMode(): Mode {
   try {
     const m = localStorage.getItem(MODE_KEY);
     if (m === "3d" || m === "simples") return m;
@@ -30,7 +30,7 @@ function savedMode(): Mode {
   }
 }
 
-const colorsOf = (id: string): [string, string] => COVERS[parseInt(id.slice(0, 4), 16) % COVERS.length] as [string, string];
+export const colorsOf = (id: string): [string, string] => COVERS[parseInt(id.slice(0, 4), 16) % COVERS.length] as [string, string];
 
 function toTrack(song: LibrarySong): CdTrack {
   return {
@@ -72,7 +72,7 @@ const KEY_ICON: Record<CdKey, Parameters<typeof Icon>[0]["name"]> = {
 };
 
 /** Palco 3D (three.js, carregado só aqui). */
-function CdStage({ onEject }: { onEject: () => void }) {
+export function CdStage({ onEject }: { onEject: () => void }) {
   const p = usePlayer();
   const { time, duration } = usePlayerTime();
   const reduced = useReducedMotion() ?? false;
@@ -276,7 +276,7 @@ function SimpleCd({ onEject }: { onEject: () => void }) {
 }
 
 /** Tela "Tocando agora": o toca-CDs (3D ou simples) e a música atual. */
-export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function NowPlaying({ open, onClose, onMini }: { open: boolean; onClose: () => void; onMini?: () => void }) {
   const p = usePlayer();
   const lib = useLibrary();
   const [mode, setMode] = useState<Mode>(savedMode);
@@ -351,6 +351,11 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
               <button type="button" className="player-btn" aria-label="Fila" title="Fila" onClick={() => setQueue(true)}>
                 <Icon name="queue" size={18} />
               </button>
+              {onMini && (
+                <button type="button" className="player-btn" aria-label="Mini player" title="Mini player (fica por cima das outras janelas)" onClick={onMini}>
+                  <Icon name="pip" size={18} />
+                </button>
+              )}
               <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" title="Fechar (Esc)" onClick={onClose}>
                 <Icon name="close" size={18} />
               </button>

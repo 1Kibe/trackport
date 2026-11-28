@@ -7,13 +7,35 @@ import playlist_dl as p
 # 1) Spotify embed
 nd = {"props":{"pageProps":{"state":{"data":{"entity":{"type":"playlist","name":"Minha Lista",
   "coverArt":{"sources":[{"url":"https://i/64","width":64},{"url":"https://i/640","width":640}]},
-  "trackList":[{"title":"Evidências","subtitle":"Chitãozinho & Xororó","duration":281000},
-               {"title":"Song B","subtitle":"Ana, Bia","duration":200500}]}}}}}}
+  "trackList":[{"uri":"spotify:track:AAA","title":"Evidências","subtitle":"Chitãozinho & Xororó","duration":281000},
+               {"uri":"spotify:track:BBB","title":"Song B","subtitle":"Ana, Bia","duration":200500}]}}}}}}
 html = f'<html><script id="__NEXT_DATA__" type="application/json">{json.dumps(nd)}</script></html>'
 c = p.parse_spotify_embed(html)
 assert c.name=="Minha Lista" and len(c.tracks)==2
-assert c.tracks[0].duration==281 and c.tracks[1].artists==["Ana","Bia"] and c.tracks[0].cover_url=="https://i/640"
+assert c.tracks[0].duration==281 and c.tracks[1].artists==["Ana","Bia"]
+# playlist: a capa da entity é o mosaico da playlist, não vai pras faixas; fica o id pra buscar a capa certa
+assert c.tracks[0].cover_url=="" and c.tracks[0].spotify_id=="AAA"
+nd["props"]["pageProps"]["state"]["data"]["entity"]["type"] = "album"
+html_alb = f'<html><script id="__NEXT_DATA__" type="application/json">{json.dumps(nd)}</script></html>'
+a = p.parse_spotify_embed(html_alb)
+assert a.tracks[0].cover_url=="https://i/640" and a.tracks[0].album=="Minha Lista" and a.tracks[1].track_no==2
 print("spotify embed ok")
+
+# 1b) capa por faixa via oEmbed: tenta 640 px e cai pra 300 px
+import requests
+seen = []
+def fake_get_cover(u, **k):
+    seen.append(u)
+    if "oembed" in u:
+        assert k["params"]["url"]=="https://open.spotify.com/track/AAA"
+        return mock.Mock(json=lambda: {"thumbnail_url":"https://img/image/ab67616d00001e02abc"})
+    if "ab67616d0000b273" in u:
+        raise requests.HTTPError("404")
+    return mock.Mock(content=b"jpg")
+with mock.patch.object(p,"get",fake_get_cover):
+    assert p.fetch_cover(c.tracks[0])==b"jpg"
+assert seen==["https://open.spotify.com/oembed","https://img/image/ab67616d0000b273abc","https://img/image/ab67616d00001e02abc"], seen
+print("capa oEmbed ok")
 
 # 2) Deezer com paginação
 pages = {

@@ -54,6 +54,7 @@ class Track:
     track_no: int | None = None
     isrc: str = ""
     video_id: str = ""         # preenchido quando a origem já é YouTube
+    spotify_id: str = ""       # embed de playlist não traz capa: buscada por faixa no download
 
     @property
     def artist(self) -> str:
@@ -126,13 +127,16 @@ def parse_spotify_embed(html: str) -> Collection:
     tracks = []
     for i, t in enumerate(items, 1):
         artists = [a.strip() for a in (t.get("subtitle") or "").split(",") if a.strip()]
+        uri = t.get("uri") or ""
         tracks.append(Track(
             title=t.get("title", ""),
             artists=artists or ["Desconhecido"],
             album=album_name,
             duration=int((t.get("duration") or 0) / 1000),
-            cover_url=cover,
+            # a capa da entity é a do álbum só quando a entity é um álbum; numa playlist é o mosaico dela
+            cover_url=cover if album_name else "",
             track_no=i if album_name else None,
+            spotify_id=uri.split(":")[-1] if uri.startswith("spotify:track:") else "",
         ))
     if not tracks and entity.get("type") == "track":
         tracks.append(Track(
@@ -140,8 +144,29 @@ def parse_spotify_embed(html: str) -> Collection:
             artists=[a.get("name") for a in entity.get("artists", []) if a.get("name")] or ["Desconhecido"],
             duration=int((entity.get("duration") or 0) / 1000),
             cover_url=cover,
+            spotify_id=entity.get("id", ""),
         ))
     return Collection(name, tracks)
+
+
+def spotify_cover(track_id: str) -> str:
+    """Capa do álbum de uma faixa pelo oEmbed público do Spotify (300 px)."""
+    try:
+        r = get("https://open.spotify.com/oembed", params={"url": f"https://open.spotify.com/track/{track_id}"})
+        return r.json().get("thumbnail_url") or ""
+    except (requests.RequestException, ValueError):
+        return ""
+
+
+_SP_IMG_300, _SP_IMG_640 = "ab67616d00001e02", "ab67616d0000b273"
+
+
+def cover_candidates(url: str):
+    """URLs a tentar, da maior pra menor. Imagens do Spotify têm o mesmo ID em 300 e 640 px."""
+    if _SP_IMG_300 in url:
+        yield url.replace(_SP_IMG_300, _SP_IMG_640)
+    if url:
+        yield url
 
 
 def from_spotify(kind: str, sid: str) -> Collection:
@@ -325,6 +350,16 @@ def find_video(track: Track) -> str | None:
 
 # ─────────────────────────── download + tags ───────────────────────────
 
+def fetch_cover(t: Track) -> bytes | None:
+    url = t.cover_url or (spotify_cover(t.spotify_id) if t.spotify_id else "")
+    for u in cover_candidates(url):
+        try:
+            return get(u).content
+        except requests.RequestException:
+            continue
+    return None
+
+
 def tag_mp3(path: Path, t: Track) -> None:
     from mutagen.id3 import ID3, TIT2, TPE1, TALB, TRCK, APIC, TSRC, ID3NoHeaderError
     try:
@@ -340,13 +375,10 @@ def tag_mp3(path: Path, t: Track) -> None:
         tags.add(TRCK(encoding=3, text=str(t.track_no)))
     if t.isrc:
         tags.add(TSRC(encoding=3, text=t.isrc))
-    if t.cover_url:
-        try:
-            img = get(t.cover_url).content
-            mime = "image/png" if img[:4] == b"\x89PNG" else "image/jpeg"
-            tags.add(APIC(encoding=3, mime=mime, type=3, desc="Cover", data=img))
-        except requests.RequestException:
-            pass
+    img = fetch_cover(t)
+    if img:
+        mime = "image/png" if img[:4] == b"\x89PNG" else "image/jpeg"
+        tags.add(APIC(encoding=3, mime=mime, type=3, desc="Cover", data=img))
     tags.save(path, v2_version=3)
 
 

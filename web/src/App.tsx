@@ -40,6 +40,10 @@ export function App() {
     api.settings().then(setSettings).catch(() => setSettings(null));
   }, [connection]);
 
+  const refreshSettings = useCallback(() => {
+    api.settings().then(setSettings).catch(() => setSettings(null));
+  }, []);
+
   const navigate = useCallback((v: View) => {
     location.hash = `/${v}`;
     setView(v);
@@ -110,7 +114,7 @@ export function App() {
                   onSelect={setSelected}
                 />
               )}
-              {view === "config" && <Settings health={health} settings={settings} />}
+              {view === "config" && <Settings health={health} settings={settings} onSpotifyChange={refreshSettings} />}
             </motion.div>
           </AnimatePresence>
         </main>

@@ -63,9 +63,10 @@ export function Sidebar({ view, onNavigate, activeCount, health, settings }: Pro
               Spotify
               <span className="faint small push">opcional</span>
             </div>
-            <p className="small muted">
-              Configure a API no arquivo <code>.env</code> para playlists privadas, Curtidas e mais de 100 faixas.
-            </p>
+            <p className="small muted">Conecte a API para playlists privadas, Curtidas e mais de 100 faixas.</p>
+            <button type="button" className="btn-ghost small-btn" onClick={() => onNavigate("config")}>
+              Configurar <Icon name="arrowRight" size={14} />
+            </button>
           </div>
         )}
         {missing && (

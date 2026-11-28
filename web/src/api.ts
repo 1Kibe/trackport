@@ -1,4 +1,4 @@
-import type { Health, Job, Settings } from "./types";
+import type { Health, Job, Settings, SpotifyStatus } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -36,6 +36,12 @@ export const api = {
   cancel: (id: string) => request<{ ok: boolean }>(`/api/jobs/${id}/cancel`, { method: "POST" }),
   remove: (id: string) => request<void>(`/api/jobs/${id}`, { method: "DELETE" }),
   openFolder: (id: string) => request<{ ok: boolean }>(`/api/jobs/${id}/open-folder`, { method: "POST" }),
+  spotify: () => request<SpotifyStatus>("/api/spotify"),
+  saveSpotify: (client_id: string, client_secret: string) =>
+    request<SpotifyStatus>("/api/spotify/credentials", { method: "PUT", body: JSON.stringify({ client_id, client_secret }) }),
+  clearSpotify: () => request<SpotifyStatus>("/api/spotify/credentials", { method: "DELETE" }),
+  spotifyLogin: () => request<{ url: string }>("/api/spotify/login", { method: "POST" }),
+  spotifyLogout: () => request<SpotifyStatus>("/api/spotify/login", { method: "DELETE" }),
 };
 
 export type Source = { name: string; color: string } | null;

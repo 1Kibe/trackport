@@ -1,5 +1,5 @@
 import { Icon } from "../components/Icon";
-import { HELP_URL } from "../components/Sidebar";
+import { SpotifySetup } from "../components/SpotifySetup";
 import { quality } from "../format";
 import type { Health, Settings as SettingsData } from "../types";
 
@@ -20,7 +20,13 @@ function Ok({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
   );
 }
 
-export function Settings({ health, settings }: { health: Health | null; settings: SettingsData | null }) {
+interface Props {
+  health: Health | null;
+  settings: SettingsData | null;
+  onSpotifyChange: () => void;
+}
+
+export function Settings({ health, settings, onSpotifyChange }: Props) {
   return (
     <div className="settings">
       <section className="panel glass pane">
@@ -38,25 +44,7 @@ export function Settings({ health, settings }: { health: Health | null; settings
         )}
       </section>
 
-      <section className="panel glass pane">
-        <h2>Spotify</h2>
-        {settings && (
-          <div className="kv-list">
-            <Row
-              label="API oficial"
-              value={<Ok ok={settings.spotify.api} yes="configurada" no="não configurada (usando a página pública)" />}
-            />
-            <Row label="Login do usuário" value={<Ok ok={settings.spotify.user_login} yes="ativo" no="desligado" />} />
-          </div>
-        )}
-        <p className="muted small">
-          Sem a API, playlists do Spotify vêm pela página pública: até ~100 faixas e sem álbum. Veja como configurar no{" "}
-          <a href={HELP_URL} target="_blank" rel="noreferrer">
-            guia
-          </a>
-          .
-        </p>
-      </section>
+      <SpotifySetup local={health?.local ?? true} onChange={onSpotifyChange} />
 
       <section className="panel glass pane">
         <h2>Sistema</h2>

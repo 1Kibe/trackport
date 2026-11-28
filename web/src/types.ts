@@ -71,6 +71,18 @@ export interface Settings {
   spotify: { api: boolean; user_login: boolean };
 }
 
+/** GET /api/spotify. O Client Secret nunca vem; o Client ID vem mascarado. */
+export interface SpotifyStatus {
+  configured: boolean;
+  source: "interface" | "ambiente" | "";
+  client_id: string;
+  has_secret: boolean;
+  logged_in: boolean;
+  login_pending: boolean;
+  login_error: string;
+  redirect_uri: string;
+}
+
 export type ServerEvent =
   | { type: "snapshot"; data: { jobs: Job[] } }
   | { type: "job"; data: Job }

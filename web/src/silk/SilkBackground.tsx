@@ -11,11 +11,16 @@ const LIGHT_EASE_MS = 260; // troca de tema: a seda acompanha a revelação em c
 
 type Mode = "webgpu" | "webgl" | "css";
 
-/** `?render=webgl` ou `?render=css` força um modo (útil para testar ou se a GPU der problema). */
+/**
+ * `?render=webgpu`, `?render=webgl` ou `?render=css` força um modo (útil para testar ou se a GPU
+ * der problema). No Firefox o padrão é WebGL: lá o WebGPU entrega os quadros com atraso, e o vidro
+ * fica para trás dos painéis ao rolar a página.
+ */
 function initialMode(): Mode {
   const forced = new URLSearchParams(location.search).get("render");
-  if (forced === "webgl" || forced === "css") return forced;
-  return "gpu" in navigator ? "webgpu" : "webgl";
+  if (forced === "webgpu" || forced === "webgl" || forced === "css") return forced;
+  const firefox = /firefox/i.test(navigator.userAgent);
+  return "gpu" in navigator && !firefox ? "webgpu" : "webgl";
 }
 
 /**

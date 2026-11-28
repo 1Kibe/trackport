@@ -85,6 +85,8 @@ export function CdStage({ onEject }: { onEject: () => void }) {
   keysRef.current = keys;
   const volRef = useRef(p.setVolume);
   volRef.current = p.setVolume;
+  const analyserRef = useRef(p.analyser);
+  analyserRef.current = p.analyser;
 
   useEffect(() => {
     let alive = true;
@@ -95,6 +97,18 @@ export function CdStage({ onEject }: { onEject: () => void }) {
           reducedMotion: reduced,
           onKey: (k) => keysRef.current(k),
           onVolume: (v) => volRef.current(v),
+          level: (() => {
+            let bins: Uint8Array<ArrayBuffer> | null = null;
+            return () => {
+              const a = analyserRef.current();
+              if (!a) return 0.45; // sem Web Audio: brilho fixo
+              if (!bins || bins.length !== a.frequencyBinCount) bins = new Uint8Array(a.frequencyBinCount);
+              a.getByteFrequencyData(bins);
+              let sum = 0;
+              for (let i = 1; i < 24; i++) sum += bins[i];
+              return Math.min(1, (sum / (23 * 255)) * 1.4);
+            };
+          })(),
         });
         setReady(true);
       })

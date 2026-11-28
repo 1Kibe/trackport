@@ -104,6 +104,20 @@ Prefere o terminal? Passe o link direto: `uv run trackport "https://open.spotify
 
 `uv run trackport` sem link sobe o TrackPort em `http://127.0.0.1:8765` (só este computador acessa) e abre o navegador. Cole o link, acompanhe cada faixa em tempo real, pause, continue ou cancele, e abra a pasta quando terminar. Na **Biblioteca** ficam todas as suas músicas e cada playlist, com capa e busca, e um player rápido: clique numa música para ouvir (espaço pausa; as teclas de mídia do teclado funcionam); em **Configurações** você escolhe a pasta das músicas (o botão "Escolher…" abre o seletor de pastas do sistema) e conecta o Spotify. `Ctrl+C` no terminal encerra.
 
+### Player
+
+Clique numa música da Biblioteca (ou num download terminado) e ela toca do próprio computador, também no celular pela rede de casa.
+
+- **Fila**: aleatório, repetir (a fila ou uma música), a fila visível para arrastar, tirar ou pular, e, no clique direito (ou no botão ⋯), **Tocar a seguir**, **Adicionar à fila** e **Favoritar**. Pular por cima de uma música que você adicionou à mão tira ela da fila, como no Spotify.
+- **Continua de onde parou**: ao abrir de novo, volta a mesma música, no mesmo ponto, com a mesma fila.
+- **Atalhos**: espaço pausa; ← e → andam 5 s; Shift+← e Shift+→ trocam de música; ↑ e ↓ mudam o volume; M silencia. As teclas de mídia e a tela bloqueada do celular também funcionam.
+- **Tocando agora**: clique na capa do player. Um toca-CDs em 3D (three.js) de acrílico transparente com o mecanismo à mostra: o CD gira com a capa, a tampa abre quando você pausa, o leitor a laser anda conforme a música avança e as teclas laranja e o botão de volume funcionam. Há também uma versão simples, em que o próprio cartão vira o toca-CDs. A escolha fica salva.
+- **Letras sincronizadas**: buscadas no [LRCLIB](https://lrclib.net) (só o artista, o título, o álbum e a duração são enviados), salvas como `.lrc` ao lado do MP3 e, depois disso, funcionam sem internet.
+- **Mini player**: uma janelinha que fica por cima das outras, com o toca-CDs. No app do Windows a própria janela encolhe; no Chrome e no Edge abre uma janela flutuante (Picture-in-Picture). No Firefox não há essa opção.
+- **Favoritas, recentes e mais tocadas**: na Biblioteca e na barra lateral, que também lista as playlists.
+- **Som** (Configurações > Player): volume igualado entre as músicas (ReplayGain, medido pelo ffmpeg no download; as antigas são medidas pelo botão **Medir**), transição sem pausa ou crossfade de até 12 s, equalizador com modos prontos e o fundo que reage ao grave. No iPhone e no iPad esses quatro ficam desligados, porque o Safari pararia a música com a tela bloqueada.
+- **Timer para dormir**: 15 a 90 minutos (o volume baixa antes de pausar) ou no fim da música.
+
 No Chrome ou no Edge, use **Instalar app** na barra de endereço: o TrackPort ganha ícone no menu Iniciar, no Dock ou no lançador e abre em janela própria (o servidor precisa estar rodando).
 
 | Opção | Padrão | Descrição |

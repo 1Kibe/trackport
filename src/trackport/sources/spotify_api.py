@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import secrets
+import socketserver
 import threading
 import time
 import urllib.parse
@@ -38,6 +39,16 @@ DEFAULT_REDIRECT = "http://127.0.0.1:8888/callback"
 
 class SpotifyError(RuntimeError):
     pass
+
+
+class _CallbackServer(HTTPServer):
+    """HTTPServer sem o socket.getfqdn() do server_bind: essa consulta de DNS reverso
+    pode levar vários segundos no macOS e atrasa a abertura do login."""
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name, self.server_port = str(host), port
 
 
 def default_cache() -> Path:
@@ -186,7 +197,7 @@ class SpotifyAPI:
             def log_message(self, *a):
                 pass
 
-        srv = HTTPServer((self.bind_host, parsed.port or 80), Handler)
+        srv = _CallbackServer((self.bind_host, parsed.port or 80), Handler)
         th = threading.Thread(target=srv.serve_forever, daemon=True)
         th.start()
         print("\nAbra este link para autorizar o Spotify:\n" + url + "\n")

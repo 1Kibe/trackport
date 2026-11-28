@@ -171,8 +171,8 @@ def test_pkce_login_with_real_callback_then_refresh(tmp_path):
                 printed.append(next(line for line in x.splitlines() if "authorize" in line))
         real_print(*a, **k)
 
-    def browser():  # espera o link aparecer e "autoriza"
-        for _ in range(100):
+    def browser():  # espera o link aparecer (até 30 s em máquina lenta) e "autoriza"
+        for _ in range(600):
             time.sleep(0.05)
             if printed:
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(printed[0]).query)

@@ -160,8 +160,10 @@ def create_app(
         return snap
 
     @app.get("/api/health")
-    def health() -> dict:
-        return {"status": "ok", "version": __version__, "local": local, "dependencies": dependencies()}
+    def health(request: Request) -> dict:
+        # "local": a interface mostra abrir pasta, seletor e configurações só para quem está aqui
+        here = from_here(request)
+        return {"status": "ok", "version": __version__, "local": here, "dependencies": dependencies()}
 
     def from_here(request: Request) -> bool:
         """Pedido deste computador, sem ninguém de fora no caminho (proxy reverso, mesmo no próprio
@@ -180,22 +182,23 @@ def create_app(
     def settings(session: bool = True) -> dict:
         """session=False: como um pedido de fora vê (sem as sessões do Spotify e do YouTube)."""
         api = manager.spotify_for(session)
+        here = local and session  # neste computador e sem proxy no caminho
         root = Path(manager.out_root).resolve()
         return {
-            # na rede, só o nome da pasta: o caminho completo revelaria o usuário do sistema
-            "output_dir": str(root) if local else root.name,
+            # na rede ou por proxy, só o nome da pasta: o caminho completo revelaria o usuário do sistema
+            "output_dir": str(root) if here else root.name,
             "output_locked": out_locked,
-            "output_editable": local and folders is not None and not out_locked,
-            "default_output_dir": str(fold.default_output_dir()) if local else "",
-            "all_songs_dir": str(library.all_songs_dir(root)) if local else library.ALL_SONGS,
-            "can_pick_folder": local and folders is not None and not out_locked and fold.can_pick_folder(),
+            "output_editable": here and folders is not None and not out_locked,
+            "default_output_dir": str(fold.default_output_dir()) if here else "",
+            "all_songs_dir": str(library.all_songs_dir(root)) if here else library.ALL_SONGS,
+            "can_pick_folder": here and folders is not None and not out_locked and fold.can_pick_folder(),
             "bitrate": manager.bitrate,
             "workers": manager.workers,
             "spotify": {"api": bool(api), "user_login": bool(api and api.user_auth)},
-            # sessão do navegador para o YouTube: nunca com a interface exposta à rede
+            # sessão do navegador para o YouTube: nunca com a interface exposta à rede ou por proxy
             "youtube": {
                 "browser": (manager.youtube_browser or "") if session else "",
-                "editable": local and youtube is not None and not youtube_locked,
+                "editable": here and youtube is not None and not youtube_locked,
                 "locked": youtube_locked,
                 "browsers": yt.BROWSERS,
             },
@@ -257,9 +260,9 @@ def create_app(
     # ───────────── biblioteca ─────────────
 
     @app.get("/api/library")
-    def get_library() -> dict:
+    def get_library(request: Request) -> dict:
         data = index.scan(Path(manager.out_root))
-        if not local:  # na rede, sem caminhos completos do servidor
+        if not from_here(request):  # na rede ou por proxy, sem caminhos completos do servidor
             data["root"] = Path(data["root"]).name
             data["all_songs_dir"] = library.ALL_SONGS
         return data

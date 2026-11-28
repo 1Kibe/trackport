@@ -579,3 +579,13 @@ def test_liked_needs_user_session():
         resolve("liked", FakeSpotify(False))
     with pytest.raises(ValueError, match="login"):
         resolve("liked", None)
+
+
+def test_proxy_sees_the_network_view(tmp_path):
+    c, _ = client(tmp_path)
+    proxy = {"x-forwarded-for": "203.0.113.5"}
+    assert c.get("/api/health").json()["local"] and not c.get("/api/health", headers=proxy).json()["local"]
+    s = c.get("/api/settings", headers=proxy).json()
+    assert s["output_dir"] == "musicas" and not s["output_editable"] and not s["can_pick_folder"]
+    assert not s["youtube"]["editable"]
+    assert c.get("/api/library", headers=proxy).json()["root"] == "musicas"

@@ -21,9 +21,15 @@ Você recebe uma resposta assim que possível. Depois de corrigida, a falha é d
 
 Interessam especialmente:
 
-- vazamento ou permissão incorreta do token do Spotify (`~/.cache/trackport/spotify_token.json`) ou do `.env`;
+- vazamento ou permissão incorreta do token do Spotify (`~/.cache/trackport/spotify_token.json`), das credenciais salvas pela interface (`spotify_app.json`, na mesma pasta) ou do `.env`;
 - falhas no fluxo de login OAuth/PKCE (state, redirect, servidor de retorno);
 - escrita de arquivos fora da pasta de saída (nomes de faixa ou playlist maliciosos);
-- na interface web (quando lançada): acesso indevido ao servidor local, CSRF e exposição na rede.
+- na interface web: acesso indevido ao servidor local, CSRF, DNS rebinding e exposição na rede.
+
+## Limites conhecidos
+
+- A API local não tem senha. Ela só escuta em `127.0.0.1`, confere o cabeçalho Host e recusa escrita vinda de outro site, mas num computador compartilhado qualquer usuário logado nele consegue chamá-la. Use o TrackPort numa conta só sua.
+- Exposto à rede ou a um proxy reverso (`--host 0.0.0.0` ou qualquer `--allow-host`), o TrackPort não abre pastas, não deixa configurar o Spotify pela interface e não usa a sessão de login salva, a menos que você passe `--spotify-login`. Quem alcança o servidor consegue baixar músicas: proteja o acesso no proxy.
+- No Windows, os arquivos de credencial não recebem uma ACL própria: quem os protege é a pasta do perfil do usuário. O Client Secret fica em texto, legível só pelo seu usuário.
 
 Problemas em dependências (yt-dlp, ytmusicapi, mutagen, ffmpeg) devem ser reportados aos respectivos projetos; o Dependabot mantém as versões atualizadas aqui.

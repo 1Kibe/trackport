@@ -32,4 +32,5 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - O token do Spotify é criado já com permissão 600, sem intervalo em que outros usuários possam lê-lo.
 - A API local só aceita os nomes de host esperados (contra DNS rebinding) e recusa escrita vinda de outra origem; na rede, exige `--allow-host`.
 - Só são aceitos links do Spotify, Deezer e YouTube, e cada redirecionamento de link curto é conferido.
-- As credenciais do Spotify salvas pela interface ficam com permissão 600 e nunca voltam pela API; gravar credenciais e entrar com a conta só funciona com o TrackPort no próprio computador. No servidor, uma sessão expirada vira aviso em vez de abrir o login e travar.
+- As credenciais do Spotify salvas pela interface ficam com permissão 600 e nunca voltam pela API; gravar credenciais e entrar com a conta só funciona com o TrackPort no próprio computador, sem proxy no caminho. Exposto à rede ou a um proxy, o servidor não usa a sessão de login salva. No servidor, uma sessão expirada vira aviso em vez de abrir o login e travar.
+- O retorno do login do Spotify só vale com o `state` daquele login: uma página aberta no navegador não consegue mais derrubar um login em andamento. O arquivo de credenciais não segue links simbólicos.

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { clock } from "../format";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { COVERS } from "./TrackList";
@@ -12,12 +12,36 @@ function Cover({ id, hasCover }: { id: string; hasCover: boolean }) {
   return <span className="player-cover" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} aria-hidden="true" />;
 }
 
+/**
+ * Barra de progresso. Com o botão (ou o dedo) apertado, só mostra a posição escolhida; o salto
+ * acontece ao soltar em qualquer lugar da tela (ouvindo a janela, não a barra: no arraste o
+ * ponteiro costuma sair dela). Pelo teclado, salta na hora. O "change" que o navegador dispara
+ * depois de soltar é ignorado: nessa hora a barra já voltou ao tempo de antes do salto, e o React
+ * o entregaria como um novo arraste, deixando a barra presa num valor velho.
+ */
 function Progress() {
   const { seek } = usePlayer();
   const { time, duration } = usePlayerTime();
   const [drag, setDrag] = useState<number | null>(null);
+  const dragging = useRef(false);
+  const pending = useRef<number | null>(null);
   const shown = drag ?? time;
   const max = duration || 1;
+
+  const startDrag = () => {
+    dragging.current = true;
+    const release = () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+      dragging.current = false;
+      if (pending.current !== null) seek(pending.current);
+      pending.current = null;
+      setDrag(null);
+    };
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+  };
+
   return (
     <div className="player-progress">
       <span className="mono faint small">{clock(shown)}</span>
@@ -31,14 +55,16 @@ function Progress() {
         style={{ "--fill": `${(Math.min(shown, max) / max) * 100}%` } as React.CSSProperties}
         aria-label="Posição na música"
         aria-valuetext={`${clock(shown)} de ${clock(duration)}`}
-        onChange={(e) => setDrag(Number(e.target.value))}
-        onPointerUp={() => {
-          if (drag !== null) seek(drag);
-          setDrag(null);
-        }}
-        onKeyUp={() => {
-          if (drag !== null) seek(drag);
-          setDrag(null);
+        onPointerDown={startDrag}
+        onChange={(e) => {
+          if (e.nativeEvent.type === "change") return; // ver o comentário acima
+          const v = Number(e.target.value);
+          if (dragging.current) {
+            pending.current = v;
+            setDrag(v);
+          } else {
+            seek(v); // teclado
+          }
         }}
       />
       <span className="mono faint small">{duration ? clock(duration) : "–"}</span>
@@ -139,7 +165,7 @@ export function PlayerBar() {
                 <Icon name="close" size={16} />
               </button>
             </div>
-            <Progress />
+            <Progress key={song.id} />
           </div>
         </motion.section>
       )}

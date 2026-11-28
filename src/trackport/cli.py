@@ -1,0 +1,119 @@
+"""Linha de comando do TrackPort.
+
+Pipeline:
+  1. lê a lista de faixas (Spotify pela Web API, opcional, ou pela página embed;
+     Deezer pela API pública; YouTube/YouTube Music pelo yt-dlp)
+  2. procura cada faixa no YouTube Music (ytmusicapi), escolhendo por duração, artista e título
+  3. baixa o áudio com yt-dlp e converte pra MP3 com ffmpeg
+  4. grava tags ID3 e capa com mutagen
+
+Use só com conteúdo que você tem direito de baixar.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures as cf
+import shutil
+import sys
+import time
+from pathlib import Path
+
+import requests
+
+from trackport import __version__
+from trackport.downloader import download
+from trackport.sources import resolve
+from trackport.utils import load_dotenv, safe_name, utf8_console
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        prog="trackport",
+        description="Baixa playlists, álbuns e faixas do Spotify, Deezer e YouTube Music em MP3.",
+    )
+    ap.add_argument("links", nargs="+", help="links de playlist, álbum ou faixa")
+    ap.add_argument("-o", "--out", default="Downloads", help="pasta de saída (padrão: ./Downloads)")
+    ap.add_argument("-j", "--jobs", type=int, default=4, help="downloads em paralelo (padrão: 4)")
+    ap.add_argument(
+        "--bitrate",
+        default="0",
+        help="0 = VBR V0 (~245 kbps, recomendado) ou 128/192/256/320 CBR. "
+        "A fonte do YouTube tem ~130-160 kbps: 320 não melhora nada, só aumenta o arquivo.",
+    )
+    ap.add_argument("--list", action="store_true", help="só lista as faixas, não baixa")
+    ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sp = ap.add_argument_group(
+        "Spotify API (opcional)",
+        "Sem isso, o Spotify é lido pela página embed pública (até ~100 faixas, sem álbum). "
+        "Configure SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET (variável de ambiente ou arquivo .env).",
+    )
+    sp.add_argument(
+        "--spotify-api",
+        action="store_true",
+        help="exige a API (erro se não houver credenciais). Com credenciais, a API já é usada por padrão",
+    )
+    sp.add_argument("--no-spotify-api", action="store_true", help="ignora credenciais e usa a página embed")
+    sp.add_argument(
+        "--spotify-login",
+        action="store_true",
+        help="login do usuário (PKCE): playlists privadas e Músicas Curtidas (link 'liked')",
+    )
+    sp.add_argument(
+        "--no-browser", action="store_true", help="não abre o navegador no login (só imprime o link)"
+    )
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    utf8_console()
+    args = build_parser().parse_args(argv)
+
+    load_dotenv()
+    spotify_api = None
+    if not args.no_spotify_api:
+        from trackport.sources.spotify_api import SpotifyAPI
+
+        spotify_api = SpotifyAPI.from_env(user_auth=args.spotify_login, open_browser=not args.no_browser)
+        if (args.spotify_api or args.spotify_login) and not spotify_api:
+            need = "SPOTIFY_CLIENT_ID" + ("" if args.spotify_login else " e SPOTIFY_CLIENT_SECRET")
+            print(f"Credenciais do Spotify ausentes: defina {need} (veja .env.example).", file=sys.stderr)
+            return 2
+
+    if not args.list and not shutil.which("ffmpeg"):
+        print("ffmpeg não encontrado no PATH.", file=sys.stderr)
+        return 2
+
+    rc = 0
+    for link in args.links:
+        try:
+            col = resolve(link, spotify_api)
+        except (ValueError, RuntimeError, requests.RequestException) as e:
+            print(f"✖ {link}: {e}", file=sys.stderr)
+            rc = 1
+            continue
+        print(f"\n▶ {col.name} — {len(col.tracks)} faixas")
+        if args.list:
+            for i, t in enumerate(col.tracks, 1):
+                print(f"  {i:3}. {t.artist} - {t.title} ({t.duration}s)")
+            continue
+        outdir = Path(args.out) / safe_name(col.name)
+        outdir.mkdir(parents=True, exist_ok=True)
+        stats: dict[str, int] = {}
+        t0 = time.time()
+        with cf.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+            futs = {pool.submit(download, t, outdir, args.bitrate): t for t in col.tracks}
+            for n, f in enumerate(cf.as_completed(futs), 1):
+                try:
+                    status, name = f.result()
+                except Exception as e:  # noqa: BLE001 — uma faixa com erro não derruba a playlist
+                    status, name = f"erro: {e.__class__.__name__}", futs[f].title
+                key = status.split(":")[0]
+                stats[key] = stats.get(key, 0) + 1
+                print(f"  [{n}/{len(futs)}] {status:14} {name}")
+        print(f"  ✔ {stats} em {time.time() - t0:.0f}s → {outdir}")
+    return rc
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

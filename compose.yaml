@@ -1,16 +1,15 @@
 services:
-  playlist-dl:
+  trackport:
     build: .
-    image: playlist-dl
+    image: trackport
     env_file:
       - path: .env          # opcional: credenciais do Spotify (veja .env.example)
         required: false
     environment:
       SPOTIFY_CALLBACK_HOST: 0.0.0.0
-      PLAYLIST_DL_CACHE: /cache
     ports:
       - "127.0.0.1:8888:8888"   # callback do login do Spotify (--spotify-login)
     volumes:
       - ./musicas:/music
       - ./cache:/cache          # token do Spotify (renovado sozinho)
-    # uso: docker compose run --rm --service-ports playlist-dl "<link>"
+    # uso: docker compose run --rm --service-ports trackport "<link>"

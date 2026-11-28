@@ -1,0 +1,28 @@
+"""Modelo de dados: uma faixa e uma coleção de faixas (playlist, álbum ou faixa avulsa)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Track:
+    title: str
+    artists: list[str]
+    album: str = ""
+    duration: int = 0  # segundos
+    cover_url: str = ""
+    track_no: int | None = None
+    isrc: str = ""
+    video_id: str = ""  # preenchido quando a origem já é o YouTube
+    spotify_id: str = ""  # a embed de playlist não traz capa: buscada por faixa no download
+
+    @property
+    def artist(self) -> str:
+        return ", ".join(self.artists)
+
+
+@dataclass
+class Collection:
+    name: str
+    tracks: list[Track] = field(default_factory=list)

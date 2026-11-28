@@ -12,9 +12,11 @@ Dois modos:
 Crie o app em https://developer.spotify.com/dashboard e cadastre a Redirect URI
 (padrão: http://127.0.0.1:8888/callback — o Spotify não aceita "localhost").
 """
+
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -39,15 +41,23 @@ class SpotifyError(RuntimeError):
 
 
 def default_cache() -> Path:
-    base = os.environ.get("PLAYLIST_DL_CACHE") or (Path.home() / ".cache" / "playlist-dl")
+    base = os.environ.get("TRACKPORT_CACHE") or (Path.home() / ".cache" / "trackport")
     return Path(base) / "spotify_token.json"
 
 
 class SpotifyAPI:
-    def __init__(self, client_id: str, client_secret: str | None = None, *,
-                 user_auth: bool = False, redirect_uri: str = DEFAULT_REDIRECT,
-                 cache_path: Path | None = None, open_browser: bool = True,
-                 bind_host: str = "127.0.0.1", session: requests.Session | None = None):
+    def __init__(
+        self,
+        client_id: str,
+        client_secret: str | None = None,
+        *,
+        user_auth: bool = False,
+        redirect_uri: str = DEFAULT_REDIRECT,
+        cache_path: Path | None = None,
+        open_browser: bool = True,
+        bind_host: str = "127.0.0.1",
+        session: requests.Session | None = None,
+    ):
         if not client_id:
             raise SpotifyError("SPOTIFY_CLIENT_ID não definido")
         if not user_auth and not client_secret:
@@ -63,7 +73,7 @@ class SpotifyAPI:
         self._tok: dict | None = None
 
     @classmethod
-    def from_env(cls, *, user_auth: bool = False, **kw) -> "SpotifyAPI | None":
+    def from_env(cls, *, user_auth: bool = False, **kw) -> SpotifyAPI | None:
         cid = os.environ.get("SPOTIFY_CLIENT_ID", "").strip()
         sec = os.environ.get("SPOTIFY_CLIENT_SECRET", "").strip() or None
         if not cid or (not user_auth and not sec):
@@ -91,10 +101,8 @@ class SpotifyAPI:
     def _save(self, tok: dict) -> None:
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
         self.cache_path.write_text(json.dumps(tok))
-        try:
+        with contextlib.suppress(OSError):
             os.chmod(self.cache_path, 0o600)
-        except OSError:
-            pass
 
     def _load(self) -> dict | None:
         try:
@@ -125,13 +133,26 @@ class SpotifyAPI:
         verifier = secrets.token_urlsafe(64)[:128]
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         state = secrets.token_urlsafe(16)
-        url = f"{ACCOUNTS}/authorize?" + urllib.parse.urlencode({
-            "client_id": self.client_id, "response_type": "code", "redirect_uri": self.redirect_uri,
-            "scope": SCOPES, "state": state, "code_challenge_method": "S256", "code_challenge": challenge,
-        })
+        url = f"{ACCOUNTS}/authorize?" + urllib.parse.urlencode(
+            {
+                "client_id": self.client_id,
+                "response_type": "code",
+                "redirect_uri": self.redirect_uri,
+                "scope": SCOPES,
+                "state": state,
+                "code_challenge_method": "S256",
+                "code_challenge": challenge,
+            }
+        )
         code = self._wait_for_code(url, state)
-        tok = self._token_post({"grant_type": "authorization_code", "code": code,
-                                "redirect_uri": self.redirect_uri, "code_verifier": verifier})
+        tok = self._token_post(
+            {
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": self.redirect_uri,
+                "code_verifier": verifier,
+            }
+        )
         self._save(tok)
         return tok
 
@@ -140,16 +161,24 @@ class SpotifyAPI:
         result: dict = {}
 
         class Handler(BaseHTTPRequestHandler):
-            def do_GET(self):  # noqa: N802
+            def do_GET(self):
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
                 if urllib.parse.urlparse(self.path).path != parsed.path:
-                    self.send_response(404); self.end_headers(); return
+                    self.send_response(404)
+                    self.end_headers()
+                    return
                 result.update({k: v[0] for k, v in q.items()})
                 ok = "code" in q and q.get("state", [""])[0] == state
                 self.send_response(200 if ok else 400)
-                self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers()
-                self.wfile.write(("<h2>Pronto! Pode fechar esta aba.</h2>" if ok
-                                  else "<h2>Falhou. Volte ao terminal.</h2>").encode())
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(
+                    (
+                        "<h2>Pronto! Pode fechar esta aba.</h2>"
+                        if ok
+                        else "<h2>Falhou. Volte ao terminal.</h2>"
+                    ).encode()
+                )
 
             def log_message(self, *a):
                 pass
@@ -177,12 +206,13 @@ class SpotifyAPI:
     def get(self, path_or_url: str, params: dict | None = None) -> dict:
         url = path_or_url if path_or_url.startswith("http") else f"{API}{path_or_url}"
         for attempt in range(5):
-            r = self.http.get(url, params=params, timeout=20,
-                              headers={"Authorization": f"Bearer {self.token()}"})
-            if r.status_code == 429:                       # rate limit
+            r = self.http.get(
+                url, params=params, timeout=20, headers={"Authorization": f"Bearer {self.token()}"}
+            )
+            if r.status_code == 429:  # rate limit
                 time.sleep(min(int(r.headers.get("Retry-After", "2")), 30))
                 continue
-            if r.status_code == 401 and attempt == 0:      # token expirou no meio
+            if r.status_code == 401 and attempt == 0:  # token expirou no meio
                 self._tok = None
                 continue
             if r.status_code >= 400:
@@ -203,7 +233,7 @@ class SpotifyAPI:
     def playlist(self, pid: str) -> tuple[str, list[dict]]:
         meta = self.get(f"/playlists/{pid}", {"fields": "name"})
         params = {"limit": 50, "additional_types": "track"}
-        try:                                   # endpoint novo
+        try:  # endpoint novo
             items = list(self.paginate(f"/playlists/{pid}/items", params))
         except SpotifyError as e:
             if not str(e).startswith(("404", "403")):
@@ -228,4 +258,6 @@ class SpotifyAPI:
     def liked(self) -> tuple[str, list[dict]]:
         if not self.user_auth:
             raise SpotifyError("Músicas Curtidas precisam de login: use --spotify-login")
-        return "Músicas Curtidas", [it["track"] for it in self.paginate("/me/tracks", {"limit": 50}) if it.get("track")]
+        return "Músicas Curtidas", [
+            it["track"] for it in self.paginate("/me/tracks", {"limit": 50}) if it.get("track")
+        ]

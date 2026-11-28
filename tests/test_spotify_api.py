@@ -1,154 +1,212 @@
-"""Testes offline do cliente da Spotify API (HTTP simulado + callback PKCE real em localhost)."""
-import json, sys, tempfile, threading, time, urllib.parse, urllib.request
-from pathlib import Path
+"""Cliente da Spotify Web API com HTTP simulado + fluxo PKCE real com callback em localhost."""
+
+from __future__ import annotations
+
+import json
+import socket
+import threading
+import time
+import urllib.parse
+import urllib.request
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import playlist_dl as p
-import spotify_api as s
+import pytest
+
+from trackport.sources import resolve
+from trackport.sources import spotify_api as s
 
 
 class Resp:
     def __init__(self, data, status=200, headers=None):
         self._d, self.status_code, self.headers = data, status, headers or {}
         self.text = json.dumps(data)
-    def json(self): return self._d
+
+    def json(self):
+        return self._d
 
 
 def track(n, name, dur=200000, album=None):
-    t = {"type": "track", "name": name, "duration_ms": dur, "track_number": n,
-         "artists": [{"name": "Art A"}, {"name": "Art B"}], "external_ids": {"isrc": f"BR{n:03}"}}
-    if album: t["album"] = album
+    t = {
+        "type": "track",
+        "name": name,
+        "duration_ms": dur,
+        "track_number": n,
+        "artists": [{"name": "Art A"}, {"name": "Art B"}],
+        "external_ids": {"isrc": f"BR{n:03}"},
+    }
+    if album:
+        t["album"] = album
     return t
 
+
 ALB = {"name": "Disco", "images": [{"url": "small", "width": 64}, {"url": "big", "width": 640}]}
+API = s.API
 
 
 class FakeHTTP:
-    """Simula accounts + api.spotify.com."""
+    """Simula accounts.spotify.com e api.spotify.com."""
+
     def __init__(self, new_items_endpoint=True):
-        self.calls, self.new = [], new_items_endpoint
-        self.tokens = 0
-        self.rate_limited = False
+        self.calls, self.new, self.tokens, self.rate_limited = [], new_items_endpoint, 0, False
+
     def post(self, url, data=None, headers=None, timeout=None):
         self.calls.append(("POST", url, data, headers))
         self.tokens += 1
-        return Resp({"access_token": f"tok{self.tokens}", "expires_in": 3600,
-                     **({"refresh_token": "ref"} if data.get("grant_type") == "authorization_code" else {})})
+        extra = {"refresh_token": "ref"} if data.get("grant_type") == "authorization_code" else {}
+        return Resp({"access_token": f"tok{self.tokens}", "expires_in": 3600, **extra})
+
     def get(self, url, params=None, timeout=None, headers=None):
         self.calls.append(("GET", url, params, headers))
-        api = s.API
-        if url == f"{api}/playlists/PL" : return Resp({"name": "Minha PL"})
-        if url == f"{api}/playlists/PL/items":
-            if not self.new: return Resp({"error": "nf"}, 404)
-            if not self.rate_limited:
-                self.rate_limited = True
-                return Resp({}, 429, {"Retry-After": "0"})
-            return Resp({"items": [{"item": track(1, "Um", album=ALB)}, {"item": None},
-                                   {"item": {"type": "episode", "name": "podcast"}}],
-                         "next": f"{api}/playlists/PL/items?offset=3"})
-        if url == f"{api}/playlists/PL/items?offset=3":
-            return Resp({"items": [{"item": track(2, "Dois", album=ALB)}], "next": None})
-        if url == f"{api}/playlists/PL/tracks":
-            return Resp({"items": [{"track": track(1, "Velho", album=ALB)}], "next": None})
-        if url == f"{api}/albums/AL":
-            return Resp({**ALB, "tracks": {"items": [track(1, "Faixa1")], "next": f"{api}/albums/AL/p2"}})
-        if url == f"{api}/albums/AL/p2":
-            return Resp({"items": [track(2, "Faixa2")], "next": None})
-        if url == f"{api}/me/tracks":
-            return Resp({"items": [{"track": track(7, "Curtida", album=ALB)}], "next": None})
-        if url == f"{api}/tracks/TR":
-            return Resp(track(5, "Solo", album=ALB))
-        return Resp({"error": url}, 404)
+        routes = {
+            f"{API}/playlists/PL": lambda: Resp({"name": "Minha PL"}),
+            f"{API}/playlists/PL/items": self._items,
+            f"{API}/playlists/PL/items?offset=3": lambda: Resp(
+                {"items": [{"item": track(2, "Dois", album=ALB)}], "next": None}
+            ),
+            f"{API}/playlists/PL/tracks": lambda: Resp(
+                {"items": [{"track": track(1, "Velho", album=ALB)}], "next": None}
+            ),
+            f"{API}/albums/AL": lambda: Resp(
+                {**ALB, "tracks": {"items": [track(1, "Faixa1")], "next": f"{API}/albums/AL/p2"}}
+            ),
+            f"{API}/albums/AL/p2": lambda: Resp({"items": [track(2, "Faixa2")], "next": None}),
+            f"{API}/me/tracks": lambda: Resp(
+                {"items": [{"track": track(7, "Curtida", album=ALB)}], "next": None}
+            ),
+            f"{API}/tracks/TR": lambda: Resp(track(5, "Solo", album=ALB)),
+        }
+        return routes.get(url, lambda: Resp({"error": url}, 404))()
+
+    def _items(self):
+        if not self.new:
+            return Resp({"error": "nf"}, 404)
+        if not self.rate_limited:
+            self.rate_limited = True
+            return Resp({}, 429, {"Retry-After": "0"})
+        return Resp(
+            {
+                "items": [
+                    {"item": track(1, "Um", album=ALB)},
+                    {"item": None},
+                    {"item": {"type": "episode", "name": "podcast"}},
+                ],
+                "next": f"{API}/playlists/PL/items?offset=3",
+            }
+        )
 
 
-tmp = Path(tempfile.mkdtemp())
+@pytest.fixture
+def app_api(tmp_path):
+    http = FakeHTTP()
+    return s.SpotifyAPI("cid", "sec", session=http, cache_path=tmp_path / "t.json"), http
 
-# 1) modo app: client credentials, endpoint /items, paginação, 429, filtra episódio/None
-http = FakeHTTP()
-api = s.SpotifyAPI("cid", "sec", session=http, cache_path=tmp / "t.json")
-col = p.resolve("https://open.spotify.com/intl-pt/playlist/PL?si=x", api)
-assert col.name == "Minha PL" and [t.title for t in col.tracks] == ["Um", "Dois"], col
-t0 = col.tracks[0]
-assert t0.artists == ["Art A", "Art B"] and t0.album == "Disco" and t0.cover_url == "big"
-assert t0.isrc == "BR001" and t0.duration == 200 and t0.track_no == 1
-post = [c for c in http.calls if c[0] == "POST"]
-assert len(post) == 1 and post[0][2]["grant_type"] == "client_credentials" and post[0][3]["Authorization"].startswith("Basic ")
-print("app: playlist + paginação + 429 ok")
 
-# 2) fallback pro endpoint antigo /tracks
-api2 = s.SpotifyAPI("cid", "sec", session=FakeHTTP(new_items_endpoint=False), cache_path=tmp / "t2.json")
-assert [t.title for t in p.resolve("https://open.spotify.com/playlist/PL", api2).tracks] == ["Velho"]
-print("fallback /tracks ok")
+def test_app_mode_playlist_pagination_and_rate_limit(app_api):
+    api, http = app_api
+    col = resolve("https://open.spotify.com/intl-pt/playlist/PL?si=x", api)
+    assert col.name == "Minha PL" and [t.title for t in col.tracks] == ["Um", "Dois"]  # sem episódio/None
+    t0 = col.tracks[0]
+    assert t0.artists == ["Art A", "Art B"] and t0.album == "Disco" and t0.cover_url == "big"
+    assert t0.isrc == "BR001" and t0.duration == 200 and t0.track_no == 1
+    posts = [c for c in http.calls if c[0] == "POST"]
+    assert len(posts) == 1 and posts[0][2]["grant_type"] == "client_credentials"
+    assert posts[0][3]["Authorization"].startswith("Basic ")
 
-# 3) álbum (faixas sem album → herda do álbum) e faixa
-col = p.resolve("https://open.spotify.com/album/AL", api)
-assert [t.title for t in col.tracks] == ["Faixa1", "Faixa2"] and all(t.album == "Disco" and t.cover_url == "big" for t in col.tracks)
-assert p.resolve("https://open.spotify.com/track/TR", api).tracks[0].title == "Solo"
-print("álbum + faixa ok")
 
-# 4) curtidas sem login → erro claro; sem api → erro claro
-for a in (api, None):
-    try:
-        p.resolve("https://open.spotify.com/collection/tracks", a); raise AssertionError("devia falhar")
-    except (s.SpotifyError, ValueError) as e:
-        assert "login" in str(e)
-print("curtidas exigem login ok")
+def test_falls_back_to_old_tracks_endpoint(tmp_path):
+    api = s.SpotifyAPI(
+        "cid", "sec", session=FakeHTTP(new_items_endpoint=False), cache_path=tmp_path / "t.json"
+    )
+    assert [t.title for t in resolve("https://open.spotify.com/playlist/PL", api).tracks] == ["Velho"]
 
-# 5) from_env
-with mock.patch.dict("os.environ", {"SPOTIFY_CLIENT_ID": "", "SPOTIFY_CLIENT_SECRET": ""}, clear=False):
-    assert s.SpotifyAPI.from_env() is None
-with mock.patch.dict("os.environ", {"SPOTIFY_CLIENT_ID": "x", "SPOTIFY_CLIENT_SECRET": ""}):
-    assert s.SpotifyAPI.from_env() is None and s.SpotifyAPI.from_env(user_auth=True) is not None
-print("from_env ok")
 
-# 6) login PKCE de verdade: servidor de callback local + "navegador" simulado
-http3 = FakeHTTP()
-port = 18888
-api3 = s.SpotifyAPI("cid", None, user_auth=True, redirect_uri=f"http://127.0.0.1:{port}/callback",
-                    cache_path=tmp / "u.json", open_browser=False, session=http3)
-def fake_browser():
-    # espera o link ser impresso e "autoriza"
-    for _ in range(50):
-        time.sleep(0.1)
-        if printed:
-            q = urllib.parse.parse_qs(urllib.parse.urlparse(printed[0]).query)
-            assert q["code_challenge_method"] == ["S256"] and "user-library-read" in q["scope"][0]
-            urllib.request.urlopen(f"http://127.0.0.1:{port}/callback?code=ABC&state={q['state'][0]}").read()
-            return
-printed = []
-real_print = print
-def cap(*a, **k):
-    for x in a:
-        if isinstance(x, str) and "accounts.spotify.com/authorize" in x:
-            printed.append(x.split("\n")[-2] if "\n" in x else x)
-    real_print(*a, **k)
-th = threading.Thread(target=fake_browser); th.start()
-with mock.patch("builtins.print", cap):
-    col = p.resolve("liked", api3)
-th.join()
-assert col.name == "Músicas Curtidas" and col.tracks[0].title == "Curtida"
-tok_post = [c for c in http3.calls if c[0] == "POST"][0]
-assert tok_post[2]["grant_type"] == "authorization_code" and tok_post[2]["code"] == "ABC"
-assert tok_post[2]["client_id"] == "cid" and "code_verifier" in tok_post[2] and not tok_post[3]
-cached = json.loads((tmp / "u.json").read_text())
-assert cached["refresh_token"] == "ref"
-print("login PKCE + cache ok")
+def test_album_and_track(app_api):
+    api, _ = app_api
+    col = resolve("https://open.spotify.com/album/AL", api)
+    assert [t.title for t in col.tracks] == ["Faixa1", "Faixa2"]
+    assert all(t.album == "Disco" and t.cover_url == "big" for t in col.tracks)  # herdam do álbum
+    assert resolve("https://open.spotify.com/track/TR", api).tracks[0].title == "Solo"
 
-# 7) token vencido no cache → refresh sem abrir navegador
-cached["expires_at"] = 0; (tmp / "u.json").write_text(json.dumps(cached))
-http4 = FakeHTTP()
-api4 = s.SpotifyAPI("cid", None, user_auth=True, cache_path=tmp / "u.json", open_browser=False, session=http4)
-p.resolve("https://open.spotify.com/collection/tracks", api4)
-rp = [c for c in http4.calls if c[0] == "POST"][0]
-assert rp[2]["grant_type"] == "refresh_token" and rp[2]["refresh_token"] == "ref"
-assert json.loads((tmp / "u.json").read_text())["refresh_token"] == "ref"
-print("refresh ok")
 
-# 8) load_dotenv não sobrescreve env existente
-envf = tmp / ".env"; envf.write_text("# c\nPDL_A='1'\nPDL_B=2\n")
-with mock.patch.dict("os.environ", {"PDL_B": "keep"}):
-    import os
-    p.load_dotenv(envf); assert os.environ["PDL_A"] == "1" and os.environ["PDL_B"] == "keep"
-print("load_dotenv ok")
-print("ALL OK")
+@pytest.mark.parametrize("with_api", [True, False])
+def test_liked_requires_login(app_api, with_api):
+    api = app_api[0] if with_api else None
+    with pytest.raises((s.SpotifyError, ValueError), match="login"):
+        resolve("https://open.spotify.com/collection/tracks", api)
+
+
+def test_from_env():
+    with mock.patch.dict("os.environ", {"SPOTIFY_CLIENT_ID": "", "SPOTIFY_CLIENT_SECRET": ""}):
+        assert s.SpotifyAPI.from_env() is None
+    with mock.patch.dict("os.environ", {"SPOTIFY_CLIENT_ID": "x", "SPOTIFY_CLIENT_SECRET": ""}):
+        assert s.SpotifyAPI.from_env() is None  # modo app sem secret
+        assert s.SpotifyAPI.from_env(user_auth=True) is not None  # PKCE não precisa de secret
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def test_pkce_login_with_real_callback_then_refresh(tmp_path):
+    port = free_port()
+    http = FakeHTTP()
+    api = s.SpotifyAPI(
+        "cid",
+        None,
+        user_auth=True,
+        redirect_uri=f"http://127.0.0.1:{port}/callback",
+        cache_path=tmp_path / "u.json",
+        open_browser=False,
+        session=http,
+    )
+    printed: list[str] = []
+    real_print = print
+
+    def capture(*a, **k):
+        for x in a:
+            if isinstance(x, str) and "accounts.spotify.com/authorize" in x:
+                printed.append(next(line for line in x.splitlines() if "authorize" in line))
+        real_print(*a, **k)
+
+    def browser():  # espera o link aparecer e "autoriza"
+        for _ in range(100):
+            time.sleep(0.05)
+            if printed:
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(printed[0]).query)
+                assert q["code_challenge_method"] == ["S256"] and "user-library-read" in q["scope"][0]
+                urllib.request.urlopen(
+                    f"http://127.0.0.1:{port}/callback?code=ABC&state={q['state'][0]}"
+                ).read()
+                return
+
+    th = threading.Thread(target=browser)
+    th.start()
+    with mock.patch("builtins.print", capture):
+        col = resolve("liked", api)
+    th.join()
+    assert col.name == "Músicas Curtidas" and col.tracks[0].title == "Curtida"
+
+    post = next(c for c in http.calls if c[0] == "POST")
+    assert post[2]["grant_type"] == "authorization_code" and post[2]["code"] == "ABC"
+    assert post[2]["client_id"] == "cid" and "code_verifier" in post[2] and not post[3]  # sem secret
+    cached = json.loads((tmp_path / "u.json").read_text())
+    assert cached["refresh_token"] == "ref"
+
+    # token vencido no cache: renova pelo refresh, sem abrir navegador
+    cached["expires_at"] = 0
+    (tmp_path / "u.json").write_text(json.dumps(cached))
+    http2 = FakeHTTP()
+    api2 = s.SpotifyAPI(
+        "cid", None, user_auth=True, cache_path=tmp_path / "u.json", open_browser=False, session=http2
+    )
+    resolve("https://open.spotify.com/collection/tracks", api2)
+    refresh = next(c for c in http2.calls if c[0] == "POST")
+    assert refresh[2]["grant_type"] == "refresh_token" and refresh[2]["refresh_token"] == "ref"
+    assert json.loads((tmp_path / "u.json").read_text())["refresh_token"] == "ref"
+
+
+def test_default_cache_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("TRACKPORT_CACHE", str(tmp_path))
+    assert s.default_cache() == tmp_path / "spotify_token.json"

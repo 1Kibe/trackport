@@ -156,7 +156,10 @@ fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
   // (antes ficava redonda e virava um anel vazio com o disco de perfil)
   let squash = max(abs(cy * cos(params.tilt.y)), 0.04);
   let shadowDist = length((screen - vec2f(0.05, 0.09)) / vec2f(squash, 1.0)) - 0.98;
-  let shadow = exp(-max(shadowDist, 0.0) * 7.0) * 0.32 * smoothstep(-0.2, 0.02, shadowDist) * mix(0.35, 1.0, squash);
+  // some antes da borda do canvas: com ~7% de escuro sobrando, o quadrado do canvas aparecia
+  let edge = max(abs(uv.x - 0.5), abs(uv.y - 0.5)) * 2.0;
+  let shadow = exp(-max(shadowDist, 0.0) * 9.0) * 0.32 * smoothstep(-0.2, 0.02, shadowDist) * mix(0.35, 1.0, squash)
+    * (1.0 - smoothstep(0.78, 0.97, edge));
   // fora do disco e no furo: só a sombra (corta o shader inteiro em ~1/4 dos pixels)
   if (coverage <= 0.0) {
     return vec4f(0.0, 0.0, 0.0, shadow);

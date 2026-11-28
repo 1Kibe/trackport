@@ -114,7 +114,9 @@ vec4 lens(vec2 px, vec4 rect, float radius, bool inner) {
   float edge = 1.0 - smoothstep(0.0, (inner ? 0.137 : 0.22) * shortSide, depth);
   float amount = (edge * 0.022 + pow(edge, 10.0) * (inner ? 0.07 : 0.13)) * S.x;
   float centreBlend = smoothstep(0.15, 0.45, length(p / shortSide));
-  vec2 dir = cornerNormal(p, b, radius, normalize(p / shortSide + vec2(1e-6)));
+  vec2 q = abs(p) - b;
+  vec2 side = q.x > q.y ? vec2(sign(p.x), 0.0) : vec2(0.0, sign(p.y));
+  vec2 dir = cornerNormal(p, b, radius, side);
   return vec4(focus + (pd - focus) / (inner ? 1.05 : 1.12), dir * amount * centreBlend);
 }
 vec2 refracted(vec4 o) {

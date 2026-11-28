@@ -84,7 +84,11 @@ fn lens(px: vec2f, rect: vec4f, radius: f32, inner: bool) -> vec4f {
   let edge = 1.0 - smoothstep(0.0, bevel, depth);
   let amount = (edge * 0.022 + pow(edge, 10.0) * select(0.13, 0.07, inner)) * params.size.x;
   let centre_blend = smoothstep(0.15, 0.45, length(p / short));
-  let dir = corner_normal(p, b, radius, normalize(p / short + vec2f(1e-6)));
+  // nos lados retos, o desvio é perpendicular à borda mais próxima (a direção radial do liquidGL
+  // fica quase paralela à borda em painéis altos e esticaria o fundo em listras)
+  let q = abs(p) - b;
+  let side = select(vec2f(0.0, sign(p.y)), vec2f(sign(p.x), 0.0), q.x > q.y);
+  let dir = corner_normal(p, b, radius, side);
   return vec4f(focus + (pd - focus) / select(1.12, 1.05, inner), dir * amount * centre_blend);
 }
 

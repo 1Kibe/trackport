@@ -6,6 +6,9 @@ import { COVERS } from "./TrackList";
 import { Icon } from "./Icon";
 import { useMiniPlayer } from "./MiniPlayer";
 import { NowPlaying } from "./NowPlaying";
+import { NowSide } from "./NowSide";
+
+const SIDE_KEY = "trackport:side-card";
 import { QueuePanel, SleepMenu } from "./QueuePanel";
 
 function Cover({ id, hasCover }: { id: string; hasCover: boolean }) {
@@ -80,6 +83,35 @@ export function PlayerBar() {
   const p = usePlayer();
   const song = p.current;
   const [expanded, setExpanded] = useState(false);
+  const [lyricsFirst, setLyricsFirst] = useState(false);
+  const [side, setSide] = useState(() => {
+    try {
+      return localStorage.getItem(SIDE_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const showSide = (on: boolean) => {
+    setSide(on);
+    try {
+      localStorage.setItem(SIDE_KEY, on ? "1" : "0");
+    } catch {
+      /* sem armazenamento */
+    }
+  };
+  const open = (lyrics = false) => {
+    setLyricsFirst(lyrics);
+    setExpanded(true);
+  };
+  // o resto da tela abre espaço para o cartão lateral (styles.css)
+  useEffect(() => {
+    const root = document.documentElement;
+    if (song && side) root.dataset.side = "on";
+    else delete root.dataset.side;
+    return () => {
+      delete root.dataset.side;
+    };
+  }, [song, side]);
   const [queueOpen, setQueueOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
   const mini = useMiniPlayer();
@@ -95,7 +127,8 @@ export function PlayerBar() {
 
   return (
     <>
-      <NowPlaying open={expanded} onClose={() => setExpanded(false)} onMini={mini.supported ? openMini : undefined} />
+      <NowPlaying open={expanded} lyricsFirst={lyricsFirst} onClose={() => setExpanded(false)} onMini={mini.supported ? openMini : undefined} />
+      <AnimatePresence>{song && side && <NowSide key="side" onOpen={open} onClose={() => showSide(false)} />}</AnimatePresence>
       {mini.element}
       <QueuePanel open={queueOpen} onClose={() => setQueueOpen(false)} />
       <AnimatePresence>
@@ -109,12 +142,12 @@ export function PlayerBar() {
             exit={{ opacity: 0, y: 24 }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
           >
-            <button type="button" className="player-open" onClick={() => setExpanded(true)} aria-label="Abrir Tocando agora" title="Tocando agora">
+            <button type="button" className="player-open" onClick={() => open()} aria-label="Abrir Tocando agora" title="Tocando agora">
               <Cover id={song.id} hasCover={song.has_cover} />
             </button>
             <div className="player-main">
               <div className="player-top">
-                <button type="button" className="player-info player-open" onClick={() => setExpanded(true)} title="Tocando agora">
+                <button type="button" className="player-info player-open" onClick={() => open()} title="Tocando agora">
                   <span className="player-title">{song.title}</span>
                   <span className="player-artist muted small">
                     {p.error ? <span className="tone-danger">{p.error}</span> : song.artist || "Artista desconhecido"}
@@ -221,7 +254,12 @@ export function PlayerBar() {
                       <Icon name="pip" size={16} />
                     </button>
                   )}
-                  <button type="button" className="player-btn" aria-label="Abrir Tocando agora" title="Tocando agora" onClick={() => setExpanded(true)}>
+                  {!side && (
+                    <button type="button" className="player-btn side-toggle" aria-label="Mostrar o cartão lateral" title="Cartão Tocando agora" onClick={() => showSide(true)}>
+                      <Icon name="panel" size={16} />
+                    </button>
+                  )}
+                  <button type="button" className="player-btn" aria-label="Abrir Tocando agora" title="Tocando agora" onClick={() => open()}>
                     <Icon name="expand" size={16} />
                   </button>
                   <button type="button" className="player-btn" aria-label="Fechar o player" title="Fechar" onClick={p.close}>

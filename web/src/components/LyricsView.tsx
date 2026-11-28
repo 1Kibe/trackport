@@ -4,22 +4,14 @@ import { usePlayer, usePlayerTime } from "../player";
 import type { Lyrics } from "../types";
 import { Icon } from "./Icon";
 
-type State = { status: "loading" } | { status: "none"; message: string } | { status: "ok"; lyrics: Lyrics };
+export type LyricsState = { status: "loading" } | { status: "none"; message: string } | { status: "ok"; lyrics: Lyrics };
+type State = LyricsState;
 
 const cache = new Map<string, State>(); // letras já buscadas nesta sessão
 
-/**
- * Letra da música atual. Sincronizada (LRC): a linha da vez fica em destaque e a lista rola junto;
- * clicar numa linha pula para ela. A primeira busca usa o LRCLIB; depois a letra fica salva ao
- * lado do MP3 e funciona sem internet.
- */
-export function LyricsView({ compact = false }: { compact?: boolean }) {
-  const p = usePlayer();
-  const { time } = usePlayerTime();
-  const id = p.current?.id ?? "";
+/** Letra de uma música (busca uma vez por sessão; 404 fica guardado, erro de rede tenta de novo). */
+export function useLyrics(id: string): LyricsState {
   const [state, setState] = useState<State>(() => cache.get(id) ?? { status: "loading" });
-  const list = useRef<HTMLOListElement>(null);
-
   useEffect(() => {
     if (!id) return;
     const hit = cache.get(id);
@@ -36,26 +28,43 @@ export function LyricsView({ compact = false }: { compact?: boolean }) {
       .catch((e) => {
         const notFound = e instanceof ApiError && e.status === 404;
         const s: State = { status: "none", message: notFound ? "Letra não encontrada." : "Sem conexão com o serviço de letras." };
-        if (notFound) cache.set(id, s); // erro de rede tenta de novo na próxima vez
+        if (notFound) cache.set(id, s);
         if (alive) setState(s);
       });
     return () => {
       alive = false;
     };
   }, [id]);
+  return state;
+}
+
+/** Índice da linha que está tocando (letra sincronizada), ou -1. */
+export function activeLine(lines: Lyrics["lines"], time: number): number {
+  let at = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].time;
+    if (t === null) continue;
+    if (t <= time + 0.25) at = i;
+    else break;
+  }
+  return at;
+}
+
+/**
+ * Letra da música atual. Sincronizada (LRC): a linha da vez fica em destaque e a lista rola junto;
+ * clicar numa linha pula para ela. A primeira busca usa o LRCLIB; depois a letra fica salva ao
+ * lado do MP3 e funciona sem internet.
+ */
+export function LyricsView({ compact = false }: { compact?: boolean }) {
+  const p = usePlayer();
+  const { time } = usePlayerTime();
+  const id = p.current?.id ?? "";
+  const state = useLyrics(id);
+  const list = useRef<HTMLOListElement>(null);
 
   const lines = state.status === "ok" ? state.lyrics.lines : [];
   const synced = state.status === "ok" && state.lyrics.synced;
-  const active = useMemo(() => {
-    if (!synced) return -1;
-    let at = -1;
-    for (let i = 0; i < lines.length; i++) {
-      const t = lines[i].time;
-      if (t !== null && t <= time + 0.25) at = i;
-      else if (t !== null && t > time + 0.25) break;
-    }
-    return at;
-  }, [synced, lines, time]);
+  const active = useMemo(() => (synced ? activeLine(lines, time) : -1), [synced, lines, time]);
 
   // a linha da vez fica perto do meio da lista
   useEffect(() => {

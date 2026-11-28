@@ -16,7 +16,7 @@ export const colorsOf = (id: string): [string, string] => COVERS[parseInt(id.sli
 const glowCache = new Map<string, string>();
 
 /** Cor média da capa (para o brilho atrás dela). Sem capa, a primeira cor do gradiente. */
-function useCoverColor(song: LibrarySong | null): string {
+export function useCoverColor(song: LibrarySong | null): string {
   const fallback = song ? colorsOf(song.id)[0] : "#3a3f8f";
   const [color, setColor] = useState(() => (song && glowCache.get(song.id)) || fallback);
   useEffect(() => {
@@ -188,7 +188,7 @@ function Info({ lyrics }: { lyrics: boolean }) {
 }
 
 /** Tela "Tocando agora": capa com o CD, a música atual, letra e fila. */
-export function NowPlaying({ open, onClose, onMini }: { open: boolean; onClose: () => void; onMini?: () => void }) {
+export function NowPlaying({ open, onClose, onMini, lyricsFirst = false }: { open: boolean; onClose: () => void; onMini?: () => void; lyricsFirst?: boolean }) {
   const p = usePlayer();
   const lib = useLibrary();
   const [lyrics, setLyrics] = useState(false);
@@ -196,6 +196,10 @@ export function NowPlaying({ open, onClose, onMini }: { open: boolean; onClose: 
   const show = open && !!p.current;
   const fav = p.current ? lib.favorites.has(p.current.id) : false;
   const glow = useCoverColor(p.current);
+  // aberta pela prévia da letra (cartão lateral): já mostra a letra
+  useEffect(() => {
+    if (open) setLyrics(lyricsFirst);
+  }, [open, lyricsFirst]);
 
   // esconde o resto da interface (e tira os painéis dela do vidro do fundo)
   useEffect(() => {

@@ -2584,3 +2584,170 @@ button.lyrics-line:focus-visible {
     width: min(100%, 340px);
   }
 }
+
+/* ───────────── cartão "Tocando agora" na lateral direita ───────────── */
+.now-side,
+.side-toggle {
+  display: none;
+}
+@media (min-width: 1280px) {
+  :root[data-side] .now-side {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    bottom: 20px;
+    z-index: 22;
+    width: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px;
+    border-radius: 24px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  :root[data-side] .main {
+    margin-right: 320px;
+  }
+  :root[data-side] .player-bar,
+  :root[data-side] .control-bar {
+    right: 340px;
+  }
+  .side-toggle {
+    display: grid;
+  }
+}
+:root[data-nowplaying] .now-side,
+:root[data-mini] .now-side {
+  display: none !important;
+}
+.ns-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ns-context {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ns-cover {
+  width: 100%;
+  aspect-ratio: 1;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  cursor: pointer;
+  background: none;
+  box-shadow: 0 22px 44px -18px var(--glow, #000);
+}
+.ns-cover:focus-visible,
+.ns-lyrics:focus-visible,
+.ns-next-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ns-cover img,
+.ns-cover span {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+.ns-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ns-track-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ns-track-text > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ns-title {
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.ns-lyrics {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 0;
+  border-radius: 16px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  color: #fff;
+  background: color-mix(in oklab, var(--glow, #3a3f8f) 52%, #120d18);
+  transition: filter 0.2s;
+}
+.ns-lyrics:hover {
+  filter: brightness(1.08);
+}
+.ns-lyrics-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ns-lyrics-lines span {
+  display: block;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.22;
+  opacity: 0.55;
+  overflow-wrap: anywhere;
+}
+.ns-lyrics-lines span.is-now {
+  opacity: 1;
+}
+.ns-next {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ns-next-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--glass-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ns-next-row:hover {
+  background: var(--hi);
+}
+.ns-next-row img,
+.ns-next-row > span:first-child {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  flex: none;
+  object-fit: cover;
+}
+.ns-next-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ns-next-text > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

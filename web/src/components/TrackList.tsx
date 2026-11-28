@@ -133,7 +133,7 @@ export function TrackList({ tracks }: { tracks: TrackState[] }) {
               key={t.index}
               track={t}
               current={i !== undefined && player.current?.id === songs[i].id}
-              onPlay={i === undefined ? undefined : () => player.playList(songs, i)}
+              onPlay={i === undefined ? undefined : () => player.playList(songs, i, "Downloads")}
             />
           );
         })}

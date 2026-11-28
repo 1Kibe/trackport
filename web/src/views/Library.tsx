@@ -118,12 +118,12 @@ const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay,
   );
 });
 
-function SongList({ songs, extra }: { songs: LibrarySong[]; extra?: (s: LibrarySong) => string }) {
+function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s: LibrarySong) => string; context: string }) {
   const [shown, setShown] = useState(PAGE);
   const player = usePlayer();
   const lib = useLibrary();
   const menu = useSongMenu();
-  const playAt = useCallback((i: number) => player.playList(songs, i), [player.playList, songs]);
+  const playAt = useCallback((i: number) => player.playList(songs, i, context), [player.playList, songs, context]);
   useEffect(() => setShown(PAGE), [songs]);
   return (
     <>
@@ -230,6 +230,7 @@ export function Library({ local, onCreated }: Props) {
   }
 
   const total = data.songs.length;
+  const listName = open ? (isFav ? "Favoritas" : open) : tab === "todas" ? "Todas as músicas" : (TABS.find((t) => t.id === tab)?.label ?? "Biblioteca");
   const showing: Tab | "playlist" = open ? "playlist" : tab;
   const title = isFav ? "Favoritas" : playlist ? playlist.name : "Suas músicas";
   const subtitle = open
@@ -258,7 +259,7 @@ export function Library({ local, onCreated }: Props) {
         {total > 0 && (
           <div className="form-actions">
             {showing !== "playlists" && songs.length > 0 && (
-              <motion.button type="button" className="btn-primary compact" onClick={() => player.playList(songs, 0)} whileTap={{ scale: 0.97 }}>
+              <motion.button type="button" className="btn-primary compact" onClick={() => player.playList(songs, 0, listName)} whileTap={{ scale: 0.97 }}>
                 <Icon name="play" size={15} /> Tocar
               </motion.button>
             )}
@@ -378,7 +379,7 @@ export function Library({ local, onCreated }: Props) {
             ) : (
               <motion.section key={`list-${open ?? tab}`} className="panel glass pane job library-list" {...fade}>
                 {songs.length ? (
-                  <SongList songs={songs} extra={tab === "mais" && !open ? counts : undefined} />
+                  <SongList songs={songs} extra={tab === "mais" && !open ? counts : undefined} context={listName} />
                 ) : (
                   <p className="muted small library-none">{emptyText}</p>
                 )}

@@ -51,9 +51,11 @@ interface PlayerState {
   repeat: Repeat;
   sleep: Sleep;
   settings: PlayerSettings;
+  /** de onde a fila veio ("Favoritas", o nome da playlist…), para o cartão lateral */
+  context: string;
   /** equalizador, crossfade e volume igualado disponíveis (não no iPhone/iPad) */
   webAudio: boolean;
-  playList: (songs: LibrarySong[], index: number) => void;
+  playList: (songs: LibrarySong[], index: number, context?: string) => void;
   playNext: (song: LibrarySong) => void;
   addToQueue: (song: LibrarySong) => void;
   removeAt: (index: number) => void;
@@ -79,6 +81,7 @@ interface PlayerTime {
 }
 
 interface Session {
+  context?: string;
   queue: LibrarySong[];
   original: LibrarySong[];
   index: number;
@@ -147,6 +150,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [index, setIndex] = useState(() => session.current?.index ?? -1);
   const [shuffle, setShuffle] = useState(() => session.current?.shuffle ?? false);
   const [repeat, setRepeat] = useState<Repeat>(() => session.current?.repeat ?? "off");
+  const [context, setContext] = useState(() => session.current?.context ?? "");
   const [playing, setPlaying] = useState(false);
   const [volume, setVolumeState] = useState(savedVolume);
   const [error, setError] = useState("");
@@ -247,7 +251,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       return;
     }
     const write = () =>
-      save(SESSION_KEY, { queue, original, index, time: engine.current?.time ?? 0, shuffle, repeat } satisfies Session);
+      save(SESSION_KEY, { context, queue, original, index, time: engine.current?.time ?? 0, shuffle, repeat } satisfies Session);
     write();
     const id = window.setInterval(write, 5000);
     window.addEventListener("pagehide", write);
@@ -255,7 +259,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       window.clearInterval(id);
       window.removeEventListener("pagehide", write);
     };
-  }, [queue, original, index, shuffle, repeat, current]);
+  }, [context, queue, original, index, shuffle, repeat, current]);
 
   // conta como tocada depois de 30 s (ou metade de uma música curta)
   useEffect(() => {
@@ -289,8 +293,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const seek = useCallback((s: number) => engine.current?.seek(s), []);
 
   const playList = useCallback(
-    (songs: LibrarySong[], i: number) => {
+    (songs: LibrarySong[], i: number, from = "") => {
       autoplay.current = true;
+      setContext(from);
       setOriginal(songs);
       if (shuffle && songs.length > 1) {
         const first = songs[i];
@@ -532,6 +537,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       repeat,
       sleep,
       settings,
+      context,
       webAudio: engine.current?.webAudio ?? false,
       playList,
       playNext,
@@ -563,6 +569,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       repeat,
       sleep,
       settings,
+      context,
       playList,
       playNext,
       addToQueue,

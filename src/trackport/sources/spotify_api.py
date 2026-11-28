@@ -99,9 +99,12 @@ class SpotifyAPI:
         return tok
 
     def _save(self, tok: dict) -> None:
-        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-        self.cache_path.write_text(json.dumps(tok))
-        with contextlib.suppress(OSError):
+        """Grava o token já com permissão 600 (só o dono lê), sem janela em que fique aberto."""
+        self.cache_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(self.cache_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(tok, f)
+        with contextlib.suppress(OSError):  # arquivo antigo criado com outra permissão
             os.chmod(self.cache_path, 0o600)
 
     def _load(self) -> dict | None:

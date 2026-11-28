@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import socket
+import sys
 import threading
 import time
 import urllib.parse
@@ -205,6 +206,14 @@ def test_pkce_login_with_real_callback_then_refresh(tmp_path):
     refresh = next(c for c in http2.calls if c[0] == "POST")
     assert refresh[2]["grant_type"] == "refresh_token" and refresh[2]["refresh_token"] == "ref"
     assert json.loads((tmp_path / "u.json").read_text())["refresh_token"] == "ref"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="permissões POSIX")
+def test_token_file_is_private(tmp_path):
+    api = s.SpotifyAPI("cid", None, user_auth=True, cache_path=tmp_path / "sub" / "t.json")
+    api._save({"access_token": "x"})
+    assert (tmp_path / "sub" / "t.json").stat().st_mode & 0o777 == 0o600
+    assert json.loads((tmp_path / "sub" / "t.json").read_text()) == {"access_token": "x"}
 
 
 def test_default_cache_env(monkeypatch, tmp_path):

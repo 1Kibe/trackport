@@ -14,7 +14,7 @@ link ─► lista de faixas ─► busca no YouTube Music ─► yt-dlp ─► f
 
 | Origem | Como a lista é lida |
 |---|---|
-| Spotify (padrão) | Página pública `open.spotify.com/embed/...` (`__NEXT_DATA__`), sem chave de API. Limite de ~100 faixas, sem álbum |
+| Spotify (padrão) | Página pública `open.spotify.com/embed/...` (`__NEXT_DATA__`), sem chave de API. Limite de ~100 faixas, sem álbum; a capa de cada faixa vem do oEmbed público |
 | Spotify (API, opcional) | Spotify Web API: sem limite, com álbum/nº da faixa/ISRC. Com login: playlists privadas e Músicas Curtidas |
 | Deezer | API pública `api.deezer.com`, com paginação |
 | YouTube / YouTube Music | `yt-dlp` em modo flat |
@@ -39,10 +39,21 @@ As músicas ficam em `./musicas/<nome da playlist>/`.
 
 ### Local
 
-Precisa de Python 3.10+, `ffmpeg` no PATH e, de preferência, [Deno](https://deno.com) (o yt-dlp usa um runtime JS pra lidar com o YouTube).
+Precisa de Python 3.10+, `ffmpeg` no PATH e um runtime JS ([Deno](https://deno.com), Node ou Bun), que o yt-dlp usa pra lidar com o YouTube. O primeiro encontrado no PATH é usado, nessa ordem.
+
+Linux/macOS:
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python playlist_dl.py "<link>" -o Downloads -j 4
+```
+
+Windows (PowerShell):
+
+```powershell
+winget install Gyan.FFmpeg DenoLand.Deno
+py -3.12 -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python playlist_dl.py "<link>" -o Downloads -j 4
 ```

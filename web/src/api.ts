@@ -1,4 +1,14 @@
-import type { Health, Job, Library, PlaylistCheck, Settings, SpotifyStatus } from "./types";
+import type {
+  Health,
+  Job,
+  Library,
+  LibraryStats,
+  LoudnessStatus,
+  Lyrics,
+  PlaylistCheck,
+  Settings,
+  SpotifyStatus,
+} from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -45,6 +55,13 @@ export const api = {
     request<Settings>("/api/settings/youtube", { method: "PUT", body: JSON.stringify({ browser }) }),
   pickFolder: () => request<{ path: string | null }>("/api/settings/pick-folder", { method: "POST" }),
   library: () => request<Library>("/api/library"),
+  played: (id: string) => request<{ ok: boolean }>("/api/library/played", { method: "POST", body: JSON.stringify({ id }) }),
+  stats: () => request<LibraryStats>("/api/library/stats"),
+  favorite: (id: string, on: boolean) =>
+    request<{ favorites: string[] }>(`/api/library/favorites/${id}`, { method: on ? "PUT" : "DELETE" }),
+  lyrics: (id: string) => request<Lyrics>(`/api/library/lyrics/${id}`),
+  loudness: () => request<LoudnessStatus>("/api/library/loudness"),
+  analyzeLoudness: () => request<LoudnessStatus>("/api/library/loudness", { method: "POST" }),
   openLibrary: (playlist?: string) =>
     request<{ ok: boolean }>("/api/library/open", { method: "POST", body: JSON.stringify({ playlist: playlist ?? null }) }),
   spotify: () => request<SpotifyStatus>("/api/spotify"),

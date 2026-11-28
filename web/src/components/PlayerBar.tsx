@@ -5,6 +5,7 @@ import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { COVERS } from "./TrackList";
 import { Icon } from "./Icon";
 import { NowPlaying } from "./NowPlaying";
+import { QueuePanel, SleepMenu } from "./QueuePanel";
 
 function Cover({ id, hasCover }: { id: string; hasCover: boolean }) {
   const [broken, setBroken] = useState(false);
@@ -77,105 +78,147 @@ export function Progress() {
 export function PlayerBar() {
   const p = usePlayer();
   const song = p.current;
-  const [lastVolume, setLastVolume] = useState(p.volume || 0.9);
   const [expanded, setExpanded] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [sleepOpen, setSleepOpen] = useState(false);
   const muted = p.volume === 0;
+  const repeatLabel = p.repeat === "off" ? "Repetir: desligado" : p.repeat === "all" ? "Repetir: a fila" : "Repetir: esta música";
 
   return (
     <>
-    <NowPlaying open={expanded} onClose={() => setExpanded(false)} />
-    <AnimatePresence>
-      {song && (
-        <motion.section
-          key="player"
-          className="player-bar glass"
-          aria-label="Player"
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 24 }}
-          transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-        >
-          <button type="button" className="player-open" onClick={() => setExpanded(true)} aria-label="Abrir Tocando agora" title="Tocando agora">
-            <Cover id={song.id} hasCover={song.has_cover} />
-          </button>
-          <div className="player-main">
-            <div className="player-top">
-              <button type="button" className="player-info player-open" onClick={() => setExpanded(true)} title="Tocando agora">
-                <span className="player-title">{song.title}</span>
-                <span className="player-artist muted small">
-                  {p.error ? <span className="tone-danger">{p.error}</span> : song.artist || "Artista desconhecido"}
-                </span>
-              </button>
-              <div className="player-controls">
-                <motion.button
-                  type="button"
-                  className="player-btn"
-                  aria-label="Anterior"
-                  title="Anterior"
-                  onClick={p.prev}
-                  whileTap={{ scale: 0.9 }}
-                >
-                  <Icon name="skipBack" size={16} />
-                </motion.button>
-                <motion.button
-                  type="button"
-                  className="player-btn play-btn"
-                  aria-label={p.playing ? "Pausar" : "Tocar"}
-                  title={p.playing ? "Pausar (espaço)" : "Tocar (espaço)"}
-                  onClick={p.toggle}
-                  whileTap={{ scale: 0.92 }}
-                >
-                  <Icon name={p.playing ? "pause" : "play"} size={18} />
-                </motion.button>
-                <motion.button
-                  type="button"
-                  className="player-btn"
-                  aria-label="Próxima"
-                  title="Próxima"
-                  onClick={p.next}
-                  disabled={p.index >= p.queue.length - 1}
-                  whileTap={{ scale: 0.9 }}
-                >
-                  <Icon name="skipForward" size={16} />
-                </motion.button>
-              </div>
-              <div className="player-volume">
-                <button
-                  type="button"
-                  className="player-btn"
-                  aria-label={muted ? "Ativar som" : "Silenciar"}
-                  title={muted ? "Ativar som" : "Silenciar"}
-                  onClick={() => {
-                    if (muted) p.setVolume(lastVolume || 0.9);
-                    else {
-                      setLastVolume(p.volume);
-                      p.setVolume(0);
-                    }
-                  }}
-                >
-                  <Icon name={muted ? "volumeOff" : "volume"} size={17} />
+      <NowPlaying open={expanded} onClose={() => setExpanded(false)} />
+      <QueuePanel open={queueOpen} onClose={() => setQueueOpen(false)} />
+      <AnimatePresence>
+        {song && (
+          <motion.section
+            key="player"
+            className="player-bar glass"
+            aria-label="Player"
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 24 }}
+            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <button type="button" className="player-open" onClick={() => setExpanded(true)} aria-label="Abrir Tocando agora" title="Tocando agora">
+              <Cover id={song.id} hasCover={song.has_cover} />
+            </button>
+            <div className="player-main">
+              <div className="player-top">
+                <button type="button" className="player-info player-open" onClick={() => setExpanded(true)} title="Tocando agora">
+                  <span className="player-title">{song.title}</span>
+                  <span className="player-artist muted small">
+                    {p.error ? <span className="tone-danger">{p.error}</span> : song.artist || "Artista desconhecido"}
+                  </span>
                 </button>
-                <input
-                  type="range"
-                  className="player-range volume"
-                  min={0}
-                  max={1}
-                  step={0.02}
-                  value={p.volume}
-                  style={{ "--fill": `${p.volume * 100}%` } as React.CSSProperties}
-                  aria-label="Volume"
-                  onChange={(e) => p.setVolume(Number(e.target.value))}
-                />
+                <div className="player-controls">
+                  <button
+                    type="button"
+                    className={`player-btn player-extra ${p.shuffle ? "is-on" : ""}`}
+                    aria-label="Aleatório"
+                    aria-pressed={p.shuffle}
+                    title={p.shuffle ? "Aleatório: ligado" : "Aleatório: desligado"}
+                    onClick={p.toggleShuffle}
+                  >
+                    <Icon name="shuffle" size={16} />
+                  </button>
+                  <motion.button type="button" className="player-btn" aria-label="Anterior" title="Anterior (Shift+←)" onClick={p.prev} whileTap={{ scale: 0.9 }}>
+                    <Icon name="skipBack" size={16} />
+                  </motion.button>
+                  <motion.button
+                    type="button"
+                    className="player-btn play-btn"
+                    aria-label={p.playing ? "Pausar" : "Tocar"}
+                    title={p.playing ? "Pausar (espaço)" : "Tocar (espaço)"}
+                    onClick={p.toggle}
+                    whileTap={{ scale: 0.92 }}
+                  >
+                    <Icon name={p.playing ? "pause" : "play"} size={18} />
+                  </motion.button>
+                  <motion.button
+                    type="button"
+                    className="player-btn"
+                    aria-label="Próxima"
+                    title="Próxima (Shift+→)"
+                    onClick={p.next}
+                    disabled={p.index >= p.queue.length - 1 && p.repeat !== "all"}
+                    whileTap={{ scale: 0.9 }}
+                  >
+                    <Icon name="skipForward" size={16} />
+                  </motion.button>
+                  <button
+                    type="button"
+                    className={`player-btn player-extra ${p.repeat !== "off" ? "is-on" : ""}`}
+                    aria-label={repeatLabel}
+                    title={repeatLabel}
+                    onClick={p.cycleRepeat}
+                  >
+                    <Icon name={p.repeat === "one" ? "repeatOne" : "repeat"} size={16} />
+                  </button>
+                </div>
+                <div className="player-volume">
+                  <button
+                    type="button"
+                    className="player-btn"
+                    aria-label={muted ? "Ativar som" : "Silenciar"}
+                    title={muted ? "Ativar som (M)" : "Silenciar (M)"}
+                    onClick={p.toggleMute}
+                  >
+                    <Icon name={muted ? "volumeOff" : "volume"} size={17} />
+                  </button>
+                  <input
+                    type="range"
+                    className="player-range volume"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={p.volume}
+                    style={{ "--fill": `${p.volume * 100}%` } as React.CSSProperties}
+                    aria-label="Volume"
+                    onChange={(e) => p.setVolume(Number(e.target.value))}
+                  />
+                </div>
+                <div className="player-tools">
+                  <button type="button" className="player-btn player-extra" aria-label="Fila" title="Fila" onClick={() => setQueueOpen(true)}>
+                    <Icon name="queue" size={17} />
+                  </button>
+                  <div className="menu-anchor player-extra">
+                    <button
+                      type="button"
+                      className={`player-btn ${p.sleep ? "is-on" : ""}`}
+                      aria-label="Timer para dormir"
+                      aria-expanded={sleepOpen}
+                      title="Timer para dormir"
+                      onClick={() => setSleepOpen((o) => !o)}
+                    >
+                      <Icon name="timer" size={17} />
+                    </button>
+                    <AnimatePresence>
+                      {sleepOpen && (
+                        <motion.div
+                          className="menu-wrap"
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: 6 }}
+                          transition={{ duration: 0.15 }}
+                        >
+                          <SleepMenu onDone={() => setSleepOpen(false)} />
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                  <button type="button" className="player-btn" aria-label="Abrir Tocando agora" title="Tocando agora" onClick={() => setExpanded(true)}>
+                    <Icon name="expand" size={16} />
+                  </button>
+                  <button type="button" className="player-btn" aria-label="Fechar o player" title="Fechar" onClick={p.close}>
+                    <Icon name="close" size={16} />
+                  </button>
+                </div>
               </div>
-              <button type="button" className="player-btn" aria-label="Fechar o player" title="Fechar" onClick={p.close}>
-                <Icon name="close" size={16} />
-              </button>
+              <Progress key={song.id} />
             </div>
-            <Progress key={song.id} />
-          </div>
-        </motion.section>
-      )}
-    </AnimatePresence>
+          </motion.section>
+        )}
+      </AnimatePresence>
     </>
   );
 }

@@ -198,14 +198,21 @@ export function createCdPlayer(canvas: HTMLCanvasElement, opts: Options): CdPlay
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = env;
+  // ambiente mais fraco e girado: as luzes do "estúdio" não ficam bem atrás da câmera (de frente,
+  // o alumínio e o vidro refletiam tudo branco)
+  scene.environmentIntensity = 0.6;
+  scene.environmentRotation.set(0, Math.PI * 0.62, 0);
 
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
   camera.position.set(0, 0.05, 3.3);
   camera.lookAt(0, 0, 0);
 
-  const key = new THREE.DirectionalLight(0xffffff, 1.6);
-  key.position.set(1.5, 2.2, 2.5);
-  scene.add(key, new THREE.AmbientLight(0xffffff, 0.35));
+  // luz principal de cima e de lado, não de frente
+  const key = new THREE.DirectionalLight(0xffffff, 1.1);
+  key.position.set(2.6, 3.2, 0.9);
+  const rim = new THREE.DirectionalLight(0xb9c6ff, 0.5);
+  rim.position.set(-2.5, 1.2, -1.5);
+  scene.add(key, rim, new THREE.AmbientLight(0xffffff, 0.3));
 
   // tudo que balança fica neste grupo
   const rig = new THREE.Group();
@@ -217,13 +224,12 @@ export function createCdPlayer(canvas: HTMLCanvasElement, opts: Options): CdPlay
   const brushed = brushedTexture();
   brushed.repeat.set(1, 3);
   const aluminum = new THREE.MeshPhysicalMaterial({
-    color: 0xd6d9de,
+    color: 0xbfc4cc,
     metalness: 1,
-    roughness: 0.34,
+    roughness: 0.42,
     roughnessMap: brushed,
     map: brushed,
-    clearcoat: 0.3,
-    clearcoatRoughness: 0.4,
+    envMapIntensity: 0.85,
   });
   const body = new THREE.Mesh(new RoundedBoxGeometry(W, H, D, 6, 0.06), aluminum);
   device.add(body);
@@ -245,7 +251,7 @@ export function createCdPlayer(canvas: HTMLCanvasElement, opts: Options): CdPlay
   lcdTex.colorSpace = THREE.SRGBColorSpace;
   const lcd = new THREE.Mesh(
     new RoundedBoxGeometry(0.34, 0.15, 0.012, 3, 0.012),
-    new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: lcdTex, emissiveMap: lcdTex, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.15, clearcoat: 1 }),
+    new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: lcdTex, emissiveMap: lcdTex, emissive: 0xffffff, emissiveIntensity: 1, roughness: 0.3, clearcoat: 0.25 }),
   );
   lcd.position.set(-0.27, H / 2 - 0.16, D / 2 + 0.004);
   device.add(lcd);
@@ -295,12 +301,12 @@ export function createCdPlayer(canvas: HTMLCanvasElement, opts: Options): CdPlay
     new THREE.MeshPhysicalMaterial({
       map: tex,
       alphaTest: 0.5,
-      metalness: 0.85,
+      metalness: 0.3,
       roughness: 0.18,
-      iridescence: 1,
+      iridescence: 0.7,
       iridescenceIOR: 1.6,
       iridescenceThicknessRange: [200, 800],
-      clearcoat: 1,
+      clearcoat: 0.5,
       clearcoatRoughness: 0.08,
     });
   let discMat = makeDiscMat(discTexture(null, ["#3a3f8f", "#f2ae2a"]));
@@ -326,10 +332,11 @@ export function createCdPlayer(canvas: HTMLCanvasElement, opts: Options): CdPlay
     metalness: 0,
     roughness: 0.02,
     transparent: true,
-    opacity: 0.16,
-    clearcoat: 1,
+    opacity: 0.08,
+    clearcoat: 0.4,
     clearcoatRoughness: 0.02,
-    envMapIntensity: 1.6,
+    envMapIntensity: 0.7,
+    specularIntensity: 0.6,
     depthWrite: false,
   });
   const lid = new THREE.Mesh(new RoundedBoxGeometry(LID.w, LID.h, LID.t, 4, 0.05), glass);

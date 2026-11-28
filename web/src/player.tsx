@@ -1,13 +1,44 @@
-// Player rápido da Biblioteca: toca os MP3 do próprio computador (rota /api/library/audio, por id),
-// com fila na ordem da lista aberta, teclas de mídia e controles do sistema (Media Session).
+// Player do TrackPort: toca os MP3 do próprio computador (rota /api/library/audio, por id).
+// Fila editável (tocar a seguir, adicionar, reordenar, tirar), aleatório, repetir, continuar de onde
+// parou, timer para dormir, atalhos de teclado e controles do sistema (Media Session). O som passa
+// pelo motor em audio/engine.ts: volume igualado, equalizador e crossfade.
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { api } from "./api";
+import { AudioEngine, type Eq } from "./audio/engine";
 import type { LibrarySong } from "./types";
 
 const VOLUME_KEY = "trackport:volume";
+const SESSION_KEY = "trackport:session";
+const SETTINGS_KEY = "trackport:player-settings";
 const RESTART_AFTER = 3; // segundos: "anterior" depois disso volta ao começo da música
+const SLEEP_FADE = 8; // segundos de volume baixando antes do timer pausar
 
 export const audioUrl = (id: string) => `/api/library/audio/${id}`;
 export const coverUrl = (id: string) => `/api/library/cover/${id}`;
+
+export type Repeat = "off" | "all" | "one";
+export type Sleep = { kind: "minutes"; endsAt: number; minutes: number } | { kind: "track" } | null;
+
+export const EQ_PRESETS: Record<string, { label: string; eq: Eq }> = {
+  plano: { label: "Plano", eq: { bass: 0, mid: 0, treble: 0 } },
+  graves: { label: "Mais graves", eq: { bass: 6, mid: 0, treble: -1 } },
+  vocal: { label: "Vozes", eq: { bass: -2, mid: 4, treble: 1 } },
+  agudos: { label: "Mais agudos", eq: { bass: -1, mid: 0, treble: 5 } },
+  rock: { label: "Rock", eq: { bass: 4, mid: -2, treble: 3 } },
+  eletronica: { label: "Eletrônica", eq: { bass: 6, mid: 1, treble: 4 } },
+};
+
+export interface PlayerSettings {
+  /** segundos de transição entre músicas (0: sem crossfade, só sem pausa) */
+  crossfade: number;
+  normalize: boolean;
+  eqPreset: string; // chave de EQ_PRESETS ou "manual"
+  eq: Eq;
+  /** a seda do fundo reage à música */
+  reactive: boolean;
+}
+
+const DEFAULT_SETTINGS: PlayerSettings = { crossfade: 0, normalize: true, eqPreset: "plano", eq: EQ_PRESETS.plano.eq, reactive: true };
 
 interface PlayerState {
   queue: LibrarySong[];
@@ -16,12 +47,29 @@ interface PlayerState {
   playing: boolean;
   volume: number;
   error: string;
+  shuffle: boolean;
+  repeat: Repeat;
+  sleep: Sleep;
+  settings: PlayerSettings;
+  /** equalizador, crossfade e volume igualado disponíveis (não no iPhone/iPad) */
+  webAudio: boolean;
   playList: (songs: LibrarySong[], index: number) => void;
+  playNext: (song: LibrarySong) => void;
+  addToQueue: (song: LibrarySong) => void;
+  removeAt: (index: number) => void;
+  move: (from: number, to: number) => void;
+  jumpTo: (index: number) => void;
   toggle: () => void;
   next: () => void;
   prev: () => void;
   seek: (seconds: number) => void;
   setVolume: (v: number) => void;
+  toggleMute: () => void;
+  toggleShuffle: () => void;
+  cycleRepeat: () => void;
+  setSleep: (sleep: number | "track" | null) => void;
+  setSettings: (patch: Partial<PlayerSettings>) => void;
+  analyser: () => AnalyserNode | null;
   close: () => void;
 }
 
@@ -30,125 +78,349 @@ interface PlayerTime {
   duration: number;
 }
 
+interface Session {
+  queue: LibrarySong[];
+  original: LibrarySong[];
+  index: number;
+  time: number;
+  shuffle: boolean;
+  repeat: Repeat;
+}
+
 const Player = createContext<PlayerState | null>(null);
 // o tempo muda várias vezes por segundo: fica num contexto à parte para não redesenhar a lista
 const Time = createContext<PlayerTime>({ time: 0, duration: 0 });
 
+function load<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? { ...fallback, ...JSON.parse(raw) } : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function save(key: string, value: unknown) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* sem armazenamento: só não fica salvo */
+  }
+}
+
 function savedVolume(): number {
   try {
     const v = Number(localStorage.getItem(VOLUME_KEY));
-    return Number.isFinite(v) && v > 0 && v <= 1 ? v : 0.9;
+    return Number.isFinite(v) && v >= 0 && v <= 1 && localStorage.getItem(VOLUME_KEY) !== null ? v : 0.9;
   } catch {
     return 0.9;
   }
 }
 
-export function PlayerProvider({ children }: { children: ReactNode }) {
-  const audio = useRef<HTMLAudioElement | null>(null);
-  if (!audio.current && typeof Audio !== "undefined") {
-    audio.current = new Audio();
-    audio.current.preload = "metadata";
+/** Embaralha (Fisher-Yates) sem mexer no original. */
+export function shuffled<T>(items: T[]): T[] {
+  const out = items.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
   }
-  const [queue, setQueue] = useState<LibrarySong[]>([]);
-  const [index, setIndex] = useState(-1);
+  return out;
+}
+
+/** Próximo índice da fila, ou -1 no fim (com "repetir tudo", volta ao começo). */
+export function nextIndex(index: number, length: number, repeat: Repeat): number {
+  if (index + 1 < length) return index + 1;
+  return repeat === "all" && length > 0 ? 0 : -1;
+}
+
+function isTyping(el: EventTarget | null): boolean {
+  const e = el as HTMLElement | null;
+  if (!e) return false;
+  return e.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(e.tagName) || e.getAttribute("role") === "slider";
+}
+
+export function PlayerProvider({ children }: { children: ReactNode }) {
+  const session = useRef<Session | null>(load<Session | null>(SESSION_KEY, null));
+  const [queue, setQueue] = useState<LibrarySong[]>(() => session.current?.queue ?? []);
+  const [original, setOriginal] = useState<LibrarySong[]>(() => session.current?.original ?? session.current?.queue ?? []);
+  const [index, setIndex] = useState(() => session.current?.index ?? -1);
+  const [shuffle, setShuffle] = useState(() => session.current?.shuffle ?? false);
+  const [repeat, setRepeat] = useState<Repeat>(() => session.current?.repeat ?? "off");
   const [playing, setPlaying] = useState(false);
   const [volume, setVolumeState] = useState(savedVolume);
   const [error, setError] = useState("");
-  const [time, setTime] = useState({ time: 0, duration: 0 });
+  const [time, setTime] = useState({ time: session.current?.time ?? 0, duration: 0 });
+  const [sleep, setSleepState] = useState<Sleep>(null);
+  const [settings, setSettingsState] = useState<PlayerSettings>(() => load(SETTINGS_KEY, DEFAULT_SETTINGS));
   const current = index >= 0 ? (queue[index] ?? null) : null;
+  const lastVolume = useRef(volume || 0.9);
+  const autoplay = useRef(false); // a música restaurada ao abrir começa pausada
+  const counted = useRef(""); // id da música já contada como tocada
+  const sleepTimer = useRef(0);
+
+  // estado atual para os eventos do motor (que não podem depender de closures velhas)
+  const live = useRef({ queue, index, repeat, sleep });
+  live.current = { queue, index, repeat, sleep };
+
+  const engine = useRef<AudioEngine | null>(null);
+  if (!engine.current && typeof Audio !== "undefined") {
+    engine.current = new AudioEngine({
+      time: (t, d) => setTime({ time: t, duration: d }),
+      playing: setPlaying,
+      error: setError,
+      ended: () => {
+        const { queue: q, index: i, repeat: r, sleep: s } = live.current;
+        if (s?.kind === "track") {
+          setSleepState(null);
+          return;
+        }
+        const n = nextIndex(i, q.length, r);
+        if (r === "one" || n === i) {
+          engine.current?.seek(0);
+          void engine.current?.play();
+        } else if (n >= 0) {
+          autoplay.current = true;
+          setIndex(n);
+        }
+      },
+      advanced: () => {
+        const { queue: q, index: i, repeat: r } = live.current;
+        const n = nextIndex(i, q.length, r);
+        if (n >= 0) setIndex(n);
+      },
+    });
+  }
+  useEffect(() => () => engine.current?.dispose(), []);
 
   // troca de música
   useEffect(() => {
-    const a = audio.current;
-    if (!a) return;
+    const e = engine.current;
+    if (!e) return;
     if (!current) {
-      a.pause();
-      a.removeAttribute("src");
-      a.load();
+      e.stop();
       return;
     }
-    a.src = audioUrl(current.id);
     setError("");
-    setTime({ time: 0, duration: current.duration || 0 });
-    a.play().catch(() => setPlaying(false)); // autoplay bloqueado: fica pausado, o usuário aperta play
+    const startAt = autoplay.current ? 0 : (session.current?.time ?? 0);
+    setTime({ time: startAt, duration: current.duration || 0 });
+    e.load(audioUrl(current.id), current.gain ?? null, current.peak ?? null, autoplay.current, startAt);
+    autoplay.current = true;
+    session.current = null;
   }, [current]);
 
+  // a próxima já fica pronta (troca sem pausa ou com crossfade)
   useEffect(() => {
-    if (audio.current) audio.current.volume = volume;
+    const e = engine.current;
+    if (!e) return;
+    const n = nextIndex(index, queue.length, repeat);
+    const song = n >= 0 && n !== index && repeat !== "one" && sleep?.kind !== "track" ? queue[n] : null;
+    e.preload(song ? audioUrl(song.id) : null, song?.gain ?? null, song?.peak ?? null);
+  }, [queue, index, repeat, sleep]);
+
+  // preferências de som
+  useEffect(() => {
+    const e = engine.current;
+    if (!e) return;
+    e.setCrossfade(settings.crossfade);
+    e.setNormalize(settings.normalize);
+    e.setEq(settings.eq);
+    save(SETTINGS_KEY, settings);
+  }, [settings]);
+
+  useEffect(() => {
+    engine.current?.setVolume(volume);
     try {
       localStorage.setItem(VOLUME_KEY, String(volume));
     } catch {
-      /* sem armazenamento: o volume só não fica salvo */
+      /* sem armazenamento */
     }
   }, [volume]);
 
-  const next = useCallback(() => {
-    setIndex((i) => (i >= 0 && i + 1 < queue.length ? i + 1 : i));
-  }, [queue.length]);
-
-  const prev = useCallback(() => {
-    const a = audio.current;
-    if (a && a.currentTime > RESTART_AFTER) {
-      a.currentTime = 0;
+  // continuar de onde parou: fila, posição e modos ficam salvos neste aparelho
+  useEffect(() => {
+    if (!current) {
+      save(SESSION_KEY, null);
       return;
     }
-    setIndex((i) => (i > 0 ? i - 1 : i));
-  }, []);
+    const write = () =>
+      save(SESSION_KEY, { queue, original, index, time: engine.current?.time ?? 0, shuffle, repeat } satisfies Session);
+    write();
+    const id = window.setInterval(write, 5000);
+    window.addEventListener("pagehide", write);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("pagehide", write);
+    };
+  }, [queue, original, index, shuffle, repeat, current]);
 
-  const toggle = useCallback(() => {
-    const a = audio.current;
-    if (!a || !a.src) return;
-    if (a.paused) a.play().catch(() => setPlaying(false));
-    else a.pause();
-  }, []);
+  // conta como tocada depois de 30 s (ou metade de uma música curta)
+  useEffect(() => {
+    if (!current || counted.current === current.id) return;
+    const need = Math.min(30, (time.duration || current.duration || 60) / 2);
+    if (time.time >= need) {
+      counted.current = current.id;
+      api.played(current.id).catch(() => undefined);
+    }
+  }, [current, time]);
 
-  const seek = useCallback((seconds: number) => {
-    const a = audio.current;
-    if (a && Number.isFinite(seconds)) a.currentTime = Math.max(0, Math.min(seconds, a.duration || seconds));
-  }, []);
+  const next = useCallback(() => {
+    const n = nextIndex(index, queue.length, repeat);
+    if (n >= 0 && n !== index) {
+      autoplay.current = true;
+      setIndex(n);
+    }
+  }, [index, queue.length, repeat]);
 
-  const playList = useCallback((songs: LibrarySong[], i: number) => {
-    setQueue(songs);
+  const prev = useCallback(() => {
+    const e = engine.current;
+    if (e && e.time > RESTART_AFTER) {
+      e.seek(0);
+      return;
+    }
+    autoplay.current = true;
+    setIndex((i) => (i > 0 ? i - 1 : repeat === "all" ? queue.length - 1 : 0));
+  }, [repeat, queue.length]);
+
+  const toggle = useCallback(() => engine.current?.toggle(), []);
+  const seek = useCallback((s: number) => engine.current?.seek(s), []);
+
+  const playList = useCallback(
+    (songs: LibrarySong[], i: number) => {
+      autoplay.current = true;
+      setOriginal(songs);
+      if (shuffle && songs.length > 1) {
+        const first = songs[i];
+        setQueue([first, ...shuffled(songs.filter((_, k) => k !== i))]);
+        setIndex(0);
+      } else {
+        setQueue(songs);
+        setIndex(i);
+      }
+      void engine.current?.play(); // destrava o áudio no gesto do usuário
+    },
+    [shuffle],
+  );
+
+  const playNext = useCallback(
+    (song: LibrarySong) => {
+      if (index < 0) return playList([song], 0);
+      setQueue((q) => [...q.slice(0, index + 1), song, ...q.slice(index + 1)]);
+      setOriginal((o) => {
+        const at = current ? o.findIndex((s) => s.id === current.id) : -1;
+        return [...o.slice(0, at + 1), song, ...o.slice(at + 1)];
+      });
+    },
+    [index, current, playList],
+  );
+
+  const addToQueue = useCallback(
+    (song: LibrarySong) => {
+      if (index < 0) return playList([song], 0);
+      setQueue((q) => [...q, song]);
+      setOriginal((o) => [...o, song]);
+    },
+    [index, playList],
+  );
+
+  const removeAt = useCallback(
+    (i: number) => {
+      if (i === index) return; // a que está tocando não sai da fila (use próxima)
+      const song = queue[i];
+      setQueue((q) => q.filter((_, k) => k !== i));
+      if (i < index) setIndex((x) => x - 1);
+      if (song) {
+        setOriginal((o) => {
+          const at = o.findIndex((s) => s.id === song.id);
+          return at < 0 ? o : [...o.slice(0, at), ...o.slice(at + 1)];
+        });
+      }
+    },
+    [index, queue],
+  );
+
+  const move = useCallback(
+    (from: number, to: number) => {
+      if (from === to) return;
+      setQueue((q) => {
+        const out = q.slice();
+        const [item] = out.splice(from, 1);
+        out.splice(to, 0, item);
+        return out;
+      });
+      setIndex((i) => {
+        if (i === from) return to;
+        if (from < i && to >= i) return i - 1;
+        if (from > i && to <= i) return i + 1;
+        return i;
+      });
+    },
+    [],
+  );
+
+  const jumpTo = useCallback((i: number) => {
+    autoplay.current = true;
     setIndex(i);
   }, []);
 
-  const close = useCallback(() => {
-    setQueue([]);
-    setIndex(-1);
-    setPlaying(false);
+  const setVolume = useCallback((v: number) => {
+    const clamped = Math.max(0, Math.min(1, v));
+    if (clamped > 0) lastVolume.current = clamped;
+    setVolumeState(clamped);
   }, []);
 
-  // eventos do <audio>
-  useEffect(() => {
-    const a = audio.current;
-    if (!a) return;
-    const onTime = () => setTime({ time: a.currentTime, duration: Number.isFinite(a.duration) ? a.duration : 0 });
-    const onPlay = () => setPlaying(true);
-    const onPause = () => setPlaying(false);
-    const onEnded = () => {
-      setPlaying(false);
-      setIndex((i) => (i + 1 < queue.length ? i + 1 : i));
-    };
-    const onError = () => {
-      if (!a.getAttribute("src")) return;
-      setPlaying(false);
-      setError("Não consegui tocar este arquivo.");
-    };
-    a.addEventListener("timeupdate", onTime);
-    a.addEventListener("durationchange", onTime);
-    a.addEventListener("play", onPlay);
-    a.addEventListener("pause", onPause);
-    a.addEventListener("ended", onEnded);
-    a.addEventListener("error", onError);
-    return () => {
-      a.removeEventListener("timeupdate", onTime);
-      a.removeEventListener("durationchange", onTime);
-      a.removeEventListener("play", onPlay);
-      a.removeEventListener("pause", onPause);
-      a.removeEventListener("ended", onEnded);
-      a.removeEventListener("error", onError);
-    };
-  }, [queue.length]);
+  const toggleMute = useCallback(() => {
+    setVolumeState((v) => (v === 0 ? lastVolume.current || 0.9 : 0));
+  }, []);
+
+  const toggleShuffle = useCallback(() => {
+    setShuffle((on) => {
+      if (!on) {
+        // liga: a atual continua, o resto embaralha
+        setOriginal(queue);
+        if (current) {
+          setQueue([current, ...shuffled(queue.filter((_, k) => k !== index))]);
+          setIndex(0);
+        }
+      } else {
+        // desliga: volta a ordem original, na posição da atual
+        setQueue(original);
+        if (current) setIndex(Math.max(0, original.findIndex((s) => s.id === current.id)));
+      }
+      return !on;
+    });
+  }, [queue, original, current, index]);
+
+  const cycleRepeat = useCallback(() => setRepeat((r) => (r === "off" ? "all" : r === "all" ? "one" : "off")), []);
+
+  const setSleep = useCallback((value: number | "track" | null) => {
+    window.clearTimeout(sleepTimer.current);
+    if (value === null) return setSleepState(null);
+    if (value === "track") return setSleepState({ kind: "track" });
+    const endsAt = Date.now() + value * 60_000;
+    setSleepState({ kind: "minutes", endsAt, minutes: value });
+    sleepTimer.current = window.setTimeout(
+      () => {
+        engine.current?.fadeOut(SLEEP_FADE, () => {
+          engine.current?.pause();
+          setSleepState(null);
+        });
+      },
+      Math.max(0, value * 60_000 - SLEEP_FADE * 1000),
+    );
+  }, []);
+  useEffect(() => () => window.clearTimeout(sleepTimer.current), []);
+
+  const setSettings = useCallback((patch: Partial<PlayerSettings>) => setSettingsState((s) => ({ ...s, ...patch })), []);
+
+  const close = useCallback(() => {
+    engine.current?.stop();
+    setQueue([]);
+    setOriginal([]);
+    setIndex(-1);
+    setPlaying(false);
+    setSleep(null);
+  }, [setSleep]);
 
   // controles do sistema: teclas de mídia, central de mídia do Windows, tela bloqueada do celular
   useEffect(() => {
@@ -165,13 +437,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       artwork: current.has_cover ? [{ src: coverUrl(current.id), sizes: "640x640", type: "image/jpeg" }] : [],
     });
     const handlers: [MediaSessionAction, MediaSessionActionHandler | null][] = [
-      ["play", () => audio.current?.play().catch(() => undefined)],
-      ["pause", () => audio.current?.pause()],
+      ["play", () => void engine.current?.play()],
+      ["pause", () => engine.current?.pause()],
+      ["stop", () => engine.current?.pause()],
       ["previoustrack", prev],
       ["nexttrack", next],
       ["seekto", (d) => d.seekTime !== undefined && seek(d.seekTime)],
-      ["seekbackward", (d) => seek((audio.current?.currentTime ?? 0) - (d.seekOffset ?? 10))],
-      ["seekforward", (d) => seek((audio.current?.currentTime ?? 0) + (d.seekOffset ?? 10))],
+      ["seekbackward", (d) => seek((engine.current?.time ?? 0) - (d.seekOffset ?? 10))],
+      ["seekforward", (d) => seek((engine.current?.time ?? 0) + (d.seekOffset ?? 10))],
     ];
     for (const [action, fn] of handlers) {
       try {
@@ -195,18 +468,30 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
   }, [current, playing, time]);
 
-  // espaço pausa e continua (fora de campos de texto e botões, que já usam o espaço)
+  // atalhos: espaço pausa; ← → 5 s; Shift+← → troca de música; ↑ ↓ volume; M silencia
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || !current || e.repeat) return;
-      const el = e.target as HTMLElement | null;
-      if (el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(el.tagName))) return;
-      e.preventDefault();
-      toggle();
+      if (!current || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      const onButton = (e.target as HTMLElement | null)?.tagName === "BUTTON";
+      if (e.code === "Space") {
+        if (onButton || e.repeat) return; // o botão em foco já usa o espaço
+        e.preventDefault();
+        toggle();
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        const dir = e.key === "ArrowLeft" ? -1 : 1;
+        if (e.shiftKey) (dir < 0 ? prev : next)();
+        else seek((engine.current?.time ?? 0) + dir * 5);
+      } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        e.preventDefault();
+        setVolume(volume + (e.key === "ArrowUp" ? 0.05 : -0.05));
+      } else if (e.key === "m" || e.key === "M") {
+        toggleMute();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, toggle]);
+  }, [current, toggle, prev, next, seek, setVolume, toggleMute, volume]);
 
   // a barra do player ocupa o rodapé: o resto da tela abre espaço para ela (styles.css)
   useEffect(() => {
@@ -218,6 +503,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     };
   }, [current]);
 
+  const analyser = useCallback(() => engine.current?.analyser() ?? null, []);
+
   const state = useMemo<PlayerState>(
     () => ({
       queue,
@@ -226,15 +513,60 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       playing,
       volume,
       error,
+      shuffle,
+      repeat,
+      sleep,
+      settings,
+      webAudio: engine.current?.webAudio ?? false,
       playList,
+      playNext,
+      addToQueue,
+      removeAt,
+      move,
+      jumpTo,
       toggle,
       next,
       prev,
       seek,
-      setVolume: (v) => setVolumeState(Math.max(0, Math.min(1, v))),
+      setVolume,
+      toggleMute,
+      toggleShuffle,
+      cycleRepeat,
+      setSleep,
+      setSettings,
+      analyser,
       close,
     }),
-    [queue, index, current, playing, volume, error, playList, toggle, next, prev, seek, close],
+    [
+      queue,
+      index,
+      current,
+      playing,
+      volume,
+      error,
+      shuffle,
+      repeat,
+      sleep,
+      settings,
+      playList,
+      playNext,
+      addToQueue,
+      removeAt,
+      move,
+      jumpTo,
+      toggle,
+      next,
+      prev,
+      seek,
+      setVolume,
+      toggleMute,
+      toggleShuffle,
+      cycleRepeat,
+      setSleep,
+      setSettings,
+      analyser,
+      close,
+    ],
   );
 
   return (

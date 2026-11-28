@@ -2076,3 +2076,190 @@ h2 {
     transition-duration: 0.15s;
   }
 }
+
+/* ───────────── player: modos, fila e timer ───────────── */
+.player-bar {
+  max-width: 960px;
+}
+.player-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.player-btn.is-on {
+  color: var(--accent-text);
+  position: relative;
+}
+.player-btn.is-on::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.player-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.menu-anchor {
+  position: relative;
+}
+.menu-wrap {
+  position: absolute;
+  right: -8px;
+  bottom: calc(100% + 12px);
+  z-index: 5;
+}
+.menu-pop {
+  width: 250px;
+  padding: 14px;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.menu-pop p {
+  margin: 0;
+}
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.menu-chip {
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+  background: var(--glass-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.menu-chip:hover {
+  border-color: var(--accent);
+}
+.menu-chip:last-child {
+  grid-column: span 3;
+}
+@media (max-width: 860px) {
+  .player-extra {
+    display: none;
+  }
+}
+
+.queue-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+  background: rgba(3, 4, 20, 0.35);
+}
+.queue-panel {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  width: min(420px, calc(100% - 32px));
+  border-radius: 24px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.queue-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.queue-head h2 {
+  margin: 2px 0 0;
+  font-size: 22px;
+}
+.queue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.queue-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 14px;
+  background: transparent;
+  touch-action: pan-y;
+  user-select: none;
+}
+.queue-item.is-current {
+  background: var(--glass-2);
+}
+.queue-item.is-played {
+  opacity: 0.55;
+}
+.queue-grip {
+  width: 18px;
+  text-align: center;
+  cursor: grab;
+  letter-spacing: -2px;
+  touch-action: none;
+}
+.queue-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: 0;
+  padding: 4px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 10px;
+}
+.queue-main:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.queue-cover {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  flex: none;
+  object-fit: cover;
+}
+.queue-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.queue-text > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.queue-title {
+  font-weight: 500;
+}
+.queue-item.is-current .queue-title {
+  color: var(--accent-text);
+}
+.queue-remove {
+  width: 30px;
+  height: 30px;
+  opacity: 0.6;
+}
+.queue-remove:hover {
+  opacity: 1;
+}

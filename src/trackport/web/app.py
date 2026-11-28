@@ -21,6 +21,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlparse
 
+import requests
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -31,6 +32,10 @@ from trackport import __version__, ytdlp
 from trackport.jobs import JobManager
 from trackport.models import Collection
 from trackport.sources import resolve
+from trackport.sources.spotify_api import SpotifyError
+from trackport.spotify_settings import SpotifySettings
+
+SPOTIFY_AUTHORIZE = "https://accounts.spotify.com/authorize?"
 
 STATIC_DIR = Path(__file__).parent / "static"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -44,6 +49,11 @@ KEEPALIVE_SECONDS = 15
 
 class LinkIn(BaseModel):
     link: str = Field(min_length=1, max_length=2048)
+
+
+class SpotifyCredentialsIn(BaseModel):
+    client_id: str = Field(min_length=1, max_length=64)
+    client_secret: str = Field(default="", max_length=64)
 
 
 def sse(event: str, data: dict) -> str:
@@ -89,6 +99,7 @@ def create_app(
     local: bool = True,
     static_dir: Path | None = STATIC_DIR,
     resolver=resolve,
+    spotify: SpotifySettings | None = None,
 ) -> FastAPI:
     app = FastAPI(title="TrackPort", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.manager = manager
@@ -189,6 +200,66 @@ def create_app(
             raise HTTPException(404, "pasta não encontrada")
         _open_folder(folder)
         return {"ok": True}
+
+    # ───────────── Spotify: credenciais e login, configurados pela interface ─────────────
+    # Tudo que grava ou usa a credencial só vale com o TrackPort neste computador: na rede, outra
+    # pessoa poderia trocar as credenciais ou entrar com a conta dela. O segredo nunca é devolvido.
+
+    def spotify_settings(write: bool = False) -> SpotifySettings:
+        if spotify is None:
+            raise HTTPException(503, "configuração do Spotify desligada (--no-spotify-api)")
+        if write and not local:
+            raise HTTPException(403, "disponível só quando o TrackPort roda neste computador")
+        return spotify
+
+    def spotify_changed() -> None:
+        assert spotify is not None
+        manager.spotify_api = spotify.build()
+        manager.publish("spotify", spotify.status())
+
+    @app.get("/api/spotify")
+    def spotify_status() -> dict:
+        return spotify_settings().status()
+
+    @app.put("/api/spotify/credentials")
+    def spotify_save(body: SpotifyCredentialsIn) -> dict:
+        s = spotify_settings(write=True)
+        try:
+            s.save(body.client_id, body.client_secret)
+        except (ValueError, SpotifyError) as e:
+            raise HTTPException(400, str(e)) from None
+        except requests.RequestException:
+            raise HTTPException(502, "sem resposta do Spotify para conferir as credenciais") from None
+        spotify_changed()
+        return s.status()
+
+    @app.delete("/api/spotify/credentials")
+    def spotify_clear() -> dict:
+        s = spotify_settings(write=True)
+        s.clear()
+        spotify_changed()
+        return s.status()
+
+    @app.post("/api/spotify/login")
+    def spotify_login() -> dict:
+        s = spotify_settings(write=True)
+        try:
+            url = s.start_login(on_done=spotify_changed)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        except SpotifyError as e:
+            raise HTTPException(502, str(e)) from None
+        if not url.startswith(SPOTIFY_AUTHORIZE):
+            raise HTTPException(502, "endereço de login inesperado")
+        manager.publish("spotify", s.status())
+        return {"url": url}
+
+    @app.delete("/api/spotify/login")
+    def spotify_logout() -> dict:
+        s = spotify_settings(write=True)
+        s.logout()
+        spotify_changed()
+        return s.status()
 
     @app.get("/api/events")
     async def events(request: Request) -> StreamingResponse:

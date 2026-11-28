@@ -58,6 +58,7 @@ def serve(
     bitrate: str = "0",
     workers: int = 4,
     spotify_api=None,
+    spotify=None,
     allow_hosts: list[str] | None = None,
 ) -> int:
     import uvicorn
@@ -77,7 +78,7 @@ def serve(
         print("  Interface não compilada: instale o Node.js 20+ ou rode `npm ci && npm run build` em web/.")
     port = pick_port(host, port)
     manager = JobManager(out, bitrate=bitrate, workers=workers, spotify_api=spotify_api)
-    app = create_app(manager, allowed_hosts=hosts, local=local)
+    app = create_app(manager, allowed_hosts=hosts, local=local, spotify=spotify)
 
     shown = "127.0.0.1" if local else host
     url = f"http://{shown}:{port}"

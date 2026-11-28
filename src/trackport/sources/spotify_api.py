@@ -56,6 +56,29 @@ def default_cache() -> Path:
     return Path(base) / "spotify_token.json"
 
 
+def write_private_json(path: Path, data: dict) -> None:
+    """Grava já com permissão 600 (só o dono lê), sem janela em que o arquivo fique aberto."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    with contextlib.suppress(OSError):  # arquivo antigo criado com outra permissão
+        os.chmod(path, 0o600)
+
+
+def check_credentials(client_id: str, client_secret: str, session: requests.Session | None = None) -> None:
+    """Confere com o Spotify se o Client ID e o Client Secret valem (pede um token de app)."""
+    basic = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
+    r = (session or requests).post(
+        f"{ACCOUNTS}/api/token",
+        data={"grant_type": "client_credentials"},
+        headers={"Authorization": f"Basic {basic}"},
+        timeout=20,
+    )
+    if r.status_code != 200:
+        raise SpotifyError("o Spotify recusou o Client ID ou o Client Secret")
+
+
 class SpotifyAPI:
     def __init__(
         self,
@@ -68,6 +91,7 @@ class SpotifyAPI:
         open_browser: bool = True,
         bind_host: str = "127.0.0.1",
         session: requests.Session | None = None,
+        interactive: bool = True,
     ):
         if not client_id:
             raise SpotifyError("SPOTIFY_CLIENT_ID não definido")
@@ -81,6 +105,8 @@ class SpotifyAPI:
         self.open_browser = open_browser
         self.bind_host = bind_host
         self.http = session or requests.Session()
+        # False no servidor da interface: sem sessão válida, avisa em vez de abrir o login e travar
+        self.interactive = interactive
         self._tok: dict | None = None
 
     @classmethod
@@ -110,13 +136,7 @@ class SpotifyAPI:
         return tok
 
     def _save(self, tok: dict) -> None:
-        """Grava o token já com permissão 600 (só o dono lê), sem janela em que fique aberto."""
-        self.cache_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        fd = os.open(self.cache_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(tok, f)
-        with contextlib.suppress(OSError):  # arquivo antigo criado com outra permissão
-            os.chmod(self.cache_path, 0o600)
+        write_private_json(self.cache_path, tok)
 
     def _load(self) -> dict | None:
         try:
@@ -138,12 +158,15 @@ class SpotifyAPI:
             new.setdefault("refresh_token", tok["refresh_token"])
             self._tok = new
             self._save(new)
+        elif not self.interactive:
+            raise SpotifyError("a sessão do Spotify expirou: entre de novo em Configurações")
         else:
             self._tok = self.login()
         return self._tok["access_token"]
 
-    def login(self) -> dict:
-        """Authorization Code + PKCE. Abre o navegador e espera o callback."""
+    def login(self, on_url=None) -> dict:
+        """Authorization Code + PKCE. Abre o navegador (ou entrega a URL para on_url, no caso da
+        interface) e espera o callback."""
         verifier = secrets.token_urlsafe(64)[:128]
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         state = secrets.token_urlsafe(16)
@@ -158,7 +181,7 @@ class SpotifyAPI:
                 "code_challenge": challenge,
             }
         )
-        code = self._wait_for_code(url, state)
+        code = self._wait_for_code(url, state, on_url=on_url)
         tok = self._token_post(
             {
                 "grant_type": "authorization_code",
@@ -170,7 +193,7 @@ class SpotifyAPI:
         self._save(tok)
         return tok
 
-    def _wait_for_code(self, url: str, state: str, timeout: int = 300) -> str:
+    def _wait_for_code(self, url: str, state: str, timeout: int = 300, on_url=None) -> str:
         parsed = urllib.parse.urlparse(self.redirect_uri)
         result: dict = {}
 
@@ -190,7 +213,7 @@ class SpotifyAPI:
                     (
                         "<h2>Pronto! Pode fechar esta aba.</h2>"
                         if ok
-                        else "<h2>Falhou. Volte ao terminal.</h2>"
+                        else "<h2>Falhou. Volte ao TrackPort e tente de novo.</h2>"
                     ).encode()
                 )
 
@@ -200,9 +223,12 @@ class SpotifyAPI:
         srv = _CallbackServer((self.bind_host, parsed.port or 80), Handler)
         th = threading.Thread(target=srv.serve_forever, daemon=True)
         th.start()
-        print("\nAbra este link para autorizar o Spotify:\n" + url + "\n")
-        if self.open_browser:
-            webbrowser.open(url)
+        if on_url:
+            on_url(url)
+        else:
+            print("\nAbra este link para autorizar o Spotify:\n" + url + "\n")
+            if self.open_browser:
+                webbrowser.open(url)
         t0 = time.time()
         try:
             while "code" not in result and "error" not in result and time.time() - t0 < timeout:

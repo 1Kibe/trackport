@@ -186,6 +186,10 @@ class JobManager:
             with contextlib.suppress(Exception):  # um ouvinte com problema não derruba o download
                 listener(event, data)
 
+    def publish(self, event: str, data: dict) -> None:
+        """Publica um evento que não é de download (ex.: mudou a configuração do Spotify)."""
+        self._emit(event, data)
+
     def _emit_job(self, job: Job, tracks: bool = False) -> None:
         with self._lock:
             data = job.to_dict(tracks=tracks)

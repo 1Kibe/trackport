@@ -70,7 +70,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp = ap.add_argument_group(
         "Spotify API (opcional)",
         "Sem isso, o Spotify é lido pela página embed pública (até ~100 faixas, sem álbum). "
-        "Configure SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET (variável de ambiente ou arquivo .env).",
+        "Configure em Configurações, na interface, ou por SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET "
+        "(variável de ambiente ou arquivo .env).",
     )
     sp.add_argument(
         "--spotify-api",
@@ -94,14 +95,22 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
     load_dotenv()
-    spotify_api = None
-    if not args.no_spotify_api:
-        from trackport.sources.spotify_api import SpotifyAPI
+    from trackport.spotify_settings import SpotifySettings
 
-        spotify_api = SpotifyAPI.from_env(user_auth=args.spotify_login, open_browser=not args.no_browser)
+    spotify = None if args.no_spotify_api else SpotifySettings()
+    spotify_api = None
+    if spotify:
+        # na interface, sem sessão válida o servidor avisa em vez de abrir o login e esperar
+        # (o login é feito pela tela de Configurações); com --spotify-login, faz como no terminal
+        spotify_api = spotify.build(
+            user_auth=True if args.spotify_login else None,
+            open_browser=not args.no_browser,
+            interactive=bool(args.links) or args.spotify_login,
+        )
         if (args.spotify_api or args.spotify_login) and not spotify_api:
             need = "SPOTIFY_CLIENT_ID" + ("" if args.spotify_login else " e SPOTIFY_CLIENT_SECRET")
-            print(f"Credenciais do Spotify ausentes: defina {need} (veja .env.example).", file=sys.stderr)
+            msg = f"Credenciais do Spotify ausentes: configure na interface ou defina {need}"
+            print(f"{msg} (veja .env.example).", file=sys.stderr)
             return 2
 
     if not args.links:
@@ -119,6 +128,7 @@ def main(argv: list[str] | None = None) -> int:
             bitrate=args.bitrate,
             workers=args.jobs,
             spotify_api=spotify_api,
+            spotify=spotify,
             allow_hosts=args.allow_host,
         )
 

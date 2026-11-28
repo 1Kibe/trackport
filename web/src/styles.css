@@ -196,6 +196,17 @@ h2 {
 }
 
 /* ───────────── fundo e vidro ───────────── */
+/* Enquanto o fundo com o vidro não desenhou o primeiro quadro (reveal.ts), só a cor de fundo
+   aparece; depois a interface inteira surge de uma vez, já pronta. */
+#root {
+  transition: opacity 0.5s ease;
+}
+:root[data-loading] #root {
+  opacity: 0;
+}
+:root[data-loading] body {
+  background: var(--bg);
+}
 .silk {
   position: fixed;
   inset: 0;
@@ -1073,6 +1084,7 @@ h2 {
 /* Movimento reduzido em camadas: some o que desloca, ficam fades curtos, cor, foco e
    indicadores de progresso (spinner e pulso desaceleram, mas continuam informando). */
 @media (prefers-reduced-motion: reduce) {
+  #root,
   .silk {
     transition: opacity 0.2s ease;
   }

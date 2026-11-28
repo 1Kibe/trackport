@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isRevealed, reveal } from "../reveal";
 import type { Theme } from "../theme";
 import { createFluid } from "./fluid";
 import { collectPanes, createScene, type Renderer, resetPaneCache } from "./scene";
@@ -35,7 +36,8 @@ export function SilkBackground({ theme }: { theme: Theme }) {
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || mode === "css") return;
+    if (mode === "css") return reveal(); // sem WebGPU nem WebGL: não há o que esperar
+    if (!canvas) return;
     const root = document.documentElement;
     const scene = createScene();
     scene.light = lightTarget.current;
@@ -131,7 +133,15 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       requestAnimationFrame(() => {
         if (stopped) return;
         canvas.dataset.ready = "true";
-        glassTimer = window.setTimeout(() => (root.dataset.glass = "gpu"), motion.matches ? 200 : 600);
+        if (isRevealed()) {
+          // a interface já apareceu com o vidro do CSS (a GPU demorou): ele só sai depois que o
+          // canvas terminar de aparecer
+          glassTimer = window.setTimeout(() => (root.dataset.glass = "gpu"), motion.matches ? 200 : 600);
+        } else {
+          // primeira carga: tudo aparece de uma vez, já com o vidro líquido
+          root.dataset.glass = "gpu";
+          reveal();
+        }
       });
     })();
 

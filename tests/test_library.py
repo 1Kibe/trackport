@@ -589,3 +589,38 @@ def test_proxy_sees_the_network_view(tmp_path):
     assert s["output_dir"] == "musicas" and not s["output_editable"] and not s["can_pick_folder"]
     assert not s["youtube"]["editable"]
     assert c.get("/api/library", headers=proxy).json()["root"] == "musicas"
+
+
+def test_jobs_hide_server_paths_from_outside(tmp_path):
+    for local, headers in ((False, {}), (True, {"x-forwarded-for": "203.0.113.5"})):
+        c, m = client(tmp_path / str(local), local=local)
+        job = c.post("/api/jobs", json={"link": "x"}, headers=headers).json()
+        assert job["outdir"] in ("", "Minha Lista")
+        assert m.wait(job["id"], 5)
+        for snap in (
+            c.get(f"/api/jobs/{job['id']}", headers=headers).json(),
+            c.get("/api/jobs", headers=headers).json()[0],
+        ):
+            assert snap["outdir"] == "Minha Lista"
+            files = [t["file"] for t in snap.get("tracks", [])]
+            assert all("/" not in f and "\\" not in f for f in files)
+        # neste computador continua o caminho completo (abrir pasta, título com o caminho)
+        if local:
+            assert Path(c.get(f"/api/jobs/{job['id']}").json()["outdir"]).is_absolute()
+
+
+def test_outside_event_strips_paths(tmp_path):
+    root = tmp_path / "musicas"
+    track = {"index": 0, "file": str(root / "Lista" / "A - B.mp3"), "error": f"falhou em {root / 'Lista'}"}
+    ev = web.outside_event("track", {"job_id": "1", "track": track, "summary": {}, "status": "running"}, root)
+    assert ev["track"]["file"] == "A - B.mp3" and str(tmp_path) not in ev["track"]["error"]
+    job = {
+        "id": "1",
+        "outdir": str(root / "Lista"),
+        "error": f"sem espaço em {Path.home() / 'x'}",
+        "tracks": [track],
+    }
+    snap = web.outside_event("snapshot", {"jobs": [job]}, root)["jobs"][0]
+    assert snap["outdir"] == "Lista" and snap["error"].startswith("sem espaço em ~")
+    assert snap["tracks"][0]["file"] == "A - B.mp3"
+    assert web.outside_event("removed", {"id": "1"}, root) == {"id": "1"}

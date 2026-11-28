@@ -91,6 +91,47 @@ def sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
+# ───────────── visão de fora deste computador ─────────────
+# Na rede ou por um proxy, a API não mostra caminhos do servidor (revelam o usuário do sistema e
+# as pastas): só o nome da pasta da playlist e o nome de cada arquivo.
+
+
+def _clean_text(text: str, root: Path) -> str:
+    for full in {str(root), str(root.resolve())}:
+        text = text.replace(full, root.name)
+    return text.replace(str(Path.home()), "~")
+
+
+def _outside_track(track: dict, root: Path) -> dict:
+    return {
+        **track,
+        "file": Path(track["file"]).name if track.get("file") else "",
+        "error": _clean_text(track.get("error") or "", root),
+    }
+
+
+def outside_job(job: dict, root: Path) -> dict:
+    out = {
+        **job,
+        "outdir": Path(job["outdir"]).name if job.get("outdir") else "",
+        "error": _clean_text(job.get("error") or "", root),
+    }
+    if "tracks" in job:
+        out["tracks"] = [_outside_track(t, root) for t in job["tracks"]]
+    return out
+
+
+def outside_event(event: str, data: dict, root: Path) -> dict:
+    """O evento como um cliente de fora deste computador deve recebê-lo."""
+    if event == "job":
+        return outside_job(data, root)
+    if event == "track":
+        return {**data, "track": _outside_track(data["track"], root)}
+    if event == "snapshot":
+        return {**data, "jobs": [outside_job(j, root) for j in data.get("jobs", [])]}
+    return data
+
+
 def collection_preview(col: Collection) -> dict:
     return {
         "name": col.name,
@@ -153,10 +194,13 @@ def create_app(
         response.headers.setdefault("Content-Security-Policy", CSP)
         return response
 
-    def job_or_404(job_id: str) -> dict:
+    def job_or_404(job_id: str, request: Request | None = None) -> dict:
+        """request: quem pediu; de fora deste computador, sem os caminhos do servidor."""
         snap = manager.snapshot(job_id)
         if not snap:
             raise HTTPException(404, "job não encontrado")
+        if request is not None and not from_here(request):
+            return outside_job(snap, Path(manager.out_root))
         return snap
 
     @app.get("/api/health")
@@ -310,8 +354,11 @@ def create_app(
         return collection_preview(col)
 
     @app.get("/api/jobs")
-    def list_jobs() -> list[dict]:
-        return manager.list_jobs()
+    def list_jobs(request: Request) -> list[dict]:
+        jobs = manager.list_jobs()
+        if from_here(request):
+            return jobs
+        return [outside_job(j, Path(manager.out_root)) for j in jobs]
 
     # lista lida pela conferência, reaproveitada pelo download logo em seguida (não lê duas vezes)
     # chave (link, com sessão): uma lista lida com a sessão do navegador não serve a pedido de fora
@@ -331,7 +378,7 @@ def create_app(
             remove_missing=body.remove_missing,
             session=session,
         )
-        return job_or_404(job.id)
+        return job_or_404(job.id, request)
 
     @app.post("/api/playlists/check")
     def check_playlist(body: CheckIn, request: Request) -> dict:
@@ -374,22 +421,22 @@ def create_app(
         }
 
     @app.get("/api/jobs/{job_id}")
-    def get_job(job_id: str) -> dict:
-        return job_or_404(job_id)
+    def get_job(job_id: str, request: Request) -> dict:
+        return job_or_404(job_id, request)
 
     @app.post("/api/jobs/{job_id}/pause")
-    def pause(job_id: str) -> dict:
+    def pause(job_id: str, request: Request) -> dict:
         job_or_404(job_id)
         if not manager.pause(job_id):
             raise HTTPException(409, "o job não está baixando")
-        return job_or_404(job_id)
+        return job_or_404(job_id, request)
 
     @app.post("/api/jobs/{job_id}/resume")
-    def resume(job_id: str) -> dict:
+    def resume(job_id: str, request: Request) -> dict:
         job_or_404(job_id)
         if not manager.resume(job_id):
             raise HTTPException(409, "o job não está pausado")
-        return job_or_404(job_id)
+        return job_or_404(job_id, request)
 
     @app.post("/api/jobs/{job_id}/cancel")
     def cancel(job_id: str) -> dict:
@@ -491,18 +538,23 @@ def create_app(
             loop.call_soon_threadsafe(push, (event, data))
 
         unsubscribe = manager.subscribe(listener)
+        here = from_here(request)
+
+        def view(event: str, data: dict) -> dict:
+            return data if here else outside_event(event, data, Path(manager.out_root))
 
         async def stream():
             try:
                 yield "retry: 2000\n\n"
-                yield sse("snapshot", {"jobs": [manager.snapshot(j["id"]) for j in manager.list_jobs()]})
+                snapshot = {"jobs": [manager.snapshot(j["id"]) for j in manager.list_jobs()]}
+                yield sse("snapshot", view("snapshot", snapshot))
                 while not await request.is_disconnected():
                     try:
                         event, data = await asyncio.wait_for(queue.get(), timeout=KEEPALIVE_SECONDS)
                     except asyncio.TimeoutError:
                         yield ": keep-alive\n\n"
                         continue
-                    yield sse(event, data)
+                    yield sse(event, view(event, data))
             finally:
                 unsubscribe()
 

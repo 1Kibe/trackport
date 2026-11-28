@@ -28,7 +28,8 @@ Qualquer pessoa pode usar: basta clonar o repositório e rodar um comando, no Wi
 - **Sem chave de API** para começar. A API oficial do Spotify é opcional e libera playlists privadas, Músicas Curtidas e playlists com mais de 100 faixas.
 - **Escolha cuidadosa da faixa**: compara duração, artista e título, e evita versões ao vivo, covers, karaokê, remix, 8D, slowed e afins quando a original não é uma delas. Se não achar a música certa, avisa em vez de baixar outra.
 - **Tags completas** (ID3 v2.3): título, artistas, álbum, nº da faixa, ISRC e capa em alta resolução.
-- **Downloads em paralelo**, uma pasta por playlist, e arquivos já baixados são pulados.
+- **Biblioteca organizada**: uma pasta com todas as músicas e uma pasta por playlist (com lista `.m3u8` na ordem certa), sem ocupar espaço duas vezes. Na interface, a tela Biblioteca mostra todas as músicas e cada playlist, com busca.
+- **Downloads em paralelo**, e faixas que você já tem são reaproveitadas, mesmo vindas de outra playlist.
 - **Roda local**, inclusive em Docker.
 
 ## Começo rápido
@@ -70,7 +71,15 @@ cd trackport
 uv run trackport
 ```
 
-A interface abre no navegador. Na primeira vez o uv baixa o Python certo e as dependências e a interface é compilada (cerca de um minuto); depois é instantâneo. As músicas ficam em `Downloads/<nome da playlist>/`.
+A interface abre no navegador. Na primeira vez o uv baixa o Python certo e as dependências e a interface é compilada (cerca de um minuto); depois é instantâneo. As músicas ficam na pasta Músicas do seu sistema, em `TrackPort/` (dá para trocar em Configurações):
+
+```
+Músicas/TrackPort/
+  Todas as músicas/     ← cada faixa, uma vez só
+  Minha playlist/       ← as faixas da playlist + Minha playlist.m3u8
+```
+
+Cada playlist recebe um link físico (hardlink) para os arquivos de "Todas as músicas": eles aparecem como arquivos normais nas duas pastas, mas o espaço em disco conta uma vez só. Se o link não for possível (outro disco, pendrive), o arquivo é copiado.
 
 Prefere o terminal? Passe o link direto: `uv run trackport "https://open.spotify.com/playlist/..."`.
 
@@ -78,7 +87,7 @@ Prefere o terminal? Passe o link direto: `uv run trackport "https://open.spotify
 
 ### Interface
 
-`uv run trackport` sem link sobe o TrackPort em `http://127.0.0.1:8765` (só este computador acessa) e abre o navegador. Cole o link, acompanhe cada faixa em tempo real, pause, continue ou cancele, e abra a pasta quando terminar. `Ctrl+C` no terminal encerra.
+`uv run trackport` sem link sobe o TrackPort em `http://127.0.0.1:8765` (só este computador acessa) e abre o navegador. Cole o link, acompanhe cada faixa em tempo real, pause, continue ou cancele, e abra a pasta quando terminar. Na **Biblioteca** ficam todas as suas músicas e cada playlist, com capa e busca; em **Configurações** você escolhe a pasta das músicas (o botão "Escolher…" abre o seletor de pastas do sistema) e conecta o Spotify. `Ctrl+C` no terminal encerra.
 
 No Chrome ou no Edge, use **Instalar app** na barra de endereço: o TrackPort ganha ícone no menu Iniciar, no Dock ou no lançador e abre em janela própria (o servidor precisa estar rodando).
 
@@ -99,7 +108,7 @@ uv run trackport <link> [<link> ...] [opções]
 
 | Opção | Padrão | Descrição |
 |---|---|---|
-| `-o`, `--out` | `Downloads` | pasta de saída |
+| `-o`, `--out` | `Músicas/TrackPort` | pasta das músicas (sem `-o`, vale a escolhida na interface); com `-o`, a interface não troca a pasta |
 | `-j`, `--jobs` | `4` | downloads em paralelo |
 | `--bitrate` | `0` | `0` = MP3 VBR V0 (~245 kbps, recomendado) ou `128`/`192`/`256`/`320` CBR |
 | `--list` | — | só lista as faixas, sem baixar |
@@ -133,7 +142,7 @@ docker compose run --rm trackport "https://open.spotify.com/playlist/..."
 docker compose run --rm trackport --list "https://www.deezer.com/br/playlist/..."
 ```
 
-As músicas ficam em `./musicas/<nome da playlist>/`.
+As músicas ficam em `./musicas/`, com `Todas as músicas/` e uma pasta por playlist.
 
 ## Spotify API (opcional)
 
@@ -226,13 +235,13 @@ Veja o [guia de contribuição](CONTRIBUTING.md) e o [histórico de mudanças](C
 - [x] **Interface visual**: app web local, instalável como app (PWA) no Windows, macOS e Linux, que abre com um único comando
 - [x] Progresso por faixa em tempo real, pausar, continuar e cancelar pela interface
 - [x] Credenciais e login do Spotify pela interface
-- [ ] Pasta, formato e downloads em paralelo editáveis pela interface
+- [x] Pasta das músicas pela interface, biblioteca com todas as músicas e listas `.m3u8` por playlist
+- [ ] Formato e downloads em paralelo editáveis pela interface
 - [ ] Interface pelo Docker Compose (hoje a imagem roda a linha de comando)
 - [ ] Executáveis prontos para Windows, macOS e Linux, sem precisar instalar Python
 - [ ] Usar o ISRC para melhorar a escolha da faixa
 - [ ] Cache de busca, para não procurar a mesma faixa de novo
 - [ ] Opção de manter o áudio original (Opus/M4A) sem recodificar
-- [ ] Exportar `.m3u` por playlist
 
 ## Aviso legal
 

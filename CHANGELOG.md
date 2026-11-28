@@ -16,6 +16,14 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Vidro líquido nos painéis da interface, com a lente do liquidGL (MIT): o miolo amplia o fundo, a borda refrata com separação de cores (no estilo da demo chromatic-aberration), o vidro é limpo, sem fosco, e painéis dentro de painéis (campo de link, cartão do menu, item ativo) refratam o vidro de fora. Perto do ponteiro, o vidro escorrega alguns pixels com o movimento e volta devagar (desligado com movimento reduzido). Desenhado no mesmo shader do fundo (WebGPU, com versão em WebGL). `?render=webgl` ou `?render=css` na URL força um modo.
 - Configuração da API do Spotify pela interface: passo a passo, Client ID e Client Secret conferidos com o Spotify antes de salvar e botão para entrar com a conta (Curtidas e playlists privadas). As credenciais ficam num arquivo do usuário e valem também na linha de comando.
 - Capas das faixas do Spotify aparecem na interface logo que a lista é lida, não só depois do download.
+- Biblioteca: as músicas ficam por padrão na pasta Músicas do sistema, em `TrackPort/` (Windows, macOS e Linux), com `Todas as músicas/` guardando cada faixa uma vez e uma pasta por playlist com links físicos para ela (cópia se o link não for possível) e uma lista `.m3u8` na ordem da playlist. Faixas repetidas entre playlists não são baixadas de novo, e pastas de playlist antigas entram em "Todas as músicas" sozinhas.
+- Tela Biblioteca na interface: todas as músicas e cada playlist, com capa, busca e botão para abrir a pasta.
+- Pasta das músicas configurável em Configurações, com o seletor de pastas do sistema; `-o` na linha de comando continua valendo para aquela execução.
+
+### Alterado
+
+- A pasta padrão deixou de ser `./Downloads` e passou a ser `Músicas/TrackPort`.
+- Vários artistas ficam separados por ", " na tag de artista (antes, "/").
 - A interface aparece de uma vez quando o fundo com o vidro está pronto.
 - API local (FastAPI) com eventos em tempo real (SSE), usada pela interface.
 - Opções `--host`, `--port`, `--no-open` e `--allow-host` para a interface.

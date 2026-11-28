@@ -137,6 +137,23 @@ export function nextIndex(index: number, length: number, repeat: Repeat): number
   return repeat === "all" && length > 0 ? 0 : -1;
 }
 
+/**
+ * O que o "anterior" faz: depois de 3 s volta ao começo; senão vai para a de trás na fila; no
+ * começo da fila volta para o que tocava antes desta lista (com o aleatório, a música clicada é
+ * a primeira da fila embaralhada); sem nada antes, dá a volta com repetir tudo ou recomeça.
+ */
+export type PrevStep = { kind: "restart" } | { kind: "index"; index: number } | { kind: "history" };
+
+export function prevStep(time: number, index: number, length: number, repeat: Repeat, hasHistory: boolean): PrevStep {
+  if (time > RESTART_AFTER) return { kind: "restart" };
+  if (index > 0) return { kind: "index", index: index - 1 };
+  if (hasHistory) return { kind: "history" };
+  if (repeat === "all" && length > 1) return { kind: "index", index: length - 1 };
+  return { kind: "restart" };
+}
+
+const HISTORY_MAX = 50;
+
 function isTyping(el: EventTarget | null): boolean {
   const e = el as HTMLElement | null;
   if (!e) return false;
@@ -165,6 +182,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // entradas da fila adicionadas à mão (tocar a seguir / adicionar): como no Spotify, saem da fila
   // quando você pula por cima delas; as da playlist ficam como já tocadas
   const manual = useRef(new WeakSet<LibrarySong>());
+  // o que já tocou nas listas anteriores, para o "anterior" no começo de uma lista nova
+  const history = useRef<LibrarySong[]>([]);
 
   // estado atual para os eventos do motor (que não podem depender de closures velhas)
   const live = useRef({ queue, index, repeat, sleep });
@@ -281,13 +300,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const prev = useCallback(() => {
     const e = engine.current;
-    if (e && e.time > RESTART_AFTER) {
-      e.seek(0);
+    const { queue: q, index: at, repeat: r } = live.current;
+    const past = history.current;
+    while (past.length && past[past.length - 1].id === q[at]?.id) past.pop(); // a mesma música não conta
+    const step = prevStep(e?.time ?? 0, at, q.length, r, past.length > 0);
+    if (step.kind === "restart") {
+      e?.seek(0);
       return;
     }
     autoplay.current = true;
-    setIndex((i) => (i > 0 ? i - 1 : repeat === "all" ? queue.length - 1 : 0));
-  }, [repeat, queue.length]);
+    if (step.kind === "index") {
+      setIndex(step.index);
+      return;
+    }
+    // entra na frente da fila: a próxima volta a ser a que estava tocando
+    const before = { ...past.pop()! };
+    setQueue([before, ...q]);
+    setOriginal((o) => [before, ...o]);
+    setIndex(0);
+  }, []);
 
   const toggle = useCallback(() => engine.current?.toggle(), []);
   const seek = useCallback((s: number) => engine.current?.seek(s), []);
@@ -295,6 +326,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const playList = useCallback(
     (songs: LibrarySong[], i: number, from = "") => {
       autoplay.current = true;
+      const { queue: q, index: at } = live.current;
+      if (at >= 0) history.current = [...history.current, ...q.slice(0, at + 1)].slice(-HISTORY_MAX);
       setContext(from);
       setOriginal(songs);
       if (shuffle && songs.length > 1) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeGain } from "./audio/engine";
-import { nextIndex, shuffled } from "./player";
+import { nextIndex, prevStep, shuffled } from "./player";
 
 describe("fila", () => {
   it("avança até o fim e para, ou volta ao começo com repetir tudo", () => {
@@ -9,6 +9,15 @@ describe("fila", () => {
     expect(nextIndex(2, 3, "all")).toBe(0);
     expect(nextIndex(2, 3, "one")).toBe(-1); // repetir uma é tratado no fim da música
     expect(nextIndex(-1, 0, "all")).toBe(-1);
+  });
+
+  it("anterior: recomeça depois de 3 s, senão volta na fila ou para a lista de antes", () => {
+    expect(prevStep(10, 4, 9, "off", false)).toEqual({ kind: "restart" });
+    expect(prevStep(0, 4, 9, "off", false)).toEqual({ kind: "index", index: 3 });
+    // começo da fila (com o aleatório, a clicada é a primeira): volta para o que tocava antes
+    expect(prevStep(0, 0, 9, "all", true)).toEqual({ kind: "history" });
+    expect(prevStep(0, 0, 9, "all", false)).toEqual({ kind: "index", index: 8 });
+    expect(prevStep(0, 0, 9, "off", false)).toEqual({ kind: "restart" });
   });
 
   it("embaralha sem perder nem repetir itens", () => {

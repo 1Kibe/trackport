@@ -1,5 +1,6 @@
 import { FolderSetting } from "../components/FolderSetting";
 import { Icon } from "../components/Icon";
+import { PlayerSettings } from "../components/PlayerSettings";
 import { SpotifySetup } from "../components/SpotifySetup";
 import { YouTubeSetup } from "../components/YouTubeSetup";
 import { quality } from "../format";
@@ -48,6 +49,8 @@ export function Settings({ health, settings, onSettingsChange, onSpotifyChange }
           </>
         )}
       </section>
+
+      <PlayerSettings local={health?.local ?? true} />
 
       <SpotifySetup local={health?.local ?? true} onChange={onSpotifyChange} />
 

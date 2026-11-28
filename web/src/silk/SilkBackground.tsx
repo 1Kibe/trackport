@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { usePlayer } from "../player";
 import { isRevealed, reveal } from "../reveal";
 import type { Theme } from "../theme";
 import { createFluid } from "./fluid";
@@ -29,6 +30,10 @@ export function SilkBackground({ theme }: { theme: Theme }) {
   const [mode, setMode] = useState<Mode>(initialMode);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lightTarget = useRef(theme === "light" ? 1 : 0);
+  // a seda reage à música: com o grave mais forte, ela corre mais rápido (Configurações > Player)
+  const player = usePlayer();
+  const pulse = useRef({ on: false, analyser: player.analyser });
+  pulse.current = { on: player.settings.reactive && player.playing, analyser: player.analyser };
 
   useEffect(() => {
     lightTarget.current = theme === "light" ? 1 : 0;
@@ -51,6 +56,18 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     const start = prev - 45_000; // começa num ponto já "dobrado" da seda
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const fluid = createFluid();
+    let clock = (prev - start) / 1000; // tempo da seda: anda mais rápido com o grave da música
+    let energy = 0;
+    let bins: Uint8Array<ArrayBuffer> | null = null;
+    const bass = () => {
+      const a = pulse.current.on ? pulse.current.analyser() : null;
+      if (!a) return 0;
+      if (!bins || bins.length !== a.frequencyBinCount) bins = new Uint8Array(a.frequencyBinCount);
+      a.getByteFrequencyData(bins);
+      let sum = 0;
+      for (let i = 1; i < 7; i++) sum += bins[i];
+      return sum / (6 * 255);
+    };
 
     const fit = () => {
       scene.width = Math.max(1, canvas.clientWidth);
@@ -89,6 +106,9 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       if (fading) scene.light += (target - scene.light) * (1 - Math.exp(-dt / LIGHT_EASE_MS));
       else scene.light = target;
       const still = motion.matches;
+      const beat = still ? 0 : bass();
+      energy += (beat - energy) * (1 - Math.exp(-dt / 140));
+      clock += (dt / 1000) * (1 + energy * energy * 2.4);
       // o vidro escorrega com o ponteiro: enquanto isso, desenha em todo quadro
       let flowing = false;
       if (still) fluid.reset(scene);
@@ -97,7 +117,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       if (!tick && !moved && !fading && !dirty && !flowing) return;
       if (tick) last = now;
       dirty = false;
-      scene.time = still ? 45 : (now - start) / 1000;
+      scene.time = still ? 45 : clock;
       try {
         renderer?.draw(scene);
       } catch {

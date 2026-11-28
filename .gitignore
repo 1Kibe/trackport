@@ -22,3 +22,6 @@ cache/
 
 # Segredos
 .env
+
+# Interface compilada (gerada pelo build do front)
+src/trackport/web/static/

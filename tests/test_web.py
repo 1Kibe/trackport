@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from test_jobs import collection, fake_download
+from trackport.jobs import JobManager
+from trackport.web import app as web
+from trackport.web.server import allowed_hosts_for, is_loopback, pick_port
+
+SAME_ORIGIN = {"origin": "http://testserver"}
+
+
+def make_client(tmp_path: Path, *, resolver=None, local: bool = True):
+    resolver = resolver or (lambda link, api: collection())
+    m = JobManager(tmp_path, resolver=resolver, download=fake_download, workers=2)
+    app = web.create_app(m, allowed_hosts=["testserver"], local=local, static_dir=None, resolver=resolver)
+    return TestClient(app), m
+
+
+def test_health_and_security_headers(tmp_path):
+    client, _ = make_client(tmp_path)
+    r = client.get("/api/health")
+    assert r.status_code == 200
+    body = r.json()
+    assert (
+        body["status"] == "ok"
+        and body["local"] is True
+        and set(body["dependencies"]) == {"ffmpeg", "js_runtime"}
+    )
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["x-frame-options"] == "DENY"
+    assert "default-src 'self'" in r.headers["content-security-policy"]
+
+
+def test_placeholder_page_without_build(tmp_path):
+    client, _ = make_client(tmp_path)
+    r = client.get("/")
+    assert r.status_code == 200 and "TrackPort está rodando" in r.text
+
+
+def test_rejects_unknown_host(tmp_path):
+    client, _ = make_client(tmp_path)
+    assert client.get("/api/health", headers={"host": "evil.example"}).status_code == 400
+
+
+@pytest.mark.parametrize(
+    "headers", [{"origin": "http://evil.example"}, {"origin": "null"}, {"sec-fetch-site": "cross-site"}]
+)
+def test_rejects_cross_origin_writes(tmp_path, headers):
+    client, m = make_client(tmp_path)
+    r = client.post("/api/jobs", json={"link": "x"}, headers=headers)
+    assert r.status_code == 403 and m.list_jobs() == []
+
+
+def test_resolve_preview(tmp_path):
+    client, _ = make_client(tmp_path)
+    r = client.post("/api/resolve", json={"link": "https://open.spotify.com/playlist/x"}, headers=SAME_ORIGIN)
+    assert r.status_code == 200
+    assert r.json()["name"] == "Minha Lista" and len(r.json()["tracks"]) == 3
+
+
+def test_resolve_errors(tmp_path):
+    def bad_link(link, api):
+        raise ValueError("Link não reconhecido: x")
+
+    client, _ = make_client(tmp_path, resolver=bad_link)
+    r = client.post("/api/resolve", json={"link": "x"})
+    assert r.status_code == 400 and "não reconhecido" in r.json()["detail"]
+
+    def offline(link, api):
+        raise ConnectionError("sem rede")
+
+    client, _ = make_client(tmp_path, resolver=offline)
+    assert client.post("/api/resolve", json={"link": "x"}).status_code == 502
+    assert client.post("/api/resolve", json={"link": ""}).status_code == 422
+
+
+def test_job_lifecycle(tmp_path):
+    client, m = make_client(tmp_path)
+    r = client.post("/api/jobs", json={"link": "https://open.spotify.com/playlist/x"}, headers=SAME_ORIGIN)
+    assert r.status_code == 201
+    job_id = r.json()["id"]
+    assert m.wait(job_id, 5)
+    job = client.get(f"/api/jobs/{job_id}").json()
+    assert job["status"] == "done" and [t["status"] for t in job["tracks"]] == ["done", "done", "not_found"]
+    assert client.get("/api/jobs").json()[0]["id"] == job_id
+    assert client.post(f"/api/jobs/{job_id}/pause").status_code == 409
+    assert client.post(f"/api/jobs/{job_id}/cancel").status_code == 409
+    assert client.delete(f"/api/jobs/{job_id}").status_code == 204
+    assert client.get(f"/api/jobs/{job_id}").status_code == 404
+    assert client.post("/api/jobs/nao-existe/resume").status_code == 404
+
+
+def test_open_folder(tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr(web, "_open_folder", opened.append)
+    client, m = make_client(tmp_path)
+    job_id = client.post("/api/jobs", json={"link": "x"}).json()["id"]
+    assert m.wait(job_id, 5)
+    assert client.post(f"/api/jobs/{job_id}/open-folder").status_code == 200
+    assert opened == [(tmp_path / "Minha Lista").resolve()]
+
+    remote, m2 = make_client(tmp_path, local=False)
+    job_id = remote.post("/api/jobs", json={"link": "x"}).json()["id"]
+    assert m2.wait(job_id, 5)
+    assert remote.post(f"/api/jobs/{job_id}/open-folder").status_code == 403
+
+
+def test_settings(tmp_path):
+    client, _ = make_client(tmp_path)
+    s = client.get("/api/settings").json()
+    assert s["output_dir"] == str(tmp_path.resolve()) and s["workers"] == 2 and s["spotify"]["api"] is False
+
+
+def test_sse_format():
+    msg = web.sse("track", {"título": "Clair de lune"})
+    assert msg.startswith("event: track\ndata: ") and msg.endswith("\n\n")
+    assert json.loads(msg.split("data: ", 1)[1]) == {"título": "Clair de lune"}
+
+
+def test_server_helpers():
+    assert is_loopback("127.0.0.1") and is_loopback("localhost") and is_loopback("[::1]")
+    assert not is_loopback("0.0.0.0") and not is_loopback("192.168.0.10")
+    assert "localhost" in allowed_hosts_for("127.0.0.1", [])
+    assert allowed_hosts_for("0.0.0.0", []) == ["*"]
+    assert allowed_hosts_for("0.0.0.0", ["casa.local"]) == ["casa.local"]
+    port = pick_port("127.0.0.1", 0)
+    assert 0 < port < 65536

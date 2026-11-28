@@ -1,0 +1,78 @@
+"""Sobe a API local e abre a interface no navegador."""
+
+from __future__ import annotations
+
+import ipaddress
+import socket
+import threading
+import webbrowser
+from pathlib import Path
+
+LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
+
+
+def is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
+def pick_port(host: str, preferred: int) -> int:
+    """A porta pedida, ou uma livre se ela estiver ocupada."""
+    family = socket.AF_INET6 if ":" in host.strip("[]") else socket.AF_INET
+    for port in (preferred, 0):
+        with socket.socket(family, socket.SOCK_STREAM) as s:
+            try:
+                s.bind((host.strip("[]"), port))
+            except OSError:
+                continue
+            return s.getsockname()[1]
+    raise OSError(f"nenhuma porta livre em {host}")
+
+
+def allowed_hosts_for(host: str, extra: list[str]) -> list[str]:
+    if is_loopback(host):
+        return LOOPBACK_HOSTS + extra
+    if host in ("0.0.0.0", "::"):  # rede inteira: o endereço real depende de como acessam
+        return extra or ["*"]
+    return [host, *LOOPBACK_HOSTS, *extra]
+
+
+def serve(
+    *,
+    out: Path,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    open_browser: bool = True,
+    bitrate: str = "0",
+    workers: int = 4,
+    spotify_api=None,
+    allow_hosts: list[str] | None = None,
+) -> int:
+    import uvicorn
+
+    from trackport.jobs import JobManager
+    from trackport.web.app import create_app
+
+    local = is_loopback(host)
+    port = pick_port(host, port)
+    hosts = allowed_hosts_for(host, allow_hosts or [])
+    manager = JobManager(out, bitrate=bitrate, workers=workers, spotify_api=spotify_api)
+    app = create_app(manager, allowed_hosts=hosts, local=local)
+
+    shown = "127.0.0.1" if local else host
+    url = f"http://{shown}:{port}"
+    print(f"\n  TrackPort rodando em {url}")
+    print(f"  Músicas em {Path(out).resolve()}")
+    if not local:
+        print("  Atenção: a interface está acessível pela rede. Use HTTPS (proxy reverso) fora de casa.")
+        if hosts == ["*"]:
+            print("  Dica: --allow-host <nome ou IP> restringe quais endereços são aceitos.")
+    print("  Ctrl+C para sair.\n")
+    if open_browser:
+        threading.Timer(0.8, webbrowser.open, args=(url,)).start()
+    uvicorn.run(app, host=host.strip("[]"), port=port, log_level="warning")
+    return 0

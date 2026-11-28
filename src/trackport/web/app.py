@@ -1,0 +1,246 @@
+"""API local do TrackPort.
+
+Só escuta em 127.0.0.1 por padrão. Como qualquer página aberta no navegador consegue
+mandar requisições para localhost, a API se protege de duas formas:
+
+* Host permitido (TrustedHostMiddleware): barra ataques de DNS rebinding;
+* origem: requisições que mudam estado (POST/DELETE) vindas de outro site são recusadas.
+
+A pasta de saída é decidida pelo servidor, nunca pelo pedido.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import os
+import platform
+import shutil
+import subprocess
+from pathlib import Path
+from urllib.parse import urlparse
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from trackport import __version__, ytdlp
+from trackport.jobs import JobManager
+from trackport.models import Collection
+from trackport.sources import resolve
+
+STATIC_DIR = Path(__file__).parent / "static"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: https:; font-src 'self'; connect-src 'self'; "
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+)
+KEEPALIVE_SECONDS = 15
+
+
+class LinkIn(BaseModel):
+    link: str = Field(min_length=1, max_length=2048)
+
+
+def sse(event: str, data: dict) -> str:
+    """Formata uma mensagem Server-Sent Events."""
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+def collection_preview(col: Collection) -> dict:
+    return {
+        "name": col.name,
+        "tracks": [
+            {
+                "title": t.title,
+                "artist": t.artist,
+                "album": t.album,
+                "duration": t.duration,
+                "cover_url": t.cover_url,
+            }
+            for t in col.tracks
+        ],
+    }
+
+
+def dependencies() -> dict:
+    runtime = next((rt for rt in ytdlp.JS_RUNTIMES if shutil.which(rt)), None)
+    return {"ffmpeg": bool(shutil.which("ffmpeg")), "js_runtime": runtime}
+
+
+def _open_folder(path: Path) -> None:
+    system = platform.system()
+    if system == "Windows":
+        os.startfile(path)  # type: ignore[attr-defined]
+    elif system == "Darwin":
+        subprocess.Popen(["open", str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
+
+
+def create_app(
+    manager: JobManager,
+    *,
+    allowed_hosts: list[str],
+    local: bool = True,
+    static_dir: Path | None = STATIC_DIR,
+    resolver=resolve,
+) -> FastAPI:
+    app = FastAPI(title="TrackPort", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.manager = manager
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        if request.method not in SAFE_METHODS:
+            origin = request.headers.get("origin")
+            site = request.headers.get("sec-fetch-site")
+            if site == "cross-site" or (origin and urlparse(origin).netloc != request.headers.get("host")):
+                return JSONResponse({"detail": "origem não permitida"}, status_code=403)
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Content-Security-Policy", CSP)
+        return response
+
+    def job_or_404(job_id: str) -> dict:
+        snap = manager.snapshot(job_id)
+        if not snap:
+            raise HTTPException(404, "job não encontrado")
+        return snap
+
+    @app.get("/api/health")
+    def health() -> dict:
+        return {"status": "ok", "version": __version__, "local": local, "dependencies": dependencies()}
+
+    @app.get("/api/settings")
+    def settings() -> dict:
+        api = manager.spotify_api
+        return {
+            "output_dir": str(manager.out_root.resolve()),
+            "bitrate": manager.bitrate,
+            "workers": manager.workers,
+            "spotify": {"api": bool(api), "user_login": bool(api and api.user_auth)},
+        }
+
+    @app.post("/api/resolve")
+    def preview(body: LinkIn) -> dict:
+        try:
+            col = resolver(body.link.strip(), manager.spotify_api)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
+            raise HTTPException(502, f"não consegui ler o link: {e.__class__.__name__}") from None
+        return collection_preview(col)
+
+    @app.get("/api/jobs")
+    def list_jobs() -> list[dict]:
+        return manager.list_jobs()
+
+    @app.post("/api/jobs", status_code=201)
+    def create_job(body: LinkIn) -> dict:
+        job = manager.create(body.link.strip())
+        return job_or_404(job.id)
+
+    @app.get("/api/jobs/{job_id}")
+    def get_job(job_id: str) -> dict:
+        return job_or_404(job_id)
+
+    @app.post("/api/jobs/{job_id}/pause")
+    def pause(job_id: str) -> dict:
+        job_or_404(job_id)
+        if not manager.pause(job_id):
+            raise HTTPException(409, "o job não está baixando")
+        return job_or_404(job_id)
+
+    @app.post("/api/jobs/{job_id}/resume")
+    def resume(job_id: str) -> dict:
+        job_or_404(job_id)
+        if not manager.resume(job_id):
+            raise HTTPException(409, "o job não está pausado")
+        return job_or_404(job_id)
+
+    @app.post("/api/jobs/{job_id}/cancel")
+    def cancel(job_id: str) -> dict:
+        job_or_404(job_id)
+        if not manager.cancel(job_id):
+            raise HTTPException(409, "o job já terminou")
+        return {"ok": True}
+
+    @app.delete("/api/jobs/{job_id}", status_code=204)
+    def remove(job_id: str) -> None:
+        job_or_404(job_id)
+        if not manager.remove(job_id):
+            raise HTTPException(409, "cancele o job antes de removê-lo")
+
+    @app.post("/api/jobs/{job_id}/open-folder")
+    def open_folder(job_id: str) -> dict:
+        snap = job_or_404(job_id)
+        if not local:
+            raise HTTPException(403, "disponível só quando o TrackPort roda neste computador")
+        folder = Path(snap["outdir"]).resolve() if snap["outdir"] else None
+        root = manager.out_root.resolve()
+        if not folder or not folder.is_dir() or not folder.is_relative_to(root):
+            raise HTTPException(404, "pasta não encontrada")
+        _open_folder(folder)
+        return {"ok": True}
+
+    @app.get("/api/events")
+    async def events(request: Request) -> StreamingResponse:
+        queue: asyncio.Queue[tuple[str, dict]] = asyncio.Queue(maxsize=2000)
+        loop = asyncio.get_running_loop()
+
+        def push(item: tuple[str, dict]) -> None:
+            with contextlib.suppress(asyncio.QueueFull):
+                queue.put_nowait(item)
+
+        def listener(event: str, data: dict) -> None:
+            loop.call_soon_threadsafe(push, (event, data))
+
+        unsubscribe = manager.subscribe(listener)
+
+        async def stream():
+            try:
+                yield "retry: 2000\n\n"
+                yield sse("snapshot", {"jobs": [manager.snapshot(j["id"]) for j in manager.list_jobs()]})
+                while not await request.is_disconnected():
+                    try:
+                        event, data = await asyncio.wait_for(queue.get(), timeout=KEEPALIVE_SECONDS)
+                    except asyncio.TimeoutError:
+                        yield ": keep-alive\n\n"
+                        continue
+                    yield sse(event, data)
+            finally:
+                unsubscribe()
+
+        headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+        return StreamingResponse(stream(), media_type="text/event-stream", headers=headers)
+
+    if static_dir and (static_dir / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=static_dir, html=True), name="app")
+    else:
+
+        @app.get("/", response_class=HTMLResponse)
+        def placeholder() -> str:
+            return PLACEHOLDER
+
+    return app
+
+
+PLACEHOLDER = """<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrackPort</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0B0D2E;color:#F4F3F8;
+font:16px/1.6 system-ui,sans-serif}main{max-width:560px;padding:32px}h1{margin:0 0 8px;font-size:28px}
+code{background:rgba(255,255,255,.1);padding:2px 6px;border-radius:6px}a{color:#FFC94D}</style></head>
+<body><main><h1>TrackPort está rodando</h1>
+<p>A API está no ar, mas a interface ainda não foi compilada nesta cópia.
+Para gerar: <code>cd web &amp;&amp; npm install &amp;&amp; npm run build</code>.</p>
+<p>Enquanto isso, a linha de comando funciona: <code>uv run trackport "&lt;link&gt;"</code>.</p>
+<p><a href="/api/health">Ver status da API</a></p></main></body></html>"""

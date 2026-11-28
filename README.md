@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/brand/trackport-icon.svg" alt="" width="104" height="104">
+
 # TrackPort
 
 **Baixe playlists, álbuns e faixas do Spotify, Deezer e YouTube Music em MP3, com título, artista, álbum, número da faixa e capa.**

@@ -1,0 +1,10 @@
+# Texto sempre com LF no repositório e na cópia de trabalho (scripts e Dockerfile rodam no Linux)
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.webp binary
+*.mp3 binary
+*.mp4 binary
+*.ico binary

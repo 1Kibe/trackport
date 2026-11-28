@@ -69,6 +69,9 @@ def serve(
     spotify_api=None,
     spotify=None,
     allow_hosts: list[str] | None = None,
+    youtube=None,
+    youtube_browser: str | None = None,
+    youtube_locked: bool = False,
 ) -> int:
     import uvicorn
 
@@ -86,9 +89,24 @@ def serve(
     if not ensure_built():
         print("  Interface não compilada: instale o Node.js 20+ ou rode `npm ci && npm run build` em web/.")
     port = pick_port(host, port)
-    manager = JobManager(out, bitrate=bitrate, workers=workers, spotify_api=spotify_api)
+    # exposta à rede, a sessão do YouTube nunca é usada: quem alcança o servidor veria as
+    # curtidas e as playlists privadas do dono
+    manager = JobManager(
+        out,
+        bitrate=bitrate,
+        workers=workers,
+        spotify_api=spotify_api,
+        youtube_browser=youtube_browser if local else None,
+    )
     app = create_app(
-        manager, allowed_hosts=hosts, local=local, spotify=spotify, folders=folders, out_locked=out_locked
+        manager,
+        allowed_hosts=hosts,
+        local=local,
+        spotify=spotify,
+        folders=folders,
+        out_locked=out_locked,
+        youtube=youtube,
+        youtube_locked=youtube_locked,
     )
     from trackport import library
 

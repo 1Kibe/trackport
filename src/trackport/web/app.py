@@ -37,8 +37,10 @@ from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
 from trackport.models import Collection
 from trackport.sources import resolve
+from trackport.sources import youtube as yt
 from trackport.sources.spotify_api import SpotifyError
 from trackport.spotify_settings import SpotifySettings
+from trackport.youtube_settings import YouTubeSettings
 
 SPOTIFY_AUTHORIZE = "https://accounts.spotify.com/authorize?"
 FORWARDED_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip")
@@ -73,6 +75,10 @@ class OutputDirIn(BaseModel):
 
 class FolderIn(BaseModel):
     playlist: str | None = Field(default=None, max_length=255)  # None: "Todas as músicas"
+
+
+class YouTubeSessionIn(BaseModel):
+    browser: str | None = Field(default=None, max_length=32)  # None: desliga
 
 
 class SpotifyCredentialsIn(BaseModel):
@@ -126,6 +132,8 @@ def create_app(
     spotify: SpotifySettings | None = None,
     folders: FolderSettings | None = None,
     out_locked: bool = False,
+    youtube: YouTubeSettings | None = None,
+    youtube_locked: bool = False,
 ) -> FastAPI:
     app = FastAPI(title="TrackPort", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.manager = manager
@@ -155,10 +163,15 @@ def create_app(
     def health() -> dict:
         return {"status": "ok", "version": __version__, "local": local, "dependencies": dependencies()}
 
+    def from_here(request: Request) -> bool:
+        """Pedido deste computador, sem ninguém de fora no caminho (proxy reverso, mesmo no próprio
+        computador, manda cabeçalhos X-Forwarded-*)."""
+        return local and not any(h in request.headers for h in FORWARDED_HEADERS)
+
     def require_local(request: Request) -> None:
         """Ações que mexem em pastas, abrem janelas ou guardam credenciais só valem com o TrackPort
-        neste computador e sem ninguém de fora no caminho (proxy reverso: cabeçalhos X-Forwarded-*)."""
-        if not local or any(h in request.headers for h in FORWARDED_HEADERS):
+        neste computador e sem ninguém de fora no caminho."""
+        if not from_here(request):
             raise HTTPException(403, "disponível só quando o TrackPort roda neste computador")
 
     index = library.LibraryIndex()
@@ -179,6 +192,13 @@ def create_app(
             "bitrate": manager.bitrate,
             "workers": manager.workers,
             "spotify": {"api": bool(api), "user_login": bool(api and api.user_auth)},
+            # sessão do navegador para o YouTube: nunca com a interface exposta à rede
+            "youtube": {
+                "browser": manager.youtube_browser or "",
+                "editable": local and youtube is not None and not youtube_locked,
+                "locked": youtube_locked,
+                "browsers": yt.BROWSERS,
+            },
         }
 
     @app.put("/api/settings/output-dir")
@@ -197,6 +217,22 @@ def create_app(
         manager.out_root = path
         folders.save(path if body.path else None)
         threading.Thread(target=library.sync, args=(path,), name="library-sync", daemon=True).start()
+        data = settings()
+        manager.publish("settings", data)
+        return data
+
+    @app.put("/api/settings/youtube")
+    def set_youtube_session(body: YouTubeSessionIn, request: Request) -> dict:
+        """Liga (com o navegador escolhido) ou desliga a leitura da sessão do YouTube."""
+        require_local(request)
+        if youtube is None or youtube_locked:
+            raise HTTPException(
+                409, "definido pelo comando (--youtube-cookies); reinicie sem ele para mudar aqui"
+            )
+        try:
+            manager.youtube_browser = youtube.save(body.browser)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
         data = settings()
         manager.publish("settings", data)
         return data
@@ -256,9 +292,12 @@ def create_app(
         return {"ok": True}
 
     @app.post("/api/resolve")
-    def preview(body: LinkIn) -> dict:
+    def preview(body: LinkIn, request: Request) -> dict:
+        # a sessão do navegador (curtidas e playlists privadas do YouTube) só vale para quem está
+        # neste computador: por um proxy, outra pessoa leria as listas privadas do dono
+        opts = manager.source_options(session=from_here(request))
         try:
-            col = resolver(body.link.strip(), manager.spotify_api)
+            col = resolver(body.link.strip(), manager.spotify_api, **opts)
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
@@ -270,20 +309,27 @@ def create_app(
         return manager.list_jobs()
 
     # lista lida pela conferência, reaproveitada pelo download logo em seguida (não lê duas vezes)
-    checked: dict[str, tuple[float, Collection]] = {}
+    # chave (link, com sessão): uma lista lida com a sessão do navegador não serve a pedido de fora
+    checked: dict[tuple[str, bool], tuple[float, Collection]] = {}
 
-    def take_checked(link: str) -> Collection | None:
-        hit = checked.pop(link, None)
+    def take_checked(link: str, session: bool) -> Collection | None:
+        hit = checked.pop((link, session), None)
         return hit[1] if hit and time.monotonic() - hit[0] < CHECK_TTL else None
 
     @app.post("/api/jobs", status_code=201)
-    def create_job(body: JobIn) -> dict:
+    def create_job(body: JobIn, request: Request) -> dict:
         link = body.link.strip()
-        job = manager.create(link, collection=take_checked(link), remove_missing=body.remove_missing)
+        session = from_here(request)
+        job = manager.create(
+            link,
+            collection=take_checked(link, session),
+            remove_missing=body.remove_missing,
+            session=session,
+        )
         return job_or_404(job.id)
 
     @app.post("/api/playlists/check")
-    def check_playlist(body: CheckIn) -> dict:
+    def check_playlist(body: CheckIn, request: Request) -> dict:
         """Lê a lista na origem e compara com a pasta: faixas novas, as que falharam da outra vez e
         as que saíram. Por link (Início) ou pelo nome da playlist na biblioteca (link guardado)."""
         root = Path(manager.out_root)
@@ -297,8 +343,9 @@ def create_app(
                 raise HTTPException(409, "Essa playlist não guarda o link de origem: cole o link em Início")
         if not link:
             raise HTTPException(400, "informe o link")
+        session = from_here(request)
         try:
-            col = resolver(link, manager.spotify_api)
+            col = resolver(link, manager.spotify_api, **manager.source_options(session))
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
@@ -306,7 +353,7 @@ def create_app(
         now = time.monotonic()
         for k in [k for k, (t, _) in checked.items() if now - t > CHECK_TTL]:
             del checked[k]
-        checked[link] = (now, col)
+        checked[(link, session)] = (now, col)
         diff = library.compare(library.playlist_dir(root, col.name), col)
         brief = [{"title": t.title, "artist": t.artist} for t in diff["added"]]
         return {

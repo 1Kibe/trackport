@@ -50,8 +50,9 @@ def validate_link(link: str) -> str:
     raise ValueError(f"Link não reconhecido: {link}")
 
 
-def resolve(link: str, spotify_api=None) -> Collection:
-    """spotify_api: instância de SpotifyAPI ou None (usa a página embed pública)."""
+def resolve(link: str, spotify_api=None, youtube_browser: str | None = None) -> Collection:
+    """spotify_api: instância de SpotifyAPI ou None (usa a página embed pública).
+    youtube_browser: navegador de onde ler a sessão do YouTube (curtidas e playlists privadas)."""
     link = validate_link(link)
     if host_of(link) in ("link.deezer.com", "deezer.page.link"):  # link curto: segue o redirecionamento
         link = net.final_url(link, allowed=lambda u: host_of(u) in ALLOWED_HOSTS)
@@ -67,6 +68,8 @@ def resolve(link: str, spotify_api=None) -> Collection:
         return spotify.from_embed(*m.groups())
     if m := deezer.LINK_RE.search(link):
         return deezer.fetch(*m.groups())
+    if m := deezer.PROFILE_RE.search(link):
+        return deezer.favorites(m.group(1))
     if youtube.LINK_RE.search(link):
-        return youtube.fetch(link)
+        return youtube.fetch(link, youtube_browser)
     raise ValueError(f"Link não reconhecido: {link}")

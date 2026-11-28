@@ -19,10 +19,11 @@ TrackPort é um programa **livre e de código aberto** que roda no seu próprio 
 
 Qualquer pessoa pode usar: basta clonar o repositório e rodar um comando, no Windows, no macOS ou no Linux.
 
-> **Status:** em desenvolvimento ativo. Hoje o TrackPort funciona pela **linha de comando**. Uma **interface visual** (app web instalável, que abre com um comando) está a caminho; veja o [roadmap](#roadmap).
+> **Status:** em desenvolvimento ativo. O TrackPort tem **interface visual** (um app web local que abre com um comando e pode ser instalado como app) e **linha de comando**. Veja o [roadmap](#roadmap).
 
 ## Recursos
 
+- **Interface visual** que abre no navegador e pode ser instalada como app: progresso de cada faixa em tempo real, pausar, continuar e cancelar, tema claro e escuro.
 - **Spotify, Deezer e YouTube Music**: playlists, álbuns e faixas avulsas.
 - **Sem chave de API** para começar. A API oficial do Spotify é opcional e libera playlists privadas, Músicas Curtidas e playlists com mais de 100 faixas.
 - **Escolha cuidadosa da faixa**: compara duração, artista e título, e evita versões ao vivo, covers, karaokê, remix, 8D, slowed e afins quando a original não é uma delas. Se não achar a música certa, avisa em vez de baixar outra.
@@ -32,13 +33,13 @@ Qualquer pessoa pode usar: basta clonar o repositório e rodar um comando, no Wi
 
 ## Começo rápido
 
-Você precisa de três coisas instaladas: o [uv](https://docs.astral.sh/uv/) (gerencia o Python e as dependências sozinho), o **ffmpeg** e um **runtime JavaScript** (Deno, Node.js 20+ ou Bun), que o yt-dlp usa para lidar com o YouTube.
+Você precisa de três coisas instaladas: o [uv](https://docs.astral.sh/uv/) (gerencia o Python e as dependências sozinho), o **ffmpeg** e o **Node.js 20+**. O Node é o runtime JavaScript que o yt-dlp usa para lidar com o YouTube e também compila a interface na primeira execução. Deno ou Bun também servem para o yt-dlp, mas aí a interface precisa do Node para ser compilada.
 
 <details open>
 <summary><b>Windows</b> (PowerShell)</summary>
 
 ```powershell
-winget install astral-sh.uv Gyan.FFmpeg DenoLand.Deno
+winget install astral-sh.uv Gyan.FFmpeg OpenJS.NodeJS.LTS
 ```
 </details>
 
@@ -46,7 +47,7 @@ winget install astral-sh.uv Gyan.FFmpeg DenoLand.Deno
 <summary><b>macOS</b> (Homebrew)</summary>
 
 ```bash
-brew install uv ffmpeg deno
+brew install uv ffmpeg node
 ```
 </details>
 
@@ -54,13 +55,11 @@ brew install uv ffmpeg deno
 <summary><b>Linux</b></summary>
 
 ```bash
-# Debian/Ubuntu: ffmpeg pelo apt
+# Debian/Ubuntu: ffmpeg pelo apt e uv pelo instalador oficial
 sudo apt install ffmpeg
-# uv e Deno pelos instaladores oficiais
 curl -LsSf https://astral.sh/uv/install.sh | sh
-curl -fsSL https://deno.land/install.sh | sh
 ```
-Outras distribuições: instale `ffmpeg`, [uv](https://docs.astral.sh/uv/getting-started/installation/) e [Deno](https://docs.deno.com/runtime/getting_started/installation/) pelo gerenciador de pacotes da sua distro.
+Instale o Node.js 20+ pelo [guia oficial](https://nodejs.org/en/download) (as versões do apt costumam ser antigas). Outras distribuições: instale `ffmpeg`, [uv](https://docs.astral.sh/uv/getting-started/installation/) e Node.js pelo gerenciador de pacotes da sua distro.
 </details>
 
 Depois, em qualquer sistema:
@@ -68,12 +67,31 @@ Depois, em qualquer sistema:
 ```bash
 git clone https://github.com/1Kibe/trackport.git
 cd trackport
-uv run trackport "https://open.spotify.com/playlist/..."
+uv run trackport
 ```
 
-Na primeira vez o uv baixa o Python certo e as dependências; depois é instantâneo. As músicas ficam em `Downloads/<nome da playlist>/`.
+A interface abre no navegador. Na primeira vez o uv baixa o Python certo e as dependências e a interface é compilada (cerca de um minuto); depois é instantâneo. As músicas ficam em `Downloads/<nome da playlist>/`.
+
+Prefere o terminal? Passe o link direto: `uv run trackport "https://open.spotify.com/playlist/..."`.
 
 ## Uso
+
+### Interface
+
+`uv run trackport` sem link sobe o TrackPort em `http://127.0.0.1:8765` (só este computador acessa) e abre o navegador. Cole o link, acompanhe cada faixa em tempo real, pause, continue ou cancele, e abra a pasta quando terminar. `Ctrl+C` no terminal encerra.
+
+No Chrome ou no Edge, use **Instalar app** na barra de endereço: o TrackPort ganha ícone no menu Iniciar, no Dock ou no lançador e abre em janela própria (o servidor precisa estar rodando).
+
+| Opção | Padrão | Descrição |
+|---|---|---|
+| `--port` | `8765` | porta (usa outra livre se estiver ocupada) |
+| `--no-open` | — | não abre o navegador |
+| `--host` | `127.0.0.1` | endereço do servidor; `0.0.0.0` expõe na rede |
+| `--allow-host` | — | nome ou IP pelo qual a interface é acessada na rede (obrigatório com `--host 0.0.0.0`) |
+
+> Para usar de outro dispositivo da rede (um servidor em casa acessado pelo celular, por exemplo), rode com `--host 0.0.0.0 --allow-host <IP ou nome>`. Fora de casa, coloque um proxy reverso com HTTPS na frente.
+
+### Linha de comando
 
 ```bash
 uv run trackport <link> [<link> ...] [opções]
@@ -169,6 +187,7 @@ A fonte do YouTube tem por volta de 130–160 kbps (Opus/AAC). O padrão do Trac
 | Faixa marcada como `não encontrado` | A música não foi achada no YouTube Music com segurança. O TrackPort prefere pular a baixar a música errada. |
 | Erros do YouTube (`Sign in to confirm`, formatos ausentes, 403) | Atualize o yt-dlp: `uv sync --upgrade-package yt-dlp`. Confira também se o Deno (ou Node 20+) está instalado. |
 | Spotify com só 100 faixas ou sem álbum | Limite da página pública. Configure a [Spotify API](#spotify-api-opcional). |
+| `Interface não compilada` ao abrir | Instale o Node.js 20+ e rode `uv run trackport` de novo, ou compile à mão: `cd web`, `npm ci`, `npm run build`. |
 
 Não achou a resposta? [Abra uma issue](https://github.com/1Kibe/trackport/issues/new/choose).
 
@@ -181,14 +200,27 @@ uv run ruff check          # lint
 uv run ruff format         # formatação
 ```
 
+A interface fica em `web/` (React, Vite e TypeScript). Para desenvolver com recarga automática, deixe a API rodando num terminal e o Vite em outro; ele repassa `/api` para a porta 8765:
+
+```bash
+uv run trackport --no-open   # API em 127.0.0.1:8765
+cd web
+npm ci
+npm run dev                  # interface em http://localhost:5173
+npm test                     # testes da interface
+npm run build                # compila para src/trackport/web/static
+```
+
 Veja o [guia de contribuição](CONTRIBUTING.md) e o [histórico de mudanças](CHANGELOG.md).
 
 ## Roadmap
 
 - [x] Linha de comando com Spotify, Deezer e YouTube Music
 - [x] Spotify via API oficial (playlists privadas, Curtidas, mais de 100 faixas)
-- [ ] **Interface visual**: app web local, instalável como app (PWA) no Windows, macOS e Linux, que abre com um único comando
-- [ ] Progresso por faixa em tempo real, prévia e download da pasta pela interface
+- [x] **Interface visual**: app web local, instalável como app (PWA) no Windows, macOS e Linux, que abre com um único comando
+- [x] Progresso por faixa em tempo real, pausar, continuar e cancelar pela interface
+- [ ] Login do Spotify e configurações editáveis pela interface
+- [ ] Interface pelo Docker Compose (hoje a imagem roda a linha de comando)
 - [ ] Executáveis prontos para Windows, macOS e Linux, sem precisar instalar Python
 - [ ] Usar o ISRC para melhorar a escolha da faixa
 - [ ] Cache de busca, para não procurar a mesma faixa de novo

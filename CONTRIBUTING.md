@@ -16,7 +16,7 @@ Falhas de segurança **não** vão em issue pública: veja [SECURITY.md](SECURIT
 
 ## Ambiente de desenvolvimento
 
-Requisitos: [uv](https://docs.astral.sh/uv/), ffmpeg e um runtime JS (Deno, Node.js 20+ ou Bun). Veja o [README](README.md#começo-rápido).
+Requisitos: [uv](https://docs.astral.sh/uv/), ffmpeg e Node.js 20+ (runtime JS do yt-dlp e build da interface). Veja o [README](README.md#começo-rápido).
 
 ```bash
 git clone https://github.com/1Kibe/trackport.git
@@ -27,6 +27,8 @@ uv run pytest
 
 Os testes não acessam a internet: as respostas dos serviços são simuladas. O teste de ponta a ponta usa um áudio gerado pelo ffmpeg no lugar do YouTube e é pulado se o ffmpeg não estiver instalado.
 
+A interface fica em `web/` (React, Vite e TypeScript); o fluxo com recarga automática está no [README](README.md#desenvolvimento).
+
 ## Enviando um pull request
 
 1. Crie um branch a partir da `main`.
@@ -36,8 +38,12 @@ Os testes não acessam a internet: as respostas dos serviços são simuladas. O 
    uv run ruff format
    uv run ruff check
    uv run pytest
+   # se mexeu na interface, em web/:
+   npx tsc --noEmit
+   npm test
+   npm run build
    ```
-4. Descreva no PR o que mudou e por quê. A CI roda lint e testes no Linux, Windows e macOS.
+4. Descreva no PR o que mudou e por quê. A CI roda lint e testes no Linux, Windows e macOS, e tipagem, testes e build da interface.
 
 ## Convenções
 

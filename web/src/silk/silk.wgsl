@@ -4,10 +4,10 @@
 // Por cima dela, o vidro líquido dos painéis da interface. A lente segue a do liquidGL
 // (https://github.com/naughtyduk/liquidGL, MIT © NaughtyDuk): o miolo amplia o que está atrás,
 // a faixa da borda desvia a amostra para fora (forte só no fio da borda, edge^10), com separação
-// de cores proporcional ao desvio, tinta multiplicada e dois brilhos suaves que passeiam.
-// Como a seda é uma função da posição, o vidro não precisa de foto do fundo: o fosco vem de
-// calcular a seda com menos oitavas de ruído. Painéis dentro de painéis empilham: a lente de
-// dentro refrata o vidro de fora. A mesma conta existe em GLSL em webgl.ts.
+// de cores proporcional ao desvio, tinta leve e dois brilhos fracos que passeiam.
+// Como a seda é uma função da posição, o vidro não precisa de foto do fundo: ele calcula a seda
+// no ponto desviado, com todo o detalhe (sem fosco). Painéis dentro de painéis empilham: a lente
+// de dentro refrata o vidro de fora. A mesma conta existe em GLSL em webgl.ts.
 
 struct Params {
   time: f32,
@@ -116,27 +116,29 @@ fn lens(px: vec2f, rect: vec4f, radius: f32, inner: bool) -> vec4f {
   let influence = 1.0 - smoothstep(0.0, 0.35 * short, length(px - f.xy));
   let p = px - f.zw * influence - center;
   let depth = -rounded_sd(p, b, radius);
-  // valores do padrão das demos de cartão do liquidGL (refraction ≈ 0.008, bevelDepth ≈ 0.08,
-  // bevelWidth ≈ 0.11, magnify 1.03–1.3); o desvio é medido em fração da largura da tela
-  let bevel = select(0.11, 0.14, inner) * short;
+  // valores da demo chromatic-aberration do liquidGL: modo "sport" nos painéis (refraction
+  // 0.022, bevelDepth 0.13, bevelWidth 0.22, magnify 1.12) e "eco" nas lentes de dentro
+  // (0.022, 0.07, 0.137); o desvio é medido em fração da largura da tela
+  let bevel = select(0.22, 0.137, inner) * short;
   let edge = 1.0 - smoothstep(0.0, bevel, depth);
-  let amount = (edge * select(0.008, 0.009, inner) + pow(edge, 10.0) * select(0.08, 0.07, inner)) * params.size.x;
+  let amount = (edge * 0.022 + pow(edge, 10.0) * select(0.13, 0.07, inner)) * params.size.x;
   let centre_blend = smoothstep(0.15, 0.45, length(p / short));
   let dir = corner_normal(p, b, radius, normalize(p / short + vec2f(1e-6)));
-  return vec4f(center + p / select(1.2, 1.08, inner), dir * amount * centre_blend);
+  return vec4f(center + p / select(1.12, 1.05, inner), dir * amount * centre_blend);
 }
 
-// tinta (multiplicada no escuro, leitosa no claro) e os dois brilhos que passeiam pelo vidro
+// tinta leve (multiplicada no escuro, leitosa no claro, só o bastante para o texto ler) e os
+// dois brilhos que passeiam pelo vidro, bem fracos
 fn finish(c0: vec3f, px: vec2f, rect: vec4f, inner: bool) -> vec3f {
   let l = params.light;
-  let dye = select(vec4f(0.08, 0.09, 0.24, 0.45), vec4f(0.0, 0.0, 0.0, 0.3), inner);
+  let dye = select(vec4f(0.1, 0.11, 0.26, 0.3), vec4f(0.0, 0.0, 0.0, 0.2), inner);
   var c = mix(c0, c0 * dye.rgb, dye.a * (1.0 - l));
-  c = mix(c, vec3f(1.0), select(0.2, 0.26, inner) * l);
+  c = mix(c, vec3f(1.0), select(0.12, 0.18, inner) * l);
   let uv = (px - rect.xy) / rect.zw;
   let t = params.time;
   let lp1 = vec2f(sin(t * 0.2), cos(t * 0.3)) * 0.6 + 0.5;
   let lp2 = vec2f(sin(-t * 0.4 + 1.5), cos(t * 0.25 - 0.5)) * 0.6 + 0.5;
-  let h = smoothstep(0.4, 0.0, distance(uv, lp1)) * 0.1 + smoothstep(0.5, 0.0, distance(uv, lp2)) * 0.08;
+  let h = smoothstep(0.4, 0.0, distance(uv, lp1)) * 0.05 + smoothstep(0.5, 0.0, distance(uv, lp2)) * 0.04;
   return c + vec3f(h);
 }
 
@@ -148,11 +150,13 @@ fn outer_glass(px: vec2f, rect: vec4f, style: vec4f, aberration: bool) -> vec3f 
   let o = lens(px, rect, style.x, false);
   let s = o.xy + o.zw;
   var c: vec3f;
+  // sem fosco: o vidro mostra a seda com todo o detalhe; a separação de cores (aberration
+  // 0.75) é proporcional ao desvio, então só aparece na borda
   if (aberration && dot(o.zw, o.zw) > 0.25) {
-    let ch = o.zw * 0.15;
-    c = vec3f(silk(s - ch, 4).r, silk(s, 4).g, silk(s + ch, 4).b);
+    let ch = o.zw * 0.75;
+    c = vec3f(silk(s - ch, 5).r, silk(s, 5).g, silk(s + ch, 5).b);
   } else {
-    c = silk(s, 4);
+    c = silk(s, 5);
   }
   return finish(c, px, rect, false);
 }
@@ -163,7 +167,7 @@ fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f
   let s = o.xy + o.zw;
   var c: vec3f;
   if (dot(o.zw, o.zw) > 0.25) {
-    let ch = o.zw * 0.1;
+    let ch = o.zw * 0.24;
     c = vec3f(
       outer_glass(s - ch, prect, pstyle, false).r,
       outer_glass(s, prect, pstyle, false).g,

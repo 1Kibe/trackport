@@ -87,20 +87,20 @@ vec4 lens(vec2 px, vec4 rect, float radius, bool inner) {
   float influence = 1.0 - smoothstep(0.0, 0.35 * shortSide, length(px - F.xy));
   vec2 p = px - F.zw * influence - center;
   float depth = -roundedSd(p, b, radius);
-  float edge = 1.0 - smoothstep(0.0, (inner ? 0.14 : 0.11) * shortSide, depth);
-  float amount = (edge * (inner ? 0.009 : 0.008) + pow(edge, 10.0) * (inner ? 0.07 : 0.08)) * S.x;
+  float edge = 1.0 - smoothstep(0.0, (inner ? 0.137 : 0.22) * shortSide, depth);
+  float amount = (edge * 0.022 + pow(edge, 10.0) * (inner ? 0.07 : 0.13)) * S.x;
   float centreBlend = smoothstep(0.15, 0.45, length(p / shortSide));
   vec2 dir = cornerNormal(p, b, radius, normalize(p / shortSide + vec2(1e-6)));
-  return vec4(center + p / (inner ? 1.08 : 1.2), dir * amount * centreBlend);
+  return vec4(center + p / (inner ? 1.05 : 1.12), dir * amount * centreBlend);
 }
 vec3 finish(vec3 c0, vec2 px, vec4 rect, bool inner) {
-  vec4 dye = inner ? vec4(0.0, 0.0, 0.0, 0.3) : vec4(0.08, 0.09, 0.24, 0.45);
+  vec4 dye = inner ? vec4(0.0, 0.0, 0.0, 0.2) : vec4(0.1, 0.11, 0.26, 0.3);
   vec3 c = mix(c0, c0 * dye.rgb, dye.a * (1.0 - L));
-  c = mix(c, vec3(1.0), (inner ? 0.26 : 0.2) * L);
+  c = mix(c, vec3(1.0), (inner ? 0.18 : 0.12) * L);
   vec2 uv = (px - rect.xy) / rect.zw;
   vec2 lp1 = vec2(sin(T * 0.2), cos(T * 0.3)) * 0.6 + 0.5;
   vec2 lp2 = vec2(sin(-T * 0.4 + 1.5), cos(T * 0.25 - 0.5)) * 0.6 + 0.5;
-  float h = smoothstep(0.4, 0.0, distance(uv, lp1)) * 0.1 + smoothstep(0.5, 0.0, distance(uv, lp2)) * 0.08;
+  float h = smoothstep(0.4, 0.0, distance(uv, lp1)) * 0.05 + smoothstep(0.5, 0.0, distance(uv, lp2)) * 0.04;
   return c + vec3(h);
 }
 vec3 outerGlass(vec2 px, vec4 rect, vec4 style, bool aberration) {
@@ -109,10 +109,10 @@ vec3 outerGlass(vec2 px, vec4 rect, vec4 style, bool aberration) {
   vec2 s = o.xy + o.zw;
   vec3 c;
   if (aberration && dot(o.zw, o.zw) > 0.25) {
-    vec2 ch = o.zw * 0.15;
-    c = vec3(silk(s - ch, 4.0).r, silk(s, 4.0).g, silk(s + ch, 4.0).b);
+    vec2 ch = o.zw * 0.75;
+    c = vec3(silk(s - ch, 5.0).r, silk(s, 5.0).g, silk(s + ch, 5.0).b);
   } else {
-    c = silk(s, 4.0);
+    c = silk(s, 5.0);
   }
   return finish(c, px, rect, false);
 }
@@ -121,7 +121,7 @@ vec3 innerGlass(vec2 px, vec4 rect, vec4 style, vec4 prect, vec4 pstyle) {
   vec2 s = o.xy + o.zw;
   vec3 c;
   if (dot(o.zw, o.zw) > 0.25) {
-    vec2 ch = o.zw * 0.1;
+    vec2 ch = o.zw * 0.24;
     c = vec3(outerGlass(s - ch, prect, pstyle, false).r, outerGlass(s, prect, pstyle, false).g,
              outerGlass(s + ch, prect, pstyle, false).b);
   } else {

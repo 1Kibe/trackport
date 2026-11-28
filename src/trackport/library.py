@@ -15,16 +15,18 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import os
 import shutil
 import tempfile
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from trackport import downloader
-from trackport.models import Track
+from trackport.models import Collection, Track
 from trackport.utils import safe_name
 
 ALL_SONGS = "Todas as músicas"
@@ -106,12 +108,88 @@ def write_playlist(playlist: Path, names: list[str]) -> Path | None:
     if not files:
         return None
     m3u = playlist / f"{playlist.name}.m3u8"
-    # grava num temporário e troca o nome: um symlink no lugar da lista é substituído, não seguido
-    fd, tmp = tempfile.mkstemp(dir=playlist, prefix=".trackport-", suffix=".m3u8")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write("#EXTM3U\n" + "\n".join(files) + "\n")
-    os.replace(tmp, m3u)
+    _write_atomic(m3u, "#EXTM3U\n" + "\n".join(files) + "\n")
     return m3u
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    """Grava num temporário e troca o nome: um symlink no lugar do arquivo é substituído, não seguido."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".trackport-", suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+# ───────────── de onde veio a playlist e o que mudou ─────────────
+
+META = ".trackport.json"  # link de origem, ordem das faixas e as que falharam
+
+
+def read_meta(folder: Path) -> dict:
+    path = folder / META
+    if path.is_symlink():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_meta(
+    folder: Path, *, source: str, name: str, files: list[str], failed: list[dict], truncated: bool
+) -> None:
+    data = {
+        "source": source,
+        "name": name,
+        "updated_at": time.time(),
+        "truncated": truncated,
+        "files": files,
+        "failed": failed,
+    }
+    _write_atomic(folder / META, json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def compare(folder: Path, col: Collection) -> dict:
+    """O que mudou entre a lista atual (col) e a pasta da playlist: faixas novas, as que falharam
+    da outra vez (serão tentadas de novo) e as que saíram da playlist. Com a lista cortada
+    (col.truncated), nada é dado como removido: a faixa pode só estar além do corte."""
+    expected = {downloader.file_name(t): t for t in col.tracks}
+    local = {p.stem for p in _mp3s(folder)} if folder.is_dir() and not folder.is_symlink() else set()
+    failed = {f.get("file") for f in read_meta(folder).get("failed", []) if isinstance(f, dict)}
+    missing = [(n, t) for n, t in expected.items() if n not in local]
+    return {
+        "exists": folder.is_dir(),
+        "added": [t for n, t in missing if n not in failed],
+        "retry": [t for n, t in missing if n in failed],
+        "removed": [] if col.truncated else sorted(local - set(expected), key=str.casefold),
+        "kept": len(expected) - len(missing),
+        "truncated": col.truncated,
+    }
+
+
+def remove_from_playlist(folder: Path, root: Path, names: list[str]) -> int:
+    """Tira as faixas da pasta da playlist (só o link: "Todas as músicas" continua com elas). Se
+    a faixa só existir nessa pasta, ela é movida para "Todas as músicas" em vez de apagada."""
+    lib = all_songs_dir(root)
+    removed = 0
+    for name in names:
+        if Path(name).name != name:  # nunca um caminho
+            continue
+        path = folder / f"{name}.mp3"
+        if path.is_symlink() or not path.is_file():
+            continue
+        keep = lib / path.name
+        try:
+            if os.path.lexists(keep):
+                path.unlink()
+            else:
+                lib.mkdir(parents=True, exist_ok=True)
+                os.replace(path, keep)
+        except OSError:
+            continue
+        removed += 1
+    return removed
 
 
 def playlist_dirs(root: Path) -> list[Path]:
@@ -230,8 +308,23 @@ class LibraryIndex:
                         song = by_file.get(mp3.name) or self._song(mp3)
                         by_file.setdefault(mp3.name, song)
                         ids.append(song.id)
-                if ids:
-                    playlists.append({"name": folder.name, "songs": ids})
+                meta = read_meta(folder)
+                have = {p.stem for p in files}
+                failed = [
+                    {"title": str(f.get("title", "")), "artist": str(f.get("artist", ""))}
+                    for f in meta.get("failed", [])
+                    if isinstance(f, dict) and f.get("file") not in have
+                ]
+                if ids or failed:
+                    playlists.append(
+                        {
+                            "name": folder.name,
+                            "songs": ids,
+                            "source": str(meta.get("source", "")),
+                            "updated_at": meta.get("updated_at"),
+                            "failed": failed,
+                        }
+                    )
             songs = sorted(by_file.values(), key=lambda s: -s.added)
             return {
                 "root": str(root),

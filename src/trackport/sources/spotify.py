@@ -14,6 +14,7 @@ from trackport.utils import find_key
 LINK_RE = re.compile(r"open\.spotify\.com/(?:intl-\w+/)?(playlist|album|track)/([A-Za-z0-9]+)")
 LIKED_RE = re.compile(r"open\.spotify\.com/(?:intl-\w+/)?collection/tracks|^spotify:liked$|^liked$")
 _NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
+EMBED_LIMIT = 100  # a página embed não traz mais que isso
 
 
 # ───────────── embed pública ─────────────
@@ -62,7 +63,7 @@ def parse_embed(html: str) -> Collection:
                 spotify_id=entity.get("id", ""),
             )
         )
-    return Collection(name, tracks)
+    return Collection(name, tracks, truncated=len(tracks) >= EMBED_LIMIT)
 
 
 def from_embed(kind: str, sid: str) -> Collection:

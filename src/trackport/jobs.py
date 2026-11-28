@@ -77,6 +77,7 @@ class Job:
     started_at: float | None = None
     finished_at: float | None = None
     tracks: list[TrackState] = field(default_factory=list)
+    removed: int = 0  # faixas tiradas da playlist porque saíram dela na origem
 
     def summary(self) -> dict:
         counts = {s: 0 for s in (QUEUED, *ACTIVE, *FINISHED)}
@@ -123,6 +124,7 @@ class Job:
             "created_at": self.created_at,
             "started_at": self.started_at,
             "finished_at": self.finished_at,
+            "removed": self.removed,
             "summary": self.summary(),
         }
         if tracks:
@@ -224,13 +226,17 @@ class JobManager:
 
     # ───────────── ações ─────────────
 
-    def create(self, link: str) -> Job:
+    def create(self, link: str, collection: Collection | None = None, remove_missing: bool = False) -> Job:
+        """collection: lista já lida (a conferência da playlist acabou de ler, não precisa de novo).
+        remove_missing: tira da pasta da playlist as faixas que saíram dela na origem."""
         job = Job(id=uuid.uuid4().hex[:12], link=link)
         ctrl = _Control()
         with self._lock:
             self._jobs[job.id] = job
             self._controls[job.id] = ctrl
-        ctrl.thread = threading.Thread(target=self._run, args=(job, ctrl), name=f"job-{job.id}", daemon=True)
+        ctrl.thread = threading.Thread(
+            target=self._run, args=(job, ctrl, collection, remove_missing), name=f"job-{job.id}", daemon=True
+        )
         self._emit_job(job)
         ctrl.thread.start()
         return job
@@ -279,9 +285,11 @@ class JobManager:
 
     # ───────────── execução ─────────────
 
-    def _run(self, job: Job, ctrl: _Control) -> None:
+    def _run(
+        self, job: Job, ctrl: _Control, collection: Collection | None = None, remove_missing: bool = False
+    ) -> None:
         try:
-            col = self._resolve(job.link, self.spotify_api)
+            col = collection or self._resolve(job.link, self.spotify_api)
         except Exception as e:  # noqa: BLE001 — erro de link/rede vira estado do job
             with self._lock:
                 job.status, job.error, job.finished_at = FAILED, str(e) or e.__class__.__name__, time.time()
@@ -315,6 +323,11 @@ class JobManager:
                     job.error = f"Não consegui criar a pasta {outdir}: {e.strerror or e}"
                 self._emit_job(job, tracks=True)
                 return
+            if remove_missing:
+                gone = library.compare(outdir, col)["removed"]
+                with self._lock:
+                    job.removed = library.remove_from_playlist(outdir, root, gone)
+                self._emit_job(job)
             with cf.ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix=f"dl-{job.id}") as pool:
                 futures = [
                     pool.submit(self._run_track, job, ctrl, t, i, outdir, root)
@@ -328,8 +341,24 @@ class JobManager:
             job.status = CANCELLED if ctrl.cancelled else DONE
             job.finished_at = time.time()
             names = [Path(s.file).stem for s in job.tracks if s.file]
-        with contextlib.suppress(OSError):  # a lista em ordem é um extra: sem ela, os MP3 continuam lá
-            library.write_playlist(outdir, names)
+            failed = [
+                {"file": downloader.file_name(t), "title": t.title, "artist": t.artist, "status": s.status}
+                for t, s in zip(col.tracks, job.tracks, strict=False)
+                if s.status in (NOT_FOUND, FAILED)
+            ]
+        if outdir.is_dir():
+            # a lista em ordem e o link de origem são um extra: sem eles, os MP3 continuam lá
+            with contextlib.suppress(OSError):
+                library.write_playlist(outdir, names)
+            with contextlib.suppress(OSError):
+                library.write_meta(
+                    outdir,
+                    source=job.link,
+                    name=col.name,
+                    files=names,
+                    failed=failed,
+                    truncated=col.truncated,
+                )
         self._emit_job(job, tracks=True)
 
     def _fill_covers(self, job: Job, ctrl: _Control, tracks: list[Track]) -> None:

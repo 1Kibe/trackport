@@ -9,7 +9,7 @@ from mutagen.id3 import APIC, ID3, TIT2, TPE1
 from test_jobs import collection, fake_download
 from trackport import downloader, folders, library
 from trackport.jobs import JobManager
-from trackport.models import Track
+from trackport.models import Collection, Track
 from trackport.web import app as web
 
 SAME_ORIGIN = {"origin": "http://testserver"}
@@ -338,3 +338,95 @@ def test_api_audio_streams_with_range(tmp_path):
     assert part.status_code == 206 and part.content == song.read_bytes()[10:20]
     assert c.get("/api/library/audio/" + "0" * 16).status_code == 404
     assert c.get("/api/library/audio/..%2F..%2Fsegredo").status_code == 404
+
+
+# ───────────── playlist alterada na origem ─────────────
+
+
+def tracks(*names: str) -> list[Track]:
+    return [Track(n, ["Art"], duration=100) for n in names]
+
+
+def test_compare_new_removed_and_failed(tmp_path):
+    folder = tmp_path / "Lista"
+    for n in ("A", "B", "C"):
+        mp3(folder / f"Art - {n}.mp3", n, "Art")
+    library.write_meta(
+        folder,
+        source="x",
+        name="Lista",
+        files=[],
+        failed=[{"file": "Art - E", "title": "E"}],
+        truncated=False,
+    )
+    diff = library.compare(folder, Collection("Lista", tracks("A", "C", "D", "E")))
+    assert [t.title for t in diff["added"]] == ["D"]
+    assert [t.title for t in diff["retry"]] == ["E"]
+    assert diff["removed"] == ["Art - B"] and diff["kept"] == 2 and diff["exists"]
+
+
+def test_compare_never_removes_when_list_is_cut(tmp_path):
+    folder = tmp_path / "Grande"
+    mp3(folder / "Art - Faixa 150.mp3", "Faixa 150", "Art")
+    diff = library.compare(folder, Collection("Grande", tracks("A"), truncated=True))
+    assert diff["removed"] == [] and diff["truncated"]
+
+
+def test_remove_from_playlist_keeps_the_only_copy(tmp_path):
+    lib = library.all_songs_dir(tmp_path)
+    shared = mp3(lib / "Art - A.mp3", "A", "Art")
+    folder = tmp_path / "Lista"
+    library.place(shared, folder)
+    only_here = mp3(folder / "Art - B.mp3", "B", "Art")  # pasta antiga, sem cópia na biblioteca
+    assert (
+        library.remove_from_playlist(folder, tmp_path, ["Art - A", "Art - B", "../fora", "nao existe"]) == 2
+    )
+    assert not (folder / "Art - A.mp3").exists() and shared.exists()
+    assert not only_here.exists() and (lib / "Art - B.mp3").exists()
+
+
+def test_job_saves_source_and_failures(tmp_path):
+    m = JobManager(tmp_path, resolver=lambda link, api: collection(), download=fake_download)
+    job = m.create("https://open.spotify.com/playlist/abc")
+    assert m.wait(job.id, 5)
+    meta = library.read_meta(tmp_path / "Minha Lista")
+    assert meta["source"] == "https://open.spotify.com/playlist/abc"
+    assert meta["files"] == ["Art - Faixa 0", "Art - Faixa 1"]
+    assert [f["file"] for f in meta["failed"]] == ["Art - Faixa 2"]  # o fake não acha a faixa 2
+
+
+def test_job_removes_missing_only_when_asked(tmp_path):
+    folder = tmp_path / "Minha Lista"
+    mp3(library.all_songs_dir(tmp_path) / "Art - Saiu.mp3", "Saiu", "Art")
+    library.place(library.all_songs_dir(tmp_path) / "Art - Saiu.mp3", folder)
+    m = JobManager(tmp_path, resolver=lambda link, api: collection(), download=fake_download)
+    job = m.create("x")
+    assert m.wait(job.id, 5) and (folder / "Art - Saiu.mp3").exists()
+    job = m.create("x", remove_missing=True)
+    assert m.wait(job.id, 5)
+    assert not (folder / "Art - Saiu.mp3").exists() and m.snapshot(job.id)["removed"] == 1
+    assert (library.all_songs_dir(tmp_path) / "Art - Saiu.mp3").exists()
+
+
+def test_api_check_and_reuse(tmp_path):
+    calls = []
+
+    def resolver(link, api):
+        calls.append(link)
+        return collection()
+
+    m = JobManager(tmp_path / "musicas", resolver=resolver, download=fake_download)
+    app = web.create_app(m, allowed_hosts=["testserver"], static_dir=None, resolver=resolver)
+    c = TestClient(app)
+    first = c.post("/api/playlists/check", json={"link": "https://open.spotify.com/playlist/abc"}).json()
+    assert not first["exists"] and len(first["added"]) == 3 and first["removed"] == []
+    job = c.post("/api/jobs", json={"link": "https://open.spotify.com/playlist/abc"}).json()
+    assert m.wait(job["id"], 5)
+    assert calls == ["https://open.spotify.com/playlist/abc"]  # o download aproveitou a lista conferida
+
+    library.place(mp3(tmp_path / "x" / "Art - Antiga.mp3", "Antiga", "Art"), m.out_root / "Minha Lista")
+    again = c.post("/api/playlists/check", json={"playlist": "Minha Lista"}).json()
+    assert again["exists"] and again["added"] == [] and [r["title"] for r in again["retry"]] == ["Faixa 2"]
+    assert again["removed"] == ["Art - Antiga"] and again["kept"] == 2
+    assert c.post("/api/playlists/check", json={"playlist": "../.."}).status_code == 404
+    assert c.post("/api/playlists/check", json={}).status_code == 400

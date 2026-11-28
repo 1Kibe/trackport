@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -50,10 +51,20 @@ CSP = (
     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 )
 KEEPALIVE_SECONDS = 15
+CHECK_TTL = 120  # segundos que a lista conferida vale para o download
 
 
 class LinkIn(BaseModel):
     link: str = Field(min_length=1, max_length=2048)
+
+
+class JobIn(LinkIn):
+    remove_missing: bool = False  # tirar da playlist as faixas que saíram dela na origem
+
+
+class CheckIn(BaseModel):
+    link: str | None = Field(default=None, max_length=2048)
+    playlist: str | None = Field(default=None, max_length=255)  # pasta da biblioteca (usa o link guardado)
 
 
 class OutputDirIn(BaseModel):
@@ -258,10 +269,57 @@ def create_app(
     def list_jobs() -> list[dict]:
         return manager.list_jobs()
 
+    # lista lida pela conferência, reaproveitada pelo download logo em seguida (não lê duas vezes)
+    checked: dict[str, tuple[float, Collection]] = {}
+
+    def take_checked(link: str) -> Collection | None:
+        hit = checked.pop(link, None)
+        return hit[1] if hit and time.monotonic() - hit[0] < CHECK_TTL else None
+
     @app.post("/api/jobs", status_code=201)
-    def create_job(body: LinkIn) -> dict:
-        job = manager.create(body.link.strip())
+    def create_job(body: JobIn) -> dict:
+        link = body.link.strip()
+        job = manager.create(link, collection=take_checked(link), remove_missing=body.remove_missing)
         return job_or_404(job.id)
+
+    @app.post("/api/playlists/check")
+    def check_playlist(body: CheckIn) -> dict:
+        """Lê a lista na origem e compara com a pasta: faixas novas, as que falharam da outra vez e
+        as que saíram. Por link (Início) ou pelo nome da playlist na biblioteca (link guardado)."""
+        root = Path(manager.out_root)
+        link = (body.link or "").strip()
+        if body.playlist:
+            folder = index.folder(root, body.playlist)
+            if not folder or not folder.is_dir():
+                raise HTTPException(404, "playlist não encontrada")
+            link = str(library.read_meta(folder).get("source", ""))
+            if not link:
+                raise HTTPException(409, "Essa playlist não guarda o link de origem: cole o link em Início")
+        if not link:
+            raise HTTPException(400, "informe o link")
+        try:
+            col = resolver(link, manager.spotify_api)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
+            raise HTTPException(502, f"não consegui ler o link: {e.__class__.__name__}") from None
+        now = time.monotonic()
+        for k in [k for k, (t, _) in checked.items() if now - t > CHECK_TTL]:
+            del checked[k]
+        checked[link] = (now, col)
+        diff = library.compare(library.playlist_dir(root, col.name), col)
+        brief = [{"title": t.title, "artist": t.artist} for t in diff["added"]]
+        return {
+            "link": link,
+            "name": col.name,
+            "exists": diff["exists"],
+            "total": len(col.tracks),
+            "added": brief,
+            "retry": [{"title": t.title, "artist": t.artist} for t in diff["retry"]],
+            "removed": diff["removed"],
+            "kept": diff["kept"],
+            "truncated": diff["truncated"],
+        }
 
     @app.get("/api/jobs/{job_id}")
     def get_job(job_id: str) -> dict:

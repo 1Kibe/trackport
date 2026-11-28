@@ -3,12 +3,11 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { DESKTOP } from "../desktop";
 import { clock } from "../format";
-import { coverUrl, usePlayer, usePlayerTime } from "../player";
+import { usePlayer, usePlayerTime } from "../player";
 import { Icon } from "./Icon";
-import { CdStage, colorsOf, savedMode } from "./NowPlaying";
+import { Art } from "./NowPlaying";
 
-// Mini player: uma janelinha que fica por cima das outras, com o toca-CDs (3D ou simples, a mesma
-// escolha da tela Tocando agora).
+// Mini player: uma janelinha que fica por cima das outras, com a capa e o CD da tela Tocando agora.
 // - App do Windows: a própria janela encolhe e fica sempre por cima (ponte do pywebview).
 // - Chrome e Edge: Document Picture-in-Picture, uma janela flutuante de verdade; o áudio continua
 //   tocando na página principal.
@@ -56,35 +55,17 @@ function copyStyles(target: Document) {
   }
 }
 
-function MiniDisc() {
-  const p = usePlayer();
-  const song = p.current!;
-  const [a, b] = colorsOf(song.id);
-  return (
-    <div className={`mini-disc-wrap cd-shell ${p.playing ? "is-playing" : "is-paused"}`}>
-      <div className="cd-well mini-well">
-        <div className="cd-disc">
-          <div
-            className="cd-disc-label"
-            style={{ backgroundImage: song.has_cover ? `url(${location.origin}${coverUrl(song.id)})` : `linear-gradient(135deg, ${a}, ${b})` }}
-          />
-        </div>
-        <div className="cd-lid" aria-hidden="true" />
-      </div>
-    </div>
-  );
-}
-
 function MiniView({ onClose }: { onClose: () => void }) {
   const p = usePlayer();
   const { time, duration } = usePlayerTime();
-  const [mode] = useState(savedMode);
   const song = p.current;
   if (!song) return null;
   const pct = duration ? Math.min(100, (time / duration) * 100) : 0;
   return (
     <div className="mini">
-      <div className="mini-stage">{mode === "3d" ? <CdStage onEject={onClose} /> : <MiniDisc />}</div>
+      <div className="mini-stage">
+        <Art song={song} playing={p.playing} compact />
+      </div>
       <div className="mini-info">
         <strong className="mini-title">{song.title}</strong>
         <span className="small muted mini-artist">{song.artist || "Artista desconhecido"}</span>

@@ -1,118 +1,96 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { clock } from "../format";
-import type { CdKey, CdPlayer, CdTrack } from "../nowplaying/cdPlayer";
+import { useLibrary } from "../library";
+import type { HoloDisc } from "../nowplaying/holoDisc";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import type { LibrarySong } from "../types";
-import { useLibrary } from "../library";
 import { Icon } from "./Icon";
 import { LyricsView } from "./LyricsView";
 import { Progress } from "./PlayerBar";
 import { QueuePanel } from "./QueuePanel";
 import { COVERS } from "./TrackList";
 
-type Mode = "3d" | "simples";
-const MODE_KEY = "trackport:cd-mode";
-
-export function savedMode(): Mode {
-  try {
-    const m = localStorage.getItem(MODE_KEY);
-    if (m === "3d" || m === "simples") return m;
-  } catch {
-    /* sem armazenamento */
-  }
-  // sem WebGL 2 não há 3D
-  try {
-    return document.createElement("canvas").getContext("webgl2") ? "3d" : "simples";
-  } catch {
-    return "simples";
-  }
-}
-
 export const colorsOf = (id: string): [string, string] => COVERS[parseInt(id.slice(0, 4), 16) % COVERS.length] as [string, string];
 
-function toTrack(song: LibrarySong): CdTrack {
-  return {
-    id: song.id,
-    title: song.title,
-    artist: song.artist,
-    cover: song.has_cover ? coverUrl(song.id) : null,
-    colors: colorsOf(song.id),
-  };
+const glowCache = new Map<string, string>();
+
+/** Cor média da capa (para o brilho atrás dela). Sem capa, a primeira cor do gradiente. */
+function useCoverColor(song: LibrarySong | null): string {
+  const fallback = song ? colorsOf(song.id)[0] : "#3a3f8f";
+  const [color, setColor] = useState(() => (song && glowCache.get(song.id)) || fallback);
+  useEffect(() => {
+    if (!song) return;
+    const hit = glowCache.get(song.id);
+    if (hit) return setColor(hit);
+    setColor(colorsOf(song.id)[0]);
+    if (!song.has_cover) return;
+    let alive = true;
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas");
+        c.width = c.height = 12;
+        const g = c.getContext("2d")!;
+        g.drawImage(img, 0, 0, 12, 12);
+        const d = g.getImageData(0, 0, 12, 12).data;
+        let r = 0;
+        let gr = 0;
+        let b = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          r += d[i];
+          gr += d[i + 1];
+          b += d[i + 2];
+        }
+        const n = d.length / 4;
+        const rgb = `rgb(${Math.round(r / n)}, ${Math.round(gr / n)}, ${Math.round(b / n)})`;
+        glowCache.set(song.id, rgb);
+        if (alive) setColor(rgb);
+      } catch {
+        /* sem acesso aos pixels: fica o gradiente */
+      }
+    };
+    img.src = coverUrl(song.id);
+    return () => {
+      alive = false;
+    };
+  }, [song]);
+  return color;
 }
 
-/** Ações das teclas do toca-CDs (as mesmas no 3D e no simples). */
-function useKeys(onEject: () => void) {
-  const p = usePlayer();
-  return (key: CdKey) => {
-    if (key === "prev") p.prev();
-    else if (key === "next") p.next();
-    else if (key === "play") p.toggle();
-    else if (key === "stop") {
-      if (p.playing) p.toggle();
-      p.seek(0);
-    } else onEject();
-  };
+/** CD em CSS, para navegadores sem WebGPU: a capa no rótulo girando e um brilho de arco-íris. */
+function CssDisc({ song, playing }: { song: LibrarySong; playing: boolean }) {
+  const [a, b] = colorsOf(song.id);
+  const bg = song.has_cover ? `url(${coverUrl(song.id)})` : `linear-gradient(135deg, ${a}, ${b})`;
+  return (
+    <div className={`css-disc ${playing ? "is-playing" : ""}`} aria-hidden="true">
+      <div className="css-disc-label" style={{ backgroundImage: bg }} />
+    </div>
+  );
 }
 
-const KEY_LABEL: Record<CdKey, string> = {
-  prev: "Anterior",
-  play: "Tocar ou pausar",
-  next: "Próxima",
-  stop: "Parar",
-  eject: "Ejetar (fechar)",
-};
-const KEY_ICON: Record<CdKey, Parameters<typeof Icon>[0]["name"]> = {
-  prev: "skipBack",
-  play: "play",
-  next: "skipForward",
-  stop: "stop",
-  eject: "eject",
-};
-
-/** Palco 3D (three.js, carregado só aqui). */
-export function CdStage({ onEject }: { onEject: () => void }) {
-  const p = usePlayer();
+/** CD holográfico (vgpu): inclina com o ponteiro, vira com um clique, gira tocando. */
+function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: boolean; onFail: () => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const ctl = useRef<HoloDisc | null>(null);
+  const [ready, setReady] = useState(false);
   const { time, duration } = usePlayerTime();
   const reduced = useReducedMotion() ?? false;
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const ctl = useRef<CdPlayer | null>(null);
-  const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const keys = useKeys(onEject);
-  const keysRef = useRef(keys);
-  keysRef.current = keys;
-  const volRef = useRef(p.setVolume);
-  volRef.current = p.setVolume;
-  const analyserRef = useRef(p.analyser);
-  analyserRef.current = p.analyser;
+  const failRef = useRef(onFail);
+  failRef.current = onFail;
 
   useEffect(() => {
     let alive = true;
-    import("../nowplaying/cdPlayer")
-      .then(({ createCdPlayer }) => {
-        if (!alive || !canvas.current) return;
-        ctl.current = createCdPlayer(canvas.current, {
-          reducedMotion: reduced,
-          onKey: (k) => keysRef.current(k),
-          onVolume: (v) => volRef.current(v),
-          level: (() => {
-            let bins: Uint8Array<ArrayBuffer> | null = null;
-            return () => {
-              const a = analyserRef.current();
-              if (!a) return 0.45; // sem Web Audio: brilho fixo
-              if (!bins || bins.length !== a.frequencyBinCount) bins = new Uint8Array(a.frequencyBinCount);
-              a.getByteFrequencyData(bins);
-              let sum = 0;
-              for (let i = 1; i < 24; i++) sum += bins[i];
-              return Math.min(1, (sum / (23 * 255)) * 1.4);
-            };
-          })(),
-        });
+    const el = canvas.current;
+    if (!el) return;
+    import("../nowplaying/holoDisc")
+      .then(({ createHoloDisc }) => createHoloDisc(el, { reducedMotion: reduced }))
+      .then((disc) => {
+        if (!alive) return disc.dispose();
+        ctl.current = disc;
         setReady(true);
       })
-      .catch(() => alive && setFailed(true));
+      .catch(() => alive && failRef.current());
     return () => {
       alive = false;
       ctl.current?.dispose();
@@ -120,31 +98,28 @@ export function CdStage({ onEject }: { onEject: () => void }) {
     };
   }, [reduced]);
 
-  useEffect(() => ctl.current?.setPlaying(p.playing), [ready, p.playing]);
-  useEffect(() => ctl.current?.setVolume(p.volume), [ready, p.volume]);
-  useEffect(() => ctl.current?.setTime(time, duration), [ready, time, duration]);
   useEffect(() => {
-    if (p.current) ctl.current?.setTrack(toTrack(p.current));
-  }, [ready, p.current]);
+    ctl.current?.setCover(song.has_cover ? coverUrl(song.id) : null, colorsOf(song.id));
+  }, [ready, song]);
+  useEffect(() => ctl.current?.setPlaying(playing), [ready, playing]);
+  useEffect(() => ctl.current?.setProgress(duration ? time / duration : 0), [ready, time, duration]);
 
-  // ações vindas de fora (barra, teclado, teclas de mídia) também afundam a tecla certa
-  const lastIndex = useRef(p.index);
-  useEffect(() => {
-    if (p.index > lastIndex.current) ctl.current?.press("next");
-    else if (p.index < lastIndex.current) ctl.current?.press("prev");
-    lastIndex.current = p.index;
-  }, [p.index]);
-  const lastPlaying = useRef(p.playing);
-  useEffect(() => {
-    if (lastPlaying.current !== p.playing) ctl.current?.press("play");
-    lastPlaying.current = p.playing;
-  }, [p.playing]);
-
-  if (failed) return <p className="muted small np-fallback">Não consegui carregar o 3D. Use a versão simples.</p>;
   return (
-    <div className="np-stage">
-      <canvas ref={canvas} aria-label="Toca-CDs em 3D: as teclas laranja controlam a música e o botão gira o volume" />
-      {!ready && <Icon name="loader" size={22} className="spin faint np-loading" />}
+    <canvas
+      ref={canvas}
+      className={`holo-disc ${ready ? "is-ready" : ""}`}
+      aria-label={`CD de ${song.title}. Clique para virar o disco.`}
+      title="Clique para virar o disco"
+    />
+  );
+}
+
+/** O CD da música atual: holográfico com WebGPU, em CSS sem. */
+export function Art({ song, playing, compact = false }: { song: LibrarySong; playing: boolean; compact?: boolean }) {
+  const [gpu, setGpu] = useState(() => typeof navigator !== "undefined" && "gpu" in navigator);
+  return (
+    <div className={`np-art ${compact ? "is-compact" : ""}`}>
+      {gpu ? <HoloDiscView song={song} playing={playing} onFail={() => setGpu(false)} /> : <CssDisc song={song} playing={playing} />}
     </div>
   );
 }
@@ -162,6 +137,9 @@ function Info({ lyrics }: { lyrics: boolean }) {
       {p.error && <p className="tone-danger small">{p.error}</p>}
       <Progress key={song.id} />
       <div className="np-controls">
+        <button type="button" className={`player-btn ${p.shuffle ? "is-on" : ""}`} aria-label="Aleatório" aria-pressed={p.shuffle} onClick={p.toggleShuffle}>
+          <Icon name="shuffle" size={17} />
+        </button>
         <motion.button type="button" className="player-btn" aria-label="Anterior" onClick={p.prev} whileTap={{ scale: 0.9 }}>
           <Icon name="skipBack" size={18} />
         </motion.button>
@@ -179,11 +157,19 @@ function Info({ lyrics }: { lyrics: boolean }) {
           className="player-btn"
           aria-label="Próxima"
           onClick={p.next}
-          disabled={p.index >= p.queue.length - 1}
+          disabled={p.index >= p.queue.length - 1 && p.repeat !== "all"}
           whileTap={{ scale: 0.9 }}
         >
           <Icon name="skipForward" size={18} />
         </motion.button>
+        <button
+          type="button"
+          className={`player-btn ${p.repeat !== "off" ? "is-on" : ""}`}
+          aria-label={p.repeat === "off" ? "Repetir: desligado" : p.repeat === "all" ? "Repetir: a fila" : "Repetir: esta música"}
+          onClick={p.cycleRepeat}
+        >
+          <Icon name={p.repeat === "one" ? "repeatOne" : "repeat"} size={17} />
+        </button>
       </div>
       {lyrics ? (
         <div className="np-lyrics">
@@ -201,111 +187,15 @@ function Info({ lyrics }: { lyrics: boolean }) {
   );
 }
 
-/** Versão simplificada: o próprio cartão vira o toca-CDs (CSS, sem 3D). */
-function SimpleCd({ onEject }: { onEject: () => void }) {
-  const p = usePlayer();
-  const { time, duration } = usePlayerTime();
-  const keys = useKeys(onEject);
-  const song = p.current!;
-  const [a, b] = colorsOf(song.id);
-  const knob = useRef<{ y: number; v: number } | null>(null);
-  return (
-    <div className={`cd-shell ${p.playing ? "is-playing" : "is-paused"}`}>
-      <div className="cd-keys" role="group" aria-label="Teclas do toca-CDs">
-        {(["prev", "play", "next", "stop", "eject"] as CdKey[]).map((k) => (
-          <motion.button
-            key={k}
-            type="button"
-            className={`cd-key ${k === "play" && p.playing ? "is-down" : ""}`}
-            aria-label={KEY_LABEL[k]}
-            title={KEY_LABEL[k]}
-            onClick={() => keys(k)}
-            whileTap={{ y: 4 }}
-          >
-            <Icon name={k === "play" ? (p.playing ? "pause" : "play") : KEY_ICON[k]} size={14} />
-          </motion.button>
-        ))}
-        <div
-          className="cd-knob"
-          role="slider"
-          tabIndex={0}
-          aria-label="Volume"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(p.volume * 100)}
-          style={{ "--turn": `${p.volume * 270 - 135}deg` } as React.CSSProperties}
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId);
-            knob.current = { y: e.clientY, v: p.volume };
-          }}
-          onPointerMove={(e) => knob.current && p.setVolume(knob.current.v + (knob.current.y - e.clientY) / 200)}
-          onPointerUp={() => (knob.current = null)}
-          onWheel={(e) => p.setVolume(p.volume - Math.sign(e.deltaY) * 0.05)}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowUp" || e.key === "ArrowRight") p.setVolume(p.volume + 0.05);
-            if (e.key === "ArrowDown" || e.key === "ArrowLeft") p.setVolume(p.volume - 0.05);
-          }}
-        />
-      </div>
-      <div className="cd-face">
-        <div className="cd-lcd mono" aria-hidden="true">
-          <span className="cd-lcd-time">{clock(time)}</span>
-          <span className="cd-lcd-total">{duration ? `/ ${clock(duration)}` : ""}</span>
-          <span className="cd-lcd-title">
-            <span>
-              {song.title}
-              {song.artist ? `  ·  ${song.artist}` : ""}
-            </span>
-          </span>
-        </div>
-        <div className="cd-well">
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.div
-              key={song.id}
-              className="cd-disc"
-              initial={{ y: "110%", rotate: -30, opacity: 0 }}
-              animate={{ y: 0, rotate: 0, opacity: 1 }}
-              exit={{ y: "-110%", rotate: 30, opacity: 0 }}
-              transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-            >
-              <div
-                className="cd-disc-label"
-                style={{
-                  backgroundImage: song.has_cover ? `url(${coverUrl(song.id)})` : `linear-gradient(135deg, ${a}, ${b})`,
-                }}
-              />
-            </motion.div>
-          </AnimatePresence>
-          <div className="cd-lid" aria-hidden="true" />
-        </div>
-      </div>
-      <div className="cd-meta">
-        <span className="eyebrow">Tocando agora</span>
-        <strong className="np-title">{song.title}</strong>
-        <span className="muted small">{song.artist || "Artista desconhecido"}</span>
-        <Progress key={song.id} />
-      </div>
-    </div>
-  );
-}
-
-/** Tela "Tocando agora": o toca-CDs (3D ou simples) e a música atual. */
+/** Tela "Tocando agora": capa com o CD, a música atual, letra e fila. */
 export function NowPlaying({ open, onClose, onMini }: { open: boolean; onClose: () => void; onMini?: () => void }) {
   const p = usePlayer();
   const lib = useLibrary();
-  const [mode, setMode] = useState<Mode>(savedMode);
   const [lyrics, setLyrics] = useState(false);
   const [queue, setQueue] = useState(false);
   const show = open && !!p.current;
   const fav = p.current ? lib.favorites.has(p.current.id) : false;
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(MODE_KEY, mode);
-    } catch {
-      /* sem armazenamento */
-    }
-  }, [mode]);
+  const glow = useCoverColor(p.current);
 
   // esconde o resto da interface (e tira os painéis dela do vidro do fundo)
   useEffect(() => {
@@ -334,13 +224,6 @@ export function NowPlaying({ open, onClose, onMini }: { open: boolean; onClose: 
           transition={{ duration: 0.25 }}
         >
           <div className="np-toolbar">
-            <div className="job-tabs" role="tablist" aria-label="Visual do toca-CDs">
-              {(["3d", "simples"] as Mode[]).map((m) => (
-                <button key={m} type="button" role="tab" className="job-tab" aria-selected={mode === m} onClick={() => setMode(m)}>
-                  {m === "3d" ? "3D" : "Simples"}
-                </button>
-              ))}
-            </div>
             <div className="np-actions">
               <button
                 type="button"
@@ -352,14 +235,7 @@ export function NowPlaying({ open, onClose, onMini }: { open: boolean; onClose: 
               >
                 <Icon name={fav ? "heartFill" : "heart"} size={18} />
               </button>
-              <button
-                type="button"
-                className={`player-btn ${lyrics ? "is-on" : ""}`}
-                aria-label="Letra"
-                aria-pressed={lyrics}
-                title="Letra"
-                onClick={() => setLyrics((v) => !v)}
-              >
+              <button type="button" className={`player-btn ${lyrics ? "is-on" : ""}`} aria-label="Letra" aria-pressed={lyrics} title="Letra" onClick={() => setLyrics((v) => !v)}>
                 <Icon name="lyrics" size={18} />
               </button>
               <button type="button" className="player-btn" aria-label="Fila" title="Fila" onClick={() => setQueue(true)}>
@@ -370,34 +246,24 @@ export function NowPlaying({ open, onClose, onMini }: { open: boolean; onClose: 
                   <Icon name="pip" size={18} />
                 </button>
               )}
-              <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" title="Fechar (Esc)" onClick={onClose}>
-                <Icon name="close" size={18} />
-              </button>
             </div>
+            <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" title="Fechar (Esc)" onClick={onClose}>
+              <Icon name="close" size={18} />
+            </button>
           </div>
           <QueuePanel open={queue} onClose={() => setQueue(false)} />
           <motion.section
-            key={mode}
-            // no simples o cartão é o próprio aparelho (alumínio, sem o vidro do fundo)
-            className={mode === "simples" ? "np-card np-card-cd" : "np-card glass pane"}
+            className="np-card glass pane"
+            style={{ "--glow": glow } as React.CSSProperties}
             initial={{ opacity: 0, y: 16, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
           >
-            {mode === "3d" ? (
-              <>
-                <CdStage onEject={onClose} />
-                <Info lyrics={lyrics} />
-              </>
-            ) : (
-              <SimpleCd onEject={onClose} />
-            )}
+            <div className="np-stage">
+              <Art song={p.current!} playing={p.playing} />
+            </div>
+            <Info lyrics={lyrics} />
           </motion.section>
-          {mode === "simples" && lyrics && (
-            <section className="np-lyrics-panel glass">
-              <LyricsView compact />
-            </section>
-          )}
         </motion.div>
       )}
     </AnimatePresence>,

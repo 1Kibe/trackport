@@ -218,7 +218,9 @@ def from_deezer(kind: str, did: str) -> Collection:
 def from_youtube(url: str) -> Collection:
     """Playlists do YouTube/YouTube Music: o yt-dlp já lista sem baixar."""
     import yt_dlp
-    with yt_dlp.YoutubeDL(ydl_opts(quiet=True, extract_flat="in_playlist", skip_download=True)) as ydl:
+    # no_warnings: o yt-dlp avisa que redireciona music.youtube.com → www.youtube.com (inofensivo)
+    with yt_dlp.YoutubeDL(ydl_opts(quiet=True, no_warnings=True, extract_flat="in_playlist",
+                                   skip_download=True)) as ydl:
         info = ydl.extract_info(url, download=False)
     entries = info.get("entries") or [info]
     tracks = []

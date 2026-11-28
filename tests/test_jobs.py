@@ -153,3 +153,37 @@ def test_job_fails_cleanly_when_folder_cannot_be_created(tmp_path):
     snap = m.snapshot(job.id)
     assert snap["status"] == "failed" and "Não consegui criar a pasta" in snap["error"]
     assert set(statuses(m, job.id)) == {"failed"}
+
+
+def test_fills_missing_spotify_covers(tmp_path):
+    """A embed de playlist do Spotify vem sem capa: o job busca e publica a de cada faixa."""
+    tracks = [
+        Track("Com capa", ["Art"], cover_url="https://img/ja-tinha"),
+        Track("Sem capa", ["Art"], spotify_id="abc"),
+        Track("Sem id", ["Art"]),
+    ]
+    asked = []
+
+    def cover(track_id):
+        asked.append(track_id)
+        return f"https://img/{track_id}"
+
+    m = JobManager(
+        tmp_path,
+        resolver=lambda link, api: Collection("Lista", tracks),
+        download=fake_download,
+        cover=cover,
+    )
+    events = []
+    m.subscribe(lambda e, d: events.append((e, d)))
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    assert wait_until(lambda: m.snapshot(job.id)["tracks"][1]["cover_url"] == "https://img/abc")
+    assert asked == ["abc"]
+    assert [t["cover_url"] for t in m.snapshot(job.id)["tracks"]] == [
+        "https://img/ja-tinha",
+        "https://img/abc",
+        "",
+    ]
+    assert tracks[1].cover_url == "https://img/abc"  # o tagger reaproveita
+    assert any(e == "track" and d["track"]["cover_url"] == "https://img/abc" for e, d in events)

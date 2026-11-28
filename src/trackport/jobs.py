@@ -20,7 +20,7 @@ from pathlib import Path
 
 from trackport import downloader
 from trackport.models import Collection, Track
-from trackport.sources import resolve
+from trackport.sources import resolve, spotify
 from trackport.utils import safe_name
 
 # Estado de uma faixa
@@ -46,6 +46,7 @@ _RESULT = {
     downloader.FAILED: FAILED,
 }
 _EMIT_INTERVAL = 0.25  # segundos entre eventos de progresso da mesma faixa
+_COVER_WORKERS = 6  # capas buscadas ao mesmo tempo quando a lista não traz (embed do Spotify)
 
 Listener = Callable[[str, dict], None]
 
@@ -152,6 +153,7 @@ class JobManager:
         spotify_api=None,
         resolver: Callable[..., Collection] = resolve,
         download: Callable[..., tuple[str, str]] = downloader.download,
+        cover: Callable[[str], str] = spotify.cover,
     ) -> None:
         self.out_root = Path(out_root)
         self.bitrate = bitrate
@@ -159,6 +161,7 @@ class JobManager:
         self.spotify_api = spotify_api
         self._resolve = resolver
         self._download = download
+        self._cover = cover
         self._jobs: dict[str, Job] = {}
         self._controls: dict[str, _Control] = {}
         self._listeners: list[Listener] = []
@@ -293,6 +296,9 @@ class JobManager:
             if job.status == RESOLVING:
                 job.status = PAUSED if ctrl.paused else RUNNING
         self._emit_job(job, tracks=True)
+        threading.Thread(
+            target=self._fill_covers, args=(job, ctrl, col.tracks), name=f"covers-{job.id}", daemon=True
+        ).start()
         if not ctrl.cancelled:
             try:
                 outdir.mkdir(parents=True, exist_ok=True)
@@ -316,6 +322,24 @@ class JobManager:
             job.status = CANCELLED if ctrl.cancelled else DONE
             job.finished_at = time.time()
         self._emit_job(job, tracks=True)
+
+    def _fill_covers(self, job: Job, ctrl: _Control, tracks: list[Track]) -> None:
+        """A embed de playlist do Spotify traz só o ID de cada faixa, sem capa. Busca as capas
+        (oEmbed) em paralelo, na ordem da lista, para a interface mostrar enquanto baixa; o
+        tagger reaproveita a URL em vez de buscar de novo. Não segura os downloads."""
+        missing = [i for i, t in enumerate(tracks) if not t.cover_url and t.spotify_id]
+
+        def fetch(i: int) -> None:
+            if ctrl.cancelled:
+                return
+            url = self._cover(tracks[i].spotify_id)
+            if url and not ctrl.cancelled:
+                tracks[i].cover_url = url
+                self._set(job, job.tracks[i], cover_url=url)
+
+        if missing:
+            with cf.ThreadPoolExecutor(_COVER_WORKERS, thread_name_prefix=f"cover-{job.id}") as pool:
+                list(pool.map(fetch, missing))
 
     def _set(self, job: Job, state: TrackState, **changes) -> None:
         with self._lock:

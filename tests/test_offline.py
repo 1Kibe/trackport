@@ -37,6 +37,21 @@ with mock.patch.object(p,"get",fake_get_cover):
 assert seen==["https://open.spotify.com/oembed","https://img/image/ab67616d0000b273abc","https://img/image/ab67616d00001e02abc"], seen
 print("capa oEmbed ok")
 
+# 1c) origem YouTube: capa quadrada do YT Music (1200 px) e, em clipe (só 16:9), a thumbnail do vídeo
+def fake_song(thumbs):
+    return mock.Mock(get_song=lambda vid: {"videoDetails": {"thumbnail": {"thumbnails": thumbs}}})
+yt = p.Track("Watson", ["Petite Meller"], cover_url="https://i.ytimg.com/vi/x/maxres.jpg", video_id="x")
+seen.clear()
+fake_img = lambda u, **k: (seen.append(u), mock.Mock(content=u.encode()))[1]
+atv = [{"url": "https://yt3.googleusercontent.com/abc=w120-h120-l90-rj", "width": 120, "height": 120},
+       {"url": "https://yt3.googleusercontent.com/abc=w544-h544-l90-rj", "width": 544, "height": 544}]
+with mock.patch.object(p, "ytmusic", lambda: fake_song(atv)), mock.patch.object(p, "get", fake_img):
+    assert p.fetch_cover(yt) == b"https://yt3.googleusercontent.com/abc=w1200-h1200-l90-rj"
+omv = [{"url": "https://i.ytimg.com/vi/x/hq720.jpg", "width": 853, "height": 480}]
+with mock.patch.object(p, "ytmusic", lambda: fake_song(omv)), mock.patch.object(p, "get", fake_img):
+    assert p.fetch_cover(yt) == b"https://i.ytimg.com/vi/x/maxres.jpg"
+print("capa YouTube ok")
+
 # 2) Deezer com paginação
 pages = {
  "https://api.deezer.com/playlist/1": {"title":"DZ","tracks":{"data":[{"title":"A","duration":100,"artist":{"name":"X"},"album":{"title":"Al","cover_xl":"c"}}],"next":"https://api.deezer.com/playlist/1/tracks?index=1"}},

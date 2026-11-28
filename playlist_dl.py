@@ -161,10 +161,16 @@ def spotify_cover(track_id: str) -> str:
 _SP_IMG_300, _SP_IMG_640 = "ab67616d00001e02", "ab67616d0000b273"
 
 
+_GOOGLE_SIZE = re.compile(r"=w\d+-h\d+")
+
+
 def cover_candidates(url: str):
-    """URLs a tentar, da maior pra menor. Imagens do Spotify têm o mesmo ID em 300 e 640 px."""
+    """URLs a tentar, da maior pra menor. Imagens do Spotify têm o mesmo ID em 300 e 640 px;
+    as do YT Music (googleusercontent) aceitam o tamanho na própria URL."""
     if _SP_IMG_300 in url:
         yield url.replace(_SP_IMG_300, _SP_IMG_640)
+    elif "googleusercontent.com" in url and _GOOGLE_SIZE.search(url):
+        yield _GOOGLE_SIZE.sub("=w1200-h1200", url)
     if url:
         yield url
 
@@ -330,17 +336,32 @@ def pick_best(track: Track, results: list[dict]) -> dict | None:
 _ytm = None
 
 
-def find_video(track: Track) -> str | None:
-    if track.video_id:
-        return track.video_id
+def ytmusic():
     global _ytm
     if _ytm is None:
         from ytmusicapi import YTMusic
         _ytm = YTMusic()
+    return _ytm
+
+
+def ytm_cover(video_id: str) -> str:
+    """Capa quadrada do YT Music. Só existe pra faixas de áudio ("songs");
+    clipes têm só thumbnail 16:9 e aí devolve vazio."""
+    try:
+        thumbs = ytmusic().get_song(video_id)["videoDetails"]["thumbnail"]["thumbnails"]
+    except Exception:  # noqa: BLE001 — sem capa não impede o download
+        return ""
+    big = max(thumbs, key=lambda t: t.get("width") or 0, default=None)
+    return big["url"] if big and big.get("width") and big.get("width") == big.get("height") else ""
+
+
+def find_video(track: Track) -> str | None:
+    if track.video_id:
+        return track.video_id
     q = f"{track.artists[0]} {track.title}"
     for flt in ("songs", "videos"):
         try:
-            hit = pick_best(track, _ytm.search(q, filter=flt, limit=10))
+            hit = pick_best(track, ytmusic().search(q, filter=flt, limit=10))
         except Exception:
             hit = None
         if hit:
@@ -351,8 +372,11 @@ def find_video(track: Track) -> str | None:
 # ─────────────────────────── download + tags ───────────────────────────
 
 def fetch_cover(t: Track) -> bytes | None:
-    url = t.cover_url or (spotify_cover(t.spotify_id) if t.spotify_id else "")
-    for u in cover_candidates(url):
+    urls = []
+    if t.video_id:                      # origem YouTube: capa quadrada do álbum, se houver
+        urls += cover_candidates(ytm_cover(t.video_id))
+    urls += cover_candidates(t.cover_url or (spotify_cover(t.spotify_id) if t.spotify_id else ""))
+    for u in urls:
         try:
             return get(u).content
         except requests.RequestException:

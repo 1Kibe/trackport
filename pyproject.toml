@@ -51,6 +51,8 @@ dev = [
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/trackport"]
+# a interface compilada é ignorada pelo git, mas vai dentro do pacote publicado
+artifacts = ["src/trackport/web/static/**"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

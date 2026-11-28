@@ -145,3 +145,50 @@ def test_serve_refuses_network_mode_without_allow_host(tmp_path, capsys):
 
     assert serve(out=tmp_path, host="0.0.0.0", open_browser=False) == 2
     assert "--allow-host" in capsys.readouterr().err
+
+
+class Done:
+    def __init__(self, code: int = 0):
+        self.returncode = code
+
+
+def test_ensure_built_skips_when_already_built(tmp_path):
+    from trackport.web.build import ensure_built
+
+    (tmp_path / "index.html").write_text("ok")
+    assert ensure_built(
+        static_dir=tmp_path, web_dir=tmp_path / "web", run=lambda *a, **k: pytest.fail("rodou")
+    )
+
+
+def test_ensure_built_runs_npm_when_missing(tmp_path, monkeypatch):
+    from trackport.web import build
+
+    static, web_dir = tmp_path / "static", tmp_path / "web"
+    web_dir.mkdir()
+    (web_dir / "package.json").write_text("{}")
+    (web_dir / "package-lock.json").write_text("{}")
+    monkeypatch.setattr(build.shutil, "which", lambda name: "/usr/bin/npm")
+    calls = []
+
+    def fake_run(args, cwd):
+        calls.append(args[1:3])
+        if args[1:] == ["run", "build"]:
+            static.mkdir()
+            (static / "index.html").write_text("ok")
+        return Done()
+
+    assert build.ensure_built(static_dir=static, web_dir=web_dir, run=fake_run)
+    assert calls == [["ci", "--no-fund"], ["run", "build"]]
+
+
+def test_ensure_built_without_npm_or_on_failure(tmp_path, monkeypatch):
+    from trackport.web import build
+
+    web_dir = tmp_path / "web"
+    web_dir.mkdir()
+    (web_dir / "package.json").write_text("{}")
+    monkeypatch.setattr(build.shutil, "which", lambda name: None)
+    assert not build.ensure_built(static_dir=tmp_path / "s", web_dir=web_dir, run=lambda *a, **k: Done())
+    monkeypatch.setattr(build.shutil, "which", lambda name: "npm")
+    assert not build.ensure_built(static_dir=tmp_path / "s", web_dir=web_dir, run=lambda *a, **k: Done(1))

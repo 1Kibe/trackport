@@ -71,6 +71,10 @@ def serve(
     except ValueError as e:
         print(f"Erro: {e}", file=sys.stderr)
         return 2
+    from trackport.web.build import ensure_built
+
+    if not ensure_built():
+        print("  Interface não compilada: instale o Node.js 20+ ou rode `npm ci && npm run build` em web/.")
     port = pick_port(host, port)
     manager = JobManager(out, bitrate=bitrate, workers=workers, spotify_api=spotify_api)
     app = create_app(manager, allowed_hosts=hosts, local=local)

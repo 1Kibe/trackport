@@ -81,6 +81,8 @@ Músicas/TrackPort/
 
 Cada playlist recebe um link físico (hardlink) para os arquivos de "Todas as músicas": eles aparecem como arquivos normais nas duas pastas, mas o espaço em disco conta uma vez só. Se o link não for possível (outro disco, pendrive), o arquivo é copiado.
 
+A playlist mudou na origem? Em Biblioteca, abra a playlist e clique em **Atualizar** (ou cole o link de novo em Início). O TrackPort compara a lista com a pasta e mostra o que mudou: as novas são baixadas, as que não foram encontradas da outra vez são tentadas de novo, e para as que saíram ele pergunta se deve tirá-las da pasta da playlist. Tirar não apaga a música: ela continua em "Todas as músicas". O link de origem e as faixas que falharam ficam guardados num `.trackport.json` dentro da pasta da playlist. Sem a API do Spotify, a página pública mostra só as 100 primeiras faixas; nesse caso nada é dado como removido.
+
 Prefere o terminal? Passe o link direto: `uv run trackport "https://open.spotify.com/playlist/..."`.
 
 ## Uso

@@ -989,6 +989,100 @@ h2 {
   flex: none;
 }
 
+/* atualizar playlist: faixas que falharam e diálogo do que mudou na origem */
+.failed-note {
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.failed-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.update-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.update-list li {
+  overflow-wrap: anywhere;
+}
+.link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(3, 4, 20, 0.45);
+}
+.modal {
+  width: min(480px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.modal h2 {
+  margin: 0;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.modal p {
+  margin: 0;
+}
+.update-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.update-group strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.modal-actions .btn-ghost {
+  height: 46px;
+}
+@media (max-width: 480px) {
+  .modal {
+    padding: 18px;
+  }
+  .modal-actions > * {
+    flex: 1 1 auto;
+  }
+}
+
 /* biblioteca */
 .library {
   display: flex;

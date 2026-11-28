@@ -31,6 +31,8 @@ export function ProgressPanel({ job, health, settings }: { job: Job; health: Hea
     { label: "Restante", value: running && s.eta ? `≈ ${clock(s.eta)}` : "—" },
     { label: "Velocidade", value: running ? speed(s.speed) : "—" },
     { label: "Tamanho", value: bytes(s.size) },
+    // atualizar com "Sim, remover": quantas saíram da pasta da playlist (continuam em Todas as músicas)
+    ...(job.removed ? [{ label: "Saíram da playlist", value: String(job.removed) }] : []),
   ];
 
   return (

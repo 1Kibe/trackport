@@ -5,7 +5,8 @@ import { Icon } from "../components/Icon";
 import { COVERS } from "../components/TrackList";
 import { bytes, clock, plural } from "../format";
 import { usePlayer } from "../player";
-import type { Library as LibraryData, LibraryPlaylist, LibrarySong } from "../types";
+import { usePlaylistUpdate } from "../components/PlaylistUpdate";
+import type { Job, Library as LibraryData, LibraryPlaylist, LibrarySong } from "../types";
 
 type Tab = "todas" | "playlists";
 
@@ -126,15 +127,18 @@ interface Props {
   /** muda quando um download termina, para reler a pasta */
   finished: number;
   local: boolean;
+  /** um download começou (atualizar a playlist): a tela vai para Downloads */
+  onCreated: (job: Job) => void;
 }
 
-export function Library({ finished, local }: Props) {
+export function Library({ finished, local, onCreated }: Props) {
   const [data, setData] = useState<LibraryData | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("todas");
   const [open, setOpen] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const player = usePlayer();
+  const update = usePlaylistUpdate(onCreated);
 
   const load = useCallback(async () => {
     try {
@@ -208,6 +212,18 @@ export function Library({ finished, local }: Props) {
                 <Icon name="play" size={15} /> Tocar
               </motion.button>
             )}
+            {playlist?.source && (
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={!!update.busy}
+                onClick={() => update.run({ playlist: playlist.name })}
+                title="Confere a playlist na origem: baixa as novas e pergunta sobre as que saíram"
+              >
+                <Icon name="download" size={16} className={update.busy === "check" ? "pulse" : ""} />
+                {update.busy === "check" ? "Conferindo…" : "Atualizar"}
+              </button>
+            )}
             {local && (
               <button type="button" className="btn-ghost" onClick={() => openFolder(playlist?.name)}>
                 <Icon name="folder" size={16} /> Abrir pasta
@@ -216,6 +232,31 @@ export function Library({ finished, local }: Props) {
           </div>
         )}
       </div>
+
+      {playlist && playlist.failed.length > 0 && (
+        <section className="failed-note glass">
+          <div className="failed-head">
+            <Icon name="alert" size={16} className="tone-warn" />
+            <strong className="small">{plural(playlist.failed.length, "faixa não foi encontrada", "faixas não foram encontradas")}</strong>
+            {playlist.source && (
+              <button type="button" className="btn-ghost small-btn push" disabled={!!update.busy} onClick={() => update.run({ playlist: playlist.name })}>
+                Tentar de novo
+              </button>
+            )}
+          </div>
+          <ul className="update-list small muted">
+            {playlist.failed.map((f) => (
+              <li key={`${f.artist}-${f.title}`}>{f.artist ? `${f.artist} - ${f.title}` : f.title}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {update.error && (
+        <p className="tone-danger small" role="alert">
+          <Icon name="alert" size={14} /> {update.error}
+        </p>
+      )}
+      {update.dialog}
 
       {total === 0 ? (
         <section className="panel glass pane empty">
@@ -276,7 +317,10 @@ export function Library({ finished, local }: Props) {
                         <SongCover song={first} />
                         <span className="playlist-text">
                           <span className="playlist-name">{p.name}</span>
-                          <span className="small muted">{plural(p.songs.length, "música", "músicas")}</span>
+                          <span className="small muted">
+                            {plural(p.songs.length, "música", "músicas")}
+                            {p.failed.length > 0 && <span className="tone-warn"> · {plural(p.failed.length, "não encontrada", "não encontradas")}</span>}
+                          </span>
                         </span>
                         <Icon name="arrowRight" size={16} className="faint" />
                       </motion.button>

@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useId, useState } from "react";
-import { ApiError, api, detectSource } from "../api";
+import { detectSource } from "../api";
 import type { Job } from "../types";
 import { Icon } from "./Icon";
+import { usePlaylistUpdate } from "./PlaylistUpdate";
 
 interface Props {
   size?: "large" | "normal";
@@ -11,25 +12,20 @@ interface Props {
 
 export function LinkForm({ size = "normal", onCreated }: Props) {
   const [link, setLink] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const id = useId();
   const source = detectSource(link);
+  // confere a playlist antes: nova já baixa; uma que você já tem mostra o que mudou na origem
+  const update = usePlaylistUpdate((job) => {
+    setLink("");
+    onCreated(job);
+  });
+  const busy = !!update.busy;
+  const error = update.error;
 
   async function submit(e: { preventDefault(): void }) {
     e.preventDefault();
     if (!link.trim() || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const job = await api.createJob(link.trim());
-      setLink("");
-      onCreated(job);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Não consegui falar com o TrackPort.");
-    } finally {
-      setBusy(false);
-    }
+    await update.run({ link: link.trim() });
   }
 
   return (
@@ -49,7 +45,7 @@ export function LinkForm({ size = "normal", onCreated }: Props) {
           value={link}
           onChange={(e) => {
             setLink(e.target.value);
-            if (error) setError("");
+            if (error) update.clearError();
           }}
           aria-invalid={!!error}
           aria-describedby={error ? `${id}-error` : undefined}
@@ -78,7 +74,7 @@ export function LinkForm({ size = "normal", onCreated }: Props) {
         transition={{ type: "spring", stiffness: 400, damping: 30 }}
       >
         {busy ? <Icon name="loader" className="spin" size={18} /> : null}
-        {busy ? "Importando" : "Importar"}
+        {update.busy === "check" ? "Conferindo" : busy ? "Importando" : "Importar"}
         {!busy && <Icon name="arrowRight" size={16} />}
       </motion.button>
       <div className="form-error" role="alert" id={`${id}-error`}>
@@ -90,6 +86,7 @@ export function LinkForm({ size = "normal", onCreated }: Props) {
           )}
         </AnimatePresence>
       </div>
+      {update.dialog}
     </form>
   );
 }

@@ -1,4 +1,4 @@
-import type { Health, Job, Library, Settings, SpotifyStatus } from "./types";
+import type { Health, Job, Library, PlaylistCheck, Settings, SpotifyStatus } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -30,7 +30,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   health: () => request<Health>("/api/health"),
   settings: () => request<Settings>("/api/settings"),
-  createJob: (link: string) => request<Job>("/api/jobs", { method: "POST", body: JSON.stringify({ link }) }),
+  createJob: (link: string, removeMissing = false) =>
+    request<Job>("/api/jobs", { method: "POST", body: JSON.stringify({ link, remove_missing: removeMissing }) }),
+  checkPlaylist: (target: { link: string } | { playlist: string }) =>
+    request<PlaylistCheck>("/api/playlists/check", { method: "POST", body: JSON.stringify(target) }),
   pause: (id: string) => request<Job>(`/api/jobs/${id}/pause`, { method: "POST" }),
   resume: (id: string) => request<Job>(`/api/jobs/${id}/resume`, { method: "POST" }),
   cancel: (id: string) => request<{ ok: boolean }>(`/api/jobs/${id}/cancel`, { method: "POST" }),

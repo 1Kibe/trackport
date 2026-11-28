@@ -19,6 +19,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Biblioteca: as músicas ficam por padrão na pasta Músicas do sistema, em `TrackPort/` (Windows, macOS e Linux), com `Todas as músicas/` guardando cada faixa uma vez e uma pasta por playlist com links físicos para ela (cópia se o link não for possível) e uma lista `.m3u8` na ordem da playlist. Faixas repetidas entre playlists não são baixadas de novo, e pastas de playlist antigas entram em "Todas as músicas" sozinhas.
 - Tela Biblioteca na interface: todas as músicas e cada playlist, com capa, busca e botão para abrir a pasta.
 - Player rápido na Biblioteca: clique numa música (ou em Tocar) e ela toca do próprio computador, com fila na ordem da lista, barra de progresso, volume, espaço para pausar e controles do sistema (teclas de mídia, central de mídia do Windows, tela bloqueada do celular).
+- Atualizar playlist: em Biblioteca (ou colando o link de novo), o TrackPort compara a playlist na origem com a pasta e mostra quantas entraram, quantas falharam da outra vez e quantas saíram, e pergunta se tira essas da pasta da playlist (continuam em "Todas as músicas"). As faixas não encontradas aparecem na playlist com o botão Tentar de novo. O link de origem e as falhas ficam num `.trackport.json` na pasta da playlist.
 - Pasta das músicas configurável em Configurações, com o seletor de pastas do sistema; `-o` na linha de comando continua valendo para aquela execução.
 
 ### Alterado

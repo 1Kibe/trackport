@@ -119,7 +119,7 @@ export function App() {
                   onSelect={setSelected}
                 />
               )}
-              {view === "biblioteca" && <Library finished={finishedCount} local={health?.local ?? true} />}
+              {view === "biblioteca" && <Library finished={finishedCount} local={health?.local ?? true} onCreated={onCreated} />}
               {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} onSpotifyChange={refreshSettings} />}
             </motion.div>
           </AnimatePresence>

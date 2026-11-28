@@ -54,6 +54,8 @@ export interface Job {
   started_at: number | null;
   finished_at: number | null;
   summary: Summary;
+  /** faixas tiradas da pasta da playlist porque saíram dela na origem */
+  removed?: number;
   tracks?: TrackState[];
 }
 
@@ -93,6 +95,25 @@ export interface LibrarySong {
 export interface LibraryPlaylist {
   name: string;
   songs: string[];
+  /** link de origem guardado na pasta (vazio em pastas de antes disso) */
+  source: string;
+  updated_at: number | null;
+  /** faixas que falharam no último download e ainda não estão na pasta */
+  failed: { title: string; artist: string }[];
+}
+
+/** POST /api/playlists/check: o que mudou entre a lista na origem e a pasta. */
+export interface PlaylistCheck {
+  link: string;
+  name: string;
+  exists: boolean;
+  total: number;
+  added: { title: string; artist: string }[];
+  retry: { title: string; artist: string }[];
+  /** nomes dos arquivos (Artista - Título) que saíram da playlist na origem */
+  removed: string[];
+  kept: number;
+  truncated: boolean;
 }
 
 export interface Library {

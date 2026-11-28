@@ -1,7 +1,20 @@
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import { useState } from "react";
+import { FAVORITES, useLibrary } from "../library";
 import type { Health, Settings } from "../types";
+import { SongCover } from "../views/Library";
 import { Icon, type IconName } from "./Icon";
 import { Logo } from "./Logo";
+
+const HIDE_SPOTIFY = "trackport:hide-spotify-card";
+
+function spotifyHidden(): boolean {
+  try {
+    return localStorage.getItem(HIDE_SPOTIFY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 export type View = "inicio" | "downloads" | "biblioteca" | "config";
 
@@ -22,8 +35,64 @@ interface Props {
   settings: Settings | null;
 }
 
+/** Playlists na barra lateral: as Favoritas primeiro, depois as pastas da biblioteca. */
+function SidebarPlaylists({ view, onNavigate }: { view: View; onNavigate: (v: View) => void }) {
+  const lib = useLibrary();
+  const data = lib.data;
+  if (!data || (data.playlists.length === 0 && data.favorites.length === 0)) return null;
+  const go = (name: string) => {
+    lib.setOpen(name);
+    onNavigate("biblioteca");
+  };
+  const items = [
+    { name: FAVORITES, label: "Favoritas", count: data.favorites.length, first: lib.byId.get(data.favorites[0]) },
+    ...data.playlists.map((p) => ({
+      name: p.name,
+      label: p.name,
+      count: p.songs.length,
+      first: p.songs.map((id) => lib.byId.get(id)).find((s) => s?.has_cover) ?? lib.byId.get(p.songs[0]),
+    })),
+  ];
+  return (
+    <section className="side-playlists" aria-label="Playlists">
+      <span className="eyebrow side-title">Playlists</span>
+      <ul>
+        {items.map((it) => {
+          const active = view === "biblioteca" && lib.open === it.name;
+          return (
+            <li key={it.name}>
+              <button type="button" className="side-playlist" aria-current={active ? "true" : undefined} onClick={() => go(it.name)}>
+                {it.name === FAVORITES ? (
+                  <span className="side-cover side-fav">
+                    <Icon name="heartFill" size={14} />
+                  </span>
+                ) : (
+                  <SongCover song={it.first} className="side-cover" />
+                )}
+                <span className="side-text">
+                  <span className="side-name">{it.label}</span>
+                  <span className="faint small">{it.count}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export function Sidebar({ view, onNavigate, activeCount, health, settings }: Props) {
   const missing = health && (!health.dependencies.ffmpeg || !health.dependencies.js_runtime);
+  const [hideSpotify, setHideSpotify] = useState(spotifyHidden);
+  const dismissSpotify = () => {
+    setHideSpotify(true);
+    try {
+      localStorage.setItem(HIDE_SPOTIFY, "1");
+    } catch {
+      /* sem armazenamento: some só nesta sessão */
+    }
+  };
   return (
     <aside className="sidebar glass pane" aria-label="Navegação">
       <div className="brand">
@@ -56,20 +125,27 @@ export function Sidebar({ view, onNavigate, activeCount, health, settings }: Pro
         </a>
       </nav>
 
+      <SidebarPlaylists view={view} onNavigate={onNavigate} />
+
       <div className="sidebar-foot">
-        {settings && !settings.spotify.api && (
-          <div className="card-mini pane">
+        <AnimatePresence initial={false}>
+        {settings && !settings.spotify.api && !hideSpotify && (
+          <motion.div className="card-mini pane" exit={{ opacity: 0, height: 0, marginBottom: 0 }} transition={{ duration: 0.2 }}>
             <div className="card-mini-title">
               <span className="dot" style={{ background: "#1ED760" }} />
               Spotify
               <span className="faint small push">opcional</span>
+              <button type="button" className="card-mini-close" aria-label="Dispensar o aviso do Spotify" title="Dispensar" onClick={dismissSpotify}>
+                <Icon name="close" size={13} />
+              </button>
             </div>
             <p className="small muted">Conecte a API para playlists privadas, Curtidas e mais de 100 faixas.</p>
             <button type="button" className="btn-ghost small-btn" onClick={() => onNavigate("config")}>
               Configurar <Icon name="arrowRight" size={14} />
             </button>
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
         {missing && (
           <div className="card-mini warn" role="status">
             <Icon name="alert" size={16} />

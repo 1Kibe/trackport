@@ -6,6 +6,7 @@ import { PlayerBar } from "./components/PlayerBar";
 import { Icon } from "./components/Icon";
 import { MobileTabs, Sidebar, type View } from "./components/Sidebar";
 import { ThemeToggle } from "./components/ThemeToggle";
+import { LibraryProvider } from "./library";
 import { PlayerProvider } from "./player";
 import { SilkBackground } from "./silk/SilkBackground";
 import { sortedJobs, useJobs } from "./store";
@@ -66,6 +67,7 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <PlayerProvider>
+      <LibraryProvider finished={finishedCount}>
       <SilkBackground theme={theme} />
       <div className="shell">
         <Sidebar view={view} onNavigate={navigate} activeCount={activeCount} health={health} settings={settings} />
@@ -121,7 +123,7 @@ export function App() {
                   onSelect={setSelected}
                 />
               )}
-              {view === "biblioteca" && <Library finished={finishedCount} local={health?.local ?? true} onCreated={onCreated} />}
+              {view === "biblioteca" && <Library local={health?.local ?? true} onCreated={onCreated} />}
               {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} onSpotifyChange={refreshSettings} />}
             </motion.div>
           </AnimatePresence>
@@ -130,6 +132,7 @@ export function App() {
       <AnimatePresence>{showControls && current && <ControlBar key={current.id} job={current} />}</AnimatePresence>
       <PlayerBar />
       <MobileTabs view={view} onNavigate={navigate} activeCount={activeCount} />
+      </LibraryProvider>
       </PlayerProvider>
     </MotionConfig>
   );

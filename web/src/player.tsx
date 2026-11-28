@@ -158,6 +158,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const autoplay = useRef(false); // a música restaurada ao abrir começa pausada
   const counted = useRef(""); // id da música já contada como tocada
   const sleepTimer = useRef(0);
+  // entradas da fila adicionadas à mão (tocar a seguir / adicionar): como no Spotify, saem da fila
+  // quando você pula por cima delas; as da playlist ficam como já tocadas
+  const manual = useRef(new WeakSet<LibrarySong>());
 
   // estado atual para os eventos do motor (que não podem depender de closures velhas)
   const live = useRef({ queue, index, repeat, sleep });
@@ -303,8 +306,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   );
 
   const playNext = useCallback(
-    (song: LibrarySong) => {
-      if (index < 0) return playList([song], 0);
+    (picked: LibrarySong) => {
+      if (index < 0) return playList([picked], 0);
+      const song = { ...picked };
+      manual.current.add(song);
       setQueue((q) => [...q.slice(0, index + 1), song, ...q.slice(index + 1)]);
       setOriginal((o) => {
         const at = current ? o.findIndex((s) => s.id === current.id) : -1;
@@ -315,8 +320,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   );
 
   const addToQueue = useCallback(
-    (song: LibrarySong) => {
-      if (index < 0) return playList([song], 0);
+    (picked: LibrarySong) => {
+      if (index < 0) return playList([picked], 0);
+      const song = { ...picked };
+      manual.current.add(song);
       setQueue((q) => [...q, song]);
       setOriginal((o) => [...o, song]);
     },
@@ -358,10 +365,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const jumpTo = useCallback((i: number) => {
-    autoplay.current = true;
-    setIndex(i);
-  }, []);
+  const jumpTo = useCallback(
+    (i: number) => {
+      autoplay.current = true;
+      const skipped = i > index ? queue.slice(index + 1, i).filter((s) => manual.current.has(s)) : [];
+      if (!skipped.length) return setIndex(i);
+      const gone = new Set(skipped);
+      setQueue(queue.filter((s) => !gone.has(s)));
+      setOriginal((o) => o.filter((s) => !gone.has(s)));
+      setIndex(i - skipped.length);
+    },
+    [index, queue],
+  );
 
   const setVolume = useCallback((v: number) => {
     const clamped = Math.max(0, Math.min(1, v));

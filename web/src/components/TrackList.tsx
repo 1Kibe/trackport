@@ -1,7 +1,9 @@
 import { AnimatePresence, motion } from "motion/react";
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { clock, percent } from "../format";
-import type { TrackState, TrackStatus } from "../types";
+import { useLibrary } from "../library";
+import { usePlayer } from "../player";
+import type { LibrarySong, TrackState, TrackStatus } from "../types";
 import { Icon, type IconName } from "./Icon";
 
 const STATUS: Record<TrackStatus, { label: string; icon: IconName; tone: string; spin?: boolean; pulse?: boolean }> = {
@@ -40,14 +42,28 @@ function Cover({ track }: { track: TrackState }) {
   return <span className="cover" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} aria-hidden="true" />;
 }
 
-const Row = memo(function Row({ track }: { track: TrackState }) {
+interface RowProps {
+  track: TrackState;
+  /** a faixa já está na biblioteca: toca a partir dela (a lista do download) */
+  onPlay?: () => void;
+  current?: boolean;
+}
+
+const Row = memo(function Row({ track, onPlay, current }: RowProps) {
   const s = STATUS[track.status];
   const showBar = track.status === "downloading" || track.status === "converting" || track.status === "tagging";
   const fraction = track.status === "downloading" ? track.progress : 1;
   const label = track.status === "downloading" ? `${s.label} ${percent(track.progress)}` : s.label;
   return (
-    <li className={`track ${track.status === "downloading" ? "is-active" : ""}`}>
-      <span className="track-n mono faint">{track.index + 1}</span>
+    <li className={`track ${track.status === "downloading" ? "is-active" : ""} ${current ? "is-current" : ""}`}>
+      {onPlay ? (
+        <button type="button" className="track-n track-play mono faint" onClick={onPlay} aria-label={`Tocar ${track.title}`} title="Tocar">
+          <span className="n-num">{track.index + 1}</span>
+          <Icon name="play" size={13} className="n-play" />
+        </button>
+      ) : (
+        <span className="track-n mono faint">{track.index + 1}</span>
+      )}
       <Cover track={track} />
       <span className="track-main">
         <span className={`track-title ${track.status === "not_found" ? "muted" : ""}`}>{track.title}</span>
@@ -87,6 +103,18 @@ const Row = memo(function Row({ track }: { track: TrackState }) {
 });
 
 export function TrackList({ tracks }: { tracks: TrackState[] }) {
+  const lib = useLibrary();
+  const player = usePlayer();
+  // faixas prontas que já estão na biblioteca, na ordem do download
+  const ready = useMemo(
+    () =>
+      tracks
+        .map((t) => ({ t, song: t.file && (t.status === "done" || t.status === "skipped") ? lib.byFile(t.file) : undefined }))
+        .filter((x): x is { t: TrackState; song: LibrarySong } => !!x.song),
+    [tracks, lib.byFile],
+  );
+  const position = useMemo(() => new Map(ready.map((x, i) => [x.t.index, i])), [ready]);
+  const songs = useMemo(() => ready.map((x) => x.song), [ready]);
   return (
     <>
       <div className="track track-head small faint" aria-hidden="true">
@@ -98,9 +126,17 @@ export function TrackList({ tracks }: { tracks: TrackState[] }) {
         <span>Estado</span>
       </div>
       <ol className="track-list" aria-label="Faixas">
-        {tracks.map((t) => (
-          <Row key={t.index} track={t} />
-        ))}
+        {tracks.map((t) => {
+          const i = position.get(t.index);
+          return (
+            <Row
+              key={t.index}
+              track={t}
+              current={i !== undefined && player.current?.id === songs[i].id}
+              onPlay={i === undefined ? undefined : () => player.playList(songs, i)}
+            />
+          );
+        })}
       </ol>
     </>
   );

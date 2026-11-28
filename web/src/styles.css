@@ -1046,7 +1046,8 @@ h2 {
 .search-field:focus-within {
   border-color: var(--accent);
 }
-.library-list .track-status {
+.library-list .track-status,
+.library-list .track-head > :last-child {
   justify-content: flex-end;
   text-align: right;
 }
@@ -1092,6 +1093,222 @@ h2 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* player */
+.track.playable {
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.track.playable:hover,
+.track.playable:focus-visible {
+  background: var(--glass-2);
+}
+.track.playable .n-play {
+  display: none;
+  color: var(--text);
+}
+.track.playable:hover .n-num,
+.track.playable:focus-visible .n-num {
+  display: none;
+}
+.track.playable:hover .n-play,
+.track.playable:focus-visible .n-play {
+  display: inline-block;
+}
+.track.is-current .track-title {
+  color: var(--accent-text);
+}
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+.eq i {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent-text);
+  animation: eq 0.9s ease-in-out infinite;
+  transform-origin: bottom;
+}
+.eq i:nth-child(2) {
+  animation-delay: -0.3s;
+}
+.eq i:nth-child(3) {
+  animation-delay: -0.6s;
+}
+@keyframes eq {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+.player-bar {
+  position: fixed;
+  z-index: 21;
+  left: 288px; /* largura do menu lateral + espaçamentos: centraliza na área principal */
+  right: 20px;
+  bottom: 20px;
+  margin-inline: auto;
+  max-width: 780px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px 10px 10px;
+  border-radius: 22px;
+}
+.player-cover {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  flex: none;
+  object-fit: cover;
+}
+.player-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.player-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.player-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.player-title,
+.player-artist {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.player-title {
+  font-weight: 500;
+}
+.player-controls,
+.player-volume {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.player-btn {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  flex: none;
+  transition: background-color 0.15s;
+}
+.player-btn:hover:not(:disabled) {
+  background: var(--glass-2);
+}
+.player-btn.play-btn {
+  width: 44px;
+  height: 44px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.player-btn.play-btn:hover {
+  background: var(--accent);
+  filter: brightness(1.06);
+}
+.player-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.player-progress .mono {
+  min-width: 38px;
+  text-align: center;
+}
+.player-range {
+  flex: 1;
+  height: 18px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.player-range.volume {
+  flex: none;
+  width: 84px;
+}
+.player-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--track) var(--fill, 0%));
+}
+.player-range::-moz-range-track {
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--track) var(--fill, 0%));
+}
+.player-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--text);
+}
+.player-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+}
+/* a barra do player ocupa o rodapé: o conteúdo e a barra do download abrem espaço para ela */
+:root[data-player] .main {
+  padding-bottom: 220px;
+}
+:root[data-player] .control-bar {
+  bottom: 136px;
+}
+@media (max-width: 860px) {
+  .player-bar {
+    left: 14px;
+    right: 14px;
+    bottom: 96px; /* acima das abas */
+    max-width: none;
+  }
+  .player-cover {
+    width: 52px;
+    height: 52px;
+  }
+  .player-volume {
+    display: none;
+  }
+  :root[data-player] .main {
+    padding-bottom: 290px;
+  }
+  :root[data-player] .control-bar {
+    bottom: 196px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eq i {
+    animation: none;
+    transform: scaleY(0.7);
+  }
 }
 
 /* configuração do Spotify */

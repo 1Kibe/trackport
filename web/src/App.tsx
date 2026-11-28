@@ -2,9 +2,11 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { ControlBar } from "./components/ControlBar";
+import { PlayerBar } from "./components/PlayerBar";
 import { Icon } from "./components/Icon";
 import { MobileTabs, Sidebar, type View } from "./components/Sidebar";
 import { ThemeToggle } from "./components/ThemeToggle";
+import { PlayerProvider } from "./player";
 import { SilkBackground } from "./silk/SilkBackground";
 import { sortedJobs, useJobs } from "./store";
 import { useTheme } from "./theme";
@@ -63,6 +65,7 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <PlayerProvider>
       <SilkBackground theme={theme} />
       <div className="shell">
         <Sidebar view={view} onNavigate={navigate} activeCount={activeCount} health={health} settings={settings} />
@@ -123,7 +126,9 @@ export function App() {
         </main>
       </div>
       <AnimatePresence>{showControls && current && <ControlBar key={current.id} job={current} />}</AnimatePresence>
+      <PlayerBar />
       <MobileTabs view={view} onNavigate={navigate} activeCount={activeCount} />
+      </PlayerProvider>
     </MotionConfig>
   );
 }

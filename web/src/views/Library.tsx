@@ -4,6 +4,7 @@ import { api } from "../api";
 import { Icon } from "../components/Icon";
 import { COVERS } from "../components/TrackList";
 import { bytes, clock, plural } from "../format";
+import { usePlayer } from "../player";
 import type { Library as LibraryData, LibraryPlaylist, LibrarySong } from "../types";
 
 type Tab = "todas" | "playlists";
@@ -30,10 +31,44 @@ function SongCover({ song }: { song: LibrarySong | undefined }) {
   return <span className="cover" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} aria-hidden="true" />;
 }
 
-const SongRow = memo(function SongRow({ song, n }: { song: LibrarySong; n: number }) {
+interface RowProps {
+  song: LibrarySong;
+  n: number;
+  /** 0: parada, 1: é a música atual, pausada, 2: tocando */
+  state: 0 | 1 | 2;
+  onPlay: (n: number) => void;
+}
+
+const SongRow = memo(function SongRow({ song, n, state, onPlay }: RowProps) {
   return (
-    <li className="track">
-      <span className="track-n mono faint">{n}</span>
+    <li
+      className={`track playable ${state ? "is-current" : ""}`}
+      role="button"
+      tabIndex={0}
+      aria-label={`Tocar ${song.title}${song.artist ? `, de ${song.artist}` : ""}`}
+      aria-current={state ? "true" : undefined}
+      onClick={() => onPlay(n - 1)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onPlay(n - 1);
+        }
+      }}
+    >
+      <span className="track-n mono faint">
+        {state === 2 ? (
+          <span className="eq" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+        ) : (
+          <>
+            <span className="n-num">{n}</span>
+            <Icon name="play" size={13} className="n-play" />
+          </>
+        )}
+      </span>
       <SongCover song={song} />
       <span className="track-main">
         <span className="track-title">{song.title}</span>
@@ -48,6 +83,8 @@ const SongRow = memo(function SongRow({ song, n }: { song: LibrarySong; n: numbe
 
 function SongList({ songs }: { songs: LibrarySong[] }) {
   const [shown, setShown] = useState(PAGE);
+  const player = usePlayer();
+  const playAt = useCallback((i: number) => player.playList(songs, i), [player.playList, songs]);
   useEffect(() => setShown(PAGE), [songs]);
   return (
     <>
@@ -61,7 +98,13 @@ function SongList({ songs }: { songs: LibrarySong[] }) {
       </div>
       <ol className="track-list" aria-label="Músicas">
         {songs.slice(0, shown).map((s, i) => (
-          <SongRow key={s.id} song={s} n={i + 1} />
+          <SongRow
+            key={s.id}
+            song={s}
+            n={i + 1}
+            state={player.current?.id === s.id ? (player.playing ? 2 : 1) : 0}
+            onPlay={playAt}
+          />
         ))}
       </ol>
       {songs.length > shown && (
@@ -91,6 +134,7 @@ export function Library({ finished, local }: Props) {
   const [tab, setTab] = useState<Tab>("todas");
   const [open, setOpen] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const player = usePlayer();
 
   const load = useCallback(async () => {
     try {
@@ -157,10 +201,19 @@ export function Library({ finished, local }: Props) {
             {data.root}
           </span>
         </div>
-        {local && total > 0 && (
-          <button type="button" className="btn-ghost" onClick={() => openFolder(playlist?.name)}>
-            <Icon name="folder" size={16} /> Abrir pasta
-          </button>
+        {total > 0 && (
+          <div className="form-actions">
+            {showing !== "playlists" && songs.length > 0 && (
+              <motion.button type="button" className="btn-primary compact" onClick={() => player.playList(songs, 0)} whileTap={{ scale: 0.97 }}>
+                <Icon name="play" size={15} /> Tocar
+              </motion.button>
+            )}
+            {local && (
+              <button type="button" className="btn-ghost" onClick={() => openFolder(playlist?.name)}>
+                <Icon name="folder" size={16} /> Abrir pasta
+              </button>
+            )}
+          </div>
         )}
       </div>
 

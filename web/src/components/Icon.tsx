@@ -25,12 +25,16 @@ const PATHS = {
   logout: "M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M9 16l-4-4 4-4M5 12h11",
   music: "M9 18V5.5l11-2V16M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM9 9.5l11-2",
   back: "M19 12H5M11 6l-6 6 6 6",
+  skipBack: "M5 5h2.5v14H5zM19.5 5.5l-10 6.5 10 6.5z",
+  skipForward: "M16.5 5H19v14h-2.5zM4.5 5.5l10 6.5-10 6.5z",
+  volume: "M4 9.5v5h3.5L12 19V5L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11",
+  volumeOff: "M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5",
 } as const;
 
 export type IconName = keyof typeof PATHS;
 
 export function Icon({ name, size = 20, className = "" }: { name: IconName; size?: number; className?: string }) {
-  const filled = name === "play";
+  const filled = name === "play" || name === "skipBack" || name === "skipForward";
   return (
     <svg
       className={`icon ${filled ? "icon-fill" : ""} ${className}`}

@@ -28,6 +28,13 @@ def parse_embed(html: str) -> Collection:
         raise RuntimeError("Spotify: não achei __NEXT_DATA__ na página embed")
     data = json.loads(m.group(1))
     entity = find_key(data, "entity") or {}
+    # playlist privada (inclusive a compartilhada por link, com "pt=") ou removida: a página
+    # pública responde 404 sem a lista
+    if not entity and str(find_key(data, "status") or "") == "404":
+        raise ValueError(
+            'Essa playlist não está pública no Spotify (links com "pt=" são de playlists privadas '
+            "compartilhadas). Conecte o Spotify com login em Configurações ou deixe a playlist pública."
+        )
     name = entity.get("name") or entity.get("title") or "Spotify"
     cover = ""
     sources = (entity.get("coverArt") or {}).get("sources") or []

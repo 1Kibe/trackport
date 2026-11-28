@@ -51,6 +51,14 @@ def validate_link(link: str) -> str:
 
 
 def resolve(link: str, spotify_api=None, youtube_browser: str | None = None) -> Collection:
+    """Lê a lista do link. ValueError (mensagem para a pessoa) se o link não trouxer faixas."""
+    col = _resolve(link, spotify_api, youtube_browser)
+    if not col.tracks:
+        raise ValueError("Não encontrei nenhuma faixa nesse link. Confira se ele está público e completo.")
+    return col
+
+
+def _resolve(link: str, spotify_api=None, youtube_browser: str | None = None) -> Collection:
     """spotify_api: instância de SpotifyAPI ou None (usa a página embed pública).
     youtube_browser: navegador de onde ler a sessão do YouTube (curtidas e playlists privadas)."""
     link = validate_link(link)

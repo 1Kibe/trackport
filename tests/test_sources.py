@@ -328,3 +328,18 @@ def test_check_browser():
     assert youtube.check_browser("") is None and youtube.check_browser(None) is None
     with pytest.raises(ValueError):
         youtube.check_browser("firefox; rm -rf /")
+
+
+def test_spotify_private_playlist_says_why(fake_get):
+    html = next_data_html({"props": {"pageProps": {"status": 404, "title": "Spotify"}}})
+    page = FakeResponse()
+    page.text = html
+    fake_get({"https://open.spotify.com/embed/playlist/abc": page})
+    with pytest.raises(ValueError, match="não está pública"):
+        resolve("https://open.spotify.com/playlist/abc?si=1&pt=2")
+
+
+def test_empty_list_is_an_error(fake_get):
+    fake_get({"https://api.deezer.com/playlist/5": FakeResponse({"title": "Vazia", "tracks": {"data": []}})})
+    with pytest.raises(ValueError, match="nenhuma faixa"):
+        resolve("https://www.deezer.com/playlist/5")

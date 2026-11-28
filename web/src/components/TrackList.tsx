@@ -17,7 +17,7 @@ const STATUS: Record<TrackStatus, { label: string; icon: IconName; tone: string;
   cancelled: { label: "Cancelada", icon: "close", tone: "faint" },
 };
 
-const COVERS = [
+export const COVERS = [
   ["#F6C177", "#C2495B"], ["#9CCFD8", "#31748F"], ["#C4A7E7", "#3E2F5B"], ["#EBBCBA", "#7E4E60"],
   ["#A3BE8C", "#2E4A3A"], ["#E9D8A6", "#94775A"], ["#88C0D0", "#2E3440"], ["#F28FAD", "#5B2A4A"],
 ];

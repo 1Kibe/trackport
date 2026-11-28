@@ -148,7 +148,7 @@ def read_song(path: Path) -> Song:
     with contextlib.suppress(Exception):  # sem tags: fica com o nome do arquivo
         tags = ID3(path)
         title = str(tags.get("TIT2") or title)
-        artist = str(tags.get("TPE1") or "")
+        artist = ", ".join(str(a) for a in tags["TPE1"].text) if "TPE1" in tags else ""  # vários artistas
         album = str(tags.get("TALB") or "")
         cover = bool(tags.getall("APIC"))
     with contextlib.suppress(Exception):  # áudio corrompido: duração desconhecida

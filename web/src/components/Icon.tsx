@@ -23,6 +23,8 @@ const PATHS = {
   key: "M14.5 13a4.5 4.5 0 1 0-4.3-3.2L3 17v4h4v-2h2v-2h2l1.2-1.2c.7.1 1.5.2 2.3.2zM16.5 7.5h.01",
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
   logout: "M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M9 16l-4-4 4-4M5 12h11",
+  music: "M9 18V5.5l11-2V16M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM9 9.5l11-2",
+  back: "M19 12H5M11 6l-6 6 6 6",
 } as const;
 
 export type IconName = keyof typeof PATHS;

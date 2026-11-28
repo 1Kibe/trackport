@@ -1,4 +1,4 @@
-import type { Health, Job, Settings, SpotifyStatus } from "./types";
+import type { Health, Job, Library, Settings, SpotifyStatus } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -36,6 +36,12 @@ export const api = {
   cancel: (id: string) => request<{ ok: boolean }>(`/api/jobs/${id}/cancel`, { method: "POST" }),
   remove: (id: string) => request<void>(`/api/jobs/${id}`, { method: "DELETE" }),
   openFolder: (id: string) => request<{ ok: boolean }>(`/api/jobs/${id}/open-folder`, { method: "POST" }),
+  setOutputDir: (path: string | null) =>
+    request<Settings>("/api/settings/output-dir", { method: "PUT", body: JSON.stringify({ path }) }),
+  pickFolder: () => request<{ path: string | null }>("/api/settings/pick-folder", { method: "POST" }),
+  library: () => request<Library>("/api/library"),
+  openLibrary: (playlist?: string) =>
+    request<{ ok: boolean }>("/api/library/open", { method: "POST", body: JSON.stringify({ playlist: playlist ?? null }) }),
   spotify: () => request<SpotifyStatus>("/api/spotify"),
   saveSpotify: (client_id: string, client_secret: string) =>
     request<SpotifyStatus>("/api/spotify/credentials", { method: "PUT", body: JSON.stringify({ client_id, client_secret }) }),

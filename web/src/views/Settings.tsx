@@ -1,3 +1,4 @@
+import { FolderSetting } from "../components/FolderSetting";
 import { Icon } from "../components/Icon";
 import { SpotifySetup } from "../components/SpotifySetup";
 import { quality } from "../format";
@@ -23,24 +24,27 @@ function Ok({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
 interface Props {
   health: Health | null;
   settings: SettingsData | null;
+  onSettingsChange: (s: SettingsData) => void;
   onSpotifyChange: () => void;
 }
 
-export function Settings({ health, settings, onSpotifyChange }: Props) {
+export function Settings({ health, settings, onSettingsChange, onSpotifyChange }: Props) {
   return (
     <div className="settings">
       <section className="panel glass pane">
         <h1>Configurações</h1>
-        <p className="muted small">
-          Estas opções vêm do comando que iniciou o TrackPort. Para mudar, reinicie com <code>-o pasta</code>,{" "}
-          <code>--bitrate</code> ou <code>-j</code>.
-        </p>
         {settings && (
-          <div className="kv-list">
-            <Row label="Pasta das músicas" value={settings.output_dir} mono />
-            <Row label="Formato" value={quality(settings.bitrate)} mono />
-            <Row label="Downloads em paralelo" value={settings.workers} mono />
-          </div>
+          <>
+            <FolderSetting settings={settings} onChange={onSettingsChange} />
+            <div className="kv-list">
+              <Row label="Formato" value={quality(settings.bitrate)} mono />
+              <Row label="Downloads em paralelo" value={settings.workers} mono />
+            </div>
+            <p className="faint small">
+              Formato e downloads em paralelo vêm do comando que iniciou o TrackPort (<code>--bitrate</code> e{" "}
+              <code>-j</code>).
+            </p>
+          </>
         )}
       </section>
 

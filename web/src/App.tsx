@@ -11,9 +11,10 @@ import { useTheme } from "./theme";
 import { ACTIVE_JOB, type Health, type Job, type Settings as SettingsData } from "./types";
 import { Downloads } from "./views/Downloads";
 import { Home } from "./views/Home";
+import { Library } from "./views/Library";
 import { Settings } from "./views/Settings";
 
-const VIEWS: View[] = ["inicio", "downloads", "config"];
+const VIEWS: View[] = ["inicio", "downloads", "biblioteca", "config"];
 
 function viewFromHash(): View {
   const v = location.hash.replace(/^#\/?/, "") as View;
@@ -52,6 +53,7 @@ export function App() {
   const list = useMemo(() => sortedJobs(jobs), [jobs]);
   const current: Job | null = (selected && jobs[selected]) || list[0] || null;
   const activeCount = list.filter((j) => ACTIVE_JOB.includes(j.status)).length;
+  const finishedCount = list.filter((j) => !ACTIVE_JOB.includes(j.status)).length; // a biblioteca relê quando muda
   const showControls = !!current && ACTIVE_JOB.includes(current.status) && view === "downloads";
 
   const onCreated = (job: Job) => {
@@ -114,7 +116,8 @@ export function App() {
                   onSelect={setSelected}
                 />
               )}
-              {view === "config" && <Settings health={health} settings={settings} onSpotifyChange={refreshSettings} />}
+              {view === "biblioteca" && <Library finished={finishedCount} local={health?.local ?? true} />}
+              {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} onSpotifyChange={refreshSettings} />}
             </motion.div>
           </AnimatePresence>
         </main>

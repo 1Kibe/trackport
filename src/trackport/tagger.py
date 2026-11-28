@@ -60,4 +60,6 @@ def tag_mp3(path: Path, t: Track) -> None:
     if img:
         mime = "image/png" if img[:4] == b"\x89PNG" else "image/jpeg"
         tags.add(APIC(encoding=3, mime=mime, type=3, desc="Cover", data=img))
-    tags.save(path, v2_version=3)
+    # ID3 v2.3 junta vários valores num texto só; com ", " os artistas aparecem legíveis em
+    # qualquer player (com "/", o padrão, nomes como AC/DC ficariam ambíguos)
+    tags.save(path, v2_version=3, v23_sep=", ")

@@ -955,6 +955,130 @@ h2 {
   margin: 0;
 }
 
+/* pasta das músicas */
+.folder-setting {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.folder-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.folder-row .field-input {
+  flex: 1;
+}
+.folder-row .btn-ghost {
+  height: 46px;
+  flex: none;
+}
+
+/* biblioteca */
+.library {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.library-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.library-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.library-title h1 {
+  font-size: 28px;
+}
+.library-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  flex: 0 1 340px;
+  min-width: 220px;
+}
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 14px;
+}
+.search-field input::placeholder {
+  color: var(--faint);
+}
+.search-field:focus-within {
+  border-color: var(--accent);
+}
+.library-list .track-status {
+  justify-content: flex-end;
+  text-align: right;
+}
+.library-none {
+  padding: 22px;
+}
+.list-more {
+  display: flex;
+  justify-content: center;
+  padding: 14px;
+}
+.playlist-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+.playlist-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 20px;
+  text-align: left;
+}
+.playlist-card .cover {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+}
+.playlist-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.playlist-name {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* configuração do Spotify */
 .spotify-head {
   display: flex;
@@ -1165,7 +1289,7 @@ h2 {
     right: 14px;
     bottom: 14px;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     padding: 6px;
     border-radius: 26px;
   }

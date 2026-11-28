@@ -66,9 +66,40 @@ export interface Health {
 
 export interface Settings {
   output_dir: string;
+  /** a pasta veio do -o da linha de comando e não pode ser trocada pela interface */
+  output_locked: boolean;
+  output_editable: boolean;
+  default_output_dir: string;
+  all_songs_dir: string;
+  can_pick_folder: boolean;
   bitrate: string;
   workers: number;
   spotify: { api: boolean; user_login: boolean };
+}
+
+/** GET /api/library: músicas de "Todas as músicas" (e das pastas de playlist) e as playlists. */
+export interface LibrarySong {
+  id: string;
+  file: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+  size: number;
+  added: number;
+  has_cover: boolean;
+}
+
+export interface LibraryPlaylist {
+  name: string;
+  songs: string[];
+}
+
+export interface Library {
+  root: string;
+  all_songs_dir: string;
+  songs: LibrarySong[];
+  playlists: LibraryPlaylist[];
 }
 
 /** GET /api/spotify. O Client Secret nunca vem; o Client ID vem mascarado. */

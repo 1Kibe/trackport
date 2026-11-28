@@ -3,11 +3,12 @@ import type { Health, Settings } from "../types";
 import { Icon, type IconName } from "./Icon";
 import { Logo } from "./Logo";
 
-export type View = "inicio" | "downloads" | "config";
+export type View = "inicio" | "downloads" | "biblioteca" | "config";
 
 const NAV: { view: View; label: string; icon: IconName }[] = [
   { view: "inicio", label: "Início", icon: "home" },
   { view: "downloads", label: "Downloads", icon: "download" },
+  { view: "biblioteca", label: "Biblioteca", icon: "music" },
   { view: "config", label: "Configurações", icon: "settings" },
 ];
 

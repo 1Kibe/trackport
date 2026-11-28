@@ -37,7 +37,7 @@ export function LinkForm({ size = "normal", onCreated }: Props) {
       <label htmlFor={id} className="sr-only">
         Link da playlist, álbum ou faixa
       </label>
-      <div className={`link-field glass ${error ? "has-error" : ""}`}>
+      <div className={`link-field glass pane ${error ? "has-error" : ""}`}>
         <Icon name="link" className="faint" />
         <input
           id={id}

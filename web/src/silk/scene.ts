@@ -13,7 +13,7 @@ export interface Scene {
   count: number;
   /** x, y, largura e altura de cada painel, em px de CSS a partir do topo. */
   panes: Float32Array;
-  /** raio do canto e opacidade de cada painel (os outros dois campos ficam em zero). */
+  /** raio do canto, opacidade, índice do painel pai (-1: nenhum) e nível (0 ou 1) de cada painel. */
   style: Float32Array;
 }
 
@@ -69,7 +69,24 @@ function opacityOf(el: HTMLElement): number {
   return o;
 }
 
-/** Lê a posição dos painéis visíveis. Devolve true se algo mudou desde o último quadro. */
+const collected: Element[] = [];
+
+/** Índice do painel coletado mais próximo que contém este (-1 se é de primeiro nível). */
+function parentOf(el: Element, n: number): number {
+  for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+    if (e.classList.contains("pane")) {
+      const i = collected.indexOf(e);
+      return i >= 0 && i < n ? i : -1;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Lê a posição dos painéis visíveis. Devolve true se algo mudou desde o último quadro.
+ * O shader empilha dois níveis: um painel dentro de outro refrata o vidro de fora; um terceiro
+ * nível ficaria sem vidro, então é ignorado.
+ */
 export function collectPanes(scene: Scene): boolean {
   if (!panes) return false;
   const vw = window.innerWidth;
@@ -89,6 +106,9 @@ export function collectPanes(scene: Scene): boolean {
     if (r.bottom < -MARGIN || r.top > vh + MARGIN || r.right < -MARGIN || r.left > vw + MARGIN) continue;
     const o = opacityOf(el as HTMLElement);
     if (o <= 0.01) continue;
+    const parent = parentOf(el, n);
+    if (parent >= 0 && scene.style[parent * 4 + 3] > 0) continue;
+    collected[n] = el;
     const i = n * 4;
     put(scene.panes, i, r.left);
     put(scene.panes, i + 1, r.top);
@@ -96,8 +116,11 @@ export function collectPanes(scene: Scene): boolean {
     put(scene.panes, i + 3, r.height);
     put(scene.style, i, radiusOf(el, r.width, r.height));
     put(scene.style, i + 1, o);
+    put(scene.style, i + 2, parent);
+    put(scene.style, i + 3, parent >= 0 ? 1 : 0);
     n++;
   }
+  collected.length = n;
   if (scene.count !== n) {
     scene.count = n;
     changed = true;

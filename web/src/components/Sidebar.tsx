@@ -41,7 +41,7 @@ export function Sidebar({ view, onNavigate, activeCount, health, settings }: Pro
             whileTap={{ scale: 0.97 }}
           >
             {view === item.view && (
-              <motion.span layoutId="nav-active" className="nav-active" transition={{ type: "spring", stiffness: 500, damping: 40 }} />
+              <motion.span layoutId="nav-active" className="nav-active pane" transition={{ type: "spring", stiffness: 500, damping: 40 }} />
             )}
             <Icon name={item.icon} />
             <span className="nav-label">{item.label}</span>
@@ -57,7 +57,7 @@ export function Sidebar({ view, onNavigate, activeCount, health, settings }: Pro
 
       <div className="sidebar-foot">
         {settings && !settings.spotify.api && (
-          <div className="card-mini">
+          <div className="card-mini pane">
             <div className="card-mini-title">
               <span className="dot" style={{ background: "#1ED760" }} />
               Spotify

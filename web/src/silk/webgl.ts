@@ -1,4 +1,5 @@
-// Reserva em WebGL para navegadores sem WebGPU. Mesma conta do silk.wgsl (seda + vidro).
+// Reserva em WebGL para navegadores sem WebGPU. Mesma conta do silk.wgsl (seda + vidro); a lente
+// segue a do liquidGL (https://github.com/naughtyduk/liquidGL, MIT © NaughtyDuk).
 import { MAX_PANES, type Renderer, type Scene } from "./scene";
 
 const VERTEX = "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}";
@@ -61,58 +62,116 @@ vec3 silk(vec2 px, float o) {
   c = mix(c, c * vec3(0.86, 0.85, 0.98), L * (1.0 - smoothstep(0.0, 0.3, b)));
   return c;
 }
+float roundedSd(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + vec2(r);
+  return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
 float paneSd(vec2 px, vec4 rect, float radius) {
   vec2 hs = rect.zw * 0.5; // "half" é palavra reservada no GLSL ES
-  vec2 q = abs(px - rect.xy - hs) - hs + vec2(radius);
-  return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - radius;
+  return roundedSd(px - rect.xy - hs, hs, radius);
+}
+vec2 cornerNormal(vec2 p, vec2 b, float r, vec2 fallback) {
+  vec2 m = max(abs(p) - b + vec2(r), vec2(0.0));
+  float len = length(m);
+  if (len <= 0.0) return fallback;
+  float w = smoothstep(0.0, max(r * 0.5, 1.0), min(m.x, m.y));
+  if (w <= 0.0) return fallback;
+  vec2 s = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
+  return normalize(mix(fallback, s * (m / len), w));
+}
+vec4 lens(vec2 px, vec4 rect, float radius, bool inner) {
+  vec2 b = rect.zw * 0.5;
+  vec2 center = rect.xy + b;
+  vec2 p = px - center;
+  float shortSide = min(rect.z, rect.w);
+  float depth = -roundedSd(p, b, radius);
+  float edge = 1.0 - smoothstep(0.0, (inner ? 0.14 : 0.11) * shortSide, depth);
+  float amount = (edge * (inner ? 0.009 : 0.008) + pow(edge, 10.0) * (inner ? 0.07 : 0.08)) * S.x;
+  float centreBlend = smoothstep(0.15, 0.45, length(p / shortSide));
+  vec2 dir = cornerNormal(p, b, radius, normalize(p / shortSide + vec2(1e-6)));
+  return vec4(center + p / (inner ? 1.08 : 1.2), dir * amount * centreBlend);
+}
+vec3 finish(vec3 c0, vec2 px, vec4 rect, bool inner) {
+  vec4 dye = inner ? vec4(0.0, 0.0, 0.0, 0.3) : vec4(0.08, 0.09, 0.24, 0.45);
+  vec3 c = mix(c0, c0 * dye.rgb, dye.a * (1.0 - L));
+  c = mix(c, vec3(1.0), (inner ? 0.26 : 0.2) * L);
+  vec2 uv = (px - rect.xy) / rect.zw;
+  vec2 lp1 = vec2(sin(T * 0.2), cos(T * 0.3)) * 0.6 + 0.5;
+  vec2 lp2 = vec2(sin(-T * 0.4 + 1.5), cos(T * 0.25 - 0.5)) * 0.6 + 0.5;
+  float h = smoothstep(0.4, 0.0, distance(uv, lp1)) * 0.1 + smoothstep(0.5, 0.0, distance(uv, lp2)) * 0.08;
+  return c + vec3(h);
+}
+vec3 outerGlass(vec2 px, vec4 rect, vec4 style, bool aberration) {
+  if (paneSd(px, rect, style.x) > 0.0) return silk(px, 5.0);
+  vec4 o = lens(px, rect, style.x, false);
+  vec2 s = o.xy + o.zw;
+  vec3 c;
+  if (aberration && dot(o.zw, o.zw) > 0.25) {
+    vec2 ch = o.zw * 0.15;
+    c = vec3(silk(s - ch, 3.0).r, silk(s, 3.0).g, silk(s + ch, 3.0).b);
+  } else {
+    c = silk(s, 3.0);
+  }
+  return finish(c, px, rect, false);
+}
+vec3 innerGlass(vec2 px, vec4 rect, vec4 style, vec4 prect, vec4 pstyle) {
+  vec4 o = lens(px, rect, style.x, true);
+  vec2 s = o.xy + o.zw;
+  vec3 c;
+  if (dot(o.zw, o.zw) > 0.25) {
+    vec2 ch = o.zw * 0.1;
+    c = vec3(outerGlass(s - ch, prect, pstyle, false).r, outerGlass(s, prect, pstyle, false).g,
+             outerGlass(s + ch, prect, pstyle, false).b);
+  } else {
+    c = outerGlass(s, prect, pstyle, false);
+  }
+  return finish(c, px, rect, true);
 }
 void main() {
   vec2 px = vec2(gl_FragCoord.x, R.y - gl_FragCoord.y) * (S / R);
-  float d = 1e6;
+  float shadowK = mix(0.24, 0.09, L);
+  float inner = -1.0;
+  float dIn = 1e6;
+  float level = -1.0;
   vec4 rect = vec4(0.0);
-  vec4 info = vec4(0.0);
-  float shade = 0.0;
+  vec4 style = vec4(0.0);
+  float shadeTop = 0.0;
   for (int i = 0; i < MAX; i++) {
     if (float(i) >= N) break;
     vec4 r = P[i];
     vec4 m = M[i];
     float di = paneSd(px, r, m.x);
-    if (di < d) { d = di; rect = r; info = m; }
-    float ds = paneSd(px - vec2(0.0, 8.0), r, m.x);
-    shade = max(shade, m.y * exp(-max(ds, 0.0) / 16.0));
+    if (di < 1.0 && (m.w > level || (m.w == level && di < dIn))) {
+      inner = float(i); dIn = di; level = m.w; rect = r; style = m;
+    }
+    if (m.w < 0.5) shadeTop = max(shadeTop, m.y * exp(-max(paneSd(px - vec2(0.0, 8.0), r, m.x), 0.0) / 16.0));
   }
-  float coverage = (1.0 - smoothstep(-1.0, 1.0, d)) * info.y;
-  vec3 bg = vec3(0.0);
-  if (coverage < 0.999) bg = silk(px, 5.0) * (1.0 - shade * mix(0.28, 0.1, L));
-  if (coverage <= 0.001) { gl_FragColor = vec4(bg, 1.0); return; }
+  if (inner < 0.0) { gl_FragColor = vec4(silk(px, 5.0) * (1.0 - shadeTop * shadowK), 1.0); return; }
 
-  float e = max(-d, 0.0);
-  float bevel = clamp(min(rect.z, rect.w) * 0.12, 20.0, 36.0);
-  float t = clamp(1.0 - e / bevel, 0.0, 1.0);
-  float curve = t * t;
-  vec2 g = vec2(paneSd(px + vec2(1.0, 0.0), rect, info.x) - paneSd(px - vec2(1.0, 0.0), rect, info.x),
-                paneSd(px + vec2(0.0, 1.0), rect, info.x) - paneSd(px - vec2(0.0, 1.0), rect, info.x));
-  vec2 nrm = dot(g, g) > 1e-6 ? normalize(g) : vec2(0.0);
-  vec2 center = rect.xy + rect.zw * 0.5;
-  vec2 disp = nrm * curve * 44.0 + (center - px) * 0.03;
+  vec4 prect = vec4(0.0);
+  vec4 pstyle = vec4(0.0);
+  float shadeKids = 0.0;
+  for (int k = 0; k < MAX; k++) {
+    if (float(k) >= N) break;
+    vec4 r = P[k];
+    vec4 m = M[k];
+    if (abs(style.z - float(k)) < 0.5) { prect = r; pstyle = m; }
+    if (abs(m.z - inner) < 0.5) shadeKids = max(shadeKids, m.y * exp(-max(paneSd(px - vec2(0.0, 5.0), r, m.x), 0.0) / 10.0));
+  }
+  bool nested = style.z > -0.5;
+  vec3 glass = nested ? innerGlass(px, rect, style, prect, pstyle) : outerGlass(px, rect, style, true);
+  glass *= 1.0 - shadeKids * shadowK;
 
-  vec3 glass;
-  if (curve > 0.01) {
-    vec2 ab = nrm * curve * 3.0;
-    glass = vec3(silk(px + disp + ab, 4.0).r, silk(px + disp, 4.0).g, silk(px + disp - ab, 4.0).b);
+  float coverage = (1.0 - smoothstep(-1.0, 1.0, dIn)) * style.y;
+  if (coverage >= 0.999) { gl_FragColor = vec4(glass, 1.0); return; }
+  vec3 base;
+  if (nested) {
+    float own = style.y * exp(-max(paneSd(px - vec2(0.0, 5.0), rect, style.x), 0.0) / 10.0);
+    base = outerGlass(px, prect, pstyle, false) * (1.0 - own * shadowK);
   } else {
-    glass = silk(px + disp, 4.0);
+    base = silk(px, 5.0) * (1.0 - shadeTop * shadowK);
   }
-  vec4 haze = mix(vec4(0.85, 0.88, 1.0, 0.06), vec4(1.0, 1.0, 1.0, 0.32), L);
-  glass = mix(glass, haze.rgb, haze.a) * mix(0.74, 1.0, L);
-
-  vec2 lightDir = normalize(vec2(-0.55, -0.85));
-  float facing = 0.5 + 0.5 * dot(nrm, lightDir);
-  float rim = exp(-e / 1.1);
-  float sheen = 0.5 + 0.5 * sin(T * 0.25 + (px.x - px.y) * 0.006);
-  glass += vec3(rim * (0.1 + 0.34 * facing * facing + 0.12 * pow(1.0 - facing, 3.0)) * (0.8 + 0.2 * sheen));
-  glass += vec3(curve * mix(0.07, 0.1, L));
-  gl_FragColor = vec4(mix(bg, glass, coverage), 1.0);
+  gl_FragColor = vec4(mix(base, glass, coverage), 1.0);
 }`;
 
 export function createWebGLRenderer(canvas: HTMLCanvasElement): Renderer | null {

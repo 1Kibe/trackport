@@ -127,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     from trackport.spotify_settings import SpotifySettings
 
     spotify = None if args.no_spotify_api else SpotifySettings()
-    spotify_api = None
+    spotify_api = spotify_public = None
     if spotify:
         from trackport.web.server import is_exposed
 
@@ -146,6 +146,9 @@ def main(argv: list[str] | None = None) -> int:
             msg = f"Credenciais do Spotify ausentes: configure na interface ou defina {need}"
             print(f"{msg} (veja .env.example).", file=sys.stderr)
             return 2
+        # pedidos de fora deste computador (proxy) usam a API sem a sessão; com --spotify-login, a
+        # sessão vale para todos, como já está documentado
+        spotify_public = spotify_api if args.spotify_login else spotify.build(user_auth=False)
 
     if not args.links:
         if not shutil.which("ffmpeg"):
@@ -164,6 +167,7 @@ def main(argv: list[str] | None = None) -> int:
             bitrate=args.bitrate,
             workers=args.jobs,
             spotify_api=spotify_api,
+            spotify_public=spotify_public,
             spotify=spotify,
             allow_hosts=args.allow_host,
             youtube=youtube,

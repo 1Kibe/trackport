@@ -40,6 +40,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Segurança
 
+- Pedidos que chegam por um proxy reverso no próprio computador não usam a sessão do Spotify (Curtidas, playlists privadas) nem a do YouTube.
 - O token do Spotify é criado já com permissão 600, sem intervalo em que outros usuários possam lê-lo.
 - A API local só aceita os nomes de host esperados (contra DNS rebinding) e recusa escrita vinda de outra origem; na rede, exige `--allow-host`.
 - Só são aceitos links do Spotify, Deezer e YouTube, e cada redirecionamento de link curto é conferido.

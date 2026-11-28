@@ -67,6 +67,7 @@ def serve(
     bitrate: str = "0",
     workers: int = 4,
     spotify_api=None,
+    spotify_public=None,
     spotify=None,
     allow_hosts: list[str] | None = None,
     youtube=None,
@@ -96,6 +97,7 @@ def serve(
         bitrate=bitrate,
         workers=workers,
         spotify_api=spotify_api,
+        spotify_public=spotify_public,
         youtube_browser=youtube_browser if local else None,
     )
     app = create_app(

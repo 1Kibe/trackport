@@ -177,9 +177,9 @@ def create_app(
     index = library.LibraryIndex()
     picking = threading.Lock()
 
-    @app.get("/api/settings")
-    def settings() -> dict:
-        api = manager.spotify_api
+    def settings(session: bool = True) -> dict:
+        """session=False: como um pedido de fora vê (sem as sessões do Spotify e do YouTube)."""
+        api = manager.spotify_for(session)
         root = Path(manager.out_root).resolve()
         return {
             # na rede, só o nome da pasta: o caminho completo revelaria o usuário do sistema
@@ -194,12 +194,16 @@ def create_app(
             "spotify": {"api": bool(api), "user_login": bool(api and api.user_auth)},
             # sessão do navegador para o YouTube: nunca com a interface exposta à rede
             "youtube": {
-                "browser": manager.youtube_browser or "",
+                "browser": (manager.youtube_browser or "") if session else "",
                 "editable": local and youtube is not None and not youtube_locked,
                 "locked": youtube_locked,
                 "browsers": yt.BROWSERS,
             },
         }
+
+    @app.get("/api/settings")
+    def get_settings(request: Request) -> dict:
+        return settings(session=from_here(request))
 
     @app.put("/api/settings/output-dir")
     def set_output_dir(body: OutputDirIn, request: Request) -> dict:
@@ -217,9 +221,8 @@ def create_app(
         manager.out_root = path
         folders.save(path if body.path else None)
         threading.Thread(target=library.sync, args=(path,), name="library-sync", daemon=True).start()
-        data = settings()
-        manager.publish("settings", data)
-        return data
+        manager.publish("settings", settings(session=False))  # vai para todos os conectados
+        return settings()
 
     @app.put("/api/settings/youtube")
     def set_youtube_session(body: YouTubeSessionIn, request: Request) -> dict:
@@ -233,9 +236,8 @@ def create_app(
             manager.youtube_browser = youtube.save(body.browser)
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
-        data = settings()
-        manager.publish("settings", data)
-        return data
+        manager.publish("settings", settings(session=False))  # vai para todos os conectados
+        return settings()
 
     @app.post("/api/settings/pick-folder")
     def pick_output_dir(request: Request) -> dict:
@@ -293,11 +295,11 @@ def create_app(
 
     @app.post("/api/resolve")
     def preview(body: LinkIn, request: Request) -> dict:
-        # a sessão do navegador (curtidas e playlists privadas do YouTube) só vale para quem está
+        # as sessões (Curtidas e playlists privadas do Spotify e do YouTube) só valem para quem está
         # neste computador: por um proxy, outra pessoa leria as listas privadas do dono
         opts = manager.source_options(session=from_here(request))
         try:
-            col = resolver(body.link.strip(), manager.spotify_api, **opts)
+            col = resolver(body.link.strip(), manager.spotify_for(from_here(request)), **opts)
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
@@ -345,7 +347,7 @@ def create_app(
             raise HTTPException(400, "informe o link")
         session = from_here(request)
         try:
-            col = resolver(link, manager.spotify_api, **manager.source_options(session))
+            col = resolver(link, manager.spotify_for(session), **manager.source_options(session))
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
@@ -426,6 +428,7 @@ def create_app(
     def spotify_changed() -> None:
         assert spotify is not None
         manager.spotify_api = spotify.build(user_auth=None if local else False)
+        manager.spotify_public = spotify.build(user_auth=False)
         manager.publish("spotify", spotify.status())
 
     @app.get("/api/spotify")

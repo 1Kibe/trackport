@@ -59,8 +59,11 @@ def resolve(link: str, spotify_api=None, youtube_browser: str | None = None) -> 
         if host_of(link) not in DEEZER_HOSTS:
             raise ValueError(f"Link curto do Deezer levou a um endereço inesperado: {link}")
     if spotify.LIKED_RE.search(link):
-        if not spotify_api:
-            raise ValueError("Músicas Curtidas precisam da API do Spotify com login (--spotify-login)")
+        if not spotify_api or not getattr(spotify_api, "user_auth", False):
+            raise ValueError(
+                "Músicas Curtidas precisam da API do Spotify com login: entre com a conta em "
+                "Configurações (ou use --spotify-login)"
+            )
         return spotify.from_api(spotify_api, "liked")
     if m := spotify.LINK_RE.search(link):
         if spotify_api:

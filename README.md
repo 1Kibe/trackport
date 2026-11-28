@@ -169,7 +169,7 @@ Sem credenciais, o Spotify é lido pela página pública de incorporação (embe
 2. Cadastre a Redirect URI `http://127.0.0.1:8888/callback` (o Spotify não aceita `localhost`).
 3. Copie `.env.example` para `.env` e preencha.
 
-As credenciais salvas pela interface ficam em `~/.cache/trackport/spotify_app.json` (ou na pasta de `TRACKPORT_CACHE`), legível só pelo seu usuário, e valem mais que as do `.env`. A linha de comando também usa. Por segurança, a interface só aceita configurar o Spotify quando o TrackPort roda no próprio computador. Com `--host 0.0.0.0` ou `--allow-host` (rede ou proxy reverso), use o `.env`; nesses modos a sessão de login salva também não é usada, para ninguém de fora ver suas Curtidas e playlists privadas. Veja os [limites conhecidos](SECURITY.md#limites-conhecidos).
+As credenciais salvas pela interface ficam em `~/.cache/trackport/spotify_app.json` (ou na pasta de `TRACKPORT_CACHE`), legível só pelo seu usuário, e valem mais que as do `.env`. A linha de comando também usa. Por segurança, a interface só aceita configurar o Spotify quando o TrackPort roda no próprio computador. Com `--host 0.0.0.0` ou `--allow-host` (rede ou proxy reverso), use o `.env`; nesses modos a sessão de login salva também não é usada, para ninguém de fora ver suas Curtidas e playlists privadas. O mesmo vale para pedidos que chegam por um proxy reverso no próprio computador (cabeçalhos `X-Forwarded-*`): eles usam a API sem a sua sessão. Veja os [limites conhecidos](SECURITY.md#limites-conhecidos).
 
 | Modo | Precisa de | Libera |
 |---|---|---|

@@ -531,3 +531,51 @@ def test_youtube_session_never_used_through_a_proxy(tmp_path):
     job = c.post("/api/jobs", json=liked, headers=proxy).json()
     assert m.wait(job["id"], 5)
     assert len(seen) == n + 1 and seen[-1] == {}
+
+
+class FakeSpotify:
+    def __init__(self, user_auth: bool):
+        self.user_auth = user_auth
+
+
+def test_spotify_session_never_used_through_a_proxy(tmp_path):
+    seen = []
+
+    def resolver(link, api, **kw):
+        seen.append(api)
+        return collection()
+
+    user, public = FakeSpotify(True), FakeSpotify(False)
+    m = JobManager(
+        tmp_path / "musicas",
+        spotify_api=user,
+        spotify_public=public,
+        resolver=resolver,
+        download=fake_download,
+    )
+    c = TestClient(web.create_app(m, allowed_hosts=["testserver"], static_dir=None, resolver=resolver))
+    proxy = {"x-forwarded-for": "203.0.113.5"}
+    assert c.get("/api/settings").json()["spotify"]["user_login"]
+    assert not c.get("/api/settings", headers=proxy).json()["spotify"]["user_login"]
+    c.post("/api/resolve", json={"link": "liked"}, headers=proxy)
+    c.post("/api/playlists/check", json={"link": "liked"}, headers=proxy)
+    job = c.post("/api/jobs", json={"link": "outra"}, headers=proxy).json()
+    assert m.wait(job["id"], 5)
+    assert seen == [public, public, public]
+    c.post("/api/resolve", json={"link": "liked"})
+    assert seen[-1] is user
+
+
+def test_spotify_without_session_is_shared_as_is(tmp_path):
+    app_only = FakeSpotify(False)  # só Client Credentials: nada privado, vale para todos
+    m = JobManager(tmp_path, spotify_api=app_only)
+    assert m.spotify_for(False) is app_only and m.spotify_for(True) is app_only
+
+
+def test_liked_needs_user_session():
+    from trackport.sources import resolve
+
+    with pytest.raises(ValueError, match="login"):
+        resolve("liked", FakeSpotify(False))
+    with pytest.raises(ValueError, match="login"):
+        resolve("liked", None)

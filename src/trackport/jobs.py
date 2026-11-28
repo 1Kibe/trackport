@@ -152,6 +152,7 @@ class JobManager:
         bitrate: str = "0",
         workers: int = 4,
         spotify_api=None,
+        spotify_public=None,
         youtube_browser: str | None = None,
         resolver: Callable[..., Collection] = resolve,
         download: Callable[..., tuple[str, str]] = downloader.download,
@@ -161,6 +162,9 @@ class JobManager:
         self.bitrate = bitrate
         self.workers = max(1, workers)
         self.spotify_api = spotify_api
+        # API do Spotify sem a sessão do usuário (só Client Credentials, ou None: página pública),
+        # para pedidos de fora deste computador: eles não podem ler Curtidas nem playlists privadas
+        self.spotify_public = spotify_public
         # navegador de onde ler a sessão do YouTube (curtidas, playlists privadas); None: sem sessão
         self.youtube_browser = youtube_browser
         self._resolve = resolver
@@ -176,8 +180,14 @@ class JobManager:
         sessão do navegador (pedido que veio de fora deste computador)."""
         return {"youtube_browser": self.youtube_browser} if session and self.youtube_browser else {}
 
+    def spotify_for(self, session: bool = True):
+        """A API do Spotify para um pedido: com a sessão do usuário só se session=True."""
+        if session or not getattr(self.spotify_api, "user_auth", False):
+            return self.spotify_api
+        return self.spotify_public
+
     def resolve(self, link: str, session: bool = True) -> Collection:
-        return self._resolve(link, self.spotify_api, **self.source_options(session))
+        return self._resolve(link, self.spotify_for(session), **self.source_options(session))
 
     # ───────────── eventos ─────────────
 

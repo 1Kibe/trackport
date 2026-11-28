@@ -141,3 +141,14 @@ def test_unsubscribe(tmp_path):
     unsubscribe()
     job = m.create("x")
     assert m.wait(job.id, 5) and seen == []
+
+
+def test_job_fails_cleanly_when_folder_cannot_be_created(tmp_path):
+    blocker = tmp_path / "arquivo"
+    blocker.write_text("não é pasta")
+    m = JobManager(blocker, resolver=lambda link, api: collection(2), download=fake_download)
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    snap = m.snapshot(job.id)
+    assert snap["status"] == "failed" and "Não consegui criar a pasta" in snap["error"]
+    assert set(statuses(m, job.id)) == {"failed"}

@@ -293,7 +293,16 @@ class JobManager:
                 job.status = PAUSED if ctrl.paused else RUNNING
         self._emit_job(job, tracks=True)
         if not ctrl.cancelled:
-            outdir.mkdir(parents=True, exist_ok=True)
+            try:
+                outdir.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                with self._lock:
+                    for state in job.tracks:
+                        state.status, state.error = FAILED, "pasta de saída"
+                    job.status, job.finished_at = FAILED, time.time()
+                    job.error = f"Não consegui criar a pasta {outdir}: {e.strerror or e}"
+                self._emit_job(job, tracks=True)
+                return
             with cf.ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix=f"dl-{job.id}") as pool:
                 futures = [
                     pool.submit(self._run_track, job, ctrl, t, i, outdir) for i, t in enumerate(col.tracks)

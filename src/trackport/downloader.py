@@ -2,24 +2,77 @@
 
 from __future__ import annotations
 
+import glob
+from collections.abc import Callable
 from pathlib import Path
 
 from trackport import matcher, tagger, ytdlp
 from trackport.models import Track
 from trackport.utils import safe_name
 
+# Resultado de download(): "ok", "skipped" (o MP3 já existe), "not_found" ou "failed".
+OK, SKIPPED, NOT_FOUND, FAILED = "ok", "skipped", "not_found", "failed"
 
-def download(t: Track, outdir: Path, bitrate: str) -> tuple[str, str]:
-    """Devolve (status, nome do arquivo sem extensão).
-    status: "ok", "pulado" (já existe), "não encontrado" ou "falhou"."""
+# Etapas avisadas para on_progress(etapa, fração 0..1 ou None, velocidade em bytes/s ou None).
+SEARCHING, DOWNLOADING, CONVERTING, TAGGING = "searching", "downloading", "converting", "tagging"
+
+ProgressFn = Callable[[str, "float | None", "float | None"], None]
+
+_PARTIAL_SUFFIXES = {".part", ".ytdl", ".webm", ".m4a", ".opus", ".mp4", ".temp", ".tmp"}
+
+
+class Cancelled(Exception):
+    """O download foi interrompido por should_cancel() (cancelamento ou pausa)."""
+
+
+def _noop(stage: str, fraction: float | None = None, speed: float | None = None) -> None:
+    pass
+
+
+def _cleanup_partials(outdir: Path, name: str) -> None:
+    """Remove o que o yt-dlp deixou pela metade (o MP3 final só existe se terminou)."""
+    for p in outdir.glob(f"{glob.escape(name)}.*"):
+        if p.suffix.lower() in _PARTIAL_SUFFIXES or p.name.endswith(".part"):
+            p.unlink(missing_ok=True)
+
+
+def download(
+    t: Track,
+    outdir: Path,
+    bitrate: str,
+    on_progress: ProgressFn | None = None,
+    should_cancel: Callable[[], bool] | None = None,
+) -> tuple[str, str]:
+    """Devolve (status, nome do arquivo sem extensão). Levanta Cancelled se should_cancel()
+    ficar verdadeiro no meio do caminho."""
+    notify = on_progress or _noop
+    cancelled = should_cancel or (lambda: False)
     name = safe_name(f"{t.artist} - {t.title}")
     final = outdir / f"{name}.mp3"
     if final.exists():
-        return "pulado", name
+        return SKIPPED, name
+    if cancelled():
+        raise Cancelled
+    notify(SEARCHING, None, None)
     vid = matcher.find_video(t)
     if not vid:
-        return "não encontrado", name
+        return NOT_FOUND, name
+    if cancelled():
+        raise Cancelled
     import yt_dlp
+    from yt_dlp.utils import DownloadCancelled
+
+    def progress_hook(d: dict) -> None:
+        if cancelled():
+            raise DownloadCancelled("interrompido")
+        if d.get("status") == "downloading":
+            total = d.get("total_bytes") or d.get("total_bytes_estimate")
+            fraction = min(1.0, (d.get("downloaded_bytes") or 0) / total) if total else None
+            notify(DOWNLOADING, fraction, d.get("speed"))
+
+    def postprocessor_hook(d: dict) -> None:
+        if d.get("status") == "started":
+            notify(CONVERTING, None, None)
 
     opts = ytdlp.options(
         quiet=True,
@@ -28,10 +81,17 @@ def download(t: Track, outdir: Path, bitrate: str) -> tuple[str, str]:
         format="bestaudio/best",
         outtmpl=str(outdir / f"{name}.%(ext)s"),
         postprocessors=[{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": bitrate}],
+        progress_hooks=[progress_hook],
+        postprocessor_hooks=[postprocessor_hook],
     )
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        ydl.download([f"https://music.youtube.com/watch?v={vid}"])
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            ydl.download([f"https://music.youtube.com/watch?v={vid}"])
+    except DownloadCancelled:
+        _cleanup_partials(outdir, name)
+        raise Cancelled from None
     if not final.exists():
-        return "falhou", name
+        return FAILED, name
+    notify(TAGGING, None, None)
     tagger.tag_mp3(final, t)
-    return "ok", name
+    return OK, name

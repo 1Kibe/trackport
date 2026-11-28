@@ -22,11 +22,7 @@ def test_js_runtimes_order():
     assert list(o["js_runtimes"]) == ["deno", "node", "bun"] and o["quiet"] is True
 
 
-@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="precisa do ffmpeg no PATH")
-def test_download_converts_and_tags(tmp_path: Path, monkeypatch, fake_get):
-    from mutagen.id3 import ID3
-    from mutagen.mp3 import MP3
-
+def make_source(tmp_path: Path) -> Path:
     src = tmp_path / "src.webm"
     subprocess.run(
         [
@@ -43,17 +39,30 @@ def test_download_converts_and_tags(tmp_path: Path, monkeypatch, fake_get):
         ],
         check=True,
     )
+    return src
 
+
+def fake_ydl(src: Path):
     class FakeYDL(yt_dlp.YoutubeDL):
         def download(self, urls):  # usa o arquivo local e roda o pós-processamento de verdade
+            for hook in self._progress_hooks:
+                hook({"status": "downloading", "downloaded_bytes": 50, "total_bytes": 100, "speed": 1000.0})
             info = {"id": "x", "ext": "webm", "title": "t", "url": src.as_uri(), "filepath": None}
             out = self.prepare_filename(info)
             Path(out).write_bytes(src.read_bytes())
             info["filepath"], info["__files_to_move"] = out, {}
             self.post_process(out, info)
 
+    return FakeYDL
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="precisa do ffmpeg no PATH")
+def test_download_converts_tags_and_reports_progress(tmp_path: Path, monkeypatch, fake_get):
+    from mutagen.id3 import ID3
+    from mutagen.mp3 import MP3
+
     monkeypatch.setattr(matcher, "find_video", lambda t: "vid")
-    monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", fake_ydl(make_source(tmp_path)))
     fake_get({"https://capa": FakeResponse(content=PNG)})
 
     t = Track(
@@ -61,9 +70,14 @@ def test_download_converts_and_tags(tmp_path: Path, monkeypatch, fake_get):
     )
     out = tmp_path / "out"
     out.mkdir()
-    status, name = downloader.download(t, out, "0")
+    stages: list[tuple] = []
+    status, name = downloader.download(t, out, "0", on_progress=lambda *a: stages.append(a))
     mp3 = out / f"{name}.mp3"
-    assert status == "ok" and mp3.exists()
+    assert status == downloader.OK and mp3.exists()
+
+    kinds = [s[0] for s in stages]
+    assert kinds[0] == downloader.SEARCHING and kinds[-1] == downloader.TAGGING
+    assert (downloader.DOWNLOADING, 0.5, 1000.0) in stages and downloader.CONVERTING in kinds
 
     tags = ID3(mp3)
     assert str(tags["TIT2"]) == "Teste" and str(tags["TPE1"]) == "Artista Teste"
@@ -71,9 +85,30 @@ def test_download_converts_and_tags(tmp_path: Path, monkeypatch, fake_get):
     assert tags.getall("APIC")[0].mime == "image/png"
     assert MP3(mp3).info.length == pytest.approx(3, abs=0.2)
 
-    assert downloader.download(t, out, "0")[0] == "pulado"
+    assert downloader.download(t, out, "0")[0] == downloader.SKIPPED
+
+
+def test_cancel_mid_download_cleans_partials(tmp_path: Path, monkeypatch):
+    class PartialYDL(yt_dlp.YoutubeDL):
+        def download(self, urls):
+            (tmp_path / "Y - X.webm.part").write_bytes(b"meio")
+            for hook in self._progress_hooks:
+                hook({"status": "downloading", "downloaded_bytes": 10, "total_bytes": 100})
+
+    monkeypatch.setattr(matcher, "find_video", lambda t: "vid")
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", PartialYDL)
+    calls = iter([False, False, True])  # antes da busca, depois da busca, no hook de progresso
+    with pytest.raises(downloader.Cancelled):
+        downloader.download(Track("X", ["Y"]), tmp_path, "0", should_cancel=lambda: next(calls, True))
+    assert not list(tmp_path.iterdir())
+
+
+def test_cancel_before_search(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(matcher, "find_video", lambda t: pytest.fail("não devia buscar"))
+    with pytest.raises(downloader.Cancelled):
+        downloader.download(Track("X", ["Y"]), tmp_path, "0", should_cancel=lambda: True)
 
 
 def test_not_found(tmp_path, monkeypatch):
     monkeypatch.setattr(matcher, "find_video", lambda t: None)
-    assert downloader.download(Track("X", ["Y"]), tmp_path, "0") == ("não encontrado", "Y - X")
+    assert downloader.download(Track("X", ["Y"]), tmp_path, "0") == (downloader.NOT_FOUND, "Y - X")

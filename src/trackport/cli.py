@@ -21,10 +21,17 @@ from pathlib import Path
 
 import requests
 
-from trackport import __version__
+from trackport import __version__, downloader
 from trackport.downloader import download
 from trackport.sources import resolve
 from trackport.utils import load_dotenv, safe_name, utf8_console
+
+LABELS = {
+    downloader.OK: "ok",
+    downloader.SKIPPED: "pulado",
+    downloader.NOT_FOUND: "não encontrado",
+    downloader.FAILED: "falhou",
+}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -32,7 +39,9 @@ def build_parser() -> argparse.ArgumentParser:
         prog="trackport",
         description="Baixa playlists, álbuns e faixas do Spotify, Deezer e YouTube Music em MP3.",
     )
-    ap.add_argument("links", nargs="+", help="links de playlist, álbum ou faixa")
+    ap.add_argument(
+        "links", nargs="*", help="links de playlist, álbum ou faixa (sem link: abre a interface no navegador)"
+    )
     ap.add_argument("-o", "--out", default="Downloads", help="pasta de saída (padrão: ./Downloads)")
     ap.add_argument("-j", "--jobs", type=int, default=4, help="downloads em paralelo (padrão: 4)")
     ap.add_argument(
@@ -43,6 +52,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--list", action="store_true", help="só lista as faixas, não baixa")
     ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    ui = ap.add_argument_group("Interface", "Usadas quando o trackport roda sem link.")
+    ui.add_argument(
+        "--host", default="127.0.0.1", help="endereço do servidor (padrão: 127.0.0.1, só este PC)"
+    )
+    ui.add_argument(
+        "--port", type=int, default=8765, help="porta (padrão: 8765; usa outra se estiver ocupada)"
+    )
+    ui.add_argument("--no-open", action="store_true", help="não abre o navegador")
+    ui.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        metavar="NOME",
+        help="nome ou IP aceito no cabeçalho Host quando --host expõe na rede (pode repetir)",
+    )
     sp = ap.add_argument_group(
         "Spotify API (opcional)",
         "Sem isso, o Spotify é lido pela página embed pública (até ~100 faixas, sem álbum). "
@@ -80,6 +104,24 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Credenciais do Spotify ausentes: defina {need} (veja .env.example).", file=sys.stderr)
             return 2
 
+    if not args.links:
+        if not shutil.which("ffmpeg"):
+            print(
+                "Aviso: ffmpeg não encontrado no PATH; os downloads vão falhar até instalar.", file=sys.stderr
+            )
+        from trackport.web.server import serve
+
+        return serve(
+            out=Path(args.out),
+            host=args.host,
+            port=args.port,
+            open_browser=not args.no_open,
+            bitrate=args.bitrate,
+            workers=args.jobs,
+            spotify_api=spotify_api,
+            allow_hosts=args.allow_host,
+        )
+
     if not args.list and not shutil.which("ffmpeg"):
         print("ffmpeg não encontrado no PATH.", file=sys.stderr)
         return 2
@@ -105,7 +147,8 @@ def main(argv: list[str] | None = None) -> int:
             futs = {pool.submit(download, t, outdir, args.bitrate): t for t in col.tracks}
             for n, f in enumerate(cf.as_completed(futs), 1):
                 try:
-                    status, name = f.result()
+                    result, name = f.result()
+                    status = LABELS.get(result, result)
                 except Exception as e:  # noqa: BLE001 — uma faixa com erro não derruba a playlist
                     status, name = f"erro: {e.__class__.__name__}", futs[f].title
                 key = status.split(":")[0]

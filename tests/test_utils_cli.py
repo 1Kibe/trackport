@@ -65,3 +65,15 @@ def test_cli_bad_link_returns_error(capsys, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     assert cli.main(["--no-spotify-api", "--list", "https://example.com/nada"]) == 1
     assert "Link não reconhecido" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [("CON", "_CON"), ("nul", "_nul"), ("Com1.mix", "_Com1.mix"), ("Console", "Console"), ("LPT10", "LPT10")],
+)
+def test_safe_name_avoids_windows_reserved_names(raw, expected):
+    assert safe_name(raw) == expected
+
+
+def test_safe_name_never_ends_with_dot_after_cut():
+    assert not safe_name("a" * 119 + ". b").endswith((".", " "))

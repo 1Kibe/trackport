@@ -66,6 +66,6 @@ Para usar em outros dispositivos da rede (um servidor doméstico acessado pelo c
 | Parte | Tecnologia |
 |---|---|
 | Backend | FastAPI reaproveitando os módulos atuais; progresso por faixa via Server-Sent Events; login do Spotify com o retorno do PKCE como rota do próprio backend |
-| Frontend | App web estático servido pelo backend; vidro com [liquidGL](https://github.com/naughtyduk/liquidGL) e fundo com shader em [vgpu](https://github.com/vercel-labs/vgpu), com alternativas em CSS quando WebGPU/WebGL não estiverem disponíveis e respeito a `prefers-reduced-motion` |
+| Frontend | App web estático servido pelo backend; fundo de seda e vidro líquido dos painéis num único shader em [vgpu](https://github.com/vercel-labs/vgpu) (WebGPU), com versão em WebGL e alternativas em CSS quando nenhum dos dois estiver disponível, e respeito a `prefers-reduced-motion` |
 | PWA | Manifesto + service worker (instalação e tela de "servidor parado") |
 | Distribuição | `uv run trackport` a partir do código, imagem Docker e, depois, executáveis por sistema |

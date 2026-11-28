@@ -1,0 +1,71 @@
+import { FolderSetting } from "../components/FolderSetting";
+import { Icon } from "../components/Icon";
+import { SpotifySetup } from "../components/SpotifySetup";
+import { YouTubeSetup } from "../components/YouTubeSetup";
+import { quality } from "../format";
+import type { Health, Settings as SettingsData } from "../types";
+
+function Row({ label, value, mono = false }: { label: string; value: React.ReactNode; mono?: boolean }) {
+  return (
+    <div className="kv">
+      <span className="muted">{label}</span>
+      <span className={mono ? "mono" : ""}>{value}</span>
+    </div>
+  );
+}
+
+function Ok({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
+  return (
+    <span className={ok ? "tone-ok" : "tone-warn"}>
+      <Icon name={ok ? "check" : "alert"} size={14} /> {ok ? yes : no}
+    </span>
+  );
+}
+
+interface Props {
+  health: Health | null;
+  settings: SettingsData | null;
+  onSettingsChange: (s: SettingsData) => void;
+  onSpotifyChange: () => void;
+}
+
+export function Settings({ health, settings, onSettingsChange, onSpotifyChange }: Props) {
+  return (
+    <div className="settings">
+      <section className="panel glass pane">
+        <h1>Configurações</h1>
+        {settings && (
+          <>
+            <FolderSetting settings={settings} onChange={onSettingsChange} />
+            <div className="kv-list">
+              <Row label="Formato" value={quality(settings.bitrate)} mono />
+              <Row label="Downloads em paralelo" value={settings.workers} mono />
+            </div>
+            <p className="faint small">
+              Formato e downloads em paralelo vêm do comando que iniciou o TrackPort (<code>--bitrate</code> e{" "}
+              <code>-j</code>).
+            </p>
+          </>
+        )}
+      </section>
+
+      <SpotifySetup local={health?.local ?? true} onChange={onSpotifyChange} />
+
+      {settings && <YouTubeSetup settings={settings} onChange={onSettingsChange} />}
+
+      <section className="panel glass pane">
+        <h2>Sistema</h2>
+        {health && (
+          <div className="kv-list">
+            <Row label="ffmpeg" value={<Ok ok={health.dependencies.ffmpeg} yes="instalado" no="não encontrado" />} />
+            <Row
+              label="Runtime JS"
+              value={<Ok ok={!!health.dependencies.js_runtime} yes={health.dependencies.js_runtime ?? ""} no="instale Deno ou Node.js 20+" />}
+            />
+            <Row label="Versão" value={health.version} mono />
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

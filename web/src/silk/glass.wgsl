@@ -1,0 +1,232 @@
+// Vidro líquido dos painéis da interface, desenhado por cima da seda (silk.wgsl), que chega
+// pronta numa textura: o vidro só lê essa textura em pontos desviados, o que deixa o shader
+// pequeno (compila rápido) e barato. A lente segue a do liquidGL
+// (https://github.com/naughtyduk/liquidGL, MIT © NaughtyDuk): o miolo amplia o que está atrás, a
+// faixa da borda desvia a leitura para fora (forte só no fio da borda, edge^10), com separação
+// de cores proporcional ao desvio, tinta leve e dois brilhos fracos que passeiam. Painéis dentro
+// de painéis empilham: a lente de dentro refrata o vidro de fora. A mesma conta existe em GLSL em
+// webgl.ts.
+
+struct Params {
+  time: f32,
+  light: f32,
+  count: f32,
+  size: vec2f,                // tamanho da tela em px de CSS
+  pointer: vec4f,             // interação fluida: ponteiro (xy) e deslocamento do vidro (zw), em px
+  panes: array<vec4f, 12>,    // x, y, largura, altura em px de CSS (origem no topo); MAX_PANES em scene.ts
+  style: array<vec4f, 12>,    // x = raio do canto, y = opacidade, z = índice do painel pai (-1: nenhum), w = nível
+}
+@group(0) @binding(0) var<uniform> params: Params;
+@group(0) @binding(1) var bg: texture_2d<f32>;
+@group(0) @binding(2) var bg_sampler: sampler;
+
+// a seda no ponto px (px de CSS, origem no topo); fora da tela, repete a borda
+fn back(px: vec2f) -> vec3f {
+  return textureSampleLevel(bg, bg_sampler, px / params.size, 0.0).rgb;
+}
+
+// distância até a borda de um retângulo arredondado centrado na origem (negativa dentro)
+fn rounded_sd(p: vec2f, b: vec2f, r: f32) -> f32 {
+  let q = abs(p) - b + vec2f(r);
+  return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+fn pane_sd(px: vec2f, rect: vec4f, radius: f32) -> f32 {
+  let b = rect.zw * 0.5;
+  return rounded_sd(px - rect.xy - b, b, radius);
+}
+
+// direção do desvio: radial nos lados, normal à curva perto dos cantos (cornerNormal do liquidGL)
+fn corner_normal(p: vec2f, b: vec2f, r: f32, fallback: vec2f) -> vec2f {
+  let q = abs(p) - b + vec2f(r);
+  let m = max(q, vec2f(0.0));
+  let len = length(m);
+  if (len <= 0.0) {
+    return fallback;
+  }
+  let w = smoothstep(0.0, max(r * 0.5, 1.0), min(m.x, m.y));
+  if (w <= 0.0) {
+    return fallback;
+  }
+  let s = select(vec2f(-1.0), vec2f(1.0), p >= vec2f(0.0));
+  return normalize(mix(fallback, s * (m / len), w));
+}
+
+// a parte do painel que está na tela (um painel pode ser bem mais alto que ela, como a lista
+// de faixas); devolve x, y, largura e altura
+fn visible(rect: vec4f) -> vec4f {
+  let lo = max(rect.xy, vec2f(0.0));
+  let hi = max(min(rect.xy + rect.zw, params.size), lo + vec2f(1.0));
+  return vec4f(lo, hi - lo);
+}
+
+// Lente: para o pixel px dentro do painel, devolve onde ele enxerga (xy, já ampliado) e o desvio
+// da borda (zw). inner = painel dentro de outro (lente menor, mais rasa).
+fn lens(px: vec2f, rect: vec4f, radius: f32, inner: bool) -> vec4f {
+  let b = rect.zw * 0.5;
+  let center = rect.xy + b;
+  let short = min(rect.z, rect.w);
+  // interação fluida (deformPoint do liquidGL): perto do ponteiro o vidro escorrega na direção
+  // do movimento; só a lente se deforma, a borda do painel continua no lugar
+  let f = params.pointer;
+  let influence = 1.0 - smoothstep(0.0, 0.45 * short, length(px - f.xy));
+  let pd = px - f.zw * influence;
+  let p = pd - center;
+  // a ampliação é em volta do centro da parte visível: em volta do centro do painel inteiro,
+  // um painel mais alto que a tela arrastaria o fundo ao rolar
+  let vis = visible(rect);
+  let focus = vis.xy + vis.zw * 0.5;
+  let depth = -rounded_sd(p, b, radius);
+  // valores da demo chromatic-aberration do liquidGL: modo "sport" nos painéis (refraction
+  // 0.022, bevelDepth 0.13, bevelWidth 0.22, magnify 1.12) e "eco" nas lentes de dentro
+  // (0.022, 0.07, 0.137); o desvio é medido em fração da largura da tela
+  let bevel = select(0.22, 0.137, inner) * short;
+  let edge = 1.0 - smoothstep(0.0, bevel, depth);
+  let amount = (edge * 0.022 + pow(edge, 10.0) * select(0.13, 0.07, inner)) * params.size.x;
+  let centre_blend = smoothstep(0.15, 0.45, length(p / short));
+  // nos lados retos, o desvio é perpendicular à borda mais próxima (a direção radial do liquidGL
+  // fica quase paralela à borda em painéis altos e esticaria o fundo em listras)
+  let q = abs(p) - b;
+  let side = select(vec2f(0.0, sign(p.y)), vec2f(sign(p.x), 0.0), q.x > q.y);
+  let dir = corner_normal(p, b, radius, side);
+  return vec4f(focus + (pd - focus) / select(1.12, 1.05, inner), dir * amount * centre_blend);
+}
+
+// onde ler com o desvio da borda; se a leitura cair fora da tela, volta para a leitura sem
+// desvio (como o liquidGL), em vez de esticar a borda da textura
+fn refracted(o: vec4f) -> vec2f {
+  let s = o.xy + o.zw;
+  let oob = max(max(-s.x, s.x - params.size.x), max(-s.y, s.y - params.size.y));
+  return mix(o.xy, s, 1.0 - smoothstep(0.0, 24.0, oob));
+}
+
+// tinta leve (multiplicada no escuro, leitosa no claro, só o bastante para o texto ler) e os
+// dois brilhos que passeiam pelo vidro, bem fracos
+fn finish(c0: vec3f, px: vec2f, rect: vec4f, inner: bool) -> vec3f {
+  let l = params.light;
+  let dye = select(vec4f(0.1, 0.11, 0.26, 0.3), vec4f(0.0, 0.0, 0.0, 0.2), inner);
+  var c = mix(c0, c0 * dye.rgb, dye.a * (1.0 - l));
+  c = mix(c, vec3f(1.0), select(0.12, 0.18, inner) * l);
+  let vis = visible(rect);
+  let uv = (px - vis.xy) / vis.zw;
+  let t = params.time;
+  let lp1 = vec2f(sin(t * 0.2), cos(t * 0.3)) * 0.6 + 0.5;
+  let lp2 = vec2f(sin(-t * 0.4 + 1.5), cos(t * 0.25 - 0.5)) * 0.6 + 0.5;
+  let h = smoothstep(0.4, 0.0, distance(uv, lp1)) * 0.05 + smoothstep(0.5, 0.0, distance(uv, lp2)) * 0.04;
+  return c + vec3f(h);
+}
+
+// vidro de um painel de primeiro nível; fora dele, a seda pura
+fn outer_glass(px: vec2f, rect: vec4f, style: vec4f, aberration: bool) -> vec3f {
+  if (pane_sd(px, rect, style.x) > 0.0) {
+    return back(px);
+  }
+  let o = lens(px, rect, style.x, false);
+  let s = refracted(o);
+  var c: vec3f;
+  // sem fosco: o vidro mostra a seda com todo o detalhe; a separação de cores (aberration
+  // 0.75) é proporcional ao desvio, então só aparece na borda
+  if (aberration && dot(o.zw, o.zw) > 0.25) {
+    let ch = o.zw * 0.75;
+    c = vec3f(back(s - ch).r, back(s).g, back(s + ch).b);
+  } else {
+    c = back(s);
+  }
+  return finish(c, px, rect, false);
+}
+
+// vidro de um painel dentro de outro: refrata o vidro de fora
+fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f) -> vec3f {
+  let o = lens(px, rect, style.x, true);
+  let s = refracted(o);
+  var c: vec3f;
+  if (dot(o.zw, o.zw) > 0.25) {
+    let ch = o.zw * 0.24;
+    c = vec3f(
+      outer_glass(s - ch, prect, pstyle, false).r,
+      outer_glass(s, prect, pstyle, false).g,
+      outer_glass(s + ch, prect, pstyle, false).b,
+    );
+  } else {
+    c = outer_glass(s, prect, pstyle, false);
+  }
+  return finish(c, px, rect, true);
+}
+
+@fragment fn fs_main(@location(0) uv0: vec2f) -> @location(0) vec4f {
+  let px = uv0 * params.size;
+  let l = params.light;
+  let n = i32(params.count);
+  let shadow_k = mix(0.24, 0.09, l);
+
+  // painel mais interno que contém o pixel (com 1 px de folga para o antisserrilhado da borda)
+  // e a sombra dos painéis de primeiro nível sobre a seda
+  var inner = -1;
+  var d_in = 1e6;
+  var level = -1.0;
+  var rect = vec4f(0.0);
+  var style = vec4f(0.0);
+  var shade_top = 0.0;
+  for (var i = 0; i < 12; i++) {
+    if (i >= n) {
+      break;
+    }
+    let r = params.panes[i];
+    let m = params.style[i];
+    let di = pane_sd(px, r, m.x);
+    if (di < 1.0 && (m.w > level || (m.w == level && di < d_in))) {
+      inner = i;
+      d_in = di;
+      level = m.w;
+      rect = r;
+      style = m;
+    }
+    if (m.w < 0.5) {
+      shade_top = max(shade_top, m.y * exp(-max(pane_sd(px - vec2f(0.0, 8.0), r, m.x), 0.0) / 16.0));
+    }
+  }
+  if (inner < 0) {
+    return vec4f(back(px) * (1.0 - shade_top * shadow_k), 1.0);
+  }
+
+  // painel pai e sombra dos painéis filhos sobre este vidro
+  var prect = vec4f(0.0);
+  var pstyle = vec4f(0.0);
+  var shade_kids = 0.0;
+  for (var k = 0; k < 12; k++) {
+    if (k >= n) {
+      break;
+    }
+    let r = params.panes[k];
+    let m = params.style[k];
+    if (abs(style.z - f32(k)) < 0.5) {
+      prect = r;
+      pstyle = m;
+    }
+    if (abs(m.z - f32(inner)) < 0.5) {
+      shade_kids = max(shade_kids, m.y * exp(-max(pane_sd(px - vec2f(0.0, 5.0), r, m.x), 0.0) / 10.0));
+    }
+  }
+  let nested = style.z > -0.5;
+
+  var glass: vec3f;
+  if (nested) {
+    glass = inner_glass(px, rect, style, prect, pstyle);
+  } else {
+    glass = outer_glass(px, rect, style, true);
+  }
+  glass *= 1.0 - shade_kids * shadow_k;
+
+  let coverage = (1.0 - smoothstep(-1.0, 1.0, d_in)) * style.y;
+  if (coverage >= 0.999) {
+    return vec4f(glass, 1.0);
+  }
+  var base: vec3f;
+  if (nested) {
+    let own = style.y * exp(-max(pane_sd(px - vec2f(0.0, 5.0), rect, style.x), 0.0) / 10.0);
+    base = outer_glass(px, prect, pstyle, false) * (1.0 - own * shadow_k);
+  } else {
+    base = back(px) * (1.0 - shade_top * shadow_k);
+  }
+  return vec4f(mix(base, glass, coverage), 1.0);
+}

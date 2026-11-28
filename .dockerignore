@@ -13,3 +13,5 @@ docs
 .ruff_cache
 dist
 build
+web/node_modules
+src/trackport/web/static

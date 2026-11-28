@@ -26,3 +26,6 @@ class Track:
 class Collection:
     name: str
     tracks: list[Track] = field(default_factory=list)
+    # a lista pode estar cortada (a página pública do Spotify traz no máximo 100 faixas): faixas
+    # da pasta que não aparecem nela não podem ser dadas como removidas
+    truncated: bool = False

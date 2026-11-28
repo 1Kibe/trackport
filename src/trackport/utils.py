@@ -8,12 +8,25 @@ import sys
 from pathlib import Path
 
 _BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+# Nomes que o Windows reserva para dispositivos (com ou sem extensão): CON, NUL, COM1...
+_RESERVED = {
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
 
 
 def safe_name(s: str, limit: int = 120) -> str:
     """Nome de arquivo válido em Windows, macOS e Linux."""
-    s = _BAD.sub("_", s).strip().rstrip(".")
-    return (s or "sem_nome")[:limit]
+    s = _BAD.sub("_", s).strip()[:limit].rstrip(" .")
+    if not s:
+        return "sem_nome"
+    if s.split(".")[0].strip().upper() in _RESERVED:
+        s = "_" + s
+    return s
 
 
 def find_key(obj, key):

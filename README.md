@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/brand/trackport-icon.svg" alt="" width="104" height="104">
+
 # TrackPort
 
 **Baixe playlists, álbuns e faixas do Spotify, Deezer e YouTube Music em MP3, com título, artista, álbum, número da faixa e capa.**
@@ -17,26 +19,28 @@ TrackPort é um programa **livre e de código aberto** que roda no seu próprio 
 
 Qualquer pessoa pode usar: basta clonar o repositório e rodar um comando, no Windows, no macOS ou no Linux.
 
-> **Status:** em desenvolvimento ativo. Hoje o TrackPort funciona pela **linha de comando**. Uma **interface visual** (app web instalável, que abre com um comando) está a caminho; veja o [roadmap](#roadmap).
+> **Status:** em desenvolvimento ativo. O TrackPort tem **interface visual** (um app web local que abre com um comando e pode ser instalado como app) e **linha de comando**. Veja o [roadmap](#roadmap).
 
 ## Recursos
 
+- **Interface visual** que abre no navegador e pode ser instalada como app: progresso de cada faixa em tempo real, pausar, continuar e cancelar, tema claro e escuro.
 - **Spotify, Deezer e YouTube Music**: playlists, álbuns e faixas avulsas.
 - **Sem chave de API** para começar. A API oficial do Spotify é opcional e libera playlists privadas, Músicas Curtidas e playlists com mais de 100 faixas.
 - **Escolha cuidadosa da faixa**: compara duração, artista e título, e evita versões ao vivo, covers, karaokê, remix, 8D, slowed e afins quando a original não é uma delas. Se não achar a música certa, avisa em vez de baixar outra.
 - **Tags completas** (ID3 v2.3): título, artistas, álbum, nº da faixa, ISRC e capa em alta resolução.
-- **Downloads em paralelo**, uma pasta por playlist, e arquivos já baixados são pulados.
+- **Biblioteca organizada**: uma pasta com todas as músicas e uma pasta por playlist (com lista `.m3u8` na ordem certa), sem ocupar espaço duas vezes. Na interface, a tela Biblioteca mostra todas as músicas e cada playlist, com busca.
+- **Downloads em paralelo**, e faixas que você já tem são reaproveitadas, mesmo vindas de outra playlist.
 - **Roda local**, inclusive em Docker.
 
 ## Começo rápido
 
-Você precisa de três coisas instaladas: o [uv](https://docs.astral.sh/uv/) (gerencia o Python e as dependências sozinho), o **ffmpeg** e um **runtime JavaScript** (Deno, Node.js 20+ ou Bun), que o yt-dlp usa para lidar com o YouTube.
+Você precisa de três coisas instaladas: o [uv](https://docs.astral.sh/uv/) (gerencia o Python e as dependências sozinho), o **ffmpeg** e o **Node.js 20+**. O Node é o runtime JavaScript que o yt-dlp usa para lidar com o YouTube e também compila a interface na primeira execução. Deno ou Bun também servem para o yt-dlp, mas aí a interface precisa do Node para ser compilada.
 
 <details open>
 <summary><b>Windows</b> (PowerShell)</summary>
 
 ```powershell
-winget install astral-sh.uv Gyan.FFmpeg DenoLand.Deno
+winget install astral-sh.uv Gyan.FFmpeg OpenJS.NodeJS.LTS
 ```
 </details>
 
@@ -44,7 +48,7 @@ winget install astral-sh.uv Gyan.FFmpeg DenoLand.Deno
 <summary><b>macOS</b> (Homebrew)</summary>
 
 ```bash
-brew install uv ffmpeg deno
+brew install uv ffmpeg node
 ```
 </details>
 
@@ -52,13 +56,11 @@ brew install uv ffmpeg deno
 <summary><b>Linux</b></summary>
 
 ```bash
-# Debian/Ubuntu: ffmpeg pelo apt
+# Debian/Ubuntu: ffmpeg pelo apt e uv pelo instalador oficial
 sudo apt install ffmpeg
-# uv e Deno pelos instaladores oficiais
 curl -LsSf https://astral.sh/uv/install.sh | sh
-curl -fsSL https://deno.land/install.sh | sh
 ```
-Outras distribuições: instale `ffmpeg`, [uv](https://docs.astral.sh/uv/getting-started/installation/) e [Deno](https://docs.deno.com/runtime/getting_started/installation/) pelo gerenciador de pacotes da sua distro.
+Instale o Node.js 20+ pelo [guia oficial](https://nodejs.org/en/download) (as versões do apt costumam ser antigas). Outras distribuições: instale `ffmpeg`, [uv](https://docs.astral.sh/uv/getting-started/installation/) e Node.js pelo gerenciador de pacotes da sua distro.
 </details>
 
 Depois, em qualquer sistema:
@@ -66,12 +68,41 @@ Depois, em qualquer sistema:
 ```bash
 git clone https://github.com/1Kibe/trackport.git
 cd trackport
-uv run trackport "https://open.spotify.com/playlist/..."
+uv run trackport
 ```
 
-Na primeira vez o uv baixa o Python certo e as dependências; depois é instantâneo. As músicas ficam em `Downloads/<nome da playlist>/`.
+A interface abre no navegador. Na primeira vez o uv baixa o Python certo e as dependências e a interface é compilada (cerca de um minuto); depois é instantâneo. As músicas ficam na pasta Músicas do seu sistema, em `TrackPort/` (dá para trocar em Configurações):
+
+```
+Músicas/TrackPort/
+  Todas as músicas/     ← cada faixa, uma vez só
+  Minha playlist/       ← as faixas da playlist + Minha playlist.m3u8
+```
+
+Cada playlist recebe um link físico (hardlink) para os arquivos de "Todas as músicas": eles aparecem como arquivos normais nas duas pastas, mas o espaço em disco conta uma vez só. Se o link não for possível (outro disco, pendrive), o arquivo é copiado.
+
+A playlist mudou na origem? Em Biblioteca, abra a playlist e clique em **Atualizar** (ou cole o link de novo em Início). O TrackPort compara a lista com a pasta e mostra o que mudou: as novas são baixadas, as que não foram encontradas da outra vez são tentadas de novo, e para as que saíram ele pergunta se deve tirá-las da pasta da playlist. Tirar não apaga a música: ela continua em "Todas as músicas". O link de origem e as faixas que falharam ficam guardados num `.trackport.json` dentro da pasta da playlist. Sem a API do Spotify, a página pública mostra só as 100 primeiras faixas; nesse caso nada é dado como removido.
+
+Prefere o terminal? Passe o link direto: `uv run trackport "https://open.spotify.com/playlist/..."`.
 
 ## Uso
+
+### Interface
+
+`uv run trackport` sem link sobe o TrackPort em `http://127.0.0.1:8765` (só este computador acessa) e abre o navegador. Cole o link, acompanhe cada faixa em tempo real, pause, continue ou cancele, e abra a pasta quando terminar. Na **Biblioteca** ficam todas as suas músicas e cada playlist, com capa e busca, e um player rápido: clique numa música para ouvir (espaço pausa; as teclas de mídia do teclado funcionam); em **Configurações** você escolhe a pasta das músicas (o botão "Escolher…" abre o seletor de pastas do sistema) e conecta o Spotify. `Ctrl+C` no terminal encerra.
+
+No Chrome ou no Edge, use **Instalar app** na barra de endereço: o TrackPort ganha ícone no menu Iniciar, no Dock ou no lançador e abre em janela própria (o servidor precisa estar rodando).
+
+| Opção | Padrão | Descrição |
+|---|---|---|
+| `--port` | `8765` | porta (usa outra livre se estiver ocupada) |
+| `--no-open` | — | não abre o navegador |
+| `--host` | `127.0.0.1` | endereço do servidor; `0.0.0.0` expõe na rede |
+| `--allow-host` | — | nome ou IP pelo qual a interface é acessada na rede (obrigatório com `--host 0.0.0.0`) |
+
+> Para usar de outro dispositivo da rede (um servidor em casa acessado pelo celular, por exemplo), rode com `--host 0.0.0.0 --allow-host <IP ou nome>`. Fora de casa, coloque um proxy reverso com HTTPS na frente.
+
+### Linha de comando
 
 ```bash
 uv run trackport <link> [<link> ...] [opções]
@@ -79,7 +110,7 @@ uv run trackport <link> [<link> ...] [opções]
 
 | Opção | Padrão | Descrição |
 |---|---|---|
-| `-o`, `--out` | `Downloads` | pasta de saída |
+| `-o`, `--out` | `Músicas/TrackPort` | pasta das músicas (sem `-o`, vale a escolhida na interface); com `-o`, a interface não troca a pasta |
 | `-j`, `--jobs` | `4` | downloads em paralelo |
 | `--bitrate` | `0` | `0` = MP3 VBR V0 (~245 kbps, recomendado) ou `128`/`192`/`256`/`320` CBR |
 | `--list` | — | só lista as faixas, sem baixar |
@@ -100,8 +131,19 @@ Links aceitos:
 | Serviço | Formatos |
 |---|---|
 | Spotify | `open.spotify.com/playlist/…`, `/album/…`, `/track/…` (com ou sem `intl-xx/`) e `liked` (Músicas Curtidas, exige login) |
-| Deezer | `deezer.com/[xx/]playlist/…`, `/album/…`, `/track/…` e links curtos `link.deezer.com/…` |
-| YouTube / YouTube Music | `youtube.com/playlist?list=…`, `music.youtube.com/playlist?list=…`, `watch?v=…`, `youtu.be/…` |
+| Deezer | `deezer.com/[xx/]playlist/…`, `/album/…`, `/track/…`, `/profile/…` (faixas favoritas do perfil) e links curtos `link.deezer.com/…` |
+| YouTube / YouTube Music | `youtube.com/playlist?list=…`, `music.youtube.com/playlist?list=…`, `watch?v=…`, `youtu.be/…` e `music.youtube.com/playlist?list=LM` (curtidas, exige a sessão do navegador) |
+
+### Favoritas e curtidas
+
+Nenhum dos três serviços dá um link para copiar das favoritas. Em Início, a linha **Sem link para copiar? Baixe as favoritas** tem um botão para cada um:
+
+- **Curtidas do Spotify**: precisa da API do Spotify com login (veja [Spotify API](#spotify-api-opcional)). No terminal, o link é `liked`.
+- **Favoritas do Deezer**: cole o link do seu perfil (no site, clique na sua foto e em Meu perfil; algo como `deezer.com/br/profile/123456`). A API pública do Deezer lê as favoritas sem login, desde que o perfil seja público.
+- **Curtidas do YouTube Music**: a lista é privada, então o yt-dlp precisa da sua sessão. Em Configurações, escolha o navegador onde você entrou no YouTube (ou use `--youtube-cookies firefox` no terminal). O yt-dlp lê os cookies desse navegador só para listar as faixas; os downloads não usam, e o TrackPort guarda só o nome do navegador. No Windows, use o Firefox: Chrome, Edge e outros baseados no Chromium protegem os cookies e o yt-dlp não consegue lê-los. Com a interface exposta à rede (`--host 0.0.0.0` ou `--allow-host`) ou atrás de um proxy reverso, a sessão nunca é usada. No Docker não há navegador, então essa opção não funciona.
+
+Depois do primeiro download, cada uma vira uma playlist na Biblioteca ("Músicas Curtidas", "Favoritas do Deezer", "Curtidas do YouTube Music") e o botão **Atualizar** traz as novas.
+
 
 ### Docker
 
@@ -113,15 +155,21 @@ docker compose run --rm trackport "https://open.spotify.com/playlist/..."
 docker compose run --rm trackport --list "https://www.deezer.com/br/playlist/..."
 ```
 
-As músicas ficam em `./musicas/<nome da playlist>/`.
+As músicas ficam em `./musicas/`, com `Todas as músicas/` e uma pasta por playlist.
 
 ## Spotify API (opcional)
 
-Sem credenciais, o Spotify é lido pela página pública de incorporação (embed), que traz até ~100 faixas e não informa o álbum. Com credenciais, a API oficial passa a ser usada automaticamente:
+Sem credenciais, o Spotify é lido pela página pública de incorporação (embed), que traz até 100 faixas e não informa o álbum. Com credenciais, a API oficial passa a ser usada automaticamente.
 
-1. Crie um app em <https://developer.spotify.com/dashboard>.
+**Pela interface (mais fácil):** abra **Configurações**, siga os três passos da seção Spotify e clique em **Salvar e conectar**. O TrackPort confere as credenciais com o Spotify antes de salvar. Para Músicas Curtidas e playlists privadas, clique em **Entrar com o Spotify** e autorize na aba que abrir.
+
+**Pelo terminal ou `.env`:**
+
+1. Crie um app em <https://developer.spotify.com/dashboard> (marque **Web API**).
 2. Cadastre a Redirect URI `http://127.0.0.1:8888/callback` (o Spotify não aceita `localhost`).
 3. Copie `.env.example` para `.env` e preencha.
+
+As credenciais salvas pela interface ficam em `~/.cache/trackport/spotify_app.json` (ou na pasta de `TRACKPORT_CACHE`), legível só pelo seu usuário, e valem mais que as do `.env`. A linha de comando também usa. Por segurança, a interface só aceita configurar o Spotify quando o TrackPort roda no próprio computador. Com `--host 0.0.0.0` ou `--allow-host` (rede ou proxy reverso), use o `.env`; nesses modos a sessão de login salva também não é usada, para ninguém de fora ver suas Curtidas e playlists privadas. O mesmo vale para pedidos que chegam por um proxy reverso no próprio computador (cabeçalhos `X-Forwarded-*`): eles usam a API sem a sua sessão. Veja os [limites conhecidos](SECURITY.md#limites-conhecidos).
 
 | Modo | Precisa de | Libera |
 |---|---|---|
@@ -167,6 +215,7 @@ A fonte do YouTube tem por volta de 130–160 kbps (Opus/AAC). O padrão do Trac
 | Faixa marcada como `não encontrado` | A música não foi achada no YouTube Music com segurança. O TrackPort prefere pular a baixar a música errada. |
 | Erros do YouTube (`Sign in to confirm`, formatos ausentes, 403) | Atualize o yt-dlp: `uv sync --upgrade-package yt-dlp`. Confira também se o Deno (ou Node 20+) está instalado. |
 | Spotify com só 100 faixas ou sem álbum | Limite da página pública. Configure a [Spotify API](#spotify-api-opcional). |
+| `Interface não compilada` ao abrir | Instale o Node.js 20+ e rode `uv run trackport` de novo, ou compile à mão: `cd web`, `npm ci`, `npm run build`. |
 
 Não achou a resposta? [Abra uma issue](https://github.com/1Kibe/trackport/issues/new/choose).
 
@@ -179,19 +228,33 @@ uv run ruff check          # lint
 uv run ruff format         # formatação
 ```
 
+A interface fica em `web/` (React, Vite e TypeScript). Para desenvolver com recarga automática, deixe a API rodando num terminal e o Vite em outro; ele repassa `/api` para a porta 8765:
+
+```bash
+uv run trackport --no-open   # API em 127.0.0.1:8765
+cd web
+npm ci
+npm run dev                  # interface em http://localhost:5173
+npm test                     # testes da interface
+npm run build                # compila para src/trackport/web/static
+```
+
 Veja o [guia de contribuição](CONTRIBUTING.md) e o [histórico de mudanças](CHANGELOG.md).
 
 ## Roadmap
 
 - [x] Linha de comando com Spotify, Deezer e YouTube Music
 - [x] Spotify via API oficial (playlists privadas, Curtidas, mais de 100 faixas)
-- [ ] **Interface visual**: app web local, instalável como app (PWA) no Windows, macOS e Linux, que abre com um único comando
-- [ ] Progresso por faixa em tempo real, prévia e download da pasta pela interface
+- [x] **Interface visual**: app web local, instalável como app (PWA) no Windows, macOS e Linux, que abre com um único comando
+- [x] Progresso por faixa em tempo real, pausar, continuar e cancelar pela interface
+- [x] Credenciais e login do Spotify pela interface
+- [x] Pasta das músicas pela interface, biblioteca com todas as músicas e listas `.m3u8` por playlist
+- [ ] Formato e downloads em paralelo editáveis pela interface
+- [ ] Interface pelo Docker Compose (hoje a imagem roda a linha de comando)
 - [ ] Executáveis prontos para Windows, macOS e Linux, sem precisar instalar Python
 - [ ] Usar o ISRC para melhorar a escolha da faixa
 - [ ] Cache de busca, para não procurar a mesma faixa de novo
 - [ ] Opção de manter o áudio original (Opus/M4A) sem recodificar
-- [ ] Exportar `.m3u` por playlist
 
 ## Aviso legal
 

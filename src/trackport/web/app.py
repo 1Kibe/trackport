@@ -1,0 +1,586 @@
+"""API local do TrackPort.
+
+Só escuta em 127.0.0.1 por padrão. Como qualquer página aberta no navegador consegue
+mandar requisições para localhost, a API se protege de duas formas:
+
+* Host permitido (TrustedHostMiddleware): barra ataques de DNS rebinding;
+* origem: requisições que mudam estado (POST/DELETE) vindas de outro site são recusadas.
+
+A pasta de saída é decidida pelo servidor, nunca pelo pedido.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+from urllib.parse import urlparse
+
+import requests
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from trackport import __version__, library, ytdlp
+from trackport import folders as fold
+from trackport.folders import FolderSettings
+from trackport.jobs import JobManager
+from trackport.models import Collection
+from trackport.sources import resolve
+from trackport.sources import youtube as yt
+from trackport.sources.spotify_api import SpotifyError
+from trackport.spotify_settings import SpotifySettings
+from trackport.youtube_settings import YouTubeSettings
+
+SPOTIFY_AUTHORIZE = "https://accounts.spotify.com/authorize?"
+FORWARDED_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip")
+
+STATIC_DIR = Path(__file__).parent / "static"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: https:; font-src 'self'; connect-src 'self'; "
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+)
+KEEPALIVE_SECONDS = 15
+CHECK_TTL = 120  # segundos que a lista conferida vale para o download
+
+
+class LinkIn(BaseModel):
+    link: str = Field(min_length=1, max_length=2048)
+
+
+class JobIn(LinkIn):
+    remove_missing: bool = False  # tirar da playlist as faixas que saíram dela na origem
+
+
+class CheckIn(BaseModel):
+    link: str | None = Field(default=None, max_length=2048)
+    playlist: str | None = Field(default=None, max_length=255)  # pasta da biblioteca (usa o link guardado)
+
+
+class OutputDirIn(BaseModel):
+    path: str | None = Field(default=None, max_length=1024)  # None: volta para Músicas/TrackPort
+
+
+class FolderIn(BaseModel):
+    playlist: str | None = Field(default=None, max_length=255)  # None: "Todas as músicas"
+
+
+class YouTubeSessionIn(BaseModel):
+    browser: str | None = Field(default=None, max_length=32)  # None: desliga
+
+
+class SpotifyCredentialsIn(BaseModel):
+    client_id: str = Field(min_length=1, max_length=64)
+    client_secret: str = Field(default="", max_length=64)
+
+
+def sse(event: str, data: dict) -> str:
+    """Formata uma mensagem Server-Sent Events."""
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+# ───────────── visão de fora deste computador ─────────────
+# Na rede ou por um proxy, a API não mostra caminhos do servidor (revelam o usuário do sistema e
+# as pastas): só o nome da pasta da playlist e o nome de cada arquivo.
+
+
+def _clean_text(text: str, root: Path) -> str:
+    for full in {str(root), str(root.resolve())}:
+        text = text.replace(full, root.name)
+    return text.replace(str(Path.home()), "~")
+
+
+def _outside_track(track: dict, root: Path) -> dict:
+    return {
+        **track,
+        "file": Path(track["file"]).name if track.get("file") else "",
+        "error": _clean_text(track.get("error") or "", root),
+    }
+
+
+def outside_job(job: dict, root: Path) -> dict:
+    out = {
+        **job,
+        "outdir": Path(job["outdir"]).name if job.get("outdir") else "",
+        "error": _clean_text(job.get("error") or "", root),
+    }
+    if "tracks" in job:
+        out["tracks"] = [_outside_track(t, root) for t in job["tracks"]]
+    return out
+
+
+def outside_event(event: str, data: dict, root: Path) -> dict:
+    """O evento como um cliente de fora deste computador deve recebê-lo."""
+    if event == "job":
+        return outside_job(data, root)
+    if event == "track":
+        return {**data, "track": _outside_track(data["track"], root)}
+    if event == "snapshot":
+        return {**data, "jobs": [outside_job(j, root) for j in data.get("jobs", [])]}
+    return data
+
+
+def collection_preview(col: Collection) -> dict:
+    return {
+        "name": col.name,
+        "tracks": [
+            {
+                "title": t.title,
+                "artist": t.artist,
+                "album": t.album,
+                "duration": t.duration,
+                "cover_url": t.cover_url,
+            }
+            for t in col.tracks
+        ],
+    }
+
+
+def dependencies() -> dict:
+    runtime = next((rt for rt in ytdlp.JS_RUNTIMES if shutil.which(rt)), None)
+    return {"ffmpeg": bool(shutil.which("ffmpeg")), "js_runtime": runtime}
+
+
+def _open_folder(path: Path) -> None:
+    system = platform.system()
+    if system == "Windows":
+        os.startfile(path)  # type: ignore[attr-defined]
+    elif system == "Darwin":
+        subprocess.Popen(["open", str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
+
+
+def create_app(
+    manager: JobManager,
+    *,
+    allowed_hosts: list[str],
+    local: bool = True,
+    static_dir: Path | None = STATIC_DIR,
+    resolver=resolve,
+    spotify: SpotifySettings | None = None,
+    folders: FolderSettings | None = None,
+    out_locked: bool = False,
+    youtube: YouTubeSettings | None = None,
+    youtube_locked: bool = False,
+) -> FastAPI:
+    app = FastAPI(title="TrackPort", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.manager = manager
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        if request.method not in SAFE_METHODS:
+            origin = request.headers.get("origin")
+            site = request.headers.get("sec-fetch-site")
+            if site == "cross-site" or (origin and urlparse(origin).netloc != request.headers.get("host")):
+                return JSONResponse({"detail": "origem não permitida"}, status_code=403)
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Content-Security-Policy", CSP)
+        return response
+
+    def job_or_404(job_id: str, request: Request | None = None) -> dict:
+        """request: quem pediu; de fora deste computador, sem os caminhos do servidor."""
+        snap = manager.snapshot(job_id)
+        if not snap:
+            raise HTTPException(404, "job não encontrado")
+        if request is not None and not from_here(request):
+            return outside_job(snap, Path(manager.out_root))
+        return snap
+
+    @app.get("/api/health")
+    def health(request: Request) -> dict:
+        # "local": a interface mostra abrir pasta, seletor e configurações só para quem está aqui
+        here = from_here(request)
+        return {"status": "ok", "version": __version__, "local": here, "dependencies": dependencies()}
+
+    def from_here(request: Request) -> bool:
+        """Pedido deste computador, sem ninguém de fora no caminho (proxy reverso, mesmo no próprio
+        computador, manda cabeçalhos X-Forwarded-*)."""
+        return local and not any(h in request.headers for h in FORWARDED_HEADERS)
+
+    def require_local(request: Request) -> None:
+        """Ações que mexem em pastas, abrem janelas ou guardam credenciais só valem com o TrackPort
+        neste computador e sem ninguém de fora no caminho."""
+        if not from_here(request):
+            raise HTTPException(403, "disponível só quando o TrackPort roda neste computador")
+
+    index = library.LibraryIndex()
+    picking = threading.Lock()
+
+    def settings(session: bool = True) -> dict:
+        """session=False: como um pedido de fora vê (sem as sessões do Spotify e do YouTube)."""
+        api = manager.spotify_for(session)
+        here = local and session  # neste computador e sem proxy no caminho
+        root = Path(manager.out_root).resolve()
+        return {
+            # na rede ou por proxy, só o nome da pasta: o caminho completo revelaria o usuário do sistema
+            "output_dir": str(root) if here else root.name,
+            "output_locked": out_locked,
+            "output_editable": here and folders is not None and not out_locked,
+            "default_output_dir": str(fold.default_output_dir()) if here else "",
+            "all_songs_dir": str(library.all_songs_dir(root)) if here else library.ALL_SONGS,
+            "can_pick_folder": here and folders is not None and not out_locked and fold.can_pick_folder(),
+            "bitrate": manager.bitrate,
+            "workers": manager.workers,
+            "spotify": {"api": bool(api), "user_login": bool(api and api.user_auth)},
+            # sessão do navegador para o YouTube: nunca com a interface exposta à rede ou por proxy
+            "youtube": {
+                "browser": (manager.youtube_browser or "") if session else "",
+                "editable": here and youtube is not None and not youtube_locked,
+                "locked": youtube_locked,
+                "browsers": yt.BROWSERS,
+            },
+        }
+
+    @app.get("/api/settings")
+    def get_settings(request: Request) -> dict:
+        return settings(session=from_here(request))
+
+    @app.put("/api/settings/output-dir")
+    def set_output_dir(body: OutputDirIn, request: Request) -> dict:
+        require_local(request)
+        if folders is None or out_locked:
+            raise HTTPException(
+                409, "a pasta foi definida pelo comando (-o); reinicie sem ele para mudar aqui"
+            )
+        try:
+            path = fold.check_output_dir(body.path) if body.path else fold.default_output_dir()
+            if not body.path:
+                path.mkdir(parents=True, exist_ok=True)
+        except (ValueError, OSError) as e:
+            raise HTTPException(400, str(e)) from None
+        manager.out_root = path
+        folders.save(path if body.path else None)
+        threading.Thread(target=library.sync, args=(path,), name="library-sync", daemon=True).start()
+        manager.publish("settings", settings(session=False))  # vai para todos os conectados
+        return settings()
+
+    @app.put("/api/settings/youtube")
+    def set_youtube_session(body: YouTubeSessionIn, request: Request) -> dict:
+        """Liga (com o navegador escolhido) ou desliga a leitura da sessão do YouTube."""
+        require_local(request)
+        if youtube is None or youtube_locked:
+            raise HTTPException(
+                409, "definido pelo comando (--youtube-cookies); reinicie sem ele para mudar aqui"
+            )
+        try:
+            manager.youtube_browser = youtube.save(body.browser)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        manager.publish("settings", settings(session=False))  # vai para todos os conectados
+        return settings()
+
+    @app.post("/api/settings/pick-folder")
+    def pick_output_dir(request: Request) -> dict:
+        """Abre o seletor de pastas do sistema neste computador e devolve a escolha (sem salvar)."""
+        require_local(request)
+        if folders is None or out_locked or not fold.can_pick_folder():
+            raise HTTPException(501, "seletor de pastas indisponível: digite o caminho")
+        if not picking.acquire(blocking=False):
+            raise HTTPException(409, "o seletor de pastas já está aberto")
+        try:
+            return {"path": fold.pick_folder(Path(manager.out_root))}
+        except Exception as e:  # noqa: BLE001 — sem Tk/zenity/osascript: o usuário digita o caminho
+            raise HTTPException(501, f"seletor de pastas indisponível: {e.__class__.__name__}") from None
+        finally:
+            picking.release()
+
+    # ───────────── biblioteca ─────────────
+
+    @app.get("/api/library")
+    def get_library(request: Request) -> dict:
+        data = index.scan(Path(manager.out_root))
+        if not from_here(request):  # na rede ou por proxy, sem caminhos completos do servidor
+            data["root"] = Path(data["root"]).name
+            data["all_songs_dir"] = library.ALL_SONGS
+        return data
+
+    @app.get("/api/library/cover/{song_id}")
+    def library_cover(song_id: str) -> Response:
+        if not re.fullmatch(r"[0-9a-f]{16}", song_id):
+            raise HTTPException(404, "capa não encontrada")
+        found = index.cover(song_id)
+        if not found:
+            raise HTTPException(404, "capa não encontrada")
+        data, mime = found
+        if mime not in ("image/jpeg", "image/png", "image/webp", "image/gif"):
+            mime = "image/jpeg"
+        return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=86400"})
+
+    @app.get("/api/library/audio/{song_id}")
+    def library_audio(song_id: str) -> FileResponse:
+        """O MP3 para o player do app, com Range (avançar e voltar sem baixar tudo de novo)."""
+        path = index.path(song_id) if re.fullmatch(r"[0-9a-f]{16}", song_id) else None
+        if not path:
+            raise HTTPException(404, "música não encontrada")
+        return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+    @app.post("/api/library/open")
+    def open_library_folder(body: FolderIn, request: Request) -> dict:
+        require_local(request)
+        folder = index.folder(Path(manager.out_root), body.playlist)
+        if not folder or not folder.is_dir():
+            raise HTTPException(404, "pasta não encontrada")
+        _open_folder(folder.resolve())
+        return {"ok": True}
+
+    @app.post("/api/resolve")
+    def preview(body: LinkIn, request: Request) -> dict:
+        # as sessões (Curtidas e playlists privadas do Spotify e do YouTube) só valem para quem está
+        # neste computador: por um proxy, outra pessoa leria as listas privadas do dono
+        opts = manager.source_options(session=from_here(request))
+        try:
+            col = resolver(body.link.strip(), manager.spotify_for(from_here(request)), **opts)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
+            raise HTTPException(502, f"não consegui ler o link: {e.__class__.__name__}") from None
+        return collection_preview(col)
+
+    @app.get("/api/jobs")
+    def list_jobs(request: Request) -> list[dict]:
+        jobs = manager.list_jobs()
+        if from_here(request):
+            return jobs
+        return [outside_job(j, Path(manager.out_root)) for j in jobs]
+
+    # lista lida pela conferência, reaproveitada pelo download logo em seguida (não lê duas vezes)
+    # chave (link, com sessão): uma lista lida com a sessão do navegador não serve a pedido de fora
+    checked: dict[tuple[str, bool], tuple[float, Collection]] = {}
+
+    def take_checked(link: str, session: bool) -> Collection | None:
+        hit = checked.pop((link, session), None)
+        return hit[1] if hit and time.monotonic() - hit[0] < CHECK_TTL else None
+
+    @app.post("/api/jobs", status_code=201)
+    def create_job(body: JobIn, request: Request) -> dict:
+        link = body.link.strip()
+        session = from_here(request)
+        job = manager.create(
+            link,
+            collection=take_checked(link, session),
+            remove_missing=body.remove_missing,
+            session=session,
+        )
+        return job_or_404(job.id, request)
+
+    @app.post("/api/playlists/check")
+    def check_playlist(body: CheckIn, request: Request) -> dict:
+        """Lê a lista na origem e compara com a pasta: faixas novas, as que falharam da outra vez e
+        as que saíram. Por link (Início) ou pelo nome da playlist na biblioteca (link guardado)."""
+        root = Path(manager.out_root)
+        link = (body.link or "").strip()
+        if body.playlist:
+            folder = index.folder(root, body.playlist)
+            if not folder or not folder.is_dir():
+                raise HTTPException(404, "playlist não encontrada")
+            link = str(library.read_meta(folder).get("source", ""))
+            if not link:
+                raise HTTPException(409, "Essa playlist não guarda o link de origem: cole o link em Início")
+        if not link:
+            raise HTTPException(400, "informe o link")
+        session = from_here(request)
+        try:
+            col = resolver(link, manager.spotify_for(session), **manager.source_options(session))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
+            raise HTTPException(502, f"não consegui ler o link: {e.__class__.__name__}") from None
+        now = time.monotonic()
+        for k in [k for k, (t, _) in checked.items() if now - t > CHECK_TTL]:
+            del checked[k]
+        checked[(link, session)] = (now, col)
+        diff = library.compare(library.playlist_dir(root, col.name), col)
+        brief = [{"title": t.title, "artist": t.artist} for t in diff["added"]]
+        return {
+            "link": link,
+            "name": col.name,
+            "exists": diff["exists"],
+            "total": len(col.tracks),
+            "added": brief,
+            "retry": [{"title": t.title, "artist": t.artist} for t in diff["retry"]],
+            "removed": diff["removed"],
+            "kept": diff["kept"],
+            "truncated": diff["truncated"],
+        }
+
+    @app.get("/api/jobs/{job_id}")
+    def get_job(job_id: str, request: Request) -> dict:
+        return job_or_404(job_id, request)
+
+    @app.post("/api/jobs/{job_id}/pause")
+    def pause(job_id: str, request: Request) -> dict:
+        job_or_404(job_id)
+        if not manager.pause(job_id):
+            raise HTTPException(409, "o job não está baixando")
+        return job_or_404(job_id, request)
+
+    @app.post("/api/jobs/{job_id}/resume")
+    def resume(job_id: str, request: Request) -> dict:
+        job_or_404(job_id)
+        if not manager.resume(job_id):
+            raise HTTPException(409, "o job não está pausado")
+        return job_or_404(job_id, request)
+
+    @app.post("/api/jobs/{job_id}/cancel")
+    def cancel(job_id: str) -> dict:
+        job_or_404(job_id)
+        if not manager.cancel(job_id):
+            raise HTTPException(409, "o job já terminou")
+        return {"ok": True}
+
+    @app.delete("/api/jobs/{job_id}", status_code=204)
+    def remove(job_id: str) -> None:
+        job_or_404(job_id)
+        if not manager.remove(job_id):
+            raise HTTPException(409, "cancele o job antes de removê-lo")
+
+    @app.post("/api/jobs/{job_id}/open-folder")
+    def open_folder(job_id: str, request: Request) -> dict:
+        snap = job_or_404(job_id)
+        require_local(request)
+        folder = Path(snap["outdir"]).resolve() if snap["outdir"] else None
+        root = manager.out_root.resolve()
+        if not folder or not folder.is_dir() or not folder.is_relative_to(root):
+            raise HTTPException(404, "pasta não encontrada")
+        _open_folder(folder)
+        return {"ok": True}
+
+    # ───────────── Spotify: credenciais e login, configurados pela interface ─────────────
+    # Gravar credenciais e entrar com a conta só vale com o TrackPort neste computador e sem
+    # ninguém de fora no caminho: exposto à rede ou atrás de um proxy (cabeçalhos X-Forwarded-*),
+    # outra pessoa poderia trocar as credenciais ou entrar com a conta dela. Exposto, a sessão
+    # salva também não é usada. O segredo nunca é devolvido.
+
+    def spotify_settings(request: Request | None = None) -> SpotifySettings:
+        if spotify is None:
+            raise HTTPException(503, "configuração do Spotify desligada (--no-spotify-api)")
+        if request is not None:
+            require_local(request)
+        return spotify
+
+    def spotify_changed() -> None:
+        assert spotify is not None
+        manager.spotify_api = spotify.build(user_auth=None if local else False)
+        manager.spotify_public = spotify.build(user_auth=False)
+        manager.publish("spotify", spotify.status())
+
+    @app.get("/api/spotify")
+    def spotify_status() -> dict:
+        return spotify_settings().status()
+
+    @app.put("/api/spotify/credentials")
+    def spotify_save(body: SpotifyCredentialsIn, request: Request) -> dict:
+        s = spotify_settings(request)
+        try:
+            s.save(body.client_id, body.client_secret)
+        except (ValueError, SpotifyError) as e:
+            raise HTTPException(400, str(e)) from None
+        except requests.RequestException:
+            raise HTTPException(502, "sem resposta do Spotify para conferir as credenciais") from None
+        spotify_changed()
+        return s.status()
+
+    @app.delete("/api/spotify/credentials")
+    def spotify_clear(request: Request) -> dict:
+        s = spotify_settings(request)
+        s.clear()
+        spotify_changed()
+        return s.status()
+
+    @app.post("/api/spotify/login")
+    def spotify_login(request: Request) -> dict:
+        s = spotify_settings(request)
+        try:
+            url = s.start_login(on_done=spotify_changed)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        except SpotifyError as e:
+            raise HTTPException(502, str(e)) from None
+        if not url.startswith(SPOTIFY_AUTHORIZE):
+            raise HTTPException(502, "endereço de login inesperado")
+        manager.publish("spotify", s.status())
+        return {"url": url}
+
+    @app.delete("/api/spotify/login")
+    def spotify_logout(request: Request) -> dict:
+        s = spotify_settings(request)
+        s.logout()
+        spotify_changed()
+        return s.status()
+
+    @app.get("/api/events")
+    async def events(request: Request) -> StreamingResponse:
+        queue: asyncio.Queue[tuple[str, dict]] = asyncio.Queue(maxsize=2000)
+        loop = asyncio.get_running_loop()
+
+        def push(item: tuple[str, dict]) -> None:
+            with contextlib.suppress(asyncio.QueueFull):
+                queue.put_nowait(item)
+
+        def listener(event: str, data: dict) -> None:
+            loop.call_soon_threadsafe(push, (event, data))
+
+        unsubscribe = manager.subscribe(listener)
+        here = from_here(request)
+
+        def view(event: str, data: dict) -> dict:
+            return data if here else outside_event(event, data, Path(manager.out_root))
+
+        async def stream():
+            try:
+                yield "retry: 2000\n\n"
+                snapshot = {"jobs": [manager.snapshot(j["id"]) for j in manager.list_jobs()]}
+                yield sse("snapshot", view("snapshot", snapshot))
+                while not await request.is_disconnected():
+                    try:
+                        event, data = await asyncio.wait_for(queue.get(), timeout=KEEPALIVE_SECONDS)
+                    except asyncio.TimeoutError:
+                        yield ": keep-alive\n\n"
+                        continue
+                    yield sse(event, view(event, data))
+            finally:
+                unsubscribe()
+
+        headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+        return StreamingResponse(stream(), media_type="text/event-stream", headers=headers)
+
+    if static_dir and (static_dir / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=static_dir, html=True), name="app")
+    else:
+
+        @app.get("/", response_class=HTMLResponse)
+        def placeholder() -> str:
+            return PLACEHOLDER
+
+    return app
+
+
+PLACEHOLDER = """<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TrackPort</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0B0D2E;color:#F4F3F8;
+font:16px/1.6 system-ui,sans-serif}main{max-width:560px;padding:32px}h1{margin:0 0 8px;font-size:28px}
+code{background:rgba(255,255,255,.1);padding:2px 6px;border-radius:6px}a{color:#FFC94D}</style></head>
+<body><main><h1>TrackPort está rodando</h1>
+<p>A API está no ar, mas a interface ainda não foi compilada nesta cópia.
+Para gerar: <code>cd web &amp;&amp; npm install &amp;&amp; npm run build</code>.</p>
+<p>Enquanto isso, a linha de comando funciona: <code>uv run trackport "&lt;link&gt;"</code>.</p>
+<p><a href="/api/health">Ver status da API</a></p></main></body></html>"""

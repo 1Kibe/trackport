@@ -1,0 +1,33 @@
+import { AnimatePresence, motion } from "motion/react";
+import { useRef } from "react";
+import type { Theme } from "../theme";
+import { Icon } from "./Icon";
+
+export function ThemeToggle({ theme, onToggle }: { theme: Theme; onToggle: (origin: HTMLElement | null) => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const label = theme === "dark" ? "Mudar para o tema claro" : "Mudar para o tema escuro";
+  return (
+    <motion.button
+      ref={ref}
+      type="button"
+      className="theme-toggle glass"
+      aria-label={label}
+      title={label}
+      onClick={() => onToggle(ref.current)}
+      whileTap={{ scale: 0.92 }}
+    >
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={theme}
+          initial={{ opacity: 0, rotate: -60, scale: 0.6 }}
+          animate={{ opacity: 1, rotate: 0, scale: 1 }}
+          exit={{ opacity: 0, rotate: 60, scale: 0.6 }}
+          transition={{ duration: 0.25 }}
+          className="theme-icon"
+        >
+          <Icon name={theme === "dark" ? "sun" : "moon"} />
+        </motion.span>
+      </AnimatePresence>
+    </motion.button>
+  );
+}

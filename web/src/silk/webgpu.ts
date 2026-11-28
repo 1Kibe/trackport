@@ -1,0 +1,81 @@
+// Fundo com vgpu (WebGPU), em duas passadas: a seda é desenhada numa textura fora da tela e o
+// vidro dos painéis lê dela ao desenhar no canvas. Os dois pipelines são compilados antes do
+// primeiro quadro, então o canvas só aparece quando já tem imagem. Se o navegador não tiver
+// WebGPU, ou algo falhar, a função levanta erro e o componente troca para WebGL num canvas novo.
+import { effect, frame, init, sampler, surface, target } from "vgpu";
+import glassShader from "./glass.wgsl";
+import { createScene, MAX_PANES, type Renderer, type Scene } from "./scene";
+import silkShader from "./silk.wgsl";
+
+/** Fatias de 4 floats que o vgpu aceita como array<vec4f>, sem copiar a cada quadro. */
+function vec4s(arr: Float32Array): Float32Array[] {
+  return Array.from({ length: MAX_PANES }, (_, i) => arr.subarray(i * 4, i * 4 + 4));
+}
+
+export async function createWebGPURenderer(canvas: HTMLCanvasElement): Promise<Renderer> {
+  if (!("gpu" in navigator)) throw new Error("WebGPU indisponível");
+  const gpu = await init();
+  try {
+    const screen = surface(gpu, canvas, { dpr: 0.5, autoResize: true });
+    const fit = (w: number, h: number): [number, number] => [Math.max(1, Math.round(w)), Math.max(1, Math.round(h))];
+    const backdrop = target(gpu, { size: fit(screen.size[0], screen.size[1]) });
+    const stopResize = screen.onResize(({ width, height }) => backdrop.resize(fit(width, height)));
+
+    let views = new WeakMap<Float32Array, Float32Array[]>();
+    const viewsOf = (arr: Float32Array) => {
+      let v = views.get(arr);
+      if (!v) views.set(arr, (v = vec4s(arr)));
+      return v;
+    };
+    const silkParams = (s: Scene) => ({ time: s.time, light: s.light, size: [s.width, s.height] });
+    const glassParams = (s: Scene) => ({
+      time: s.time,
+      light: s.light,
+      count: s.count,
+      size: [s.width, s.height],
+      pointer: s.pointer,
+      panes: viewsOf(s.panes),
+      style: viewsOf(s.style),
+    });
+
+    const first = createScene();
+    first.width = Math.max(1, canvas.clientWidth);
+    first.height = Math.max(1, canvas.clientHeight);
+    const silk = effect(gpu, silkShader, { set: { params: silkParams(first) } });
+    const glass = effect(gpu, glassShader, {
+      set: {
+        params: glassParams(first),
+        bg: backdrop,
+        bg_sampler: sampler(gpu, { minFilter: "linear", magFilter: "linear" }),
+      },
+    });
+    await Promise.all([silk.compile(backdrop), glass.compile(screen)]);
+
+    const draw = (s: Scene) => {
+      silk.set({ params: silkParams(s) });
+      glass.set({ params: glassParams(s) });
+      frame(gpu, (f) => {
+        f.pass(backdrop, silk);
+        f.pass(screen, glass);
+      });
+    };
+    draw(first); // valida as duas passadas antes de assumir o WebGPU
+
+    return {
+      resize() {
+        /* a surface acompanha o canvas sozinha (autoResize) e a textura acompanha a surface */
+      },
+      draw,
+      dispose() {
+        stopResize();
+        views = new WeakMap();
+        glass.dispose();
+        silk.dispose();
+        gpu.dispose();
+      },
+    };
+  } catch (err) {
+    gpu.dispose();
+    throw err;
+  }
+}

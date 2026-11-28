@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import ClassVar
+
 import pytest
 
 from conftest import FakeResponse, next_data_html
@@ -143,3 +145,186 @@ def test_liked_regex(link):
 def test_unknown_link(no_network):
     with pytest.raises(ValueError, match="não reconhecido"):
         resolve("https://example.com/playlist/1")
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "http://10.0.0.5:8080/x?link.deezer.com/",
+        "https://evil.example/?youtu.be/abc",
+        "https://open.spotify.com.evil.example/playlist/x",
+        "https://user:pass@open.spotify.com/playlist/x",
+        "https://open.spotify.com:8443/playlist/x",
+        "file:///etc/passwd",
+        "ftp://www.deezer.com/playlist/1",
+        "javascript:alert(1)",
+    ],
+)
+def test_rejects_links_outside_allowlist(link, no_network):
+    with pytest.raises(ValueError, match="não reconhecido"):
+        resolve(link)
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "liked",
+        "https://open.spotify.com/playlist/x",
+        "https://www.deezer.com/br/playlist/1",
+        "https://music.youtube.com/playlist?list=PLx",
+        "https://youtu.be/abc",
+    ],
+)
+def test_accepts_known_links(link):
+    from trackport.sources import validate_link
+
+    assert validate_link(f"  {link} ") == link
+
+
+class Head:
+    def __init__(self, location=None):
+        self.headers = {"location": location} if location else {}
+        self.is_redirect = bool(location)
+
+
+def test_deezer_short_link_follows_allowed_redirects(monkeypatch, fake_get):
+    hops = {
+        "https://link.deezer.com/s/abc": Head("https://www.deezer.com/track/42?utm=1"),
+        "https://www.deezer.com/track/42?utm=1": Head(),
+    }
+    monkeypatch.setattr("trackport.net.requests.head", lambda url, **kw: hops[url])
+    fake_get(
+        {
+            "https://api.deezer.com/track/42": FakeResponse(
+                {"title": "Som", "duration": 60, "artist": {"name": "X"}}
+            )
+        }
+    )
+    assert resolve("https://link.deezer.com/s/abc").tracks[0].title == "Som"
+
+
+def test_deezer_short_link_redirect_to_internal_host_is_blocked(monkeypatch):
+    seen = []
+
+    def head(url, **kw):
+        seen.append(url)
+        return Head("http://192.168.0.1/admin")
+
+    monkeypatch.setattr("trackport.net.requests.head", head)
+    with pytest.raises(ValueError, match="não permitido"):
+        resolve("https://link.deezer.com/s/abc")
+    assert seen == ["https://link.deezer.com/s/abc"]  # nunca chegou a acessar o endereço interno
+
+
+# ───────────── favoritas e curtidas ─────────────
+
+
+def test_deezer_favorites_from_profile_link(fake_get):
+    calls = fake_get(
+        {
+            "https://api.deezer.com/user/42/tracks": FakeResponse(
+                {
+                    "data": [
+                        {"title": "A", "duration": 100, "artist": {"name": "X"}, "album": {"title": "Al"}}
+                    ],
+                    "next": "https://api.deezer.com/user/42/tracks?limit=100&index=100",
+                }
+            ),
+            "https://api.deezer.com/user/42/tracks?limit=100&index=100": FakeResponse(
+                {
+                    "data": [
+                        {"title": "B", "duration": 90, "artist": {"name": "Y"}, "album": {"title": "Bl"}}
+                    ],
+                    # página seguinte fora da API do Deezer: não é seguida
+                    "next": "http://127.0.0.1/user/42/tracks?index=200",
+                }
+            ),
+        }
+    )
+    c = resolve("https://www.deezer.com/br/profile/42/loved")
+    assert c.name == deezer.FAVORITES and [t.title for t in c.tracks] == ["A", "B"]
+    assert len(calls) == 2
+
+
+def test_deezer_favorites_private_profile(fake_get):
+    fake_get({"https://api.deezer.com/user/7/tracks": FakeResponse({"error": {"message": "no data"}})})
+    with pytest.raises(ValueError, match="perfil"):
+        resolve("https://www.deezer.com/profile/7")
+
+
+class FakeYDL:
+    """yt_dlp.YoutubeDL de mentira: guarda as opções e devolve (ou levanta) o que foi pedido."""
+
+    opts: ClassVar[dict] = {}
+    result: ClassVar[dict | Exception] = {}
+
+    def __init__(self, opts):
+        FakeYDL.opts = opts
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def extract_info(self, url, download=False):
+        if isinstance(FakeYDL.result, Exception):
+            raise FakeYDL.result
+        return FakeYDL.result
+
+
+@pytest.fixture
+def fake_ydl(monkeypatch):
+    import yt_dlp
+
+    FakeYDL.opts, FakeYDL.result = (
+        {},
+        {"title": "Liked music", "entries": [{"id": "v1", "title": "Música", "uploader": "Banda - Topic"}]},
+    )
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
+    return FakeYDL
+
+
+def test_youtube_liked_needs_browser_session(fake_ydl):
+    with pytest.raises(ValueError, match="Configurações"):
+        resolve(youtube.LIKED_URL)
+    assert fake_ydl.opts == {}  # nem chegou a chamar o yt-dlp
+
+
+def test_youtube_liked_with_browser_session(fake_ydl):
+    c = resolve(youtube.LIKED_URL, youtube_browser="firefox")
+    assert fake_ydl.opts["cookiesfrombrowser"] == ("firefox", None, None, None)
+    assert c.name == youtube.LIKED_NAME and c.tracks[0].artist == "Banda"
+
+
+def test_youtube_public_playlist_without_session(fake_ydl):
+    fake_ydl.result = {"title": "Pública", "entries": []}
+    assert resolve("https://music.youtube.com/playlist?list=PLabc").name == "Pública"
+    assert "cookiesfrombrowser" not in fake_ydl.opts
+
+
+@pytest.mark.parametrize(
+    ("error", "match"),
+    [
+        ("Failed to decrypt with DPAPI", "Firefox"),
+        ("could not find chrome cookies database", "Firefox"),
+        ("[youtube:tab] LM: YouTube said: The playlist does not exist.", "não reconheceu a sessão"),
+    ],
+)
+def test_youtube_session_errors_say_what_to_do(fake_ydl, error, match):
+    fake_ydl.result = Exception(error)
+    with pytest.raises(ValueError, match=match):
+        resolve(youtube.LIKED_URL, youtube_browser="chrome")
+
+
+def test_youtube_other_errors_pass_through(fake_ydl):
+    fake_ydl.result = RuntimeError("rede caiu")
+    with pytest.raises(RuntimeError, match="rede caiu"):
+        resolve(youtube.LIKED_URL, youtube_browser="firefox")
+
+
+def test_check_browser():
+    assert youtube.check_browser("Firefox") == "firefox"
+    assert youtube.check_browser("") is None and youtube.check_browser(None) is None
+    with pytest.raises(ValueError):
+        youtube.check_browser("firefox; rm -rf /")

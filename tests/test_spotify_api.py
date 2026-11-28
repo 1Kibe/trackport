@@ -7,6 +7,7 @@ import socket
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from unittest import mock
@@ -219,3 +220,30 @@ def test_token_file_is_private(tmp_path):
 def test_default_cache_env(monkeypatch, tmp_path):
     monkeypatch.setenv("TRACKPORT_CACHE", str(tmp_path))
     assert s.default_cache() == tmp_path / "spotify_token.json"
+
+
+def test_login_ignores_callback_without_state(tmp_path):
+    """Uma página qualquer pode chamar a porta do retorno: sem o state certo, nada muda."""
+    port = free_port()
+    api = s.SpotifyAPI("cid", None, user_auth=True, redirect_uri=f"http://127.0.0.1:{port}/callback")
+    codes: list[int] = []
+
+    def visit(url: str) -> None:
+        try:
+            codes.append(urllib.request.urlopen(url).status)
+        except urllib.error.HTTPError as e:
+            codes.append(e.code)
+
+    def on_url(_auth_url: str) -> None:
+        def browser():
+            visit(f"http://127.0.0.1:{port}/callback?error=access_denied")  # forjado, sem state
+            visit(f"http://127.0.0.1:{port}/callback?code=EVIL&state=errado")
+            visit(f"http://127.0.0.1:{port}/callback?code=OK&state=S1")
+
+        threading.Thread(target=browser).start()
+
+    assert (
+        api._wait_for_code("https://accounts.spotify.com/authorize?x", "S1", timeout=10, on_url=on_url)
+        == "OK"
+    )
+    assert codes == [400, 400, 200]

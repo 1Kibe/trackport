@@ -100,10 +100,15 @@ def main(argv: list[str] | None = None) -> int:
     spotify = None if args.no_spotify_api else SpotifySettings()
     spotify_api = None
     if spotify:
-        # na interface, sem sessão válida o servidor avisa em vez de abrir o login e esperar
-        # (o login é feito pela tela de Configurações); com --spotify-login, faz como no terminal
+        from trackport.web.server import is_exposed
+
+        # Interface exposta à rede ou a um proxy: a sessão salva (Curtidas, playlists privadas)
+        # não é usada, senão qualquer um que alcança o servidor veria o que é do dono. Na
+        # interface, sem sessão válida o servidor avisa em vez de abrir o login e esperar; com
+        # --spotify-login, faz como no terminal.
+        session = None if args.links or not is_exposed(args.host, args.allow_host) else False
         spotify_api = spotify.build(
-            user_auth=True if args.spotify_login else None,
+            user_auth=True if args.spotify_login else session,
             open_browser=not args.no_browser,
             interactive=bool(args.links) or args.spotify_login,
         )

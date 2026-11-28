@@ -34,6 +34,13 @@ def pick_port(host: str, preferred: int) -> int:
     raise OSError(f"nenhuma porta livre em {host}")
 
 
+def is_exposed(host: str, allow_hosts: list[str] | None) -> bool:
+    """True se gente de fora deste computador alcança o servidor: escutando na rede, ou com
+    --allow-host (que só faz sentido para quem chega pela rede ou por um proxy reverso). Exposto,
+    o TrackPort não abre pastas, não deixa configurar o Spotify e não usa a sessão salva."""
+    return not is_loopback(host) or bool(allow_hosts)
+
+
 def allowed_hosts_for(host: str, extra: list[str]) -> list[str]:
     """Nomes aceitos no cabeçalho Host. Nunca "*": aceitar qualquer nome deixaria uma página
     maliciosa usar a API por DNS rebinding."""
@@ -66,7 +73,7 @@ def serve(
     from trackport.jobs import JobManager
     from trackport.web.app import create_app
 
-    local = is_loopback(host)
+    local = not is_exposed(host, allow_hosts)
     try:
         hosts = allowed_hosts_for(host, allow_hosts or [])
     except ValueError as e:
@@ -80,13 +87,14 @@ def serve(
     manager = JobManager(out, bitrate=bitrate, workers=workers, spotify_api=spotify_api)
     app = create_app(manager, allowed_hosts=hosts, local=local, spotify=spotify)
 
-    shown = "127.0.0.1" if local else host
+    shown = "127.0.0.1" if is_loopback(host) else host
     url = f"http://{shown}:{port}"
     print(f"\n  TrackPort rodando em {url}")
     print(f"  Músicas em {Path(out).resolve()}")
     if not local:
-        print("  Atenção: a interface está acessível pela rede. Use HTTPS (proxy reverso) fora de casa.")
+        print("  Atenção: a interface está acessível de fora. Use HTTPS (proxy reverso) fora de casa.")
         print(f"  Endereços aceitos: {', '.join(hosts)}")
+        print("  Assim, a configuração do Spotify pela interface fica desligada (use o .env).")
     print("  Ctrl+C para sair.\n")
     if open_browser:
         threading.Timer(0.8, webbrowser.open, args=(url,)).start()

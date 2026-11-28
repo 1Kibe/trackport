@@ -57,9 +57,13 @@ def default_cache() -> Path:
 
 
 def write_private_json(path: Path, data: dict) -> None:
-    """Grava já com permissão 600 (só o dono lê), sem janela em que o arquivo fique aberto."""
+    """Grava já com permissão 600 (só o dono lê), sem janela em que o arquivo fique aberto, e sem
+    seguir symlink (em POSIX). No Windows, quem protege é a pasta do perfil do usuário."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    if path.is_symlink():
+        raise OSError(f"{path} é um link simbólico; apague-o antes de salvar")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(data, f)
     with contextlib.suppress(OSError):  # arquivo antigo criado com outra permissão
@@ -204,8 +208,13 @@ class SpotifyAPI:
                     self.send_response(404)
                     self.end_headers()
                     return
-                result.update({k: v[0] for k, v in q.items()})
-                ok = "code" in q and q.get("state", [""])[0] == state
+                got = {k: v[0] for k, v in q.items()}
+                # só vale o retorno com o state deste login: qualquer página aberta no navegador
+                # consegue chamar esta porta, e um "?error=x" sem state não pode derrubar o login
+                valid = got.get("state") == state and ("code" in got or "error" in got)
+                if valid:
+                    result.update(got)
+                ok = valid and "code" in got
                 self.send_response(200 if ok else 400)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.end_headers()
@@ -238,7 +247,7 @@ class SpotifyAPI:
         if result.get("error"):
             raise SpotifyError(f"autorização negada: {result['error']}")
         if result.get("state") != state or "code" not in result:
-            raise SpotifyError("não recebi o código de autorização (timeout ou state inválido)")
+            raise SpotifyError("não recebi o código de autorização a tempo")
         return result["code"]
 
     # ───────────── requisições ─────────────

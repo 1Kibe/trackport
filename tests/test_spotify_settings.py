@@ -72,6 +72,7 @@ def test_build_modes(tmp_path):
     assert isinstance(api, SpotifyAPI) and not api.user_auth and not api.interactive
     s.token_file.write_text(json.dumps({"refresh_token": "r"}))
     assert s.build().user_auth
+    assert not s.build(user_auth=False).user_auth  # exposto à rede: só o app, nunca a sessão salva
 
 
 def test_new_client_id_drops_old_session(tmp_path):
@@ -179,6 +180,22 @@ def test_api_spotify_cross_origin_refused(tmp_path):
         headers={"origin": "http://evil.example"},
     )
     assert r.status_code == 403 and not s.credentials_file.exists()
+
+
+@pytest.mark.parametrize("header", ["x-forwarded-for", "forwarded", "x-real-ip"])
+def test_api_spotify_refuses_writes_through_proxy(tmp_path, header):
+    """Atrás de um proxy reverso no mesmo computador, o servidor se vê local, mas quem chama não."""
+    c, _, s = client(tmp_path)
+    r = c.put("/api/spotify/credentials", json={"client_id": CID}, headers={header: "203.0.113.7"})
+    assert r.status_code == 403 and not s.credentials_file.exists()
+
+
+def test_exposed_server_is_not_local():
+    from trackport.web.server import is_exposed
+
+    assert not is_exposed("127.0.0.1", [])
+    assert is_exposed("0.0.0.0", ["casa.local"])
+    assert is_exposed("127.0.0.1", ["trackport.exemplo.com"])  # proxy reverso na mesma máquina
 
 
 def test_api_spotify_disabled(tmp_path):

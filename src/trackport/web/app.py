@@ -36,6 +36,7 @@ from trackport.sources.spotify_api import SpotifyError
 from trackport.spotify_settings import SpotifySettings
 
 SPOTIFY_AUTHORIZE = "https://accounts.spotify.com/authorize?"
+FORWARDED_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip")
 
 STATIC_DIR = Path(__file__).parent / "static"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -202,19 +203,21 @@ def create_app(
         return {"ok": True}
 
     # ───────────── Spotify: credenciais e login, configurados pela interface ─────────────
-    # Tudo que grava ou usa a credencial só vale com o TrackPort neste computador: na rede, outra
-    # pessoa poderia trocar as credenciais ou entrar com a conta dela. O segredo nunca é devolvido.
+    # Gravar credenciais e entrar com a conta só vale com o TrackPort neste computador e sem
+    # ninguém de fora no caminho: exposto à rede ou atrás de um proxy (cabeçalhos X-Forwarded-*),
+    # outra pessoa poderia trocar as credenciais ou entrar com a conta dela. Exposto, a sessão
+    # salva também não é usada. O segredo nunca é devolvido.
 
-    def spotify_settings(write: bool = False) -> SpotifySettings:
+    def spotify_settings(request: Request | None = None) -> SpotifySettings:
         if spotify is None:
             raise HTTPException(503, "configuração do Spotify desligada (--no-spotify-api)")
-        if write and not local:
+        if request is not None and (not local or any(h in request.headers for h in FORWARDED_HEADERS)):
             raise HTTPException(403, "disponível só quando o TrackPort roda neste computador")
         return spotify
 
     def spotify_changed() -> None:
         assert spotify is not None
-        manager.spotify_api = spotify.build()
+        manager.spotify_api = spotify.build(user_auth=None if local else False)
         manager.publish("spotify", spotify.status())
 
     @app.get("/api/spotify")
@@ -222,8 +225,8 @@ def create_app(
         return spotify_settings().status()
 
     @app.put("/api/spotify/credentials")
-    def spotify_save(body: SpotifyCredentialsIn) -> dict:
-        s = spotify_settings(write=True)
+    def spotify_save(body: SpotifyCredentialsIn, request: Request) -> dict:
+        s = spotify_settings(request)
         try:
             s.save(body.client_id, body.client_secret)
         except (ValueError, SpotifyError) as e:
@@ -234,15 +237,15 @@ def create_app(
         return s.status()
 
     @app.delete("/api/spotify/credentials")
-    def spotify_clear() -> dict:
-        s = spotify_settings(write=True)
+    def spotify_clear(request: Request) -> dict:
+        s = spotify_settings(request)
         s.clear()
         spotify_changed()
         return s.status()
 
     @app.post("/api/spotify/login")
-    def spotify_login() -> dict:
-        s = spotify_settings(write=True)
+    def spotify_login(request: Request) -> dict:
+        s = spotify_settings(request)
         try:
             url = s.start_login(on_done=spotify_changed)
         except ValueError as e:
@@ -255,8 +258,8 @@ def create_app(
         return {"url": url}
 
     @app.delete("/api/spotify/login")
-    def spotify_logout() -> dict:
-        s = spotify_settings(write=True)
+    def spotify_logout(request: Request) -> dict:
+        s = spotify_settings(request)
         s.logout()
         spotify_changed()
         return s.status()

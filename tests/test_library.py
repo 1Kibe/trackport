@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from mutagen.id3 import APIC, ID3, TIT2, TPE1
 
-from test_jobs import collection, fake_download
+from test_jobs import blocking_download, collection, fake_download, manager, wait_until
 from trackport import downloader, folders, library
 from trackport.jobs import JobManager
 from trackport.models import Collection, Track
@@ -393,6 +394,26 @@ def test_job_saves_source_and_failures(tmp_path):
     assert meta["source"] == "https://open.spotify.com/playlist/abc"
     assert meta["files"] == ["Art - Faixa 0", "Art - Faixa 1"]
     assert [f["file"] for f in meta["failed"]] == ["Art - Faixa 2"]  # o fake não acha a faixa 2
+
+
+def test_cancelled_update_keeps_list_and_failures(tmp_path):
+    folder = tmp_path / "Minha Lista"
+    mp3(library.all_songs_dir(tmp_path) / "Art - Faixa 3.mp3", "Faixa 3", "Art")
+    library.place(library.all_songs_dir(tmp_path) / "Art - Faixa 3.mp3", folder)
+    before = {"file": "Art - Faixa 2", "title": "Faixa 2", "artist": "Art", "status": "not_found"}
+    library.write_meta(
+        folder, source="x", name="Minha Lista", files=["Art - Faixa 3"], failed=[before], truncated=False
+    )
+    gate = threading.Event()
+    m, _ = manager(tmp_path, blocking_download(gate), n=4, workers=2)
+    job = m.create("x")
+    assert wait_until(lambda: m.snapshot(job.id)["summary"]["active"] == 2)
+    assert m.cancel(job.id) and m.wait(job.id, 5)
+    meta = library.read_meta(folder)
+    # as faixas 2 e 3 nem foram vistas: a 3 continua na lista e a 2 continua para tentar de novo
+    assert meta["files"] == ["Art - Faixa 3"]
+    assert meta["failed"] == [before]
+    assert "Art - Faixa 3.mp3" in (folder / "Minha Lista.m3u8").read_text(encoding="utf-8")
 
 
 def test_job_removes_missing_only_when_asked(tmp_path):

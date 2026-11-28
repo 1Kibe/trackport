@@ -340,13 +340,24 @@ class JobManager:
                     state.status = CANCELLED
             job.status = CANCELLED if ctrl.cancelled else DONE
             job.finished_at = time.time()
-            names = [Path(s.file).stem for s in job.tracks if s.file]
-            failed = [
-                {"file": downloader.file_name(t), "title": t.title, "artist": t.artist, "status": s.status}
-                for t, s in zip(col.tracks, job.tracks, strict=False)
-                if s.status in (NOT_FOUND, FAILED)
-            ]
+            states = [(t, s.status, s.file) for t, s in zip(col.tracks, job.tracks, strict=False)]
         if outdir.is_dir():
+            # cancelado no meio: as faixas que nem foram vistas continuam na lista se já estão na
+            # pasta, e as que tinham falhado antes continuam marcadas para "tentar de novo"
+            before = {
+                f.get("file"): f for f in library.read_meta(outdir).get("failed", []) if isinstance(f, dict)
+            }
+            names, failed = [], []
+            for t, status, file in states:
+                name = downloader.file_name(t)
+                if file:
+                    names.append(Path(file).stem)
+                elif (outdir / f"{name}.mp3").is_file():
+                    names.append(name)
+                elif status in (NOT_FOUND, FAILED):
+                    failed.append({"file": name, "title": t.title, "artist": t.artist, "status": status})
+                elif status == CANCELLED and name in before:
+                    failed.append(before[name])
             # a lista em ordem e o link de origem são um extra: sem eles, os MP3 continuam lá
             with contextlib.suppress(OSError):
                 library.write_playlist(outdir, names)

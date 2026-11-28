@@ -21,10 +21,10 @@ struct Params {
 @group(0) @binding(2) var linear: sampler;
 
 const PI = 3.14159265;
-const HOLE = 0.125;
-const HUB = 0.19;
-const STACK = 0.285;
-const LABEL_IN = 0.40;
+const HOLE = 0.125; // furo de 15 mm
+const HUB = 0.275; // policarbonato transparente até 33 mm
+const STACK = 0.288; // anel de empilhamento
+const LABEL_IN = 0.36; // impressão a partir de ~43 mm
 const PROGRAM_IN = 0.4167;
 const PROGRAM_OUT = 0.9667;
 const LABEL_OUT = 0.985;
@@ -68,6 +68,49 @@ fn grain(point: vec2f) -> f32 {
   return f32(n & 1023u) / 1023.0 - 0.5;
 }
 
+fn hash1(n: f32) -> f32 {
+  return fract(sin(n * 127.1) * 43758.5453);
+}
+
+// "número de matriz" gravado no miolo transparente: letrinhas em volta do furo
+fn engraving(pl: vec2f, r: f32) -> f32 {
+  let v = (r - 0.205) / 0.024;
+  if (v < 0.0 || v > 1.0) {
+    return 0.0;
+  }
+  let ang = atan2(pl.y, pl.x) / 6.2831853 + 0.5;
+  let cellf = ang * 70.0;
+  let cell = floor(cellf);
+  if (cell > 46.0 || (cell > 18.0 && cell < 22.0)) {
+    return 0.0; // trechos sem texto
+  }
+  let gx = floor(fract(cellf) * 4.0);
+  if (gx > 2.0) {
+    return 0.0; // espaço entre as letras
+  }
+  let gy = floor(v * 5.0);
+  return step(0.48, hash1(cell * 7.0 + gx * 13.0 + gy * 31.0));
+}
+
+// riscos finos: acendem quando a luz cruza na direção perpendicular a eles
+fn scratches(pl: vec2f, lightAndView: vec2f, aa: f32) -> f32 {
+  var s = 0.0;
+  let lv = normalize(lightAndView + vec2f(1e-4));
+  for (var i = 0; i < 6; i++) {
+    let fi = f32(i);
+    let a = hash1(fi * 3.1 + 1.0) * 6.2831853;
+    let dir = vec2f(cos(a), sin(a));
+    let n = vec2f(-dir.y, dir.x);
+    let d = dot(pl, n) - (hash1(fi * 5.7 + 2.0) - 0.5) * 1.3;
+    let along = dot(pl, dir) - (hash1(fi * 2.2 + 3.0) - 0.5) * 0.8;
+    let len = 0.12 + hash1(fi * 9.3 + 4.0) * 0.32;
+    let seg = 1.0 - smoothstep(len, len + 0.03, abs(along));
+    let line = 1.0 - smoothstep(0.0, aa + 0.0012, abs(d));
+    s += line * seg * pow(abs(dot(lv, n)), 5.0);
+  }
+  return s;
+}
+
 fn rotate(p: vec2f, a: f32) -> vec2f {
   let c = cos(a);
   let s = sin(a);
@@ -108,7 +151,7 @@ fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
 
   // luz: segue o ponteiro; parada, fica no alto à esquerda e passeia devagar enquanto toca
   let drift = vec2f(sin(params.time * 0.37), cos(params.time * 0.29)) * 0.22 * params.playing;
-  let lightCenter = mix(vec2f(-0.45, -0.55) + drift, params.pointer, params.hover);
+  let lightCenter = mix(vec2f(-0.45, -0.55) + drift, params.pointer * 0.85 + vec2f(-0.16, -0.22), params.hover);
   // luz afastada (quase paralela): o arco-íris sai em "raios", como num CD de verdade
   let lightDir = normalize(vec3f(lightCenter * 2.4, 3.4) - hit);
   let lv3 = lightDir + view;
@@ -125,7 +168,10 @@ fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
   let rainbow = diffraction(across, lightAndView, 1.6) * illumination;
   let pl = rotate(p, params.spin); // o que gira com o disco (rótulo, granulado)
   let noise = grain(pl);
-  let silver = vec3f(0.60, 0.62, 0.67) + noise * 0.035;
+  let silver = vec3f(0.62, 0.64, 0.69) + noise * 0.035;
+  let engraved = engraving(pl, r);
+  let scratch = scratches(pl, lightAndView, aa) * (0.35 + 0.9 * spotlight);
+  let dust = step(0.493, grain(pl * 0.05)) * (0.4 + 0.6 * lightBand);
 
   // anéis do miolo: policarbonato transparente, anel de empilhamento e o espelho
   let hub = band(r, HOLE, HUB, aa);
@@ -142,20 +188,24 @@ fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
     let refl = reflect(-view, normal);
     let studio = 0.42 + 0.5 * smoothstep(-0.35, 0.55, -dot(refl, down)) + 0.08 * dot(refl, right);
     var data = silver * studio * (0.8 + 0.25 * lightBand * spotlight) * (1.0 - 0.06 * program);
-    data += rainbow * (0.75 + 0.35 * program);
+    data += rainbow * (0.5 + 0.22 * program);
+    data += vec3f(0.85) * (scratch * 0.5 + dust * 0.35) * mirror;
     data += pearl(dot(lightAndView, vec2f(0.4, -0.3)) + r * 0.5) * lightBand * spotlight * 0.08;
     // onde o "laser" está na música (do centro para fora)
     let laserR = PROGRAM_IN + (PROGRAM_OUT - PROGRAM_IN) * params.progress;
     data += vec3f(1.0, 0.35, 0.45) * stroke(r - laserR, 0.0025, aa) * 0.55 * params.playing;
-    color = data * mirror + clearTint * (hub * 0.35 + stack * 0.4);
-    alpha = mirror + hub * 0.4;
+    color = data * mirror + clearTint * (hub * 0.3 + stack * 0.45) + vec3f(0.9) * engraved * hub * 0.55;
+    alpha = mirror + hub * 0.4 + engraved * hub * 0.3;
   } else {
     // lado do rótulo: a capa impressa na área gravada, com foil holográfico que acende com a luz
     let label = band(r, LABEL_IN, LABEL_OUT, aa);
     let mirror = band(r, HUB, LABEL_IN, aa);
     let rim = band(r, LABEL_OUT, 1.0, aa);
     let coverUv = pl / (2.0 * LABEL_OUT) + 0.5;
-    let art = textureSampleLevel(cover, linear, coverUv, 0.0).rgb;
+    let raw = textureSampleLevel(cover, linear, coverUv, 0.0).rgb;
+    // impressão offset sobre verniz: acetinada, um pouco menos saturada e contrastada que a tela
+    let luma = dot(raw, vec3f(0.299, 0.587, 0.114));
+    let art = mix(vec3f(luma), raw, 0.84) * 0.9 + 0.035;
     let reveal = params.hover * (0.15 + 0.85 * spotlight) + 0.12 * params.playing;
     let foil = pearl(dot(lightAndView, vec2f(0.48, -0.32)) + r * 0.6 + sin(atan2(pl.y, pl.x) * 3.0) * 0.05);
     var printed = art * (0.9 + 0.12 * lightBand * spotlight);
@@ -164,13 +214,15 @@ fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
     // filetes de acabamento nas bordas da impressão
     printed = mix(printed, vec3f(0.92), stroke(r - LABEL_IN, 0.0018, aa) * 0.6);
     printed = mix(printed, vec3f(0.92), stroke(r - LABEL_OUT, 0.0015, aa) * 0.5);
-    let innerMirror = silver * (0.7 + 0.3 * lightBand) + rainbow * 0.9;
-    color = printed * label + innerMirror * mirror + (clearTint + rainbow * 0.4) * (rim * 0.55 + hub * 0.35 + stack * 0.4);
-    alpha = label + mirror + rim * 0.6 + hub * 0.4;
+    let innerMirror = silver * (0.7 + 0.3 * lightBand) + rainbow * 0.6;
+    printed += vec3f(0.9) * scratch * 0.18;
+    color = printed * label + innerMirror * mirror + (clearTint + rainbow * 0.3) * (rim * 0.55 + hub * 0.3 + stack * 0.45)
+      + vec3f(0.9) * engraved * hub * 0.55;
+    alpha = label + mirror + rim * 0.6 + hub * 0.4 + engraved * hub * 0.3;
   }
 
   // brilho especular largo (o verniz do disco)
-  let gloss = pow(max(0.0, 1.0 - length(delta) * 0.75), 5.0) * (0.1 + 0.25 * params.hover);
+  let gloss = pow(max(0.0, 1.0 - length(delta) * 0.75), 5.0) * (0.06 + 0.16 * params.hover);
   color += vec3f(gloss) * alpha;
 
   alpha = clamp(alpha, 0.0, 1.0) * coverage;

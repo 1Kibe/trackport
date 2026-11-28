@@ -324,3 +324,17 @@ def test_job_open_folder_refused_through_proxy(tmp_path, monkeypatch):
     assert m.wait(job["id"], 5)
     r = c.post(f"/api/jobs/{job['id']}/open-folder", headers={"x-forwarded-for": "10.0.0.9"})
     assert r.status_code == 403 and opened == []
+
+
+def test_api_audio_streams_with_range(tmp_path):
+    c, m = client(tmp_path)
+    song = mp3(library.all_songs_dir(m.out_root) / "Bach - Air.mp3", "Air", "Bach")
+    song.write_bytes(song.read_bytes() + b"\xff" * 4096)  # "áudio" depois das tags
+    sid = next(s["id"] for s in c.get("/api/library").json()["songs"] if s["title"] == "Air")
+    full = c.get(f"/api/library/audio/{sid}")
+    assert full.status_code == 200 and full.headers["content-type"] == "audio/mpeg"
+    assert full.content == song.read_bytes()
+    part = c.get(f"/api/library/audio/{sid}", headers={"range": "bytes=10-19"})
+    assert part.status_code == 206 and part.content == song.read_bytes()[10:20]
+    assert c.get("/api/library/audio/" + "0" * 16).status_code == 404
+    assert c.get("/api/library/audio/..%2F..%2Fsegredo").status_code == 404

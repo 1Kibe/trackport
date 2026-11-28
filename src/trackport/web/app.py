@@ -25,7 +25,7 @@ from urllib.parse import urlparse
 
 import requests
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -226,6 +226,14 @@ def create_app(
         if mime not in ("image/jpeg", "image/png", "image/webp", "image/gif"):
             mime = "image/jpeg"
         return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=86400"})
+
+    @app.get("/api/library/audio/{song_id}")
+    def library_audio(song_id: str) -> FileResponse:
+        """O MP3 para o player do app, com Range (avançar e voltar sem baixar tudo de novo)."""
+        path = index.path(song_id) if re.fullmatch(r"[0-9a-f]{16}", song_id) else None
+        if not path:
+            raise HTTPException(404, "música não encontrada")
+        return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
 
     @app.post("/api/library/open")
     def open_library_folder(body: FolderIn, request: Request) -> dict:

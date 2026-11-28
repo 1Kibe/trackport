@@ -240,6 +240,12 @@ class LibraryIndex:
                 "playlists": playlists,
             }
 
+    def path(self, sid: str) -> Path | None:
+        """Arquivo de uma música listada (para tocar), pelo id; nunca por caminho vindo de fora."""
+        with self._lock:
+            path = self._paths.get(sid)
+        return path if path and path.is_file() and not path.is_symlink() else None
+
     def cover(self, sid: str) -> tuple[bytes, str] | None:
         with self._lock:
             path = self._paths.get(sid)

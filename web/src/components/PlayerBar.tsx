@@ -4,6 +4,7 @@ import { clock } from "../format";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { COVERS } from "./TrackList";
 import { Icon } from "./Icon";
+import { NowPlaying } from "./NowPlaying";
 
 function Cover({ id, hasCover }: { id: string; hasCover: boolean }) {
   const [broken, setBroken] = useState(false);
@@ -19,7 +20,7 @@ function Cover({ id, hasCover }: { id: string; hasCover: boolean }) {
  * depois de soltar é ignorado: nessa hora a barra já voltou ao tempo de antes do salto, e o React
  * o entregaria como um novo arraste, deixando a barra presa num valor velho.
  */
-function Progress() {
+export function Progress() {
   const { seek } = usePlayer();
   const { time, duration } = usePlayerTime();
   const [drag, setDrag] = useState<number | null>(null);
@@ -77,9 +78,12 @@ export function PlayerBar() {
   const p = usePlayer();
   const song = p.current;
   const [lastVolume, setLastVolume] = useState(p.volume || 0.9);
+  const [expanded, setExpanded] = useState(false);
   const muted = p.volume === 0;
 
   return (
+    <>
+    <NowPlaying open={expanded} onClose={() => setExpanded(false)} />
     <AnimatePresence>
       {song && (
         <motion.section
@@ -91,15 +95,17 @@ export function PlayerBar() {
           exit={{ opacity: 0, y: 24 }}
           transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
         >
-          <Cover id={song.id} hasCover={song.has_cover} />
+          <button type="button" className="player-open" onClick={() => setExpanded(true)} aria-label="Abrir Tocando agora" title="Tocando agora">
+            <Cover id={song.id} hasCover={song.has_cover} />
+          </button>
           <div className="player-main">
             <div className="player-top">
-              <div className="player-info">
+              <button type="button" className="player-info player-open" onClick={() => setExpanded(true)} title="Tocando agora">
                 <span className="player-title">{song.title}</span>
                 <span className="player-artist muted small">
                   {p.error ? <span className="tone-danger">{p.error}</span> : song.artist || "Artista desconhecido"}
                 </span>
-              </div>
+              </button>
               <div className="player-controls">
                 <motion.button
                   type="button"
@@ -170,5 +176,6 @@ export function PlayerBar() {
         </motion.section>
       )}
     </AnimatePresence>
+    </>
   );
 }

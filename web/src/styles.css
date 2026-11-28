@@ -1715,3 +1715,364 @@ h2 {
     animation: none;
   }
 }
+
+/* ───────────── tocando agora ───────────── */
+.player-open {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 14px;
+}
+.player-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+:root[data-nowplaying] .shell,
+:root[data-nowplaying] .player-bar,
+:root[data-nowplaying] .tabbar,
+:root[data-nowplaying] .control-bar {
+  display: none !important;
+}
+.np-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.np-toolbar {
+  width: min(1040px, 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.np-close {
+  width: 44px;
+  height: 44px;
+}
+.np-card {
+  width: min(1040px, 100%);
+  min-height: min(620px, calc(100dvh - 120px));
+  border-radius: 32px;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 36px 20px 8px;
+}
+.np-stage {
+  position: relative;
+  align-self: stretch;
+  min-height: 460px;
+}
+.np-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.np-loading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: -11px 0 0 -11px;
+}
+.np-fallback {
+  padding: 24px;
+}
+.np-info {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.np-title {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.np-artist {
+  margin: 0;
+  font-size: 17px;
+}
+.np-info p {
+  margin: 0;
+}
+.np-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 4px;
+}
+.player-btn.np-play {
+  width: 58px;
+  height: 58px;
+}
+.np-next {
+  margin-top: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 760px) {
+  .np-overlay {
+    justify-content: flex-start;
+  }
+  .np-card {
+    grid-template-columns: 1fr;
+    padding: 12px 20px 24px;
+    min-height: 0;
+  }
+  .np-stage {
+    min-height: 46vh;
+  }
+}
+
+/* versão simplificada: o cartão é o toca-CDs */
+.np-card-cd {
+  --text: #15171c;
+  --muted: #3f434c;
+  --faint: #5a5f69;
+  --track: rgba(20, 22, 28, 0.16);
+  width: min(440px, 100%, calc((100dvh - 150px) * 0.6));
+  min-height: 0;
+  display: block;
+  padding: 0;
+  margin-top: 28px;
+  color: var(--text);
+  border-radius: 34px;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.09) 0 1px, rgba(0, 0, 0, 0.035) 1px 2px),
+    linear-gradient(180deg, #eceef1 0%, #cfd2d7 55%, #bfc3c9 100%);
+  box-shadow:
+    0 34px 80px rgba(2, 3, 20, 0.5),
+    0 2px 0 rgba(255, 255, 255, 0.9) inset,
+    0 -3px 8px rgba(0, 0, 0, 0.18) inset;
+}
+.cd-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 30px 26px 24px;
+}
+.cd-keys {
+  position: absolute;
+  top: -24px;
+  left: 30px;
+  right: 22px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.cd-key {
+  width: 52px;
+  height: 30px;
+  border: 0;
+  border-radius: 9px 9px 4px 4px;
+  display: grid;
+  place-items: center;
+  color: #2a1208;
+  cursor: pointer;
+  background: linear-gradient(180deg, #ff9257, #f2602a);
+  box-shadow:
+    0 2px 0 rgba(255, 255, 255, 0.45) inset,
+    0 5px 0 #b8421a,
+    0 8px 12px rgba(0, 0, 0, 0.22);
+  transition:
+    transform 0.12s var(--ease-out),
+    box-shadow 0.12s var(--ease-out);
+}
+.cd-key.is-down {
+  transform: translateY(3px);
+  box-shadow:
+    0 2px 0 rgba(255, 255, 255, 0.35) inset,
+    0 2px 0 #b8421a,
+    0 3px 5px rgba(0, 0, 0, 0.22);
+}
+.cd-key:focus-visible,
+.cd-knob:focus-visible {
+  outline: 2px solid #15171c;
+  outline-offset: 3px;
+}
+.cd-knob {
+  position: relative;
+  margin-left: auto;
+  margin-bottom: -14px;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  cursor: ns-resize;
+  touch-action: none;
+  background: repeating-conic-gradient(from 0deg, #f6f7f9 0 4deg, #9aa0a8 4deg 8deg);
+  box-shadow:
+    0 6px 12px rgba(0, 0, 0, 0.25),
+    0 0 0 3px #d9dce1 inset;
+  transform: rotate(var(--turn, 0deg));
+  transition: transform 0.15s var(--ease-out);
+}
+.cd-knob::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 3px;
+  height: 12px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: #f2602a;
+}
+.cd-face {
+  display: grid;
+  gap: 16px;
+}
+.cd-lcd {
+  width: 62%;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  column-gap: 8px;
+  padding: 10px 14px 8px;
+  border-radius: 10px;
+  background: #07090c;
+  color: #ff8a3d;
+  text-shadow: 0 0 8px rgba(255, 106, 26, 0.6);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6) inset;
+}
+.cd-lcd-time {
+  font-size: 28px;
+  font-weight: 600;
+}
+.cd-lcd-total {
+  font-size: 13px;
+  opacity: 0.75;
+}
+.cd-lcd-title {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.cd-lcd-title span {
+  display: inline-block;
+  padding-left: 100%;
+  animation: cd-marquee 14s linear infinite;
+}
+.cd-well {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 26px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  perspective: 900px;
+  background: radial-gradient(circle, #a7acb4 0 46%, #c5c9cf 47%, #b1b5bc 72%);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.28) inset;
+}
+.cd-disc {
+  position: relative;
+  width: 88%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #eef0f4 0 30%, #b8bdc6 62%, #e3e6ec 100%);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+}
+.cd-disc-label {
+  position: absolute;
+  inset: 4%;
+  border-radius: 50%;
+  background-size: cover;
+  background-position: center;
+  -webkit-mask: radial-gradient(circle, transparent 0 17%, #000 17.5% 100%);
+  mask: radial-gradient(circle, transparent 0 17%, #000 17.5% 100%);
+  animation: cd-spin 2.8s linear infinite;
+  animation-play-state: paused;
+}
+.cd-shell.is-playing .cd-disc-label {
+  animation-play-state: running;
+}
+/* brilho de arco-íris: fica parado enquanto o rótulo gira, como o reflexo num CD */
+.cd-disc::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background:
+    radial-gradient(circle, transparent 0 13%, rgba(255, 255, 255, 0.9) 13.5% 15%, transparent 15.5%),
+    conic-gradient(
+      from 20deg,
+      rgba(255, 60, 160, 0.22),
+      rgba(60, 200, 255, 0.24),
+      rgba(255, 230, 60, 0.2),
+      rgba(80, 255, 170, 0.18),
+      rgba(255, 60, 160, 0.22)
+    );
+}
+.cd-lid {
+  position: absolute;
+  inset: 3%;
+  border-radius: 22px;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.06) 38%, rgba(255, 255, 255, 0.14));
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.85) inset,
+    0 12px 24px rgba(0, 0, 0, 0.12);
+  transition: transform 0.7s var(--ease-out);
+}
+.cd-shell.is-paused .cd-lid {
+  transform: rotateX(-32deg) translateZ(14px);
+}
+.cd-meta {
+  display: grid;
+  gap: 4px;
+}
+.cd-meta .np-title {
+  font-size: 22px;
+}
+@keyframes cd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes cd-marquee {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cd-disc-label,
+  .cd-lcd-title span {
+    animation: none;
+  }
+  .cd-lcd-title span {
+    padding-left: 0;
+  }
+  .cd-lid {
+    transition-duration: 0.15s;
+  }
+}

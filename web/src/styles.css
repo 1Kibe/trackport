@@ -2868,3 +2868,9 @@ button.lyrics-line:focus-visible {
     width: min(100%, 470px, calc(100dvh - 150px));
   }
 }
+
+/* biblioteca: a busca ocupa a largura toda, na linha de baixo das abas */
+.library-bar .search-field {
+  flex: 1 1 100%;
+  min-width: 0;
+}

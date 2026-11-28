@@ -5,8 +5,11 @@ import { clock } from "../format";
 import type { CdKey, CdPlayer, CdTrack } from "../nowplaying/cdPlayer";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import type { LibrarySong } from "../types";
+import { useLibrary } from "../library";
 import { Icon } from "./Icon";
+import { LyricsView } from "./LyricsView";
 import { Progress } from "./PlayerBar";
+import { QueuePanel } from "./QueuePanel";
 import { COVERS } from "./TrackList";
 
 type Mode = "3d" | "simples";
@@ -132,7 +135,7 @@ function CdStage({ onEject }: { onEject: () => void }) {
   );
 }
 
-function Info() {
+function Info({ lyrics }: { lyrics: boolean }) {
   const p = usePlayer();
   const song = p.current!;
   const next = p.queue[p.index + 1];
@@ -168,11 +171,17 @@ function Info() {
           <Icon name="skipForward" size={18} />
         </motion.button>
       </div>
-      {next && (
-        <p className="small faint np-next">
-          A seguir: <span className="muted">{next.title}</span>
-          {next.artist ? ` · ${next.artist}` : ""}
-        </p>
+      {lyrics ? (
+        <div className="np-lyrics">
+          <LyricsView />
+        </div>
+      ) : (
+        next && (
+          <p className="small faint np-next">
+            A seguir: <span className="muted">{next.title}</span>
+            {next.artist ? ` · ${next.artist}` : ""}
+          </p>
+        )
       )}
     </div>
   );
@@ -269,8 +278,12 @@ function SimpleCd({ onEject }: { onEject: () => void }) {
 /** Tela "Tocando agora": o toca-CDs (3D ou simples) e a música atual. */
 export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => void }) {
   const p = usePlayer();
+  const lib = useLibrary();
   const [mode, setMode] = useState<Mode>(savedMode);
+  const [lyrics, setLyrics] = useState(false);
+  const [queue, setQueue] = useState(false);
   const show = open && !!p.current;
+  const fav = p.current ? lib.favorites.has(p.current.id) : false;
 
   useEffect(() => {
     try {
@@ -314,10 +327,36 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
                 </button>
               ))}
             </div>
-            <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" title="Fechar (Esc)" onClick={onClose}>
-              <Icon name="close" size={18} />
-            </button>
+            <div className="np-actions">
+              <button
+                type="button"
+                className={`player-btn ${fav ? "is-on" : ""}`}
+                aria-label={fav ? "Tirar das favoritas" : "Adicionar às favoritas"}
+                aria-pressed={fav}
+                title={fav ? "Favorita" : "Favoritar"}
+                onClick={() => p.current && void lib.toggleFavorite(p.current.id)}
+              >
+                <Icon name={fav ? "heartFill" : "heart"} size={18} />
+              </button>
+              <button
+                type="button"
+                className={`player-btn ${lyrics ? "is-on" : ""}`}
+                aria-label="Letra"
+                aria-pressed={lyrics}
+                title="Letra"
+                onClick={() => setLyrics((v) => !v)}
+              >
+                <Icon name="lyrics" size={18} />
+              </button>
+              <button type="button" className="player-btn" aria-label="Fila" title="Fila" onClick={() => setQueue(true)}>
+                <Icon name="queue" size={18} />
+              </button>
+              <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" title="Fechar (Esc)" onClick={onClose}>
+                <Icon name="close" size={18} />
+              </button>
+            </div>
           </div>
+          <QueuePanel open={queue} onClose={() => setQueue(false)} />
           <motion.section
             key={mode}
             // no simples o cartão é o próprio aparelho (alumínio, sem o vidro do fundo)
@@ -329,12 +368,17 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
             {mode === "3d" ? (
               <>
                 <CdStage onEject={onClose} />
-                <Info />
+                <Info lyrics={lyrics} />
               </>
             ) : (
               <SimpleCd onEject={onClose} />
             )}
           </motion.section>
+          {mode === "simples" && lyrics && (
+            <section className="np-lyrics-panel glass">
+              <LyricsView compact />
+            </section>
+          )}
         </motion.div>
       )}
     </AnimatePresence>,

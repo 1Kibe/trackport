@@ -2570,3 +2570,84 @@ h2 {
     grid-template-columns: 58px minmax(0, 1fr) 44px;
   }
 }
+
+/* ───────────── letra ───────────── */
+.np-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.np-actions .player-btn {
+  width: 42px;
+  height: 42px;
+}
+.queue-backdrop {
+  z-index: 36;
+}
+.np-lyrics {
+  margin-top: 4px;
+}
+.np-lyrics-panel {
+  width: min(440px, 100%);
+  border-radius: 22px;
+  padding: 10px 16px;
+}
+.lyrics {
+  position: relative; /* offsetTop das linhas fica relativo à lista (rolagem até a linha da vez) */
+  list-style: none;
+  margin: 0;
+  padding: 8px 0;
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+}
+.lyrics.is-compact {
+  max-height: 150px;
+}
+.lyrics li {
+  padding: 3px 0;
+}
+.lyrics-line {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.35;
+  text-align: left;
+  transition:
+    color 0.25s,
+    opacity 0.25s;
+}
+button.lyrics-line {
+  cursor: pointer;
+}
+button.lyrics-line:hover {
+  color: var(--text);
+}
+button.lyrics-line:focus-visible {
+  outline: 2px solid var(--accent);
+  border-radius: 6px;
+}
+.lyrics.is-synced li.is-past .lyrics-line {
+  opacity: 0.55;
+}
+.lyrics.is-synced li.is-active .lyrics-line {
+  color: var(--text);
+  font-weight: 600;
+}
+.lyrics.is-compact .lyrics-line {
+  font-size: 15px;
+}
+.lyrics-empty {
+  margin: 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

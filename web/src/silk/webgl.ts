@@ -18,6 +18,7 @@ uniform vec2 S;
 uniform float T;
 uniform float L;
 uniform float N;
+uniform vec4 F;
 uniform vec4 P[MAX];
 uniform vec4 M[MAX];
 
@@ -82,8 +83,9 @@ vec2 cornerNormal(vec2 p, vec2 b, float r, vec2 fallback) {
 vec4 lens(vec2 px, vec4 rect, float radius, bool inner) {
   vec2 b = rect.zw * 0.5;
   vec2 center = rect.xy + b;
-  vec2 p = px - center;
   float shortSide = min(rect.z, rect.w);
+  float influence = 1.0 - smoothstep(0.0, 0.35 * shortSide, length(px - F.xy));
+  vec2 p = px - F.zw * influence - center;
   float depth = -roundedSd(p, b, radius);
   float edge = 1.0 - smoothstep(0.0, (inner ? 0.14 : 0.11) * shortSide, depth);
   float amount = (edge * (inner ? 0.009 : 0.008) + pow(edge, 10.0) * (inner ? 0.07 : 0.08)) * S.x;
@@ -108,9 +110,9 @@ vec3 outerGlass(vec2 px, vec4 rect, vec4 style, bool aberration) {
   vec3 c;
   if (aberration && dot(o.zw, o.zw) > 0.25) {
     vec2 ch = o.zw * 0.15;
-    c = vec3(silk(s - ch, 3.0).r, silk(s, 3.0).g, silk(s + ch, 3.0).b);
+    c = vec3(silk(s - ch, 4.0).r, silk(s, 4.0).g, silk(s + ch, 4.0).b);
   } else {
-    c = silk(s, 3.0);
+    c = silk(s, 4.0);
   }
   return finish(c, px, rect, false);
 }
@@ -201,6 +203,7 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement): Renderer | null 
   const uT = u("T");
   const uL = u("L");
   const uN = u("N");
+  const uF = u("F");
   const uP = u("P");
   const uM = u("M");
   return {
@@ -215,6 +218,7 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement): Renderer | null 
       gl.uniform1f(uT, s.time);
       gl.uniform1f(uL, s.light);
       gl.uniform1f(uN, s.count);
+      gl.uniform4fv(uF, s.pointer);
       gl.uniform4fv(uP, s.panes);
       gl.uniform4fv(uM, s.style);
       gl.drawArrays(gl.TRIANGLES, 0, 3);

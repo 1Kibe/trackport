@@ -14,6 +14,7 @@ struct Params {
   light: f32,
   count: f32,
   size: vec2f,                // tamanho do canvas em px de CSS
+  pointer: vec4f,             // interação fluida: ponteiro (xy) e deslocamento do vidro (zw), em px
   panes: array<vec4f, 12>,    // x, y, largura, altura em px de CSS (origem no topo); MAX_PANES em scene.ts
   style: array<vec4f, 12>,    // x = raio do canto, y = opacidade, z = índice do painel pai (-1: nenhum), w = nível
 }
@@ -108,8 +109,12 @@ fn corner_normal(p: vec2f, b: vec2f, r: f32, fallback: vec2f) -> vec2f {
 fn lens(px: vec2f, rect: vec4f, radius: f32, inner: bool) -> vec4f {
   let b = rect.zw * 0.5;
   let center = rect.xy + b;
-  let p = px - center;
   let short = min(rect.z, rect.w);
+  // interação fluida (deformPoint do liquidGL): perto do ponteiro o vidro escorrega na direção
+  // do movimento; só a lente se deforma, a borda do painel continua no lugar
+  let f = params.pointer;
+  let influence = 1.0 - smoothstep(0.0, 0.35 * short, length(px - f.xy));
+  let p = px - f.zw * influence - center;
   let depth = -rounded_sd(p, b, radius);
   // valores do padrão das demos de cartão do liquidGL (refraction ≈ 0.008, bevelDepth ≈ 0.08,
   // bevelWidth ≈ 0.11, magnify 1.03–1.3); o desvio é medido em fração da largura da tela
@@ -145,9 +150,9 @@ fn outer_glass(px: vec2f, rect: vec4f, style: vec4f, aberration: bool) -> vec3f 
   var c: vec3f;
   if (aberration && dot(o.zw, o.zw) > 0.25) {
     let ch = o.zw * 0.15;
-    c = vec3f(silk(s - ch, 3).r, silk(s, 3).g, silk(s + ch, 3).b);
+    c = vec3f(silk(s - ch, 4).r, silk(s, 4).g, silk(s + ch, 4).b);
   } else {
-    c = silk(s, 3);
+    c = silk(s, 4);
   }
   return finish(c, px, rect, false);
 }

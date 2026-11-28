@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Theme } from "../theme";
+import { createFluid } from "./fluid";
 import { collectPanes, createScene, type Renderer, resetPaneCache } from "./scene";
 import { createWebGLRenderer } from "./webgl";
 
@@ -47,6 +48,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     let prev = performance.now();
     const start = prev - 45_000; // começa num ponto já "dobrado" da seda
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const fluid = createFluid();
 
     const fit = () => {
       scene.width = Math.max(1, canvas.clientWidth);
@@ -85,8 +87,12 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       if (fading) scene.light += (target - scene.light) * (1 - Math.exp(-dt / LIGHT_EASE_MS));
       else scene.light = target;
       const still = motion.matches;
+      // o vidro escorrega com o ponteiro: enquanto isso, desenha em todo quadro
+      let flowing = false;
+      if (still) fluid.reset(scene);
+      else flowing = fluid.update(scene, dt, now);
       const tick = !still && now - last >= 1000 / FPS;
-      if (!tick && !moved && !fading && !dirty) return;
+      if (!tick && !moved && !fading && !dirty && !flowing) return;
       if (tick) last = now;
       dirty = false;
       scene.time = still ? 45 : (now - start) / 1000;
@@ -129,6 +135,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       observer.disconnect();
       window.removeEventListener("resize", onResize);
       motion.removeEventListener("change", onResize);
+      fluid.dispose();
       renderer?.dispose();
     };
   }, [mode]);

@@ -24,6 +24,7 @@ export async function createWebGPURenderer(canvas: HTMLCanvasElement): Promise<R
     light: s.light,
     count: s.count,
     size: [s.width, s.height],
+    pointer: s.pointer,
     panes: viewsOf(s.panes),
     style: viewsOf(s.style),
   });

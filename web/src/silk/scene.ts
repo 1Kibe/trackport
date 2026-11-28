@@ -15,6 +15,8 @@ export interface Scene {
   panes: Float32Array;
   /** raio do canto, opacidade, índice do painel pai (-1: nenhum) e nível (0 ou 1) de cada painel. */
   style: Float32Array;
+  /** Interação fluida: posição do ponteiro e deslocamento do vidro (px de CSS). Ver fluid.ts. */
+  pointer: Float32Array;
 }
 
 export interface Renderer {
@@ -32,6 +34,7 @@ export function createScene(): Scene {
     count: 0,
     panes: new Float32Array(MAX_PANES * 4),
     style: new Float32Array(MAX_PANES * 4),
+    pointer: new Float32Array(4),
   };
 }
 

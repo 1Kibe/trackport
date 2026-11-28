@@ -1,0 +1,42 @@
+import { wgslVitePlugin } from "@vgpu/wgsl/loader-vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vitest/config";
+import { VitePWA } from "vite-plugin-pwa";
+
+// O build vai direto para dentro do pacote Python: o servidor do TrackPort serve esses arquivos.
+export default defineConfig({
+  plugins: [
+    react(),
+    wgslVitePlugin(),
+    VitePWA({
+      registerType: "autoUpdate",
+      pwaAssets: { image: "public/icon.svg", preset: "minimal-2023", overrideManifestIcons: true },
+      manifest: {
+        name: "TrackPort",
+        short_name: "TrackPort",
+        description: "Baixe playlists do Spotify, Deezer e YouTube Music em MP3 com tags e capa.",
+        lang: "pt-BR",
+        theme_color: "#0B0D2E",
+        background_color: "#05061A",
+        display: "standalone",
+        start_url: "/",
+        scope: "/",
+      },
+      workbox: {
+        navigateFallbackDenylist: [/^\/api\//],
+        globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
+      },
+    }),
+  ],
+  build: {
+    outDir: "../src/trackport/web/static",
+    emptyOutDir: true,
+    chunkSizeWarningLimit: 900,
+  },
+  server: {
+    proxy: { "/api": "http://127.0.0.1:8765" },
+  },
+  test: {
+    environment: "node",
+  },
+});

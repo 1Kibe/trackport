@@ -1,0 +1,55 @@
+import type { Health, Job, Settings } from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    ...init,
+    headers: { "Content-Type": "application/json", ...init?.headers },
+  });
+  if (!res.ok) {
+    let detail = `Erro ${res.status}`;
+    try {
+      const body = await res.json();
+      if (typeof body?.detail === "string") detail = body.detail;
+    } catch {
+      /* resposta sem JSON */
+    }
+    throw new ApiError(detail, res.status);
+  }
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+export const api = {
+  health: () => request<Health>("/api/health"),
+  settings: () => request<Settings>("/api/settings"),
+  createJob: (link: string) => request<Job>("/api/jobs", { method: "POST", body: JSON.stringify({ link }) }),
+  pause: (id: string) => request<Job>(`/api/jobs/${id}/pause`, { method: "POST" }),
+  resume: (id: string) => request<Job>(`/api/jobs/${id}/resume`, { method: "POST" }),
+  cancel: (id: string) => request<{ ok: boolean }>(`/api/jobs/${id}/cancel`, { method: "POST" }),
+  remove: (id: string) => request<void>(`/api/jobs/${id}`, { method: "DELETE" }),
+  openFolder: (id: string) => request<{ ok: boolean }>(`/api/jobs/${id}/open-folder`, { method: "POST" }),
+};
+
+export type Source = { name: string; color: string } | null;
+
+/** Qual serviço o link parece ser (só para o selo do campo; quem valida é o servidor). */
+export function detectSource(link: string): Source {
+  let host = "";
+  try {
+    host = new URL(link.trim()).hostname.toLowerCase();
+  } catch {
+    return link.trim() === "liked" ? { name: "Spotify · Curtidas", color: "#1ED760" } : null;
+  }
+  if (host === "open.spotify.com") return { name: "Spotify", color: "#1ED760" };
+  if (host.endsWith("deezer.com") || host === "deezer.page.link") return { name: "Deezer", color: "#A238FF" };
+  if (host.endsWith("youtube.com") || host === "youtu.be") return { name: "YouTube Music", color: "#FF3B30" };
+  return null;
+}

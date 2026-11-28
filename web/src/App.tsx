@@ -1,0 +1,122 @@
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api } from "./api";
+import { ControlBar } from "./components/ControlBar";
+import { Icon } from "./components/Icon";
+import { MobileTabs, Sidebar, type View } from "./components/Sidebar";
+import { ThemeToggle } from "./components/ThemeToggle";
+import { SilkBackground } from "./silk/SilkBackground";
+import { sortedJobs, useJobs } from "./store";
+import { useTheme } from "./theme";
+import { ACTIVE_JOB, type Health, type Job, type Settings as SettingsData } from "./types";
+import { Downloads } from "./views/Downloads";
+import { Home } from "./views/Home";
+import { Settings } from "./views/Settings";
+
+const VIEWS: View[] = ["inicio", "downloads", "config"];
+
+function viewFromHash(): View {
+  const v = location.hash.replace(/^#\/?/, "") as View;
+  return VIEWS.includes(v) ? v : "inicio";
+}
+
+export function App() {
+  const { theme, toggle } = useTheme();
+  const { jobs, connection } = useJobs();
+  const [view, setView] = useState<View>(viewFromHash);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [health, setHealth] = useState<Health | null>(null);
+  const [settings, setSettings] = useState<SettingsData | null>(null);
+
+  useEffect(() => {
+    const onHash = () => setView(viewFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  useEffect(() => {
+    if (connection !== "open") return;
+    api.health().then(setHealth).catch(() => setHealth(null));
+    api.settings().then(setSettings).catch(() => setSettings(null));
+  }, [connection]);
+
+  const navigate = useCallback((v: View) => {
+    location.hash = `/${v}`;
+    setView(v);
+  }, []);
+
+  const list = useMemo(() => sortedJobs(jobs), [jobs]);
+  const current: Job | null = (selected && jobs[selected]) || list[0] || null;
+  const activeCount = list.filter((j) => ACTIVE_JOB.includes(j.status)).length;
+  const showControls = !!current && ACTIVE_JOB.includes(current.status) && view === "downloads";
+
+  const onCreated = (job: Job) => {
+    setSelected(job.id);
+    navigate("downloads");
+  };
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <SilkBackground theme={theme} />
+      <div className="shell">
+        <Sidebar view={view} onNavigate={navigate} activeCount={activeCount} health={health} settings={settings} />
+        <main className="main" id="conteudo">
+          <div className="topbar">
+            <AnimatePresence>
+              {connection === "lost" && (
+                <motion.div
+                  className="banner glass"
+                  role="alert"
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                >
+                  <Icon name="wifiOff" size={18} />
+                  <span>
+                    Sem conexão com o TrackPort. Ele ainda está rodando? Inicie com <code>uv run trackport</code>.
+                  </span>
+                </motion.div>
+              )}
+            </AnimatePresence>
+            <ThemeToggle theme={theme} onToggle={toggle} />
+          </div>
+
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={view}
+              className="view"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            >
+              {view === "inicio" && (
+                <Home
+                  jobs={list}
+                  onCreated={onCreated}
+                  onOpen={(job) => {
+                    setSelected(job.id);
+                    navigate("downloads");
+                  }}
+                />
+              )}
+              {view === "downloads" && (
+                <Downloads
+                  job={current}
+                  jobs={list}
+                  health={health}
+                  settings={settings}
+                  onCreated={onCreated}
+                  onSelect={setSelected}
+                />
+              )}
+              {view === "config" && <Settings health={health} settings={settings} />}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
+      <AnimatePresence>{showControls && current && <ControlBar key={current.id} job={current} theme={theme} />}</AnimatePresence>
+      <MobileTabs view={view} onNavigate={navigate} activeCount={activeCount} />
+    </MotionConfig>
+  );
+}

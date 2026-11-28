@@ -1,0 +1,122 @@
+import { motion } from "motion/react";
+import { api } from "../api";
+import { Icon } from "../components/Icon";
+import { LinkForm } from "../components/LinkForm";
+import { ProgressPanel } from "../components/ProgressPanel";
+import { TrackList } from "../components/TrackList";
+import { plural, totalDuration } from "../format";
+import type { Health, Job, Settings } from "../types";
+
+const STATE_LABEL: Record<Job["status"], string> = {
+  resolving: "Preparando",
+  running: "Baixando",
+  paused: "Pausado",
+  done: "Concluído",
+  failed: "Falhou",
+  cancelled: "Cancelado",
+};
+
+interface Props {
+  job: Job | null;
+  jobs: Job[];
+  health: Health | null;
+  settings: Settings | null;
+  onCreated: (job: Job) => void;
+  onSelect: (id: string) => void;
+}
+
+export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: Props) {
+  if (!job) {
+    return (
+      <div className="downloads-empty">
+        <LinkForm onCreated={onCreated} />
+        <div className="empty glass">
+          <Icon name="download" size={28} className="faint" />
+          <p className="muted">Nenhum download nesta sessão. Cole um link acima para começar.</p>
+        </div>
+      </div>
+    );
+  }
+
+  const tracks = job.tracks ?? [];
+  const minutes = tracks.reduce((sum, t) => sum + (t.duration || 0), 0);
+  const finished = job.status === "done" || job.status === "failed" || job.status === "cancelled";
+
+  return (
+    <div className="downloads">
+      <LinkForm onCreated={onCreated} />
+
+      {jobs.length > 1 && (
+        <div className="job-tabs" role="tablist" aria-label="Downloads desta sessão">
+          {jobs.map((j) => (
+            <button
+              key={j.id}
+              type="button"
+              role="tab"
+              aria-selected={j.id === job.id}
+              className="job-tab"
+              onClick={() => onSelect(j.id)}
+            >
+              {j.name || "Preparando…"}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="downloads-grid">
+        <section className="panel glass job" aria-labelledby="job-title">
+          <header className="job-header">
+            <div className="job-art" aria-hidden="true">
+              {[0, 1, 2, 3].map((i) =>
+                tracks[i]?.cover_url ? (
+                  <img key={i} src={tracks[i].cover_url} alt="" referrerPolicy="no-referrer" />
+                ) : (
+                  <span key={i} className={`art-${i}`} />
+                ),
+              )}
+            </div>
+            <div className="job-meta">
+              <span className="eyebrow">Playlist</span>
+              <h1 id="job-title">{job.name || "Lendo a lista de faixas…"}</h1>
+              {tracks.length > 0 && (
+                <span className="small muted">
+                  {plural(tracks.length, "faixa", "faixas")} · {totalDuration(minutes)}
+                </span>
+              )}
+              {job.outdir && (
+                <span className="small faint mono path" title={job.outdir}>
+                  {job.outdir}
+                </span>
+              )}
+            </div>
+            <span className={`state-chip ${job.status}`}>
+              <span className={`dot ${job.status === "running" ? "pulse" : ""}`} />
+              {STATE_LABEL[job.status]}
+            </span>
+            {finished && (
+              <motion.button
+                type="button"
+                className="btn-ghost icon-only"
+                aria-label="Remover da lista (os arquivos ficam no disco)"
+                title="Remover da lista (os arquivos ficam no disco)"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => api.remove(job.id)}
+              >
+                <Icon name="trash" size={16} />
+              </motion.button>
+            )}
+          </header>
+
+          {job.status === "failed" && job.error && (
+            <p className="job-error" role="alert">
+              <Icon name="alert" size={16} /> {job.error}
+            </p>
+          )}
+          {tracks.length > 0 && <TrackList tracks={tracks} />}
+        </section>
+
+        <ProgressPanel job={job} health={health} settings={settings} />
+      </div>
+    </div>
+  );
+}

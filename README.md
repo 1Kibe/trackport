@@ -1,10 +1,144 @@
-# playlist-dl
+<div align="center">
 
-Baixa playlists, álbuns e faixas do **Spotify**, **Deezer** e **YouTube Music** em MP3 com título, artista, álbum, número da faixa e capa.
+# TrackPort
 
-Usa só ferramentas open source: [yt-dlp](https://github.com/yt-dlp/yt-dlp), [ytmusicapi](https://github.com/sigma67/ytmusicapi), [mutagen](https://github.com/quodlibet/mutagen) e [ffmpeg](https://ffmpeg.org).
+**Baixe playlists, álbuns e faixas do Spotify, Deezer e YouTube Music em MP3, com título, artista, álbum, número da faixa e capa.**
 
-> Use só com conteúdo que você tem direito de baixar. Baixar do YouTube/Spotify/Deezer pode violar os termos de uso desses serviços.
+[![CI](https://github.com/1Kibe/trackport/actions/workflows/ci.yml/badge.svg)](https://github.com/1Kibe/trackport/actions/workflows/ci.yml)
+[![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Plataformas](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-lightgrey)
+
+</div>
+
+---
+
+TrackPort é um programa **livre e de código aberto** que roda no seu próprio computador. Você cola o link de uma playlist e ele monta uma pasta de MP3 organizada, com as tags e a capa de cada música. Não tem conta, assinatura, limite de faixas nem servidor de terceiros no meio.
+
+Qualquer pessoa pode usar: basta clonar o repositório e rodar um comando, no Windows, no macOS ou no Linux.
+
+> **Status:** em desenvolvimento ativo. Hoje o TrackPort funciona pela **linha de comando**. Uma **interface visual** (app web instalável, que abre com um comando) está a caminho; veja o [roadmap](#roadmap).
+
+## Recursos
+
+- **Spotify, Deezer e YouTube Music**: playlists, álbuns e faixas avulsas.
+- **Sem chave de API** para começar. A API oficial do Spotify é opcional e libera playlists privadas, Músicas Curtidas e playlists com mais de 100 faixas.
+- **Escolha cuidadosa da faixa**: compara duração, artista e título, e evita versões ao vivo, covers, karaokê, remix, 8D, slowed e afins quando a original não é uma delas. Se não achar a música certa, avisa em vez de baixar outra.
+- **Tags completas** (ID3 v2.3): título, artistas, álbum, nº da faixa, ISRC e capa em alta resolução.
+- **Downloads em paralelo**, uma pasta por playlist, e arquivos já baixados são pulados.
+- **Roda local**, inclusive em Docker.
+
+## Começo rápido
+
+Você precisa de três coisas instaladas: o [uv](https://docs.astral.sh/uv/) (gerencia o Python e as dependências sozinho), o **ffmpeg** e um **runtime JavaScript** (Deno, Node.js 20+ ou Bun), que o yt-dlp usa para lidar com o YouTube.
+
+<details open>
+<summary><b>Windows</b> (PowerShell)</summary>
+
+```powershell
+winget install astral-sh.uv Gyan.FFmpeg DenoLand.Deno
+```
+</details>
+
+<details>
+<summary><b>macOS</b> (Homebrew)</summary>
+
+```bash
+brew install uv ffmpeg deno
+```
+</details>
+
+<details>
+<summary><b>Linux</b></summary>
+
+```bash
+# Debian/Ubuntu: ffmpeg pelo apt
+sudo apt install ffmpeg
+# uv e Deno pelos instaladores oficiais
+curl -LsSf https://astral.sh/uv/install.sh | sh
+curl -fsSL https://deno.land/install.sh | sh
+```
+Outras distribuições: instale `ffmpeg`, [uv](https://docs.astral.sh/uv/getting-started/installation/) e [Deno](https://docs.deno.com/runtime/getting_started/installation/) pelo gerenciador de pacotes da sua distro.
+</details>
+
+Depois, em qualquer sistema:
+
+```bash
+git clone https://github.com/1Kibe/trackport.git
+cd trackport
+uv run trackport "https://open.spotify.com/playlist/..."
+```
+
+Na primeira vez o uv baixa o Python certo e as dependências; depois é instantâneo. As músicas ficam em `Downloads/<nome da playlist>/`.
+
+## Uso
+
+```bash
+uv run trackport <link> [<link> ...] [opções]
+```
+
+| Opção | Padrão | Descrição |
+|---|---|---|
+| `-o`, `--out` | `Downloads` | pasta de saída |
+| `-j`, `--jobs` | `4` | downloads em paralelo |
+| `--bitrate` | `0` | `0` = MP3 VBR V0 (~245 kbps, recomendado) ou `128`/`192`/`256`/`320` CBR |
+| `--list` | — | só lista as faixas, sem baixar |
+| `--version` | — | mostra a versão |
+
+Exemplos:
+
+```bash
+# só ver o que tem na playlist
+uv run trackport --list "https://www.deezer.com/br/playlist/5207214368"
+
+# várias de uma vez, em outra pasta
+uv run trackport -o ~/Música "https://music.youtube.com/playlist?list=..." "https://open.spotify.com/album/..."
+```
+
+Links aceitos:
+
+| Serviço | Formatos |
+|---|---|
+| Spotify | `open.spotify.com/playlist/…`, `/album/…`, `/track/…` (com ou sem `intl-xx/`) e `liked` (Músicas Curtidas, exige login) |
+| Deezer | `deezer.com/[xx/]playlist/…`, `/album/…`, `/track/…` e links curtos `link.deezer.com/…` |
+| YouTube / YouTube Music | `youtube.com/playlist?list=…`, `music.youtube.com/playlist?list=…`, `watch?v=…`, `youtu.be/…` |
+
+### Docker
+
+Não precisa instalar Python, ffmpeg nem Deno, só o Docker:
+
+```bash
+docker compose build
+docker compose run --rm trackport "https://open.spotify.com/playlist/..."
+docker compose run --rm trackport --list "https://www.deezer.com/br/playlist/..."
+```
+
+As músicas ficam em `./musicas/<nome da playlist>/`.
+
+## Spotify API (opcional)
+
+Sem credenciais, o Spotify é lido pela página pública de incorporação (embed), que traz até ~100 faixas e não informa o álbum. Com credenciais, a API oficial passa a ser usada automaticamente:
+
+1. Crie um app em <https://developer.spotify.com/dashboard>.
+2. Cadastre a Redirect URI `http://127.0.0.1:8888/callback` (o Spotify não aceita `localhost`).
+3. Copie `.env.example` para `.env` e preencha.
+
+| Modo | Precisa de | Libera |
+|---|---|---|
+| App (client credentials) | `SPOTIFY_CLIENT_ID` + `SPOTIFY_CLIENT_SECRET` | playlists públicas, álbuns e faixas, sem limite e com metadados completos |
+| Usuário (`--spotify-login`, PKCE) | `SPOTIFY_CLIENT_ID` | tudo acima + playlists privadas e **Músicas Curtidas** |
+
+```bash
+uv run trackport --spotify-login liked
+uv run trackport --spotify-login "https://open.spotify.com/playlist/<privada>"
+
+# Docker: --service-ports libera a porta 8888 para o retorno do login
+docker compose run --rm --service-ports trackport --spotify-login --no-browser liked
+```
+
+No primeiro login o link de autorização aparece no terminal (e abre no navegador, exceto com `--no-browser`). O token fica em `~/.cache/trackport/spotify_token.json` (no Docker, em `./cache/`), legível só pelo seu usuário, e é renovado sozinho.
+
+> Rodando num servidor via SSH e autorizando pelo navegador do seu PC? Abra um túnel antes: `ssh -L 8888:127.0.0.1:8888 usuario@servidor`.
 
 ## Como funciona
 
@@ -14,104 +148,55 @@ link ─► lista de faixas ─► busca no YouTube Music ─► yt-dlp ─► f
 
 | Origem | Como a lista é lida |
 |---|---|
-| Spotify (padrão) | Página pública `open.spotify.com/embed/...` (`__NEXT_DATA__`), sem chave de API. Limite de ~100 faixas, sem álbum; a capa de cada faixa vem do oEmbed público |
-| Spotify (API, opcional) | Spotify Web API: sem limite, com álbum/nº da faixa/ISRC. Com login: playlists privadas e Músicas Curtidas |
+| Spotify (padrão) | Página pública `open.spotify.com/embed/…`, sem chave de API. A capa de cada faixa vem do oEmbed público |
+| Spotify (API) | Spotify Web API, sem limite e com álbum, nº da faixa e ISRC |
 | Deezer | API pública `api.deezer.com`, com paginação |
-| YouTube / YouTube Music | `yt-dlp` em modo flat |
+| YouTube / YouTube Music | `yt-dlp`, sem baixar nada para listar |
 
-O Spotify e o Deezer só fornecem os **metadados**. O áudio sempre vem do YouTube Music. Pra escolher a faixa, o script compara a duração e o artista e penaliza versões ao vivo, covers, karaokê, remix, etc.
+O Spotify e o Deezer fornecem só os **metadados**; o áudio sempre vem do YouTube Music. Detalhes em [docs/arquitetura.md](docs/arquitetura.md).
 
-### Sobre qualidade
+### Sobre a qualidade do áudio
 
-A fonte do YouTube tem por volta de 130–160 kbps (Opus/AAC). O padrão aqui é **MP3 VBR V0** (~245 kbps), que já preserva tudo o que a fonte tem. Converter pra `--bitrate 320` só aumenta o arquivo, sem ganho de qualidade.
+A fonte do YouTube tem por volta de 130–160 kbps (Opus/AAC). O padrão do TrackPort é **MP3 VBR V0** (~245 kbps), que já preserva tudo o que a fonte tem. Converter com `--bitrate 320` só deixa o arquivo maior, sem ganho de qualidade; por isso o TrackPort não anuncia "320 kbps".
 
-## Uso
+## Solução de problemas
 
-### Docker (não precisa instalar nada no PC)
+| Sintoma | O que fazer |
+|---|---|
+| `ffmpeg não encontrado no PATH` | Instale o ffmpeg (veja o [começo rápido](#começo-rápido)) e abra um terminal novo. |
+| Faixa marcada como `não encontrado` | A música não foi achada no YouTube Music com segurança. O TrackPort prefere pular a baixar a música errada. |
+| Erros do YouTube (`Sign in to confirm`, formatos ausentes, 403) | Atualize o yt-dlp: `uv sync --upgrade-package yt-dlp`. Confira também se o Deno (ou Node 20+) está instalado. |
+| Spotify com só 100 faixas ou sem álbum | Limite da página pública. Configure a [Spotify API](#spotify-api-opcional). |
 
-```bash
-docker compose build
-docker compose run --rm playlist-dl "https://open.spotify.com/playlist/..."
-docker compose run --rm playlist-dl --list "https://www.deezer.com/br/playlist/..."
-```
+Não achou a resposta? [Abra uma issue](https://github.com/1Kibe/trackport/issues/new/choose).
 
-As músicas ficam em `./musicas/<nome da playlist>/`.
-
-### Local
-
-Precisa de Python 3.10+, `ffmpeg` no PATH e um runtime JS ([Deno](https://deno.com), Node ou Bun), que o yt-dlp usa pra lidar com o YouTube. O primeiro encontrado no PATH é usado, nessa ordem.
-
-Linux/macOS:
+## Desenvolvimento
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python playlist_dl.py "<link>" -o Downloads -j 4
+uv sync                    # cria o ambiente com as dependências de desenvolvimento
+uv run pytest              # testes (sem internet)
+uv run ruff check          # lint
+uv run ruff format         # formatação
 ```
 
-Windows (PowerShell):
-
-```powershell
-winget install Gyan.FFmpeg DenoLand.Deno
-py -3.12 -m venv .venv; .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python playlist_dl.py "<link>" -o Downloads -j 4
-```
-
-Opções:
-
-| Flag | Padrão | Descrição |
-|---|---|---|
-| `-o`, `--out` | `Downloads` | pasta de saída |
-| `-j`, `--jobs` | `4` | downloads em paralelo |
-| `--bitrate` | `0` | `0` = VBR V0, ou `128/192/256/320` CBR |
-| `--list` | — | só lista as faixas |
-
-## Spotify API (opcional)
-
-Sem credenciais, o Spotify é lido pela página embed pública. Com credenciais, a API passa a ser usada automaticamente.
-
-1. Crie um app em <https://developer.spotify.com/dashboard>.
-2. Cadastre a Redirect URI `http://127.0.0.1:8888/callback` (o Spotify não aceita `localhost`).
-3. `cp .env.example .env` e preencha.
-
-| Modo | Precisa de | Libera |
-|---|---|---|
-| App (client credentials) | `SPOTIFY_CLIENT_ID` + `SPOTIFY_CLIENT_SECRET` | playlists públicas, álbuns e faixas, sem limite e com metadados completos |
-| Usuário (`--spotify-login`, PKCE) | `SPOTIFY_CLIENT_ID` | tudo acima + playlists privadas e **Músicas Curtidas** (link `liked` ou `open.spotify.com/collection/tracks`) |
-
-```bash
-python playlist_dl.py --spotify-login liked
-python playlist_dl.py --spotify-login "https://open.spotify.com/playlist/<privada>"
-
-# Docker: --service-ports libera a porta 8888 pro callback do login
-docker compose run --rm --service-ports playlist-dl --spotify-login --no-browser liked
-```
-
-No primeiro login o link de autorização aparece no terminal (e abre no navegador, exceto com `--no-browser`). O token fica em `~/.cache/playlist-dl/spotify_token.json` (no Docker, em `./cache/`) e é renovado sozinho.
-
-Flags: `--spotify-api` (exige a API), `--no-spotify-api` (força a embed), `--spotify-login`, `--no-browser`.
-
-> Rodando no servidor (ex.: via SSH) e autorizando do teu PC: abra um túnel antes, `ssh -L 8888:127.0.0.1:8888 usuario@servidor`. Aí o callback em `127.0.0.1:8888` no teu navegador chega no container.
-
-## Testes
-
-Testes offline (sem rede): parsing do Spotify e do Deezer, escolha da faixa, e conversão + tags com um áudio gerado pelo ffmpeg.
-
-```bash
-python tests/test_offline.py
-python tests/test_spotify_api.py   # API simulada + fluxo PKCE com callback local de verdade
-```
+Veja o [guia de contribuição](CONTRIBUTING.md) e o [histórico de mudanças](CHANGELOG.md).
 
 ## Roadmap
 
-- [ ] Interface web (colar link pelo celular, acompanhar o progresso)
+- [x] Linha de comando com Spotify, Deezer e YouTube Music
 - [x] Spotify via API oficial (playlists privadas, Curtidas, mais de 100 faixas)
-- [ ] Usar o ISRC (vindo da API) pra melhorar o matching no YouTube Music
-- [ ] Cache de busca (não pesquisar de novo a mesma faixa)
+- [ ] **Interface visual**: app web local, instalável como app (PWA) no Windows, macOS e Linux, que abre com um único comando
+- [ ] Progresso por faixa em tempo real, prévia e download da pasta pela interface
+- [ ] Executáveis prontos para Windows, macOS e Linux, sem precisar instalar Python
+- [ ] Usar o ISRC para melhorar a escolha da faixa
+- [ ] Cache de busca, para não procurar a mesma faixa de novo
 - [ ] Opção de manter o áudio original (Opus/M4A) sem recodificar
 - [ ] Exportar `.m3u` por playlist
 
+## Aviso legal
+
+O TrackPort é uma ferramenta para uso pessoal. Use só com conteúdo que você tem direito de baixar; baixar do YouTube, Spotify ou Deezer pode violar os termos de uso desses serviços. O projeto não tem relação com nenhum deles.
+
 ## Licença
 
-MIT
+[MIT](LICENSE). Feito com [yt-dlp](https://github.com/yt-dlp/yt-dlp), [ytmusicapi](https://github.com/sigma67/ytmusicapi), [mutagen](https://github.com/quodlibet/mutagen) e [ffmpeg](https://ffmpeg.org).

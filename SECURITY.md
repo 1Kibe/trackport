@@ -29,7 +29,8 @@ Interessam especialmente:
 ## Limites conhecidos
 
 - A API local não tem senha. Ela só escuta em `127.0.0.1`, confere o cabeçalho Host e recusa escrita vinda de outro site, mas num computador compartilhado qualquer usuário logado nele consegue chamá-la. Use o TrackPort numa conta só sua.
-- Exposto à rede ou a um proxy reverso (`--host 0.0.0.0` ou qualquer `--allow-host`), o TrackPort não abre pastas, não deixa configurar o Spotify pela interface e não usa a sessão de login salva, a menos que você passe `--spotify-login`. Quem alcança o servidor consegue baixar músicas: proteja o acesso no proxy.
+- Exposto à rede ou a um proxy reverso (`--host 0.0.0.0` ou qualquer `--allow-host`), o TrackPort não abre pastas, não troca a pasta das músicas, não abre o seletor de pastas, não deixa configurar o Spotify pela interface e não usa a sessão de login salva, a menos que você passe `--spotify-login`. Também não mostra os caminhos completos do servidor. Quem alcança o servidor consegue baixar músicas e ver a lista da biblioteca: proteja o acesso no proxy.
+- A biblioteca não segue links simbólicos: um symlink colocado na pasta das músicas (por uma pasta sincronizada ou um zip extraído) não faz o TrackPort sobrescrever nem trazer arquivos de fora. A pasta das músicas não pode ser a pasta pessoal inteira nem uma pasta do sistema.
 - No Windows, os arquivos de credencial não recebem uma ACL própria: quem os protege é a pasta do perfil do usuário. O Client Secret fica em texto, legível só pelo seu usuário.
 
 Problemas em dependências (yt-dlp, ytmusicapi, mutagen, ffmpeg) devem ser reportados aos respectivos projetos; o Dependabot mantém as versões atualizadas aqui.

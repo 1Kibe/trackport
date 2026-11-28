@@ -370,7 +370,16 @@ def load_dotenv(path: str | Path = ".env") -> None:
         os.environ.setdefault(k.strip(), v.strip().strip("'\""))
 
 
+def utf8_console() -> None:
+    """No Windows, com a saída redirecionada (pipe/arquivo), o Python usa cp1252
+    e quebra em caracteres como ▶ e ✔. Força UTF-8 sem derrubar o programa."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main(argv=None) -> int:
+    utf8_console()
     ap = argparse.ArgumentParser(description="Baixa playlists do Spotify/Deezer/YouTube Music em MP3.")
     ap.add_argument("links", nargs="+", help="links de playlist, álbum ou faixa")
     ap.add_argument("-o", "--out", default="Downloads", help="pasta de saída (padrão: ./Downloads)")

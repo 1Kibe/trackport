@@ -38,6 +38,14 @@ o = p.ydl_opts(quiet=True)
 assert list(o["js_runtimes"]) == ["deno", "node", "bun"] and o["quiet"] is True
 print("js runtimes ok")
 
+# 3c) saída redirecionada não quebra com ▶/✔ (Windows usa cp1252 em pipe)
+import os
+env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+r = subprocess.run([sys.executable, "-c", "import playlist_dl as p; p.utf8_console(); print('▶ ✔ — ok')"],
+                   capture_output=True, env=env, cwd=Path(__file__).resolve().parent.parent)
+assert r.returncode == 0 and "▶ ✔ — ok" in r.stdout.decode("utf-8"), r.stderr
+print("console utf-8 ok")
+
 # 4) Escolha do resultado certo
 t = p.Track("Evidências",["Chitãozinho & Xororó"],duration=281)
 res = [

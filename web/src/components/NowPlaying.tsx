@@ -250,6 +250,18 @@ export function NowPlaying({ open, onClose, onMini, lyricsFirst = false }: { ope
                   <Icon name="pip" size={18} />
                 </button>
               )}
+              <button
+                type="button"
+                className="player-btn"
+                aria-label="Parar e fechar o player"
+                title="Parar e fechar o player"
+                onClick={() => {
+                  onClose();
+                  p.close();
+                }}
+              >
+                <Icon name="stop" size={17} />
+              </button>
             </div>
             <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" title="Fechar (Esc)" onClick={onClose}>
               <Icon name="close" size={18} />
@@ -257,7 +269,7 @@ export function NowPlaying({ open, onClose, onMini, lyricsFirst = false }: { ope
           </div>
           <QueuePanel open={queue} onClose={() => setQueue(false)} />
           <motion.section
-            className="np-card glass pane"
+            className={`np-card glass pane ${lyrics ? "has-lyrics" : ""}`}
             style={{ "--glow": glow } as React.CSSProperties}
             initial={{ opacity: 0, y: 16, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}

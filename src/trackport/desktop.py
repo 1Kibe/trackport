@@ -79,9 +79,22 @@ def _find_hwnd(title: str) -> int:
     return found.value or 0
 
 
+def _rgb(hex_color: str) -> int:
+    """#rrggbb para COLORREF do Windows (0x00bbggrr)."""
+    r, g, b = (int(hex_color[i : i + 2], 16) for i in (1, 3, 5))
+    return r | (g << 8) | (b << 16)
+
+
+# barra de título no tema: preta no escuro, branca no claro (cores do fundo e do texto do app)
+TITLE_BAR = {
+    "dark": {"caption": "#05061a", "text": "#f4f3f8"},
+    "light": {"caption": "#ffffff", "text": "#17131f"},
+}
+
+
 class Bridge:
-    """Funções que a página da janela pode chamar (window.pywebview.api). Só o mini player:
-    encolher a janela e deixá-la por cima das outras, e voltar ao tamanho de antes.
+    """Funções que a página da janela pode chamar (window.pywebview.api): o mini player (encolher a
+    janela e deixá-la por cima das outras, e voltar ao tamanho de antes) e a cor da barra de título.
 
     No Windows usa o SetWindowPos direto: o pywebview muda o "sempre por cima" a partir da thread
     da chamada, fora da thread da janela, e isso travava a interface."""
@@ -101,6 +114,28 @@ class Bridge:
             return False
         w.on_top = bool(on)
         w.resize(*(MINI_SIZE if on else (1280, 840)))
+        return True
+
+    def theme(self, name: str) -> bool:
+        """Pinta a barra de título como o tema da interface (Windows 10 e 11)."""
+        if sys.platform != "win32" or name not in TITLE_BAR:
+            return False
+        import ctypes
+        from ctypes import wintypes
+
+        hwnd = _find_hwnd("TrackPort")
+        if not hwnd:
+            return False
+        dwm = ctypes.windll.dwmapi
+
+        def put(attr: int, value: int) -> None:
+            v = wintypes.DWORD(value)
+            dwm.DwmSetWindowAttribute(wintypes.HWND(hwnd), attr, ctypes.byref(v), ctypes.sizeof(v))
+
+        colors = TITLE_BAR[name]
+        put(20, 1 if name == "dark" else 0)  # DWMWA_USE_IMMERSIVE_DARK_MODE: botões e borda
+        put(35, _rgb(colors["caption"]))  # DWMWA_CAPTION_COLOR (Windows 11)
+        put(36, _rgb(colors["text"]))  # DWMWA_TEXT_COLOR (Windows 11)
         return True
 
     def _mini_windows(self, on: bool) -> bool:

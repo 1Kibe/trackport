@@ -11,6 +11,7 @@ import { PlayerProvider } from "./player";
 import { SilkBackground } from "./silk/SilkBackground";
 import { sortedJobs, useJobs } from "./store";
 import { useTheme } from "./theme";
+import { syncWindowTheme } from "./desktop";
 import { ACTIVE_JOB, type Health, type Job, type Settings as SettingsData } from "./types";
 import { Downloads } from "./views/Downloads";
 import { Home } from "./views/Home";
@@ -26,6 +27,7 @@ function viewFromHash(): View {
 
 export function App() {
   const { theme, toggle } = useTheme();
+  useEffect(() => syncWindowTheme(theme), [theme]);
   const { jobs, connection } = useJobs();
   const [view, setView] = useState<View>(viewFromHash);
   const [selected, setSelected] = useState<string | null>(null);

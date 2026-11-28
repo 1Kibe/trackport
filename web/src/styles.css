@@ -2751,3 +2751,39 @@ button.lyrics-line:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ───────────── celular: player ───────────── */
+/* abas quebram linha em vez de rolar para o lado */
+.job-tabs {
+  flex-wrap: wrap;
+  overflow: visible;
+  padding-bottom: 0;
+}
+.job-tab {
+  white-space: nowrap;
+}
+.np-card {
+  flex-shrink: 0; /* a tela rola em vez de espremer o cartão */
+}
+@container (max-width: 520px) {
+  /* barra estreita: capa, título e controles; o resto fica em Tocando agora (toque na capa) */
+  .player-tools {
+    display: none;
+  }
+}
+@container job (max-width: 480px) {
+  .library-list .track-head {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .np-overlay {
+    justify-content: safe center;
+  }
+  .np-card.has-lyrics .np-art {
+    width: min(100%, 210px);
+  }
+  .np-card.has-lyrics .np-stage {
+    padding-top: 4px;
+  }
+}

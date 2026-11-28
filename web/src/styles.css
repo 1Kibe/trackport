@@ -621,8 +621,12 @@ h2 {
 .settings {
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 20px;
+}
+/* só os cartões de Configurações ficam centralizados (com largura máxima); nos Downloads, o
+   painel do job precisa ocupar a coluna inteira */
+.settings {
+  align-items: center;
 }
 .settings > .panel {
   width: 100%;

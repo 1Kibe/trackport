@@ -33,6 +33,11 @@ assert p.SPOTIFY_RE.search("https://open.spotify.com/intl-pt/playlist/37i9dQZF1D
 assert p.YT_RE.search("https://music.youtube.com/playlist?list=PLx")
 print("regex ok")
 
+# 3b) runtimes JS: deno primeiro, node/bun como alternativa
+o = p.ydl_opts(quiet=True)
+assert list(o["js_runtimes"]) == ["deno", "node", "bun"] and o["quiet"] is True
+print("js runtimes ok")
+
 # 4) Escolha do resultado certo
 t = p.Track("Evidências",["Chitãozinho & Xororó"],duration=281)
 res = [

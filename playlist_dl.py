@@ -32,6 +32,14 @@ import requests
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
                     "(KHTML, like Gecko) Chrome/130.0 Safari/537.36"}
 
+# O yt-dlp precisa de um runtime JS pro YouTube e, por padrão, só habilita o deno.
+# Habilitando os outros, ele usa o primeiro que achar no PATH (na ordem abaixo).
+JS_RUNTIMES = ("deno", "node", "bun")
+
+
+def ydl_opts(**extra) -> dict:
+    return {"js_runtimes": {rt: {} for rt in JS_RUNTIMES}, **extra}
+
 
 # ─────────────────────────── modelo ───────────────────────────
 
@@ -210,7 +218,7 @@ def from_deezer(kind: str, did: str) -> Collection:
 def from_youtube(url: str) -> Collection:
     """Playlists do YouTube/YouTube Music: o yt-dlp já lista sem baixar."""
     import yt_dlp
-    with yt_dlp.YoutubeDL({"quiet": True, "extract_flat": "in_playlist", "skip_download": True}) as ydl:
+    with yt_dlp.YoutubeDL(ydl_opts(quiet=True, extract_flat="in_playlist", skip_download=True)) as ydl:
         info = ydl.extract_info(url, download=False)
     entries = info.get("entries") or [info]
     tracks = []
@@ -330,13 +338,13 @@ def download(t: Track, outdir: Path, bitrate: str) -> tuple[str, str]:
     if not vid:
         return "não encontrado", name
     import yt_dlp
-    opts = {
-        "quiet": True, "no_warnings": True, "noprogress": True,
-        "format": "bestaudio/best",
-        "outtmpl": str(outdir / f"{name}.%(ext)s"),
-        "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3",
-                            "preferredquality": bitrate}],
-    }
+    opts = ydl_opts(
+        quiet=True, no_warnings=True, noprogress=True,
+        format="bestaudio/best",
+        outtmpl=str(outdir / f"{name}.%(ext)s"),
+        postprocessors=[{"key": "FFmpegExtractAudio", "preferredcodec": "mp3",
+                         "preferredquality": bitrate}],
+    )
     with yt_dlp.YoutubeDL(opts) as ydl:
         ydl.download([f"https://music.youtube.com/watch?v={vid}"])
     if not final.exists():

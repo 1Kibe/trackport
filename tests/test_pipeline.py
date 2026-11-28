@@ -112,3 +112,11 @@ def test_cancel_before_search(tmp_path: Path, monkeypatch):
 def test_not_found(tmp_path, monkeypatch):
     monkeypatch.setattr(matcher, "find_video", lambda t: None)
     assert downloader.download(Track("X", ["Y"]), tmp_path, "0") == (downloader.NOT_FOUND, "Y - X")
+
+
+def test_outtmpl_keeps_percent_literal(tmp_path: Path):
+    """Um título com % não pode virar campo de formatação do yt-dlp."""
+    out = tmp_path / "Top 100% Hits"
+    ydl = yt_dlp.YoutubeDL({"outtmpl": downloader.outtmpl(out, "DJ - 50% Off (%(title)s)")})
+    name = ydl.prepare_filename({"id": "x", "ext": "webm", "title": "IGNORAR"})
+    assert name == str(out / "DJ - 50% Off (%(title)s).webm")

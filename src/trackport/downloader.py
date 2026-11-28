@@ -29,6 +29,12 @@ def _noop(stage: str, fraction: float | None = None, speed: float | None = None)
     pass
 
 
+def outtmpl(outdir: Path, name: str) -> str:
+    """Modelo de nome do yt-dlp. `%` é código de formatação para ele, então o nome da
+    faixa e da pasta entram com `%` escapado e só a extensão fica como campo."""
+    return str(outdir / name).replace("%", "%%") + ".%(ext)s"
+
+
 def _cleanup_partials(outdir: Path, name: str) -> None:
     """Remove o que o yt-dlp deixou pela metade (o MP3 final só existe se terminou)."""
     for p in outdir.glob(f"{glob.escape(name)}.*"):
@@ -79,7 +85,7 @@ def download(
         no_warnings=True,
         noprogress=True,
         format="bestaudio/best",
-        outtmpl=str(outdir / f"{name}.%(ext)s"),
+        outtmpl=outtmpl(outdir, name),
         postprocessors=[{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": bitrate}],
         progress_hooks=[progress_hook],
         postprocessor_hooks=[postprocessor_hook],

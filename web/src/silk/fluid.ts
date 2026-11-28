@@ -1,10 +1,10 @@
-// Interação fluida, no modelo da do liquidGL mas bem mais fraca: o vidro perto do ponteiro
-// escorrega alguns pixels na direção do movimento e volta devagar, como um líquido viscoso.
-// Só a imagem dentro do vidro se mexe; a borda do painel fica onde está.
+// Interação fluida, no modelo da do liquidGL (com a força padrão dele, interactionStrength 0.5):
+// o vidro perto do ponteiro escorrega na direção do movimento e volta devagar, como um líquido
+// viscoso. Só a imagem dentro do vidro se mexe; a borda do painel fica onde está.
 import type { Scene } from "./scene";
 
-const MAX_PUSH = 6; // px de CSS, no máximo
-const PUSH_PER_SPEED = 6; // px por (px/ms) de velocidade do ponteiro
+const MAX_PUSH = 20; // px de CSS, no máximo
+const PUSH_PER_SPEED = 22; // px por (px/ms) de velocidade do ponteiro (45 × 0.5 no liquidGL)
 const VISCOSITY = 0.65;
 const FOLLOW_MS = 25 + VISCOSITY * 180; // quanto o centro demora para seguir o ponteiro
 const SETTLE_MS = 80 + VISCOSITY * 620; // quanto o vidro demora para assentar

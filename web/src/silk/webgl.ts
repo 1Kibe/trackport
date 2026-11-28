@@ -78,42 +78,40 @@ void main() {
     vec4 m = M[i];
     float di = paneSd(px, r, m.x);
     if (di < d) { d = di; rect = r; info = m; }
-    float ds = paneSd(px - vec2(0.0, 10.0), r, m.x);
-    shade = max(shade, m.y * exp(-max(ds, 0.0) / 20.0));
+    float ds = paneSd(px - vec2(0.0, 8.0), r, m.x);
+    shade = max(shade, m.y * exp(-max(ds, 0.0) / 16.0));
   }
   float coverage = (1.0 - smoothstep(-1.0, 1.0, d)) * info.y;
   vec3 bg = vec3(0.0);
-  if (coverage < 0.999) bg = silk(px, 5.0) * (1.0 - shade * mix(0.42, 0.16, L));
+  if (coverage < 0.999) bg = silk(px, 5.0) * (1.0 - shade * mix(0.28, 0.1, L));
   if (coverage <= 0.001) { gl_FragColor = vec4(bg, 1.0); return; }
 
   float e = max(-d, 0.0);
-  float bevel = clamp(min(rect.z, rect.w) * 0.14, 18.0, 44.0);
+  float bevel = clamp(min(rect.z, rect.w) * 0.12, 20.0, 36.0);
   float t = clamp(1.0 - e / bevel, 0.0, 1.0);
-  float profile = t * t;
+  float curve = t * t;
   vec2 g = vec2(paneSd(px + vec2(1.0, 0.0), rect, info.x) - paneSd(px - vec2(1.0, 0.0), rect, info.x),
                 paneSd(px + vec2(0.0, 1.0), rect, info.x) - paneSd(px - vec2(0.0, 1.0), rect, info.x));
   vec2 nrm = dot(g, g) > 1e-6 ? normalize(g) : vec2(0.0);
-  vec2 disp = nrm * (profile * 70.0 + pow(t, 6.0) * 80.0);
+  vec2 center = rect.xy + rect.zw * 0.5;
+  vec2 disp = nrm * curve * 44.0 + (center - px) * 0.03;
 
   vec3 glass;
-  if (t > 0.0) {
-    glass = vec3(silk(px + disp * 1.35, 3.0).r, silk(px + disp, 3.0).g, silk(px + disp * 0.65, 3.0).b);
+  if (curve > 0.01) {
+    vec2 ab = nrm * curve * 3.0;
+    glass = vec3(silk(px + disp + ab, 4.0).r, silk(px + disp, 4.0).g, silk(px + disp - ab, 4.0).b);
   } else {
-    glass = silk(px, 3.0);
+    glass = silk(px + disp, 4.0);
   }
-  float lum = dot(glass, vec3(0.299, 0.587, 0.114));
-  glass = mix(vec3(lum), glass, 1.25 + 0.75 * t);
-  glass *= 1.0 + mix(0.35, 0.08, L) * t;
-  vec4 tint = mix(vec4(0.02, 0.025, 0.08, 0.68), vec4(1.0, 1.0, 1.0, 0.5), L);
-  glass = mix(glass, tint.rgb, tint.a * (1.0 - 0.85 * smoothstep(0.0, 0.9, t)));
+  vec4 haze = mix(vec4(0.85, 0.88, 1.0, 0.06), vec4(1.0, 1.0, 1.0, 0.32), L);
+  glass = mix(glass, haze.rgb, haze.a) * mix(0.74, 1.0, L);
 
   vec2 lightDir = normalize(vec2(-0.55, -0.85));
   float facing = 0.5 + 0.5 * dot(nrm, lightDir);
-  float rim = exp(-e / 1.6);
+  float rim = exp(-e / 1.1);
   float sheen = 0.5 + 0.5 * sin(T * 0.25 + (px.x - px.y) * 0.006);
-  glass += vec3(rim * facing * mix(0.34, 0.5, L) * (0.75 + 0.25 * sheen));
-  glass += vec3(profile * pow(facing, 3.0) * mix(0.1, 0.16, L));
-  glass -= vec3(profile * max(nrm.y, 0.0) * mix(0.05, 0.025, L));
+  glass += vec3(rim * (0.1 + 0.34 * facing * facing + 0.12 * pow(1.0 - facing, 3.0)) * (0.8 + 0.2 * sheen));
+  glass += vec3(curve * mix(0.07, 0.1, L));
   gl_FragColor = vec4(mix(bg, glass, coverage), 1.0);
 }`;
 

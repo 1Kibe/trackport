@@ -102,54 +102,53 @@ fn pane_sd(px: vec2f, rect: vec4f, radius: f32) -> f32 {
       rect = r;
       info = m;
     }
-    let ds = pane_sd(px - vec2f(0.0, 10.0), r, m.x);
-    shade = max(shade, m.y * exp(-max(ds, 0.0) / 20.0));
+    let ds = pane_sd(px - vec2f(0.0, 8.0), r, m.x);
+    shade = max(shade, m.y * exp(-max(ds, 0.0) / 16.0));
   }
 
   let coverage = (1.0 - smoothstep(-1.0, 1.0, d)) * info.y;
   var bg = vec3f(0.0);
   if (coverage < 0.999) {
-    bg = silk(px, 5) * (1.0 - shade * mix(0.42, 0.16, l));
+    bg = silk(px, 5) * (1.0 - shade * mix(0.28, 0.1, l));
   }
   if (coverage <= 0.001) {
     return vec4f(bg, 1.0);
   }
 
-  // Aro chanfrado: como a borda grossa de um vidro, ele dobra a luz para fora e espreme no aro
-  // a seda que está ao lado do painel. Quanto mais perto da borda, maior o desvio.
+  // Vidro transparente: o painel mostra a seda que está atrás, um pouco fosca (uma oitava de
+  // ruído a menos). Na borda arredondada a luz entra torta: o aro mostra, espremida, a seda que
+  // fica logo ao lado do painel, e o miolo amplia de leve o que está atrás.
   let e = max(-d, 0.0);
-  let bevel = clamp(min(rect.z, rect.w) * 0.14, 18.0, 44.0);
+  let bevel = clamp(min(rect.z, rect.w) * 0.12, 20.0, 36.0);
   let t = clamp(1.0 - e / bevel, 0.0, 1.0);
-  let profile = t * t;
+  let curve = t * t;
   let g = vec2f(
     pane_sd(px + vec2f(1.0, 0.0), rect, info.x) - pane_sd(px - vec2f(1.0, 0.0), rect, info.x),
     pane_sd(px + vec2f(0.0, 1.0), rect, info.x) - pane_sd(px - vec2f(0.0, 1.0), rect, info.x),
   );
   let nrm = select(vec2f(0.0), normalize(g), dot(g, g) > 1e-6); // aponta para fora
-  let disp = nrm * (profile * 70.0 + pow(t, 6.0) * 80.0);
+  let center = rect.xy + rect.zw * 0.5;
+  let disp = nrm * curve * 44.0 + (center - px) * 0.03;
 
-  // aberração cromática: cada canal desvia diferente, o que abre um arco-íris no aro
   var glass: vec3f;
-  if (t > 0.0) {
-    glass = vec3f(silk(px + disp * 1.35, 3).r, silk(px + disp, 3).g, silk(px + disp * 0.65, 3).b);
+  if (curve > 0.01) {
+    let ab = nrm * curve * 3.0; // separação de cor discreta, só na curva
+    glass = vec3f(silk(px + disp + ab, 4).r, silk(px + disp, 4).g, silk(px + disp - ab, 4).b);
   } else {
-    glass = silk(px, 3);
+    glass = silk(px + disp, 4);
   }
-  let lum = dot(glass, vec3f(0.299, 0.587, 0.114));
-  glass = mix(vec3f(lum), glass, 1.25 + 0.75 * t); // aro mais saturado
-  glass *= 1.0 + mix(0.35, 0.08, l) * t; // e mais aceso
-  // miolo escuro (claro no tema claro); o aro fica quase sem tinta para mostrar a refração
-  let tint = mix(vec4f(0.02, 0.025, 0.08, 0.68), vec4f(1.0, 1.0, 1.0, 0.5), l);
-  glass = mix(glass, tint.rgb, tint.a * (1.0 - 0.85 * smoothstep(0.0, 0.9, t)));
+  // véu leitoso; no escuro o vidro também escurece um pouco para o texto continuar legível
+  let haze = mix(vec4f(0.85, 0.88, 1.0, 0.06), vec4f(1.0, 1.0, 1.0, 0.32), l);
+  glass = mix(glass, haze.rgb, haze.a) * mix(0.74, 1.0, l);
 
-  // luz vindo de cima à esquerda: brilho fino na borda e reflexo largo no chanfro
+  // luz vindo de cima à esquerda: fio de luz na borda (mais forte do lado da luz, com um
+  // reflexo menor do lado oposto) e um leve clarão onde a borda curva
   let light_dir = normalize(vec2f(-0.55, -0.85));
   let facing = 0.5 + 0.5 * dot(nrm, light_dir);
-  let rim = exp(-e / 1.6);
+  let rim = exp(-e / 1.1);
   let sheen = 0.5 + 0.5 * sin(params.time * 0.25 + (px.x - px.y) * 0.006);
-  glass += vec3f(rim * facing * mix(0.34, 0.5, l) * (0.75 + 0.25 * sheen));
-  glass += vec3f(profile * pow(facing, 3.0) * mix(0.1, 0.16, l));
-  glass -= vec3f(profile * max(nrm.y, 0.0) * mix(0.05, 0.025, l)); // borda de baixo um pouco mais escura
+  glass += vec3f(rim * (0.1 + 0.34 * facing * facing + 0.12 * pow(1.0 - facing, 3.0)) * (0.8 + 0.2 * sheen));
+  glass += vec3f(curve * mix(0.07, 0.1, l));
 
   return vec4f(mix(bg, glass, coverage), 1.0);
 }

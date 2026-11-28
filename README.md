@@ -137,11 +137,17 @@ As músicas ficam em `./musicas/<nome da playlist>/`.
 
 ## Spotify API (opcional)
 
-Sem credenciais, o Spotify é lido pela página pública de incorporação (embed), que traz até ~100 faixas e não informa o álbum. Com credenciais, a API oficial passa a ser usada automaticamente:
+Sem credenciais, o Spotify é lido pela página pública de incorporação (embed), que traz até 100 faixas e não informa o álbum. Com credenciais, a API oficial passa a ser usada automaticamente.
 
-1. Crie um app em <https://developer.spotify.com/dashboard>.
+**Pela interface (mais fácil):** abra **Configurações**, siga os três passos da seção Spotify e clique em **Salvar e conectar**. O TrackPort confere as credenciais com o Spotify antes de salvar. Para Músicas Curtidas e playlists privadas, clique em **Entrar com o Spotify** e autorize na aba que abrir.
+
+**Pelo terminal ou `.env`:**
+
+1. Crie um app em <https://developer.spotify.com/dashboard> (marque **Web API**).
 2. Cadastre a Redirect URI `http://127.0.0.1:8888/callback` (o Spotify não aceita `localhost`).
 3. Copie `.env.example` para `.env` e preencha.
+
+As credenciais salvas pela interface ficam em `~/.cache/trackport/spotify_app.json` (ou na pasta de `TRACKPORT_CACHE`), legível só pelo seu usuário, e valem mais que as do `.env`. A linha de comando também usa. Por segurança, a interface só aceita configurar o Spotify quando o TrackPort roda no próprio computador; com `--host 0.0.0.0`, use o `.env`.
 
 | Modo | Precisa de | Libera |
 |---|---|---|
@@ -219,7 +225,8 @@ Veja o [guia de contribuição](CONTRIBUTING.md) e o [histórico de mudanças](C
 - [x] Spotify via API oficial (playlists privadas, Curtidas, mais de 100 faixas)
 - [x] **Interface visual**: app web local, instalável como app (PWA) no Windows, macOS e Linux, que abre com um único comando
 - [x] Progresso por faixa em tempo real, pausar, continuar e cancelar pela interface
-- [ ] Login do Spotify e configurações editáveis pela interface
+- [x] Credenciais e login do Spotify pela interface
+- [ ] Pasta, formato e downloads em paralelo editáveis pela interface
 - [ ] Interface pelo Docker Compose (hoje a imagem roda a linha de comando)
 - [ ] Executáveis prontos para Windows, macOS e Linux, sem precisar instalar Python
 - [ ] Usar o ISRC para melhorar a escolha da faixa

@@ -14,6 +14,9 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Imagem Docker e `compose.yaml`.
 - Interface visual: `trackport` sem link sobe um servidor local em `127.0.0.1:8765` e abre o navegador. Importa o link, mostra o progresso de cada faixa em tempo real e permite pausar, continuar, cancelar e abrir a pasta. Tema claro e escuro, layout para celular e instalação como app (PWA).
 - Vidro líquido nos painéis da interface, com a lente do liquidGL (MIT): o miolo amplia o fundo, a borda refrata com separação de cores (no estilo da demo chromatic-aberration), o vidro é limpo, sem fosco, e painéis dentro de painéis (campo de link, cartão do menu, item ativo) refratam o vidro de fora. Perto do ponteiro, o vidro escorrega alguns pixels com o movimento e volta devagar (desligado com movimento reduzido). Desenhado no mesmo shader do fundo (WebGPU, com versão em WebGL). `?render=webgl` ou `?render=css` na URL força um modo.
+- Configuração da API do Spotify pela interface: passo a passo, Client ID e Client Secret conferidos com o Spotify antes de salvar e botão para entrar com a conta (Curtidas e playlists privadas). As credenciais ficam num arquivo do usuário e valem também na linha de comando.
+- Capas das faixas do Spotify aparecem na interface logo que a lista é lida, não só depois do download.
+- A interface aparece de uma vez quando o fundo com o vidro está pronto.
 - API local (FastAPI) com eventos em tempo real (SSE), usada pela interface.
 - Opções `--host`, `--port`, `--no-open` e `--allow-host` para a interface.
 - A interface é compilada sozinha na primeira execução a partir do código-fonte, se o Node.js estiver instalado; a imagem Docker e o pacote já vêm com ela pronta.
@@ -29,3 +32,4 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - O token do Spotify é criado já com permissão 600, sem intervalo em que outros usuários possam lê-lo.
 - A API local só aceita os nomes de host esperados (contra DNS rebinding) e recusa escrita vinda de outra origem; na rede, exige `--allow-host`.
 - Só são aceitos links do Spotify, Deezer e YouTube, e cada redirecionamento de link curto é conferido.
+- As credenciais do Spotify salvas pela interface ficam com permissão 600 e nunca voltam pela API; gravar credenciais e entrar com a conta só funciona com o TrackPort no próprio computador. No servidor, uma sessão expirada vira aviso em vez de abrir o login e travar.

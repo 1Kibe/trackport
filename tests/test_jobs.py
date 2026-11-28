@@ -122,6 +122,7 @@ def test_cancel_then_remove(tmp_path):
     assert m.wait(job.id, 5)
     snap = m.snapshot(job.id)
     assert snap["status"] == "cancelled" and set(statuses(m, job.id)) == {"cancelled"}
+    assert snap["summary"]["progress"] == 0.0  # nada foi baixado: cancelado não conta como avanço
     assert not m.cancel(job.id)
     assert m.remove(job.id) and m.snapshot(job.id) is None
     assert events[-1] == ("removed", {"id": job.id})

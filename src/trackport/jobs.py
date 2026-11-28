@@ -104,7 +104,8 @@ class Job:
             "cancelled": counts[CANCELLED],
             "active": sum(counts[s] for s in ACTIVE),
             "queued": counts[QUEUED],
-            "progress": (finished + partial) / total if total else 0.0,
+            # faixas canceladas não contam como avanço: um job cancelado mostra quanto foi baixado
+            "progress": (finished - counts[CANCELLED] + partial) / total if total else 0.0,
             "elapsed": elapsed,
             "eta": eta,
             "speed": sum(t.speed or 0 for t in self.tracks if t.status == DOWNLOADING),

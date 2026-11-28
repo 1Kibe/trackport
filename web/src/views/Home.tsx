@@ -28,7 +28,7 @@ interface Props {
 export function Home({ jobs, onCreated, onOpen }: Props) {
   return (
     <div className="home">
-      <section className="hero glass">
+      <section className="hero glass pane">
         <h1>
           Cole um link.
           <br />

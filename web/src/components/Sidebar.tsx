@@ -24,7 +24,7 @@ interface Props {
 export function Sidebar({ view, onNavigate, activeCount, health, settings }: Props) {
   const missing = health && (!health.dependencies.ffmpeg || !health.dependencies.js_runtime);
   return (
-    <aside className="sidebar glass" aria-label="Navegação">
+    <aside className="sidebar glass pane" aria-label="Navegação">
       <div className="brand">
         <Logo />
         <span className="brand-name">TrackPort</span>

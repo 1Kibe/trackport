@@ -30,7 +30,7 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
     return (
       <div className="downloads-empty">
         <LinkForm onCreated={onCreated} />
-        <div className="empty glass">
+        <div className="empty glass pane">
           <Icon name="download" size={28} className="faint" />
           <p className="muted">Nenhum download nesta sessão. Cole um link acima para começar.</p>
         </div>
@@ -64,7 +64,7 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
       )}
 
       <div className="downloads-grid">
-        <section className="panel glass job" aria-labelledby="job-title">
+        <section className="panel glass pane job" aria-labelledby="job-title">
           <header className="job-header">
             <div className="job-art" aria-hidden="true">
               {[0, 1, 2, 3].map((i) =>

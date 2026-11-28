@@ -14,6 +14,7 @@
   --fallback: linear-gradient(160deg, #03041a 0%, #10145a 45%, #4a2380 72%, #ebb338 100%);
   --glass: rgba(10, 12, 34, 0.66);
   --glass-2: rgba(255, 255, 255, 0.08);
+  --veil: rgba(10, 12, 34, 0.1);
   --line: rgba(255, 255, 255, 0.12);
   --line-2: rgba(255, 255, 255, 0.2);
   --hi: rgba(255, 255, 255, 0.14);
@@ -33,6 +34,7 @@
   --fallback: linear-gradient(160deg, #bdc4f7 0%, #d9cffc 40%, #ece0f2 70%, #ffe9a3 100%);
   --glass: rgba(255, 255, 255, 0.5);
   --glass-2: rgba(255, 255, 255, 0.75);
+  --veil: rgba(255, 255, 255, 0.12);
   --line: rgba(255, 255, 255, 0.85);
   --line-2: rgba(40, 20, 70, 0.14);
   --hi: rgba(255, 255, 255, 1);
@@ -217,6 +219,15 @@ h2 {
     background-color 0.5s,
     border-color 0.5s,
     color 0.5s;
+}
+/* Vidro líquido dos painéis grandes, desenhado pelo shader do fundo (silk.wgsl): refração na
+   borda, fosco, brilho e sombra vêm do canvas, e o elemento fica só com a borda e um véu leve.
+   Sem WebGPU nem WebGL, o atributo não aparece e vale o vidro do CSS acima. */
+:root[data-glass="gpu"] .pane {
+  background: var(--veil);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: inset 0 1px 0 var(--hi);
 }
 ::view-transition-old(root),
 ::view-transition-new(root) {

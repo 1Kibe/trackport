@@ -23,7 +23,7 @@ function Ok({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
 export function Settings({ health, settings }: { health: Health | null; settings: SettingsData | null }) {
   return (
     <div className="settings">
-      <section className="panel glass">
+      <section className="panel glass pane">
         <h1>Configurações</h1>
         <p className="muted small">
           Estas opções vêm do comando que iniciou o TrackPort. Para mudar, reinicie com <code>-o pasta</code>,{" "}
@@ -38,7 +38,7 @@ export function Settings({ health, settings }: { health: Health | null; settings
         )}
       </section>
 
-      <section className="panel glass">
+      <section className="panel glass pane">
         <h2>Spotify</h2>
         {settings && (
           <div className="kv-list">
@@ -58,7 +58,7 @@ export function Settings({ health, settings }: { health: Health | null; settings
         </p>
       </section>
 
-      <section className="panel glass">
+      <section className="panel glass pane">
         <h2>Sistema</h2>
         {health && (
           <div className="kv-list">

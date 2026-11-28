@@ -35,7 +35,7 @@ export function ProgressPanel({ job, health, settings }: { job: Job; health: Hea
 
   return (
     <aside className="side-panels" aria-label="Progresso geral">
-      <section className="panel glass">
+      <section className="panel glass pane">
         <h2 className="eyebrow">Progresso</h2>
         <div className="ring">
           <svg viewBox="0 0 128 128" role="img" aria-label={`${percent(s.progress)} concluído`}>
@@ -68,7 +68,7 @@ export function ProgressPanel({ job, health, settings }: { job: Job; health: Hea
         </dl>
       </section>
 
-      <section className="panel glass compact">
+      <section className="panel glass pane compact">
         <div className="kv">
           <span className="muted">Formato</span>
           <span className="mono">{settings ? quality(settings.bitrate) : "—"}</span>

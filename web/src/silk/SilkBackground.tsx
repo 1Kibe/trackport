@@ -1,19 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import type { Theme } from "../theme";
-import { createWebGLRenderer, type Renderer } from "./webgl";
+import { collectPanes, createScene, type Renderer, resetPaneCache } from "./scene";
+import { createWebGLRenderer } from "./webgl";
 
 const FPS = 30;
 const SCALE = 0.5; // resolução reduzida: o fundo é suave e fica barato
+const LIGHT_EASE_MS = 260; // troca de tema: a seda acompanha a revelação em círculo
 
 type Mode = "webgpu" | "webgl" | "css";
 
+/** `?render=webgl` ou `?render=css` força um modo (útil para testar ou se a GPU der problema). */
+function initialMode(): Mode {
+  const forced = new URLSearchParams(location.search).get("render");
+  if (forced === "webgl" || forced === "css") return forced;
+  return "gpu" in navigator ? "webgpu" : "webgl";
+}
+
 /**
- * Seda em movimento lento atrás da interface. Tenta vgpu (WebGPU), cai para WebGL e, sem
- * nenhum dos dois, fica o degradê do CSS. Com movimento reduzido, desenha um quadro parado.
+ * Seda em movimento lento atrás da interface, com o vidro líquido dos painéis (`.pane`)
+ * desenhado no mesmo shader. Tenta vgpu (WebGPU), cai para WebGL e, sem nenhum dos dois,
+ * ficam o degradê e o vidro do CSS. Com movimento reduzido, a seda fica parada e só
+ * redesenha quando um painel se move ou o tema muda.
  * Cada modo usa um canvas próprio: um canvas que pegou contexto WebGPU não aceita WebGL.
  */
 export function SilkBackground({ theme }: { theme: Theme }) {
-  const [mode, setMode] = useState<Mode>("gpu" in navigator ? "webgpu" : "webgl");
+  const [mode, setMode] = useState<Mode>(initialMode);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lightTarget = useRef(theme === "light" ? 1 : 0);
 
@@ -24,38 +35,63 @@ export function SilkBackground({ theme }: { theme: Theme }) {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || mode === "css") return;
+    const root = document.documentElement;
+    const scene = createScene();
+    scene.light = lightTarget.current;
     let renderer: Renderer | null = null;
     let raf = 0;
+    let glassTimer = 0;
     let stopped = false;
-    let light = lightTarget.current;
+    let dirty = true;
     let last = -Infinity;
-    const start = performance.now() - 45_000; // começa num ponto já "dobrado" da seda
+    let prev = performance.now();
+    const start = prev - 45_000; // começa num ponto já "dobrado" da seda
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
     const fit = () => {
-      if (mode !== "webgl") return;
-      renderer?.resize(
-        Math.max(1, Math.round(canvas.clientWidth * SCALE)),
-        Math.max(1, Math.round(canvas.clientHeight * SCALE)),
-      );
+      scene.width = Math.max(1, canvas.clientWidth);
+      scene.height = Math.max(1, canvas.clientHeight);
+      if (mode === "webgl") {
+        renderer?.resize(Math.max(1, Math.round(scene.width * SCALE)), Math.max(1, Math.round(scene.height * SCALE)));
+      }
+      dirty = true;
+    };
+    const onResize = () => {
+      resetPaneCache();
+      dirty = true;
     };
 
     const fail = () => {
       stopped = true;
       cancelAnimationFrame(raf);
+      clearTimeout(glassTimer);
+      delete root.dataset.glass;
       renderer?.dispose();
       renderer = null;
       setMode(mode === "webgpu" ? "webgl" : "css");
     };
 
+    // Lê os painéis a cada quadro para o vidro acompanhar rolagem e animações; a seda em si
+    // só avança a 30 fps.
     const frame = (now: number) => {
       if (stopped) return;
       raf = requestAnimationFrame(frame);
-      if (document.hidden || now - last < 1000 / FPS) return;
-      last = now;
-      light += (lightTarget.current - light) * 0.12;
+      const dt = now - prev;
+      prev = now;
+      if (document.hidden) return;
+      const moved = collectPanes(scene);
+      const target = lightTarget.current;
+      const fading = Math.abs(target - scene.light) > 0.001;
+      if (fading) scene.light += (target - scene.light) * (1 - Math.exp(-dt / LIGHT_EASE_MS));
+      else scene.light = target;
+      const still = motion.matches;
+      const tick = !still && now - last >= 1000 / FPS;
+      if (!tick && !moved && !fading && !dirty) return;
+      if (tick) last = now;
+      dirty = false;
+      scene.time = still ? 45 : (now - start) / 1000;
       try {
-        renderer?.draw(motion.matches ? 45 : (now - start) / 1000, light);
+        renderer?.draw(scene);
       } catch {
         fail();
       }
@@ -74,17 +110,25 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       }
       if (stopped) return renderer?.dispose();
       if (!renderer) return fail();
-      canvas.dataset.ready = "true";
       fit();
+      canvas.dataset.ready = "true";
+      // o vidro do CSS só sai depois que o canvas terminou de aparecer
+      glassTimer = window.setTimeout(() => (root.dataset.glass = "gpu"), motion.matches ? 250 : 1250);
       raf = requestAnimationFrame(frame);
     })();
 
     const observer = new ResizeObserver(fit);
     observer.observe(canvas);
+    window.addEventListener("resize", onResize);
+    motion.addEventListener("change", onResize);
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
+      clearTimeout(glassTimer);
+      delete root.dataset.glass;
       observer.disconnect();
+      window.removeEventListener("resize", onResize);
+      motion.removeEventListener("change", onResize);
       renderer?.dispose();
     };
   }, [mode]);

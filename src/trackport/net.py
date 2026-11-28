@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from urllib.parse import urljoin
+
 import requests
 
 UA = {
@@ -17,6 +20,15 @@ def get(url: str, **kw) -> requests.Response:
     return r
 
 
-def final_url(url: str) -> str:
-    """Segue redirecionamentos (links curtos) e devolve a URL final."""
-    return requests.head(url, headers=UA, allow_redirects=True, timeout=TIMEOUT).url
+def final_url(url: str, allowed: Callable[[str], bool] = lambda u: True, max_hops: int = 5) -> str:
+    """Segue redirecionamentos (links curtos) um a um e devolve a URL final.
+    Cada endereço visitado precisa passar por `allowed`; senão, levanta ValueError."""
+    for _ in range(max_hops + 1):
+        if not allowed(url):
+            raise ValueError(f"Redirecionamento para endereço não permitido: {url}")
+        r = requests.head(url, headers=UA, allow_redirects=False, timeout=TIMEOUT)
+        location = r.headers.get("location")
+        if not r.is_redirect or not location:
+            return url
+        url = urljoin(url, location)
+    raise ValueError("Redirecionamentos demais")

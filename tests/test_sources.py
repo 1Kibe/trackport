@@ -143,3 +143,72 @@ def test_liked_regex(link):
 def test_unknown_link(no_network):
     with pytest.raises(ValueError, match="não reconhecido"):
         resolve("https://example.com/playlist/1")
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "http://10.0.0.5:8080/x?link.deezer.com/",
+        "https://evil.example/?youtu.be/abc",
+        "https://open.spotify.com.evil.example/playlist/x",
+        "https://user:pass@open.spotify.com/playlist/x",
+        "https://open.spotify.com:8443/playlist/x",
+        "file:///etc/passwd",
+        "ftp://www.deezer.com/playlist/1",
+        "javascript:alert(1)",
+    ],
+)
+def test_rejects_links_outside_allowlist(link, no_network):
+    with pytest.raises(ValueError, match="não reconhecido"):
+        resolve(link)
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "liked",
+        "https://open.spotify.com/playlist/x",
+        "https://www.deezer.com/br/playlist/1",
+        "https://music.youtube.com/playlist?list=PLx",
+        "https://youtu.be/abc",
+    ],
+)
+def test_accepts_known_links(link):
+    from trackport.sources import validate_link
+
+    assert validate_link(f"  {link} ") == link
+
+
+class Head:
+    def __init__(self, location=None):
+        self.headers = {"location": location} if location else {}
+        self.is_redirect = bool(location)
+
+
+def test_deezer_short_link_follows_allowed_redirects(monkeypatch, fake_get):
+    hops = {
+        "https://link.deezer.com/s/abc": Head("https://www.deezer.com/track/42?utm=1"),
+        "https://www.deezer.com/track/42?utm=1": Head(),
+    }
+    monkeypatch.setattr("trackport.net.requests.head", lambda url, **kw: hops[url])
+    fake_get(
+        {
+            "https://api.deezer.com/track/42": FakeResponse(
+                {"title": "Som", "duration": 60, "artist": {"name": "X"}}
+            )
+        }
+    )
+    assert resolve("https://link.deezer.com/s/abc").tracks[0].title == "Som"
+
+
+def test_deezer_short_link_redirect_to_internal_host_is_blocked(monkeypatch):
+    seen = []
+
+    def head(url, **kw):
+        seen.append(url)
+        return Head("http://192.168.0.1/admin")
+
+    monkeypatch.setattr("trackport.net.requests.head", head)
+    with pytest.raises(ValueError, match="não permitido"):
+        resolve("https://link.deezer.com/s/abc")
+    assert seen == ["https://link.deezer.com/s/abc"]  # nunca chegou a acessar o endereço interno

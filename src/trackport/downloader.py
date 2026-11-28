@@ -42,6 +42,11 @@ def _cleanup_partials(outdir: Path, name: str) -> None:
             p.unlink(missing_ok=True)
 
 
+def file_name(t: Track) -> str:
+    """Nome do MP3 de uma faixa, sem extensão."""
+    return safe_name(f"{t.artist} - {t.title}")
+
+
 def download(
     t: Track,
     outdir: Path,
@@ -53,7 +58,7 @@ def download(
     ficar verdadeiro no meio do caminho."""
     notify = on_progress or _noop
     cancelled = should_cancel or (lambda: False)
-    name = safe_name(f"{t.artist} - {t.title}")
+    name = file_name(t)
     final = outdir / f"{name}.mp3"
     if final.exists():
         return SKIPPED, name

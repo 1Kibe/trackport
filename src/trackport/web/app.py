@@ -16,19 +16,23 @@ import contextlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 from urllib.parse import urlparse
 
 import requests
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from trackport import __version__, ytdlp
+from trackport import __version__, library, ytdlp
+from trackport import folders as fold
+from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
 from trackport.models import Collection
 from trackport.sources import resolve
@@ -50,6 +54,14 @@ KEEPALIVE_SECONDS = 15
 
 class LinkIn(BaseModel):
     link: str = Field(min_length=1, max_length=2048)
+
+
+class OutputDirIn(BaseModel):
+    path: str | None = Field(default=None, max_length=1024)  # None: volta para Músicas/TrackPort
+
+
+class FolderIn(BaseModel):
+    playlist: str | None = Field(default=None, max_length=255)  # None: "Todas as músicas"
 
 
 class SpotifyCredentialsIn(BaseModel):
@@ -101,6 +113,8 @@ def create_app(
     static_dir: Path | None = STATIC_DIR,
     resolver=resolve,
     spotify: SpotifySettings | None = None,
+    folders: FolderSettings | None = None,
+    out_locked: bool = False,
 ) -> FastAPI:
     app = FastAPI(title="TrackPort", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.manager = manager
@@ -130,15 +144,92 @@ def create_app(
     def health() -> dict:
         return {"status": "ok", "version": __version__, "local": local, "dependencies": dependencies()}
 
+    def require_local(request: Request) -> None:
+        """Ações que mexem em pastas, abrem janelas ou guardam credenciais só valem com o TrackPort
+        neste computador e sem ninguém de fora no caminho (proxy reverso: cabeçalhos X-Forwarded-*)."""
+        if not local or any(h in request.headers for h in FORWARDED_HEADERS):
+            raise HTTPException(403, "disponível só quando o TrackPort roda neste computador")
+
+    index = library.LibraryIndex()
+    picking = threading.Lock()
+
     @app.get("/api/settings")
     def settings() -> dict:
         api = manager.spotify_api
+        root = Path(manager.out_root).resolve()
         return {
-            "output_dir": str(manager.out_root.resolve()),
+            "output_dir": str(root),
+            "output_locked": out_locked,
+            "output_editable": local and folders is not None and not out_locked,
+            "default_output_dir": str(fold.default_output_dir()),
+            "all_songs_dir": str(library.all_songs_dir(root)),
+            "can_pick_folder": local and folders is not None and not out_locked and fold.can_pick_folder(),
             "bitrate": manager.bitrate,
             "workers": manager.workers,
             "spotify": {"api": bool(api), "user_login": bool(api and api.user_auth)},
         }
+
+    @app.put("/api/settings/output-dir")
+    def set_output_dir(body: OutputDirIn, request: Request) -> dict:
+        require_local(request)
+        if folders is None or out_locked:
+            raise HTTPException(
+                409, "a pasta foi definida pelo comando (-o); reinicie sem ele para mudar aqui"
+            )
+        try:
+            path = fold.check_output_dir(body.path) if body.path else fold.default_output_dir()
+            if not body.path:
+                path.mkdir(parents=True, exist_ok=True)
+        except (ValueError, OSError) as e:
+            raise HTTPException(400, str(e)) from None
+        manager.out_root = path
+        folders.save(path if body.path else None)
+        threading.Thread(target=library.sync, args=(path,), name="library-sync", daemon=True).start()
+        data = settings()
+        manager.publish("settings", data)
+        return data
+
+    @app.post("/api/settings/pick-folder")
+    def pick_output_dir(request: Request) -> dict:
+        """Abre o seletor de pastas do sistema neste computador e devolve a escolha (sem salvar)."""
+        require_local(request)
+        if folders is None or out_locked or not fold.can_pick_folder():
+            raise HTTPException(501, "seletor de pastas indisponível: digite o caminho")
+        if not picking.acquire(blocking=False):
+            raise HTTPException(409, "o seletor de pastas já está aberto")
+        try:
+            return {"path": fold.pick_folder(Path(manager.out_root))}
+        except Exception as e:  # noqa: BLE001 — sem Tk/zenity/osascript: o usuário digita o caminho
+            raise HTTPException(501, f"seletor de pastas indisponível: {e.__class__.__name__}") from None
+        finally:
+            picking.release()
+
+    # ───────────── biblioteca ─────────────
+
+    @app.get("/api/library")
+    def get_library() -> dict:
+        return index.scan(Path(manager.out_root))
+
+    @app.get("/api/library/cover/{song_id}")
+    def library_cover(song_id: str) -> Response:
+        if not re.fullmatch(r"[0-9a-f]{16}", song_id):
+            raise HTTPException(404, "capa não encontrada")
+        found = index.cover(song_id)
+        if not found:
+            raise HTTPException(404, "capa não encontrada")
+        data, mime = found
+        if mime not in ("image/jpeg", "image/png", "image/webp", "image/gif"):
+            mime = "image/jpeg"
+        return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=86400"})
+
+    @app.post("/api/library/open")
+    def open_library_folder(body: FolderIn, request: Request) -> dict:
+        require_local(request)
+        folder = index.folder(Path(manager.out_root), body.playlist)
+        if not folder or not folder.is_dir():
+            raise HTTPException(404, "pasta não encontrada")
+        _open_folder(folder.resolve())
+        return {"ok": True}
 
     @app.post("/api/resolve")
     def preview(body: LinkIn) -> dict:
@@ -211,8 +302,8 @@ def create_app(
     def spotify_settings(request: Request | None = None) -> SpotifySettings:
         if spotify is None:
             raise HTTPException(503, "configuração do Spotify desligada (--no-spotify-api)")
-        if request is not None and (not local or any(h in request.headers for h in FORWARDED_HEADERS)):
-            raise HTTPException(403, "disponível só quando o TrackPort roda neste computador")
+        if request is not None:
+            require_local(request)
         return spotify
 
     def spotify_changed() -> None:

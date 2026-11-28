@@ -17,14 +17,14 @@ import concurrent.futures as cf
 import shutil
 import sys
 import time
-from pathlib import Path
 
 import requests
 
-from trackport import __version__, downloader
+from trackport import __version__, downloader, library
 from trackport.downloader import download
+from trackport.folders import FolderSettings, resolve_output
 from trackport.sources import resolve
-from trackport.utils import load_dotenv, safe_name, utf8_console
+from trackport.utils import load_dotenv, utf8_console
 
 LABELS = {
     downloader.OK: "ok",
@@ -42,7 +42,12 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "links", nargs="*", help="links de playlist, álbum ou faixa (sem link: abre a interface no navegador)"
     )
-    ap.add_argument("-o", "--out", default="Downloads", help="pasta de saída (padrão: ./Downloads)")
+    ap.add_argument(
+        "-o",
+        "--out",
+        default=None,
+        help="pasta das músicas (padrão: Músicas/TrackPort, ou a escolhida na interface)",
+    )
     ap.add_argument("-j", "--jobs", type=int, default=4, help="downloads em paralelo (padrão: 4)")
     ap.add_argument(
         "--bitrate",
@@ -95,6 +100,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
     load_dotenv()
+    folders = FolderSettings()
+    out, out_locked = resolve_output(args.out, folders)
     from trackport.spotify_settings import SpotifySettings
 
     spotify = None if args.no_spotify_api else SpotifySettings()
@@ -126,7 +133,9 @@ def main(argv: list[str] | None = None) -> int:
         from trackport.web.server import serve
 
         return serve(
-            out=Path(args.out),
+            out=out,
+            out_locked=out_locked,
+            folders=folders,
             host=args.host,
             port=args.port,
             open_browser=not args.no_open,
@@ -154,21 +163,28 @@ def main(argv: list[str] | None = None) -> int:
             for i, t in enumerate(col.tracks, 1):
                 print(f"  {i:3}. {t.artist} - {t.title} ({t.duration}s)")
             continue
-        outdir = Path(args.out) / safe_name(col.name)
+        outdir = library.playlist_dir(out, col.name)
         outdir.mkdir(parents=True, exist_ok=True)
         stats: dict[str, int] = {}
+        saved: dict[int, str] = {}  # índice da faixa → nome do arquivo, para a lista .m3u8 em ordem
         t0 = time.time()
         with cf.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-            futs = {pool.submit(download, t, outdir, args.bitrate): t for t in col.tracks}
+            futs = {
+                pool.submit(library.fetch, download, t, out, outdir, args.bitrate): i
+                for i, t in enumerate(col.tracks)
+            }
             for n, f in enumerate(cf.as_completed(futs), 1):
                 try:
                     result, name = f.result()
                     status = LABELS.get(result, result)
+                    if result in (downloader.OK, downloader.SKIPPED):
+                        saved[futs[f]] = name
                 except Exception as e:  # noqa: BLE001 — uma faixa com erro não derruba a playlist
-                    status, name = f"erro: {e.__class__.__name__}", futs[f].title
+                    status, name = f"erro: {e.__class__.__name__}", col.tracks[futs[f]].title
                 key = status.split(":")[0]
                 stats[key] = stats.get(key, 0) + 1
                 print(f"  [{n}/{len(futs)}] {status:14} {name}")
+        library.write_playlist(outdir, [saved[i] for i in sorted(saved)])
         print(f"  ✔ {stats} em {time.time() - t0:.0f}s → {outdir}")
     return rc
 

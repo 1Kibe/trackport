@@ -59,6 +59,8 @@ def allowed_hosts_for(host: str, extra: list[str]) -> list[str]:
 def serve(
     *,
     out: Path,
+    out_locked: bool = False,
+    folders=None,
     host: str = "127.0.0.1",
     port: int = 8765,
     open_browser: bool = True,
@@ -85,7 +87,13 @@ def serve(
         print("  Interface não compilada: instale o Node.js 20+ ou rode `npm ci && npm run build` em web/.")
     port = pick_port(host, port)
     manager = JobManager(out, bitrate=bitrate, workers=workers, spotify_api=spotify_api)
-    app = create_app(manager, allowed_hosts=hosts, local=local, spotify=spotify)
+    app = create_app(
+        manager, allowed_hosts=hosts, local=local, spotify=spotify, folders=folders, out_locked=out_locked
+    )
+    from trackport import library
+
+    # pastas de playlist de antes da biblioteca: as faixas ganham link em "Todas as músicas"
+    threading.Thread(target=library.sync, args=(out,), name="library-sync", daemon=True).start()
 
     shown = "127.0.0.1" if is_loopback(host) else host
     url = f"http://{shown}:{port}"

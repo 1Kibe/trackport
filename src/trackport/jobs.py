@@ -18,10 +18,9 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from trackport import downloader
+from trackport import downloader, library
 from trackport.models import Collection, Track
 from trackport.sources import resolve, spotify
-from trackport.utils import safe_name
 
 # Estado de uma faixa
 QUEUED, SEARCHING, DOWNLOADING, CONVERTING, TAGGING = (
@@ -288,7 +287,8 @@ class JobManager:
                 job.status, job.error, job.finished_at = FAILED, str(e) or e.__class__.__name__, time.time()
             self._emit_job(job)
             return
-        outdir = self.out_root / safe_name(col.name)
+        root = Path(self.out_root)  # a pasta pode mudar pela interface; o job segue na de quando começou
+        outdir = library.playlist_dir(root, col.name)
         with self._lock:
             job.name = col.name
             job.outdir = str(outdir)
@@ -306,6 +306,7 @@ class JobManager:
         if not ctrl.cancelled:
             try:
                 outdir.mkdir(parents=True, exist_ok=True)
+                library.all_songs_dir(root).mkdir(parents=True, exist_ok=True)
             except OSError as e:
                 with self._lock:
                     for state in job.tracks:
@@ -316,7 +317,8 @@ class JobManager:
                 return
             with cf.ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix=f"dl-{job.id}") as pool:
                 futures = [
-                    pool.submit(self._run_track, job, ctrl, t, i, outdir) for i, t in enumerate(col.tracks)
+                    pool.submit(self._run_track, job, ctrl, t, i, outdir, root)
+                    for i, t in enumerate(col.tracks)
                 ]
                 cf.wait(futures)
         with self._lock:
@@ -325,6 +327,9 @@ class JobManager:
                     state.status = CANCELLED
             job.status = CANCELLED if ctrl.cancelled else DONE
             job.finished_at = time.time()
+            names = [Path(s.file).stem for s in job.tracks if s.file]
+        with contextlib.suppress(OSError):  # a lista em ordem é um extra: sem ela, os MP3 continuam lá
+            library.write_playlist(outdir, names)
         self._emit_job(job, tracks=True)
 
     def _fill_covers(self, job: Job, ctrl: _Control, tracks: list[Track]) -> None:
@@ -351,7 +356,9 @@ class JobManager:
                 setattr(state, k, v)
         self._emit_track(job, state)
 
-    def _run_track(self, job: Job, ctrl: _Control, track: Track, index: int, outdir: Path) -> None:
+    def _run_track(
+        self, job: Job, ctrl: _Control, track: Track, index: int, outdir: Path, root: Path
+    ) -> None:
         state = job.tracks[index]
         last_emit = [0.0]
 
@@ -372,8 +379,14 @@ class JobManager:
                 self._set(job, state, status=CANCELLED, progress=0.0, speed=None)
                 return
             try:
-                result, name = self._download(
-                    track, outdir, self.bitrate, on_progress=on_progress, should_cancel=ctrl.interrupted
+                result, name = library.fetch(
+                    self._download,
+                    track,
+                    root,
+                    outdir,
+                    self.bitrate,
+                    on_progress=on_progress,
+                    should_cancel=ctrl.interrupted,
                 )
             except downloader.Cancelled:
                 if ctrl.cancelled:

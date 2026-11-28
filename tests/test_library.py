@@ -1,0 +1,255 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from mutagen.id3 import APIC, ID3, TIT2, TPE1
+
+from test_jobs import collection, fake_download
+from trackport import downloader, folders, library
+from trackport.jobs import JobManager
+from trackport.models import Track
+from trackport.web import app as web
+
+SAME_ORIGIN = {"origin": "http://testserver"}
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+
+
+def mp3(path: Path, title: str, artist: str, cover: bool = False) -> Path:
+    """MP3 de mentira, só com as tags ID3 (o leitor tolera áudio inválido)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"")
+    tags = ID3()
+    tags.add(TIT2(encoding=3, text=title))
+    tags.add(TPE1(encoding=3, text=artist))
+    if cover:
+        tags.add(APIC(encoding=3, mime="image/png", type=3, desc="Cover", data=PNG))
+    tags.save(path)
+    return path
+
+
+def counting_download():
+    calls = []
+
+    def download(t, outdir, bitrate, on_progress=None, should_cancel=None):
+        name = downloader.file_name(t)
+        calls.append(name)
+        if (outdir / f"{name}.mp3").exists():
+            return downloader.SKIPPED, name
+        mp3(outdir / f"{name}.mp3", t.title, t.artist)
+        return downloader.OK, name
+
+    return download, calls
+
+
+# ───────────── layout ─────────────
+
+
+def test_playlist_dir_never_clashes_with_all_songs(tmp_path):
+    assert library.playlist_dir(tmp_path, "Rock: Anos 80") == tmp_path / "Rock_ Anos 80"
+    assert library.playlist_dir(tmp_path, "todas as músicas").name == "todas as músicas (playlist)"
+
+
+def test_place_links_without_copying(tmp_path):
+    src = mp3(tmp_path / "lib" / "A - B.mp3", "B", "A")
+    dest = library.place(src, tmp_path / "pl")
+    assert dest.read_bytes() == src.read_bytes()
+    assert src.stat().st_nlink == 2  # link físico: o mesmo arquivo nas duas pastas
+    assert library.place(src, tmp_path / "pl") == dest  # já existe: não mexe
+
+
+def test_place_copies_when_link_fails(tmp_path, monkeypatch):
+    src = mp3(tmp_path / "lib" / "A - B.mp3", "B", "A")
+
+    def no_link(a, b):
+        raise OSError("outro disco")
+
+    monkeypatch.setattr(library.os, "link", no_link)
+    dest = library.place(src, tmp_path / "pl")
+    assert dest.read_bytes() == src.read_bytes() and src.stat().st_nlink == 1
+
+
+def test_fetch_downloads_once_and_links_into_each_playlist(tmp_path):
+    download, calls = counting_download()
+    assert calls == []
+    t = Track("Clair de lune", ["Debussy"])
+    one, two = library.playlist_dir(tmp_path, "Calma"), library.playlist_dir(tmp_path, "Piano")
+    assert library.fetch(download, t, tmp_path, one, "0") == (downloader.OK, "Debussy - Clair de lune")
+    assert library.fetch(download, t, tmp_path, two, "0")[0] == downloader.SKIPPED
+    lib = library.all_songs_dir(tmp_path) / "Debussy - Clair de lune.mp3"
+    assert lib.exists() and (one / lib.name).exists() and (two / lib.name).exists()
+    assert lib.stat().st_nlink == 3
+    assert calls == ["Debussy - Clair de lune"] * 2  # a segunda só confere que já existe
+
+
+def test_fetch_adopts_files_from_old_playlist_folders(tmp_path):
+    download, calls = counting_download()
+    t = Track("Gnossienne No. 1", ["Satie"])
+    old = mp3(library.playlist_dir(tmp_path, "Antiga") / "Satie - Gnossienne No. 1.mp3", t.title, "Satie")
+    assert library.fetch(download, t, tmp_path, old.parent, "0")[0] == downloader.SKIPPED
+    assert calls == [] and (library.all_songs_dir(tmp_path) / old.name).exists()
+
+
+def test_write_playlist_keeps_order(tmp_path):
+    pl = tmp_path / "Lista"
+    for n in ("B - 2", "A - 1"):
+        mp3(pl / f"{n}.mp3", n, "")
+    m3u = library.write_playlist(pl, ["B - 2", "falta", "A - 1"])
+    assert m3u.read_text(encoding="utf-8") == "#EXTM3U\nB - 2.mp3\nA - 1.mp3\n"
+
+
+def test_sync_puts_playlist_files_in_all_songs(tmp_path):
+    mp3(tmp_path / "Antiga" / "X - Y.mp3", "Y", "X")
+    mp3(tmp_path / "Outra" / "X - Y.mp3", "Y", "X")
+    assert library.sync(tmp_path) == 1
+    assert (library.all_songs_dir(tmp_path) / "X - Y.mp3").exists()
+    assert library.sync(tmp_path) == 0
+
+
+def test_job_saves_in_all_songs_and_playlist(tmp_path):
+    m = JobManager(tmp_path, resolver=lambda link, api: collection(), download=fake_download)
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    lib, pl = library.all_songs_dir(tmp_path), tmp_path / "Minha Lista"
+    assert (lib / "Art - Faixa 0.mp3").exists() and (pl / "Art - Faixa 0.mp3").exists()
+    assert (pl / "Minha Lista.m3u8").read_text(encoding="utf-8").splitlines()[1:] == [
+        "Art - Faixa 0.mp3",
+        "Art - Faixa 1.mp3",
+    ]
+
+
+# ───────────── leitura ─────────────
+
+
+def test_scan_lists_songs_and_playlists_in_order(tmp_path):
+    lib = library.all_songs_dir(tmp_path)
+    a = mp3(lib / "Bach - Air.mp3", "Air", "Bach", cover=True)
+    b = mp3(lib / "Satie - Gymnopédie.mp3", "Gymnopédie", "Satie")
+    pl = tmp_path / "Calma"
+    library.place(b, pl)
+    library.place(a, pl)
+    library.write_playlist(pl, ["Satie - Gymnopédie", "Bach - Air"])
+    mp3(tmp_path / "Só aqui" / "Mozart - Lacrimosa.mp3", "Lacrimosa", "Mozart")  # ainda sem sync
+
+    index = library.LibraryIndex()
+    data = index.scan(tmp_path)
+    by_title = {s["title"]: s for s in data["songs"]}
+    assert set(by_title) == {"Air", "Gymnopédie", "Lacrimosa"}
+    assert by_title["Air"]["artist"] == "Bach" and by_title["Air"]["has_cover"]
+    calma = next(p for p in data["playlists"] if p["name"] == "Calma")
+    assert calma["songs"] == [by_title["Gymnopédie"]["id"], by_title["Air"]["id"]]  # ordem do .m3u8
+    assert index.cover(by_title["Air"]["id"]) == (PNG, "image/png")
+    assert index.cover(by_title["Gymnopédie"]["id"]) is None
+    assert index.cover("0" * 16) is None
+
+
+def test_folder_only_opens_listed_playlists(tmp_path):
+    mp3(tmp_path / "Calma" / "A - B.mp3", "B", "A")
+    index = library.LibraryIndex()
+    assert index.folder(tmp_path, None) == library.all_songs_dir(tmp_path)
+    assert index.folder(tmp_path, "Calma") == tmp_path / "Calma"
+    assert index.folder(tmp_path, "..") is None and index.folder(tmp_path, "../../Windows") is None
+
+
+# ───────────── pasta das músicas ─────────────
+
+
+def test_xdg_music_dir(tmp_path):
+    cfg = tmp_path / "user-dirs.dirs"
+    cfg.write_text('XDG_DESKTOP_DIR="$HOME/Desktop"\nXDG_MUSIC_DIR="$HOME/Música"\n', encoding="utf-8")
+    assert folders._xdg_music({"XDG_CONFIG_HOME": str(tmp_path)}) == Path.home() / "Música"
+    assert folders._xdg_music({"XDG_MUSIC_DIR": "/srv/musica"}) == Path("/srv/musica")
+    assert folders._xdg_music({"XDG_CONFIG_HOME": str(tmp_path / "nada")}) is None
+
+
+def test_default_output_is_music_trackport():
+    assert folders.default_output_dir() == folders.music_dir() / "TrackPort"
+
+
+def test_resolve_output_precedence(tmp_path):
+    s = folders.FolderSettings(tmp_path)
+    assert folders.resolve_output(None, s) == (folders.default_output_dir(), False)
+    s.save(tmp_path / "escolhida")
+    assert folders.resolve_output(None, s) == (tmp_path / "escolhida", False)
+    assert folders.resolve_output(str(tmp_path / "cli"), s) == (tmp_path / "cli", True)
+    s.save(None)
+    assert s.saved() is None
+
+
+def test_check_output_dir(tmp_path):
+    with pytest.raises(ValueError, match="caminho completo"):
+        folders.check_output_dir("relativa/pasta")
+    file = tmp_path / "arquivo.txt"
+    file.write_text("x")
+    with pytest.raises(ValueError, match="arquivo"):
+        folders.check_output_dir(str(file))
+    with pytest.raises(ValueError, match="raiz"):
+        folders.check_output_dir(Path(tmp_path.anchor).as_posix())
+    assert folders.check_output_dir(str(tmp_path / "nova" / "pasta")).is_dir()
+
+
+# ───────────── API local ─────────────
+
+
+def client(tmp_path, *, local=True, locked=False):
+    m = JobManager(tmp_path / "musicas", resolver=lambda link, api: collection(), download=fake_download)
+    app = web.create_app(
+        m,
+        allowed_hosts=["testserver"],
+        local=local,
+        static_dir=None,
+        folders=folders.FolderSettings(tmp_path / "cfg"),
+        out_locked=locked,
+    )
+    return TestClient(app), m
+
+
+def test_api_change_output_dir(tmp_path):
+    c, m = client(tmp_path)
+    s = c.get("/api/settings").json()
+    assert s["output_editable"] and not s["output_locked"] and s["all_songs_dir"].endswith("Todas as músicas")
+    new = tmp_path / "Minhas músicas"
+    r = c.put("/api/settings/output-dir", json={"path": str(new)}, headers=SAME_ORIGIN)
+    assert r.status_code == 200 and Path(r.json()["output_dir"]) == new.resolve()
+    assert Path(m.out_root) == new.resolve() and new.is_dir()
+    assert folders.FolderSettings(tmp_path / "cfg").saved() == new.resolve()
+    assert c.put("/api/settings/output-dir", json={"path": "relativa"}).status_code == 400
+
+
+def test_api_output_dir_rules(tmp_path):
+    c, _ = client(tmp_path, locked=True)
+    assert c.put("/api/settings/output-dir", json={"path": str(tmp_path / "x")}).status_code == 409
+    c, _ = client(tmp_path, local=False)
+    assert c.put("/api/settings/output-dir", json={"path": str(tmp_path / "x")}).status_code == 403
+    assert c.post("/api/settings/pick-folder").status_code == 403
+    assert c.post("/api/library/open", json={}).status_code == 403
+    c, _ = client(tmp_path)
+    r = c.put(
+        "/api/settings/output-dir",
+        json={"path": str(tmp_path / "x")},
+        headers={"x-forwarded-for": "10.0.0.9"},
+    )
+    assert r.status_code == 403
+
+
+def test_api_library(tmp_path, monkeypatch):
+    c, m = client(tmp_path)
+    job = c.post("/api/jobs", json={"link": "x"}).json()
+    assert m.wait(job["id"], 5)
+    mp3(library.all_songs_dir(m.out_root) / "Bach - Air.mp3", "Air", "Bach", cover=True)
+    data = c.get("/api/library").json()
+    assert {s["title"] for s in data["songs"]} >= {"Air"}
+    assert [p["name"] for p in data["playlists"]] == ["Minha Lista"]
+    air = next(s for s in data["songs"] if s["title"] == "Air")
+    r = c.get(f"/api/library/cover/{air['id']}")
+    assert r.status_code == 200 and r.content == PNG and r.headers["content-type"] == "image/png"
+    assert c.get("/api/library/cover/..%2F..%2Fetc").status_code == 404
+    assert c.get("/api/library/cover/" + "f" * 16).status_code == 404
+
+    opened = []
+    monkeypatch.setattr(web, "_open_folder", opened.append)
+    assert c.post("/api/library/open", json={"playlist": "Minha Lista"}).status_code == 200
+    assert c.post("/api/library/open", json={}).status_code == 200
+    assert c.post("/api/library/open", json={"playlist": "../.."}).status_code == 404
+    assert opened == [(m.out_root / "Minha Lista").resolve(), library.all_songs_dir(m.out_root).resolve()]

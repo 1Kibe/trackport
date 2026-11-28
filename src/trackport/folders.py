@@ -123,6 +123,29 @@ def resolve_output(cli_out: str | None, settings: FolderSettings) -> tuple[Path,
     return settings.saved() or default_output_dir(), False
 
 
+def _system_dirs() -> list[Path]:
+    """Pastas do sistema onde a biblioteca nunca deve ser criada."""
+    if platform.system() == "Windows":
+        names = [
+            os.environ.get(k) for k in ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramData")
+        ]
+        return [Path(n).resolve() for n in names if n]
+    candidates = [
+        "/bin",
+        "/boot",
+        "/dev",
+        "/etc",
+        "/lib",
+        "/proc",
+        "/sbin",
+        "/sys",
+        "/usr",
+        "/var",
+        "/System",
+    ]
+    return [Path(p) for p in candidates]
+
+
 def check_output_dir(raw: str) -> Path:
     """Valida a pasta digitada ou escolhida: absoluta, não a raiz do disco, criável e gravável."""
     path = Path(raw.strip()).expanduser()
@@ -131,6 +154,11 @@ def check_output_dir(raw: str) -> Path:
     path = path.resolve()
     if path.parent == path:
         raise ValueError("Escolha uma pasta, não a raiz do disco")
+    if path == Path.home().resolve():
+        # cada subpasta (Documentos, Área de Trabalho...) viraria uma "playlist" na biblioteca
+        raise ValueError("Escolha uma pasta dentro da sua pasta pessoal, não ela inteira")
+    if any(path == p or p in path.parents for p in _system_dirs()):
+        raise ValueError("Essa é uma pasta do sistema: escolha outra")
     if path.exists() and not path.is_dir():
         raise ValueError("Esse caminho é um arquivo, não uma pasta")
     try:

@@ -253,3 +253,74 @@ def test_api_library(tmp_path, monkeypatch):
     assert c.post("/api/library/open", json={}).status_code == 200
     assert c.post("/api/library/open", json={"playlist": "../.."}).status_code == 404
     assert opened == [(m.out_root / "Minha Lista").resolve(), library.all_songs_dir(m.out_root).resolve()]
+
+
+# ───────────── links simbólicos e pastas perigosas ─────────────
+
+
+def symlink_or_skip(link: Path, target: Path, is_dir: bool = False) -> None:
+    try:
+        link.symlink_to(target, target_is_directory=is_dir)
+    except (OSError, NotImplementedError):
+        pytest.skip("o sistema não deixa criar link simbólico aqui")
+
+
+def test_place_never_writes_through_a_symlink(tmp_path):
+    victim = tmp_path / "importante.txt"
+    victim.write_text("original")
+    src = mp3(tmp_path / "lib" / "A - B.mp3", "B", "A")
+    pl = tmp_path / "pl"
+    pl.mkdir()
+    symlink_or_skip(pl / "A - B.mp3", victim)  # plantado no lugar do destino
+    library.place(src, pl)
+    assert victim.read_text() == "original"
+
+
+def test_sync_ignores_symlinked_files_and_folders(tmp_path):
+    outside = tmp_path / "fora"
+    secret = outside / "segredo.mp3"
+    mp3(secret, "x", "y")
+    root = tmp_path / "TrackPort"
+    (root / "Lista").mkdir(parents=True)
+    symlink_or_skip(root / "Lista" / "segredo.mp3", secret)
+    symlink_or_skip(root / "Atalho", outside, is_dir=True)
+    assert library.sync(root) == 0
+    assert [p.name for p in library.playlist_dirs(root)] == ["Lista"]
+    assert library.LibraryIndex().scan(root)["songs"] == []
+
+
+def test_sync_does_not_copy_when_links_fail(tmp_path, monkeypatch):
+    mp3(tmp_path / "Antiga" / "X - Y.mp3", "Y", "X")
+
+    def no_link(a, b):
+        raise OSError("disco sem links")
+
+    monkeypatch.setattr(library.os, "link", no_link)
+    assert library.sync(tmp_path) == 0
+    assert not (library.all_songs_dir(tmp_path) / "X - Y.mp3").exists()
+
+
+def test_check_output_dir_refuses_home_and_system_folders(monkeypatch, tmp_path):
+    with pytest.raises(ValueError, match="pessoal"):
+        folders.check_output_dir(str(Path.home()))
+    monkeypatch.setattr(folders, "_system_dirs", lambda: [tmp_path / "sistema"])
+    with pytest.raises(ValueError, match="sistema"):
+        folders.check_output_dir(str(tmp_path / "sistema" / "musicas"))
+
+
+def test_network_mode_hides_server_paths(tmp_path):
+    c, _ = client(tmp_path, local=False)
+    s = c.get("/api/settings").json()
+    assert s["output_dir"] == "musicas" and s["default_output_dir"] == "" and not s["output_editable"]
+    lib = c.get("/api/library").json()
+    assert lib["root"] == "musicas" and lib["all_songs_dir"] == "Todas as músicas"
+
+
+def test_job_open_folder_refused_through_proxy(tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr(web, "_open_folder", opened.append)
+    c, m = client(tmp_path)
+    job = c.post("/api/jobs", json={"link": "x"}).json()
+    assert m.wait(job["id"], 5)
+    r = c.post(f"/api/jobs/{job['id']}/open-folder", headers={"x-forwarded-for": "10.0.0.9"})
+    assert r.status_code == 403 and opened == []

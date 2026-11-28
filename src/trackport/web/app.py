@@ -158,11 +158,12 @@ def create_app(
         api = manager.spotify_api
         root = Path(manager.out_root).resolve()
         return {
-            "output_dir": str(root),
+            # na rede, só o nome da pasta: o caminho completo revelaria o usuário do sistema
+            "output_dir": str(root) if local else root.name,
             "output_locked": out_locked,
             "output_editable": local and folders is not None and not out_locked,
-            "default_output_dir": str(fold.default_output_dir()),
-            "all_songs_dir": str(library.all_songs_dir(root)),
+            "default_output_dir": str(fold.default_output_dir()) if local else "",
+            "all_songs_dir": str(library.all_songs_dir(root)) if local else library.ALL_SONGS,
             "can_pick_folder": local and folders is not None and not out_locked and fold.can_pick_folder(),
             "bitrate": manager.bitrate,
             "workers": manager.workers,
@@ -208,7 +209,11 @@ def create_app(
 
     @app.get("/api/library")
     def get_library() -> dict:
-        return index.scan(Path(manager.out_root))
+        data = index.scan(Path(manager.out_root))
+        if not local:  # na rede, sem caminhos completos do servidor
+            data["root"] = Path(data["root"]).name
+            data["all_songs_dir"] = library.ALL_SONGS
+        return data
 
     @app.get("/api/library/cover/{song_id}")
     def library_cover(song_id: str) -> Response:
@@ -282,10 +287,9 @@ def create_app(
             raise HTTPException(409, "cancele o job antes de removê-lo")
 
     @app.post("/api/jobs/{job_id}/open-folder")
-    def open_folder(job_id: str) -> dict:
+    def open_folder(job_id: str, request: Request) -> dict:
         snap = job_or_404(job_id)
-        if not local:
-            raise HTTPException(403, "disponível só quando o TrackPort roda neste computador")
+        require_local(request)
         folder = Path(snap["outdir"]).resolve() if snap["outdir"] else None
         root = manager.out_root.resolve()
         if not folder or not folder.is_dir() or not folder.is_relative_to(root):

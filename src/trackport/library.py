@@ -17,6 +17,7 @@ import contextlib
 import hashlib
 import os
 import shutil
+import tempfile
 import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -40,18 +41,40 @@ def playlist_dir(root: Path, name: str) -> Path:
     return Path(root) / folder
 
 
-def place(src: Path, dest_dir: Path) -> Path:
-    """Põe o arquivo em dest_dir como link físico (sem ocupar espaço de novo) ou, se não der,
-    como cópia. Não mexe se já existir."""
+def place(src: Path, dest_dir: Path, *, copy: bool = True) -> Path:
+    """Põe o arquivo em dest_dir como link físico (sem ocupar espaço de novo) ou, se não der e
+    copy=True, como cópia. Não mexe se já houver algo com esse nome.
+
+    Links simbólicos não são seguidos: alguém que consiga criar arquivos na pasta (uma pasta
+    sincronizada, um zip extraído) não pode usar um symlink para sobrescrever outro arquivo
+    nem trazer para a biblioteca um arquivo de fora dela."""
+    if src.is_symlink():
+        raise OSError(f"{src.name} é um link simbólico")
     dest = dest_dir / src.name
-    if dest.exists():
+    if os.path.lexists(dest):  # inclui symlink quebrado, que exists() não vê
         return dest
     dest_dir.mkdir(parents=True, exist_ok=True)
     try:
         os.link(src, dest)
     except OSError:
-        shutil.copy2(src, dest)
+        if not copy:
+            raise
+        # copia para um temporário na mesma pasta e só então troca o nome: nunca escreve
+        # através de um link que tenha aparecido em dest no meio do caminho
+        fd, tmp = tempfile.mkstemp(dir=dest_dir, prefix=".trackport-", suffix=".part")
+        os.close(fd)
+        try:
+            shutil.copy2(src, tmp)
+            os.replace(tmp, dest)
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(tmp)
     return dest
+
+
+def _mp3s(folder: Path) -> list[Path]:
+    """Os MP3 da pasta, sem links simbólicos."""
+    return [p for p in folder.glob("*.mp3") if not p.is_symlink() and p.is_file()]
 
 
 def fetch(
@@ -83,7 +106,11 @@ def write_playlist(playlist: Path, names: list[str]) -> Path | None:
     if not files:
         return None
     m3u = playlist / f"{playlist.name}.m3u8"
-    m3u.write_text("#EXTM3U\n" + "\n".join(files) + "\n", encoding="utf-8")
+    # grava num temporário e troca o nome: um symlink no lugar da lista é substituído, não seguido
+    fd, tmp = tempfile.mkstemp(dir=playlist, prefix=".trackport-", suffix=".m3u8")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write("#EXTM3U\n" + "\n".join(files) + "\n")
+    os.replace(tmp, m3u)
     return m3u
 
 
@@ -92,21 +119,26 @@ def playlist_dirs(root: Path) -> list[Path]:
     if not root.is_dir():
         return []
     return sorted(
-        (p for p in root.iterdir() if p.is_dir() and p.name != ALL_SONGS and not p.name.startswith(".")),
+        (
+            p
+            for p in root.iterdir()
+            if p.is_dir() and not p.is_symlink() and p.name != ALL_SONGS and not p.name.startswith(".")
+        ),
         key=lambda p: p.name.casefold(),
     )
 
 
 def sync(root: Path) -> int:
     """Põe em "Todas as músicas" as faixas que só estão em pastas de playlist (as baixadas antes
-    da biblioteca existir, ou copiadas à mão). Devolve quantas entraram."""
+    da biblioteca existir, ou copiadas à mão). Só com link físico: se a pasta escolhida estiver
+    num disco sem links, nada é copiado em massa. Devolve quantas entraram."""
     lib = all_songs_dir(root)
     added = 0
     for folder in playlist_dirs(root):
-        for mp3 in folder.glob("*.mp3"):
-            if not (lib / mp3.name).exists():
+        for mp3 in _mp3s(folder):
+            if not os.path.lexists(lib / mp3.name):
                 with contextlib.suppress(OSError):
-                    place(mp3, lib)
+                    place(mp3, lib, copy=False)
                     added += 1
     return added
 
@@ -183,14 +215,14 @@ class LibraryIndex:
             self._paths.clear()
             by_file: dict[str, Song] = {}
             lib = all_songs_dir(root)
-            for mp3 in sorted(lib.glob("*.mp3")) if lib.is_dir() else []:
+            for mp3 in sorted(_mp3s(lib)) if lib.is_dir() and not lib.is_symlink() else []:
                 with contextlib.suppress(OSError):
                     by_file[mp3.name] = self._song(mp3)
             playlists = []
             for folder in playlist_dirs(root):
                 order = _m3u_order(folder)
                 files = sorted(
-                    folder.glob("*.mp3"), key=lambda p: (order.get(p.name, len(order)), p.name.casefold())
+                    _mp3s(folder), key=lambda p: (order.get(p.name, len(order)), p.name.casefold())
                 )
                 ids = []
                 for mp3 in files:

@@ -132,7 +132,7 @@ export function App() {
         </main>
       </div>
       <AnimatePresence>{showControls && current && <ControlBar key={current.id} job={current} />}</AnimatePresence>
-      <PlayerBar />
+      <PlayerBar hideSide={view === "downloads"} />
       <MobileTabs view={view} onNavigate={navigate} activeCount={activeCount} />
       </LibraryProvider>
       </PlayerProvider>

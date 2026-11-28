@@ -78,8 +78,11 @@ export function Progress() {
   );
 }
 
-/** Barra do player no rodapé: aparece quando algo toca e some ao fechar. */
-export function PlayerBar() {
+/**
+ * Barra do player no rodapé: aparece quando algo toca e some ao fechar. `hideSide` tira o cartão
+ * lateral da tela atual (em Downloads ele só ocupa espaço) sem mudar a escolha guardada.
+ */
+export function PlayerBar({ hideSide = false }: { hideSide?: boolean }) {
   const p = usePlayer();
   const song = p.current;
   const [expanded, setExpanded] = useState(false);
@@ -103,15 +106,16 @@ export function PlayerBar() {
     setLyricsFirst(lyrics);
     setExpanded(true);
   };
+  const sideOn = !!song && side && !hideSide;
   // o resto da tela abre espaço para o cartão lateral (styles.css)
   useEffect(() => {
     const root = document.documentElement;
-    if (song && side) root.dataset.side = "on";
+    if (sideOn) root.dataset.side = "on";
     else delete root.dataset.side;
     return () => {
       delete root.dataset.side;
     };
-  }, [song, side]);
+  }, [sideOn]);
   const [queueOpen, setQueueOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
   const mini = useMiniPlayer();
@@ -128,7 +132,7 @@ export function PlayerBar() {
   return (
     <>
       <NowPlaying open={expanded} lyricsFirst={lyricsFirst} onClose={() => setExpanded(false)} onMini={mini.supported ? openMini : undefined} />
-      <AnimatePresence>{song && side && <NowSide key="side" onOpen={open} onClose={() => showSide(false)} />}</AnimatePresence>
+      <AnimatePresence>{sideOn && <NowSide key="side" onOpen={open} onClose={() => showSide(false)} />}</AnimatePresence>
       {mini.element}
       <QueuePanel open={queueOpen} onClose={() => setQueueOpen(false)} />
       <AnimatePresence>
@@ -254,7 +258,7 @@ export function PlayerBar() {
                       <Icon name="pip" size={16} />
                     </button>
                   )}
-                  {!side && (
+                  {!side && !hideSide && (
                     <button type="button" className="player-btn side-toggle" aria-label="Mostrar o cartão lateral" title="Cartão Tocando agora" onClick={() => showSide(true)}>
                       <Icon name="panel" size={16} />
                     </button>

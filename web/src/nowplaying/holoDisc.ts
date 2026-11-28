@@ -61,13 +61,20 @@ export async function createHoloDisc(canvas: HTMLCanvasElement, opts: { reducedM
     const disc = effect(gpu, shader, {
       label: "cd-holografico",
       set: {
-        params: { resolution: output.size, tilt: [0, 0], pointer: [0, 0], hover: 0, spin: 0, flip: 0, time: 0, progress: 0, playing: 0 },
+        params: { resolution: output.size, tilt: [0, 0], pointer: [0, 0], hover: 0, spin: 0, flip: 0, time: 0, progress: 0, playing: 0, fade: 1 },
         cover: coverTex,
+        coverPrev: coverTex,
         linear: sampler(gpu, { minFilter: "linear", magFilter: "linear" }),
       },
     });
     await disc.compile({ colors: [output.format] });
-    const stopResize = output.onResize(() => disc.set({ params: { resolution: output.size } }));
+    // antes do onResize: ele já avisa uma vez na hora em que é registrado
+    let dirty = true; // capa nova, tamanho novo ou play/pausa: desenha mesmo parado
+    let drawn: number[] = [];
+    const stopResize = output.onResize(() => {
+      disc.set({ params: { resolution: output.size } });
+      dirty = true;
+    });
 
     // ponteiro: perto do disco, ele inclina e a luz segue
     let targetHover = 0;
@@ -93,12 +100,24 @@ export async function createHoloDisc(canvas: HTMLCanvasElement, opts: { reducedM
     };
     let flipTarget = 0;
     let flip = 0;
+    // troca de capa: o disco dá uma volta (360°) e a impressão troca enquanto ele está de costas;
+    // com movimento reduzido, a capa nova entra num fade
+    let swap: { t: number; from: number; tex: ReturnType<typeof makeTexture> | null } | null = null;
+    let fade = 1;
+    let prevTex: ReturnType<typeof makeTexture> | null = null;
+    const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+    const useTexture = (t: ReturnType<typeof makeTexture>) => {
+      const old = coverTex;
+      coverTex = t;
+      disc.set({ cover: coverTex, coverPrev: coverTex });
+      old.dispose();
+    };
     const click = (e: PointerEvent) => {
       const r = canvas.getBoundingClientRect();
       const s = Math.max(1, Math.min(r.width, r.height));
       const x = ((e.clientX - r.left - r.width / 2) / s) * 2.5;
       const y = ((e.clientY - r.top - r.height / 2) / s) * 2.5;
-      if (Math.hypot(x, y) <= 1.02) flipTarget = flipTarget ? 0 : 1;
+      if (Math.hypot(x, y) <= 1.02 && !swap) flipTarget = flipTarget ? 0 : 1;
     };
     canvas.addEventListener("pointermove", move, { passive: true });
     canvas.addEventListener("pointerdown", move, { passive: true });
@@ -129,8 +148,41 @@ export async function createHoloDisc(canvas: HTMLCanvasElement, opts: { reducedM
           ly += (py - ly) * k;
         }
         speed += ((playing && !still ? SPIN : 0) - speed) * (1 - Math.exp(-(playing ? 1.8 : 1.2) * dt));
+        if (!playing && speed < 0.03) speed = 0; // encosta no zero: parado, para de desenhar
         spin += speed * dt;
-        flip += (flipTarget - flip) * (still ? 1 : 1 - Math.exp(-5 * dt));
+        if (swap) {
+          swap.t = Math.min(1, swap.t + dt / 1.2);
+          flip = swap.from + easeInOut(swap.t) * 2; // uma volta inteira, sem pressa
+          // de costas (o lado de dados virado para a tela): troca a impressão sem ninguém ver
+          const facingBack = Math.abs(((flip % 2) + 2) % 2 - 1) < 0.45;
+          if (swap.tex && (facingBack || swap.from % 2 === 1)) {
+            useTexture(swap.tex);
+            swap.tex = null;
+          }
+          if (swap.t >= 1) {
+            if (swap.tex) useTexture(swap.tex);
+            flip = flipTarget = swap.from % 2;
+            swap = null;
+          }
+        } else {
+          flip += (flipTarget - flip) * (still ? 1 : 1 - Math.exp(-5 * dt));
+          if (Math.abs(flipTarget - flip) < 1e-3) flip = flipTarget;
+        }
+        if (fade < 1) {
+          fade = Math.min(1, fade + dt / 0.6);
+          if (fade >= 1 && prevTex) {
+            disc.set({ coverPrev: coverTex });
+            prevTex.dispose();
+            prevTex = null;
+          }
+        }
+        if (targetHover === 0 && hover < 1e-3) hover = 0;
+        // nada se mexeu desde o último quadro desenhado: pula (a imagem na tela continua a mesma)
+        const state = [tiltX, tiltY, hover, spin, flip, lx, ly, playing ? progress : 0, fade];
+        const moved = drawn.length === 0 || state.some((v, i) => Math.abs(v - drawn[i]) > 1e-4);
+        if (!moved && !dirty) return;
+        drawn = state;
+        dirty = false;
         disc.set({
           params: {
             tilt: [tiltX, tiltY],
@@ -141,6 +193,7 @@ export async function createHoloDisc(canvas: HTMLCanvasElement, opts: { reducedM
             time,
             progress,
             playing: playing ? 1 : 0,
+            fade,
           },
         });
         f.pass(output, disc);
@@ -149,25 +202,41 @@ export async function createHoloDisc(canvas: HTMLCanvasElement, opts: { reducedM
     );
 
     let coverId = 0;
+    let firstCover = true;
     return {
       setCover(url, colors) {
         const id = ++coverId;
         void coverBitmap(url, colors).then((bitmap) => {
           if (disposed || id !== coverId) return bitmap.close();
-          const old = coverTex;
-          coverTex = makeTexture(bitmap);
-          disc.set({ cover: coverTex });
-          old.dispose();
+          const next = makeTexture(bitmap);
+          dirty = true;
+          if (firstCover) {
+            firstCover = false;
+            useTexture(next);
+          } else if (opts.reducedMotion) {
+            // fade: a capa atual vira a "anterior" e a nova aparece por cima
+            prevTex?.dispose();
+            prevTex = coverTex;
+            coverTex = next;
+            disc.set({ cover: coverTex, coverPrev: prevTex });
+            fade = 0;
+          } else if (swap) {
+            swap.tex?.dispose();
+            swap.tex = next; // troca no meio de outra volta: usa a mais nova
+          } else {
+            swap = { t: 0, from: Math.round(flip), tex: next };
+          }
         });
       },
       setPlaying(p) {
+        if (p !== playing) dirty = true;
         playing = p;
       },
       setProgress(v) {
         progress = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
       },
       flip() {
-        flipTarget = flipTarget ? 0 : 1;
+        if (!swap) flipTarget = flipTarget ? 0 : 1;
       },
       dispose() {
         disposed = true;
@@ -180,6 +249,8 @@ export async function createHoloDisc(canvas: HTMLCanvasElement, opts: { reducedM
         canvas.removeEventListener("click", click as unknown as EventListener);
         disc.dispose();
         coverTex.dispose();
+        prevTex?.dispose();
+        swap?.tex?.dispose();
         gpu.dispose();
       },
     };

@@ -15,10 +15,12 @@ struct Params {
   time: f32,
   progress: f32,
   playing: f32,
+  fade: f32, // 0: capa anterior, 1: capa atual (troca com fade, movimento reduzido)
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var cover: texture_2d<f32>;
 @group(0) @binding(2) var linear: sampler;
+@group(0) @binding(3) var coverPrev: texture_2d<f32>;
 
 const PI = 3.14159265;
 const HOLE = 0.125; // furo de 15 mm
@@ -148,6 +150,10 @@ fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
   // sombra macia no "chão", fora do disco
   let shadowDist = length(screen - vec2f(0.05, 0.09)) - 0.98;
   let shadow = exp(-max(shadowDist, 0.0) * 7.0) * 0.32 * smoothstep(-0.2, 0.02, shadowDist);
+  // fora do disco e no furo: só a sombra (corta o shader inteiro em ~1/4 dos pixels)
+  if (coverage <= 0.0) {
+    return vec4f(0.0, 0.0, 0.0, shadow);
+  }
 
   // luz: segue o ponteiro; parada, fica no alto à esquerda e passeia devagar enquanto toca
   let drift = vec2f(sin(params.time * 0.37), cos(params.time * 0.29)) * 0.22 * params.playing;
@@ -202,7 +208,11 @@ fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
     let mirror = band(r, HUB, LABEL_IN, aa);
     let rim = band(r, LABEL_OUT, 1.0, aa);
     let coverUv = pl / (2.0 * LABEL_OUT) + 0.5;
-    let raw = textureSampleLevel(cover, linear, coverUv, 0.0).rgb;
+    let raw = mix(
+      textureSampleLevel(coverPrev, linear, coverUv, 0.0).rgb,
+      textureSampleLevel(cover, linear, coverUv, 0.0).rgb,
+      params.fade
+    );
     // impressão offset sobre verniz: acetinada, um pouco menos saturada e contrastada que a tela
     let luma = dot(raw, vec3f(0.299, 0.587, 0.114));
     let art = mix(vec3f(luma), raw, 0.84) * 0.9 + 0.035;

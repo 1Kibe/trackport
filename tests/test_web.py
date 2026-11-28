@@ -126,7 +126,22 @@ def test_server_helpers():
     assert is_loopback("127.0.0.1") and is_loopback("localhost") and is_loopback("[::1]")
     assert not is_loopback("0.0.0.0") and not is_loopback("192.168.0.10")
     assert "localhost" in allowed_hosts_for("127.0.0.1", [])
-    assert allowed_hosts_for("0.0.0.0", []) == ["*"]
-    assert allowed_hosts_for("0.0.0.0", ["casa.local"]) == ["casa.local"]
+    assert allowed_hosts_for("192.168.0.10", [])[0] == "192.168.0.10"
+    hosts = allowed_hosts_for("0.0.0.0", ["casa.local"])
+    assert "casa.local" in hosts and "*" not in hosts
     port = pick_port("127.0.0.1", 0)
     assert 0 < port < 65536
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "::"])
+def test_network_mode_requires_allow_host(host):
+    """Sem --allow-host, aceitar qualquer Host abriria a API para DNS rebinding."""
+    with pytest.raises(ValueError, match="--allow-host"):
+        allowed_hosts_for(host, [])
+
+
+def test_serve_refuses_network_mode_without_allow_host(tmp_path, capsys):
+    from trackport.web.server import serve
+
+    assert serve(out=tmp_path, host="0.0.0.0", open_browser=False) == 2
+    assert "--allow-host" in capsys.readouterr().err

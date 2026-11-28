@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import socket
+import sys
 import threading
 import webbrowser
 from pathlib import Path
@@ -34,10 +35,17 @@ def pick_port(host: str, preferred: int) -> int:
 
 
 def allowed_hosts_for(host: str, extra: list[str]) -> list[str]:
+    """Nomes aceitos no cabeçalho Host. Nunca "*": aceitar qualquer nome deixaria uma página
+    maliciosa usar a API por DNS rebinding."""
     if is_loopback(host):
         return LOOPBACK_HOSTS + extra
     if host in ("0.0.0.0", "::"):  # rede inteira: o endereço real depende de como acessam
-        return extra or ["*"]
+        if not extra:
+            raise ValueError(
+                f"--host {host} expõe o TrackPort na rede: informe por qual nome ou IP ele será acessado "
+                "com --allow-host (ex.: --allow-host 192.168.0.10 --allow-host servidor.local)."
+            )
+        return [*extra, *LOOPBACK_HOSTS]
     return [host, *LOOPBACK_HOSTS, *extra]
 
 
@@ -58,8 +66,12 @@ def serve(
     from trackport.web.app import create_app
 
     local = is_loopback(host)
+    try:
+        hosts = allowed_hosts_for(host, allow_hosts or [])
+    except ValueError as e:
+        print(f"Erro: {e}", file=sys.stderr)
+        return 2
     port = pick_port(host, port)
-    hosts = allowed_hosts_for(host, allow_hosts or [])
     manager = JobManager(out, bitrate=bitrate, workers=workers, spotify_api=spotify_api)
     app = create_app(manager, allowed_hosts=hosts, local=local)
 
@@ -69,8 +81,7 @@ def serve(
     print(f"  Músicas em {Path(out).resolve()}")
     if not local:
         print("  Atenção: a interface está acessível pela rede. Use HTTPS (proxy reverso) fora de casa.")
-        if hosts == ["*"]:
-            print("  Dica: --allow-host <nome ou IP> restringe quais endereços são aceitos.")
+        print(f"  Endereços aceitos: {', '.join(hosts)}")
     print("  Ctrl+C para sair.\n")
     if open_browser:
         threading.Timer(0.8, webbrowser.open, args=(url,)).start()

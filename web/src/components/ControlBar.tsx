@@ -2,17 +2,17 @@ import { motion } from "motion/react";
 import { useState } from "react";
 import { api } from "../api";
 import { clock, speed } from "../format";
-import { useLiquidGlass } from "../glass";
-import type { Theme } from "../theme";
 import type { Job } from "../types";
 import { Icon } from "./Icon";
 
-/** Barra flutuante de controle do download em andamento (vidro com liquidGL). */
-export function ControlBar({ job, theme }: { job: Job; theme: Theme }) {
+/**
+ * Barra flutuante de controle do download em andamento. Fica com o vidro do CSS: ela passa por
+ * cima da lista de faixas, e o backdrop-filter desfoca o que está atrás dela, inclusive o painel.
+ */
+export function ControlBar({ job }: { job: Job }) {
   const s = job.summary;
   const paused = job.status === "paused";
   const [busy, setBusy] = useState(false);
-  useLiquidGlass(".control-bar", true, theme === "dark" ? "rgba(10,12,34,0.35)" : "rgba(255,255,255,0.35)");
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);

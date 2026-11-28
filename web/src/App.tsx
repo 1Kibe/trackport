@@ -115,7 +115,7 @@ export function App() {
           </AnimatePresence>
         </main>
       </div>
-      <AnimatePresence>{showControls && current && <ControlBar key={current.id} job={current} theme={theme} />}</AnimatePresence>
+      <AnimatePresence>{showControls && current && <ControlBar key={current.id} job={current} />}</AnimatePresence>
       <MobileTabs view={view} onNavigate={navigate} activeCount={activeCount} />
     </MotionConfig>
   );

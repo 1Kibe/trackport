@@ -131,8 +131,19 @@ Links aceitos:
 | Serviço | Formatos |
 |---|---|
 | Spotify | `open.spotify.com/playlist/…`, `/album/…`, `/track/…` (com ou sem `intl-xx/`) e `liked` (Músicas Curtidas, exige login) |
-| Deezer | `deezer.com/[xx/]playlist/…`, `/album/…`, `/track/…` e links curtos `link.deezer.com/…` |
-| YouTube / YouTube Music | `youtube.com/playlist?list=…`, `music.youtube.com/playlist?list=…`, `watch?v=…`, `youtu.be/…` |
+| Deezer | `deezer.com/[xx/]playlist/…`, `/album/…`, `/track/…`, `/profile/…` (faixas favoritas do perfil) e links curtos `link.deezer.com/…` |
+| YouTube / YouTube Music | `youtube.com/playlist?list=…`, `music.youtube.com/playlist?list=…`, `watch?v=…`, `youtu.be/…` e `music.youtube.com/playlist?list=LM` (curtidas, exige a sessão do navegador) |
+
+### Favoritas e curtidas
+
+Nenhum dos três serviços dá um link para copiar das favoritas. Em Início, a linha **Sem link para copiar? Baixe as favoritas** tem um botão para cada um:
+
+- **Curtidas do Spotify**: precisa da API do Spotify com login (veja [Spotify API](#spotify-api-opcional)). No terminal, o link é `liked`.
+- **Favoritas do Deezer**: cole o link do seu perfil (no site, clique na sua foto e em Meu perfil; algo como `deezer.com/br/profile/123456`). A API pública do Deezer lê as favoritas sem login, desde que o perfil seja público.
+- **Curtidas do YouTube Music**: a lista é privada, então o yt-dlp precisa da sua sessão. Em Configurações, escolha o navegador onde você entrou no YouTube (ou use `--youtube-cookies firefox` no terminal). O yt-dlp lê os cookies desse navegador só para listar as faixas; os downloads não usam, e o TrackPort guarda só o nome do navegador. No Windows, use o Firefox: Chrome, Edge e outros baseados no Chromium protegem os cookies e o yt-dlp não consegue lê-los. Com a interface exposta à rede (`--host 0.0.0.0` ou `--allow-host`) ou atrás de um proxy reverso, a sessão nunca é usada. No Docker não há navegador, então essa opção não funciona.
+
+Depois do primeiro download, cada uma vira uma playlist na Biblioteca ("Músicas Curtidas", "Favoritas do Deezer", "Curtidas do YouTube Music") e o botão **Atualizar** traz as novas.
+
 
 ### Docker
 

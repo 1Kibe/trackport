@@ -1,6 +1,7 @@
 import { FolderSetting } from "../components/FolderSetting";
 import { Icon } from "../components/Icon";
 import { SpotifySetup } from "../components/SpotifySetup";
+import { YouTubeSetup } from "../components/YouTubeSetup";
 import { quality } from "../format";
 import type { Health, Settings as SettingsData } from "../types";
 
@@ -49,6 +50,8 @@ export function Settings({ health, settings, onSettingsChange, onSpotifyChange }
       </section>
 
       <SpotifySetup local={health?.local ?? true} onChange={onSpotifyChange} />
+
+      {settings && <YouTubeSetup settings={settings} onChange={onSettingsChange} />}
 
       <section className="panel glass pane">
         <h2>Sistema</h2>

@@ -77,6 +77,8 @@ export interface Settings {
   bitrate: string;
   workers: number;
   spotify: { api: boolean; user_login: boolean };
+  /** navegador de onde ler a sessão do YouTube (vazio: desligado) */
+  youtube: { browser: string; editable: boolean; locked: boolean; browsers: Record<string, string> };
 }
 
 /** GET /api/library: músicas de "Todas as músicas" (e das pastas de playlist) e as playlists. */

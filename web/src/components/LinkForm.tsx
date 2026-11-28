@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useId, useState } from "react";
+import { type Ref, useId, useState } from "react";
 import { detectSource } from "../api";
 import type { Job } from "../types";
 import { Icon } from "./Icon";
@@ -8,9 +8,10 @@ import { usePlaylistUpdate } from "./PlaylistUpdate";
 interface Props {
   size?: "large" | "normal";
   onCreated: (job: Job) => void;
+  inputRef?: Ref<HTMLInputElement>;
 }
 
-export function LinkForm({ size = "normal", onCreated }: Props) {
+export function LinkForm({ size = "normal", onCreated, inputRef }: Props) {
   const [link, setLink] = useState("");
   const id = useId();
   const source = detectSource(link);
@@ -36,6 +37,7 @@ export function LinkForm({ size = "normal", onCreated }: Props) {
       <div className={`link-field glass pane ${error ? "has-error" : ""}`}>
         <Icon name="link" className="faint" />
         <input
+          ref={inputRef}
           id={id}
           type="url"
           inputMode="url"

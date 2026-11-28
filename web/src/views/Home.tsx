@@ -1,8 +1,10 @@
 import { motion } from "motion/react";
+import { useRef } from "react";
+import { Favorites } from "../components/Favorites";
 import { LinkForm } from "../components/LinkForm";
 import { Icon } from "../components/Icon";
 import { plural } from "../format";
-import type { Job } from "../types";
+import type { Job, Settings } from "../types";
 
 const SOURCES = [
   { name: "Spotify", color: "#1ED760" },
@@ -21,11 +23,14 @@ const STATUS_TEXT: Record<Job["status"], string> = {
 
 interface Props {
   jobs: Job[];
+  settings: Settings | null;
   onCreated: (job: Job) => void;
   onOpen: (job: Job) => void;
+  onConfigure: () => void;
 }
 
-export function Home({ jobs, onCreated, onOpen }: Props) {
+export function Home({ jobs, settings, onCreated, onOpen, onConfigure }: Props) {
+  const linkInput = useRef<HTMLInputElement>(null);
   return (
     <div className="home">
       <section className="hero glass pane">
@@ -35,7 +40,7 @@ export function Home({ jobs, onCreated, onOpen }: Props) {
           Leve a playlist.
         </h1>
         <p className="muted lead">Spotify, Deezer ou YouTube Music em MP3, com capa e tags, salvos direto no seu computador.</p>
-        <LinkForm size="large" onCreated={onCreated} />
+        <LinkForm size="large" onCreated={onCreated} inputRef={linkInput} />
         <div className="sources small muted">
           <span>Funciona com</span>
           {SOURCES.map((s) => (
@@ -45,6 +50,12 @@ export function Home({ jobs, onCreated, onOpen }: Props) {
             </span>
           ))}
         </div>
+        <Favorites
+          settings={settings}
+          onCreated={onCreated}
+          onConfigure={onConfigure}
+          onFocusLink={() => linkInput.current?.focus()}
+        />
       </section>
 
       {jobs.length > 0 && (

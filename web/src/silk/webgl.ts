@@ -1,27 +1,23 @@
-// Reserva em WebGL para navegadores sem WebGPU. Mesma conta do silk.wgsl (seda + vidro); a lente
-// segue a do liquidGL (https://github.com/naughtyduk/liquidGL, MIT © NaughtyDuk).
+// Reserva em WebGL para navegadores sem WebGPU, com a mesma conta e as mesmas duas passadas do
+// WebGPU: a seda (silk.wgsl) vai para uma textura num framebuffer e o vidro (glass.wgsl) lê dela.
+// A lente segue a do liquidGL (https://github.com/naughtyduk/liquidGL, MIT © NaughtyDuk).
 import { MAX_PANES, type Renderer, type Scene } from "./scene";
 
 const VERTEX = "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}";
-
-// GLSL ES 1.0 só garante índice de array uniform com o contador do laço: por isso o painel
-// mais próximo é copiado dentro do laço em vez de guardar o índice.
-const FRAGMENT = `
+const PRECISION = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
-#define MAX ${MAX_PANES}
+`;
+
+// px de CSS a partir do topo, como no WebGPU (gl_FragCoord começa embaixo)
+const SILK = `${PRECISION}
 uniform vec2 R;
 uniform vec2 S;
 uniform float T;
 uniform float L;
-uniform float N;
-uniform vec4 F;
-uniform vec4 P[MAX];
-uniform vec4 M[MAX];
-
 vec2 hash2(vec2 p) {
   p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
   return -1.0 + 2.0 * fract(sin(p) * 43758.5453);
@@ -63,7 +59,27 @@ vec3 silk(vec2 px, float o) {
   c = mix(c, c * vec3(0.86, 0.85, 0.98), L * (1.0 - smoothstep(0.0, 0.3, b)));
   return c;
 }
-float roundedSd(vec2 p, vec2 b, float r) {
+void main() {
+  gl_FragColor = vec4(silk(vec2(gl_FragCoord.x, R.y - gl_FragCoord.y) * (S / R), 5.0), 1.0);
+}`;
+
+// GLSL ES 1.0 só garante índice de array uniform com o contador do laço: por isso o painel
+// mais próximo e o pai são copiados dentro do laço em vez de guardar o índice.
+const GLASS = `${PRECISION}
+#define MAX ${MAX_PANES}
+uniform vec2 R;
+uniform vec2 S;
+uniform float T;
+uniform float L;
+uniform float N;
+uniform vec4 F;
+uniform vec4 P[MAX];
+uniform vec4 M[MAX];
+uniform sampler2D B;
+
+vec3 back(vec2 px) {
+  return texture2D(B, vec2(px.x / S.x, 1.0 - px.y / S.y)).rgb;
+}float roundedSd(vec2 p, vec2 b, float r) {
   vec2 q = abs(p) - b + vec2(r);
   return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
@@ -84,7 +100,7 @@ vec4 lens(vec2 px, vec4 rect, float radius, bool inner) {
   vec2 b = rect.zw * 0.5;
   vec2 center = rect.xy + b;
   float shortSide = min(rect.z, rect.w);
-  float influence = 1.0 - smoothstep(0.0, 0.35 * shortSide, length(px - F.xy));
+  float influence = 1.0 - smoothstep(0.0, 0.45 * shortSide, length(px - F.xy));
   vec2 p = px - F.zw * influence - center;
   float depth = -roundedSd(p, b, radius);
   float edge = 1.0 - smoothstep(0.0, (inner ? 0.137 : 0.22) * shortSide, depth);
@@ -104,15 +120,15 @@ vec3 finish(vec3 c0, vec2 px, vec4 rect, bool inner) {
   return c + vec3(h);
 }
 vec3 outerGlass(vec2 px, vec4 rect, vec4 style, bool aberration) {
-  if (paneSd(px, rect, style.x) > 0.0) return silk(px, 5.0);
+  if (paneSd(px, rect, style.x) > 0.0) return back(px);
   vec4 o = lens(px, rect, style.x, false);
   vec2 s = o.xy + o.zw;
   vec3 c;
   if (aberration && dot(o.zw, o.zw) > 0.25) {
     vec2 ch = o.zw * 0.75;
-    c = vec3(silk(s - ch, 5.0).r, silk(s, 5.0).g, silk(s + ch, 5.0).b);
+    c = vec3(back(s - ch).r, back(s).g, back(s + ch).b);
   } else {
-    c = silk(s, 5.0);
+    c = back(s);
   }
   return finish(c, px, rect, false);
 }
@@ -148,7 +164,7 @@ void main() {
     }
     if (m.w < 0.5) shadeTop = max(shadeTop, m.y * exp(-max(paneSd(px - vec2(0.0, 8.0), r, m.x), 0.0) / 16.0));
   }
-  if (inner < 0.0) { gl_FragColor = vec4(silk(px, 5.0) * (1.0 - shadeTop * shadowK), 1.0); return; }
+  if (inner < 0.0) { gl_FragColor = vec4(back(px) * (1.0 - shadeTop * shadowK), 1.0); return; }
 
   vec4 prect = vec4(0.0);
   vec4 pstyle = vec4(0.0);
@@ -171,7 +187,7 @@ void main() {
     float own = style.y * exp(-max(paneSd(px - vec2(0.0, 5.0), rect, style.x), 0.0) / 10.0);
     base = outerGlass(px, prect, pstyle, false) * (1.0 - own * shadowK);
   } else {
-    base = silk(px, 5.0) * (1.0 - shadeTop * shadowK);
+    base = back(px) * (1.0 - shadeTop * shadowK);
   }
   gl_FragColor = vec4(mix(base, glass, coverage), 1.0);
 }`;
@@ -185,47 +201,87 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement): Renderer | null 
     gl.compileShader(s);
     return s;
   };
-  const prog = gl.createProgram()!;
-  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERTEX));
-  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAGMENT));
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
-  gl.useProgram(prog);
+  const vertex = compile(gl.VERTEX_SHADER, VERTEX);
+  const link = (fragment: string) => {
+    const p = gl.createProgram()!;
+    gl.attachShader(p, vertex);
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fragment));
+    gl.linkProgram(p);
+    return gl.getProgramParameter(p, gl.LINK_STATUS) ? p : null;
+  };
+  const silk = link(SILK);
+  const glass = link(GLASS);
+  if (!silk || !glass) return null;
+
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const loc = gl.getAttribLocation(prog, "a");
-  gl.enableVertexAttribArray(loc);
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  const u = (name: string) => gl.getUniformLocation(prog, name);
-  const uR = u("R");
-  const uS = u("S");
-  const uT = u("T");
-  const uL = u("L");
-  const uN = u("N");
-  const uF = u("F");
-  const uP = u("P");
-  const uM = u("M");
+  for (const p of [silk, glass]) {
+    const loc = gl.getAttribLocation(p, "a");
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  }
+
+  // textura da seda, do tamanho do canvas
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+  const su = (name: string) => gl.getUniformLocation(silk, name);
+  const gu = (name: string) => gl.getUniformLocation(glass, name);
+  const s = { R: su("R"), S: su("S"), T: su("T"), L: su("L") };
+  const g = { R: gu("R"), S: gu("S"), T: gu("T"), L: gu("L"), N: gu("N"), F: gu("F"), P: gu("P"), M: gu("M"), B: gu("B") };
+
   return {
     resize(width, height) {
       canvas.width = width;
       canvas.height = height;
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.viewport(0, 0, width, height);
     },
-    draw(s: Scene) {
-      gl.uniform2f(uR, canvas.width, canvas.height);
-      gl.uniform2f(uS, s.width, s.height);
-      gl.uniform1f(uT, s.time);
-      gl.uniform1f(uL, s.light);
-      gl.uniform1f(uN, s.count);
-      gl.uniform4fv(uF, s.pointer);
-      gl.uniform4fv(uP, s.panes);
-      gl.uniform4fv(uM, s.style);
+    draw(scene: Scene) {
+      const w = canvas.width;
+      const h = canvas.height;
+      // 1) seda na textura
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.useProgram(silk);
+      gl.uniform2f(s.R, w, h);
+      gl.uniform2f(s.S, scene.width, scene.height);
+      gl.uniform1f(s.T, scene.time);
+      gl.uniform1f(s.L, scene.light);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // 2) vidro no canvas, lendo a seda
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.useProgram(glass);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(g.B, 0);
+      gl.uniform2f(g.R, w, h);
+      gl.uniform2f(g.S, scene.width, scene.height);
+      gl.uniform1f(g.T, scene.time);
+      gl.uniform1f(g.L, scene.light);
+      gl.uniform1f(g.N, scene.count);
+      gl.uniform4fv(g.F, scene.pointer);
+      gl.uniform4fv(g.P, scene.panes);
+      gl.uniform4fv(g.M, scene.style);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     dispose() {
+      gl.deleteFramebuffer(fbo);
+      gl.deleteTexture(tex);
       gl.deleteBuffer(buf);
-      gl.deleteProgram(prog);
+      gl.deleteProgram(silk);
+      gl.deleteProgram(glass);
+      gl.deleteShader(vertex);
     },
   };
 }

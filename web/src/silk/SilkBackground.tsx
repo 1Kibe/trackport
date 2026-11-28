@@ -117,10 +117,22 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       if (stopped) return renderer?.dispose();
       if (!renderer) return fail();
       fit();
-      canvas.dataset.ready = "true";
-      // o vidro do CSS só sai depois que o canvas terminou de aparecer
-      glassTimer = window.setTimeout(() => (root.dataset.glass = "gpu"), motion.matches ? 250 : 1250);
+      // desenha o primeiro quadro já com os painéis e só então mostra o canvas; o vidro do CSS
+      // sai quando o canvas termina de aparecer (o fade dura 0,6 s, ou 0,2 s com movimento reduzido)
+      collectPanes(scene);
+      scene.time = motion.matches ? 45 : (performance.now() - start) / 1000;
+      try {
+        renderer.draw(scene);
+      } catch {
+        return fail();
+      }
+      dirty = false;
       raf = requestAnimationFrame(frame);
+      requestAnimationFrame(() => {
+        if (stopped) return;
+        canvas.dataset.ready = "true";
+        glassTimer = window.setTimeout(() => (root.dataset.glass = "gpu"), motion.matches ? 200 : 600);
+      });
     })();
 
     const observer = new ResizeObserver(fit);

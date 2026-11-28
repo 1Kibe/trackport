@@ -204,7 +204,7 @@ h2 {
   display: block;
   z-index: 0;
   opacity: 0;
-  transition: opacity 1.2s ease;
+  transition: opacity 0.6s ease;
 }
 .silk[data-ready="true"] {
   opacity: 1;

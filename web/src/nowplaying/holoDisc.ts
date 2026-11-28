@@ -13,7 +13,7 @@ export interface HoloDisc {
 }
 
 const COVER = 512; // a capa vira uma textura quadrada desse tamanho
-const SPIN = 1.25; // rad/s tocando (devagar: dá para ver a capa)
+const SPIN = 0.8; // rad/s tocando (devagar: dá para ver a capa)
 
 /** Desenha a capa (ou o gradiente) num canvas quadrado e devolve a imagem pronta para a GPU. */
 async function coverBitmap(url: string | null, colors: [string, string]): Promise<ImageBitmap> {

@@ -1,0 +1,43 @@
+name: Problema
+description: Algo não funciona como deveria
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por reportar! Antes, atualize o yt-dlp (`uv sync --upgrade-package yt-dlp`): muitos erros do YouTube se resolvem assim.
+        Falhas de segurança vão pelo [reporte privado](https://github.com/1Kibe/trackport/security/advisories/new), não aqui.
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu
+      description: O que você esperava e o que aconteceu de fato.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Comando e saída
+      description: O comando que você rodou e a saída completa do terminal.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link para reproduzir
+      description: Um link público (playlist, álbum ou faixa) que mostre o problema, se houver.
+  - type: input
+    id: version
+    attributes:
+      label: Versão
+      description: Saída de `uv run trackport --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Sistema operacional
+      options: [Windows, macOS, Linux, Docker]
+    validations:
+      required: true

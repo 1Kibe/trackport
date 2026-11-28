@@ -1,0 +1,73 @@
+import json, sys, subprocess, tempfile
+from pathlib import Path
+from unittest import mock
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import playlist_dl as p
+
+# 1) Spotify embed
+nd = {"props":{"pageProps":{"state":{"data":{"entity":{"type":"playlist","name":"Minha Lista",
+  "coverArt":{"sources":[{"url":"https://i/64","width":64},{"url":"https://i/640","width":640}]},
+  "trackList":[{"title":"Evidências","subtitle":"Chitãozinho & Xororó","duration":281000},
+               {"title":"Song B","subtitle":"Ana, Bia","duration":200500}]}}}}}}
+html = f'<html><script id="__NEXT_DATA__" type="application/json">{json.dumps(nd)}</script></html>'
+c = p.parse_spotify_embed(html)
+assert c.name=="Minha Lista" and len(c.tracks)==2
+assert c.tracks[0].duration==281 and c.tracks[1].artists==["Ana","Bia"] and c.tracks[0].cover_url=="https://i/640"
+print("spotify embed ok")
+
+# 2) Deezer com paginação
+pages = {
+ "https://api.deezer.com/playlist/1": {"title":"DZ","tracks":{"data":[{"title":"A","duration":100,"artist":{"name":"X"},"album":{"title":"Al","cover_xl":"c"}}],"next":"https://api.deezer.com/playlist/1/tracks?index=1"}},
+ "https://api.deezer.com/playlist/1/tracks?index=1": {"data":[{"title":"B","duration":120,"artist":{"name":"Y"},"album":{"title":"Bl"}}]},
+}
+class R:
+    def __init__(s,d): s.d=d
+    def json(s): return s.d
+with mock.patch.object(p,"get",lambda u,**k: R(pages[u])):
+    c = p.resolve("https://www.deezer.com/br/playlist/1")
+assert [t.title for t in c.tracks]==["A","B"] and c.tracks[0].album=="Al"
+print("deezer paginação ok")
+
+# 3) Regex dos links
+assert p.SPOTIFY_RE.search("https://open.spotify.com/intl-pt/playlist/37i9dQZF1DX?si=x").groups()==("playlist","37i9dQZF1DX")
+assert p.YT_RE.search("https://music.youtube.com/playlist?list=PLx")
+print("regex ok")
+
+# 4) Escolha do resultado certo
+t = p.Track("Evidências",["Chitãozinho & Xororó"],duration=281)
+res = [
+ {"videoId":"live","title":"Evidências (Ao Vivo)","artists":[{"name":"Chitãozinho & Xororó"}],"duration_seconds":300},
+ {"videoId":"cover","title":"Evidências","artists":[{"name":"Fulano Cover"}],"duration_seconds":281},
+ {"videoId":"good","title":"Evidências","artists":[{"name":"Chitãozinho & Xororó"}],"duration_seconds":283},
+]
+assert p.pick_best(t,res)["videoId"]=="good"
+assert p.pick_best(t,[{"videoId":"x","title":"Outra coisa (karaoke)","artists":[{"name":"Z"}],"duration_seconds":30}]) is None
+print("matching ok")
+
+# 5) Pipeline real: yt-dlp pós-processador + ffmpeg + tags, com arquivo local no lugar do YouTube
+d = Path(tempfile.mkdtemp())
+src = d/"src.webm"
+subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=440:duration=3","-c:a","libopus",str(src)],check=True)
+t = p.Track("Teste",["Artista Teste"],album="Album X",track_no=3,cover_url="https://capa")
+png = b"\x89PNG\r\n\x1a\n" + b"0"*100
+def fake_get(u,**k):
+    m = mock.Mock(); m.content=png; return m
+real_ydl = __import__("yt_dlp").YoutubeDL
+class FakeYDL(real_ydl):
+    def download(self, urls):  # usa o arquivo local e roda o pós-processamento real do yt-dlp
+        info = {"id":"x","ext":"webm","title":"t","url":src.as_uri(),"filepath":None}
+        out = self.prepare_filename(info)
+        Path(out).write_bytes(src.read_bytes()); info["filepath"]=out; info["__files_to_move"]={}
+        self.post_process(out, info)
+with mock.patch.object(p,"find_video",lambda t:"vid"), mock.patch.object(p,"get",fake_get), \
+     mock.patch("yt_dlp.YoutubeDL",FakeYDL):
+    st,name = p.download(t,d,"0")
+mp3 = d/f"{name}.mp3"
+assert st=="ok" and mp3.exists(), st
+from mutagen.mp3 import MP3
+from mutagen.id3 import ID3
+tags = ID3(mp3); info = MP3(mp3).info
+assert str(tags["TIT2"])=="Teste" and str(tags["TALB"])=="Album X" and str(tags["TRCK"])=="3" and tags.getall("APIC")[0].mime=="image/png"
+print(f"download+tags ok: {mp3.name} {info.length:.1f}s {info.bitrate//1000}kbps")
+assert p.download(t,d,"0")[0]=="pulado"
+print("ALL OK")

@@ -6,7 +6,7 @@ import glob
 from collections.abc import Callable
 from pathlib import Path
 
-from trackport import matcher, tagger, ytdlp
+from trackport import loudness, matcher, tagger, ytdlp
 from trackport.models import Track
 from trackport.utils import safe_name
 
@@ -105,4 +105,5 @@ def download(
         return FAILED, name
     notify(TAGGING, None, None)
     tagger.tag_mp3(final, t)
+    loudness.apply(final)  # ReplayGain: se falhar, a faixa fica sem ganho e o download vale
     return OK, name

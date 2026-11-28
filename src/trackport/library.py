@@ -25,7 +25,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from trackport import downloader
+from trackport import downloader, loudness
 from trackport.models import Collection, Track
 from trackport.utils import safe_name
 
@@ -235,6 +235,8 @@ class Song:
     size: int
     added: float  # data de modificação do arquivo
     has_cover: bool
+    gain: float | None = None  # ReplayGain da faixa, em dB
+    peak: float | None = None  # pico (linear, 1.0 = fundo de escala)
 
 
 @dataclass
@@ -255,17 +257,21 @@ def read_song(path: Path) -> Song:
 
     st = path.stat()
     title, artist, album, duration, cover = path.stem, "", "", 0, False
+    gain = peak = None
     with contextlib.suppress(Exception):  # sem tags: fica com o nome do arquivo
         tags = ID3(path)
         title = str(tags.get("TIT2") or title)
         artist = ", ".join(str(a) for a in tags["TPE1"].text) if "TPE1" in tags else ""  # vários artistas
         album = str(tags.get("TALB") or "")
         cover = bool(tags.getall("APIC"))
+        gain, peak = loudness.read_gain(tags)
     with contextlib.suppress(Exception):  # áudio corrompido: duração desconhecida
         duration = int(MP3(path).info.length)
     if not artist and " - " in title:
         artist, title = title.split(" - ", 1)
-    return Song(song_id(path), path.name, title, artist, album, duration, st.st_size, st.st_mtime, cover)
+    return Song(
+        song_id(path), path.name, title, artist, album, duration, st.st_size, st.st_mtime, cover, gain, peak
+    )
 
 
 @dataclass
@@ -338,6 +344,11 @@ class LibraryIndex:
         with self._lock:
             path = self._paths.get(sid)
         return path if path and path.is_file() and not path.is_symlink() else None
+
+    def song(self, sid: str) -> Song | None:
+        with self._lock:
+            hit = self._cache.get(self._paths.get(sid, Path()))
+        return hit.song if hit else None
 
     def cover(self, sid: str) -> tuple[bytes, str] | None:
         with self._lock:

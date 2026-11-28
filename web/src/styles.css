@@ -60,6 +60,13 @@ body,
 #root {
   min-height: 100%;
 }
+/* Sem rolagem elástica: no touchpad (Firefox no Windows, Safari e Chrome no macOS), passar do fim
+   e segurar puxa o conteúdo só na composição da tela, sem mudar a posição que a página lê; o vidro
+   desenhado no canvas fixo ficaria para trás dos painéis. */
+html,
+body {
+  overscroll-behavior: none;
+}
 body {
   margin: 0;
   font-family: var(--font);

@@ -2874,3 +2874,24 @@ button.lyrics-line:focus-visible {
   flex: 1 1 100%;
   min-width: 0;
 }
+
+/* a lista em "Todas" começa no topo do painel: sem a linha de cima do cabeçalho, que é reta e
+   passava por cima do canto arredondado */
+.pane > .song-list:first-child > .track-head:first-child,
+.pane > .track-head:first-child {
+  border-top-color: transparent;
+}
+
+/* desktop: a barra do player fica um pouco mais estreita que a área das páginas, como no celular,
+   para as bordas dela não coincidirem com as dos painéis atrás */
+@media (min-width: 861px) {
+  .player-bar {
+    left: 300px;
+    right: 32px;
+  }
+}
+@media (min-width: 1280px) {
+  :root[data-side] .player-bar {
+    right: 352px;
+  }
+}

@@ -36,6 +36,9 @@ UninstallDisplayName={#AppName}
 Compression=lzma2/ultra64
 SolidCompression=yes
 LZMANumBlockThreads=4
+; o compilador do Inno é de 32 bits: com ultra64 e 4 threads faltava memória; a compressão
+; roda num processo de 64 bits à parte
+LZMAUseSeparateProcess=yes
 WizardStyle=modern
 ; fecha o TrackPort aberto antes de atualizar
 CloseApplications=yes

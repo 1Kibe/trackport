@@ -43,4 +43,27 @@ describe("modo Android", () => {
     vi.stubGlobal("window", { TrackPortAndroid: fake });
     expect(m.bridge()).toBe(fake);
   });
+
+  it("extractLink pega o primeiro link de Spotify, Deezer ou YouTube", async () => {
+    const m = await load("");
+    expect(m.extractLink("Ouça Rock no Spotify: https://open.spotify.com/playlist/abc?si=1")).toBe(
+      "https://open.spotify.com/playlist/abc?si=1",
+    );
+    expect(m.extractLink("https://deezer.page.link/xyz")).toBe("https://deezer.page.link/xyz");
+    expect(m.extractLink("olha https://music.youtube.com/playlist?list=PL1 e https://youtu.be/x")).toBe(
+      "https://music.youtube.com/playlist?list=PL1",
+    );
+    expect(m.extractLink("sem link")).toBeNull();
+    expect(m.extractLink("https://exemplo.com")).toBeNull();
+  });
+});
+
+describe("parseUpdate", () => {
+  it("lê a versão, o em dia e rejeita o resto", async () => {
+    const m = await load("");
+    expect(m.parseUpdate('{"latest":"1.2.0","url":"u"}')).toEqual({ latest: "1.2.0" });
+    expect(m.parseUpdate('{"latest":null}')).toEqual({ latest: null });
+    expect(m.parseUpdate("lixo")).toBeNull();
+    expect(m.parseUpdate("{}")).toBeNull();
+  });
 });

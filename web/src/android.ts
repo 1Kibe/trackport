@@ -27,3 +27,32 @@ export function bridge(): AndroidBridge | null {
 export function deviceWord(): "celular" | "computador" {
   return ANDROID ? "celular" : "computador";
 }
+
+const LINK_HOSTS = ["spotify.com", "spotify.link", "deezer.com", "deezer.page.link", "youtube.com", "youtu.be"];
+
+/** Primeiro link https de Spotify, Deezer ou YouTube/YouTube Music dentro de um texto compartilhado. */
+export function extractLink(text: string): string | null {
+  for (const raw of text.match(/https:\/\/[^\s<>"']+/g) ?? []) {
+    const url = raw.replace(/[.,;:!?)\]]+$/, "");
+    let host: string;
+    try {
+      host = new URL(url).hostname.toLowerCase();
+    } catch {
+      continue;
+    }
+    if (LINK_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))) return url;
+  }
+  return null;
+}
+
+/** Resposta de checkUpdate(): versão mais nova (ou null se já está em dia). */
+export function parseUpdate(json: string): { latest: string | null } | null {
+  try {
+    const data = JSON.parse(json) as { latest?: unknown };
+    if (data.latest === null) return { latest: null };
+    if (typeof data.latest === "string" && data.latest) return { latest: data.latest };
+  } catch {
+    /* JSON inválido */
+  }
+  return null;
+}

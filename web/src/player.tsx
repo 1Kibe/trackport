@@ -4,6 +4,7 @@
 // pelo motor em audio/engine.ts: volume igualado, equalizador e crossfade.
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
+import { bridge } from "./android";
 import { AudioEngine, type Eq } from "./audio/engine";
 import type { LibrarySong } from "./types";
 
@@ -520,6 +521,51 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
     }
   }, [current, playing, time]);
+
+  // notificação de mídia do Android: a casca nativa mostra título, capa e botões
+  const lastMedia = useRef(0);
+  const timeRef = useRef(time);
+  timeRef.current = time;
+  const sendMedia = useCallback(() => {
+    const b = bridge();
+    if (!b) return;
+    lastMedia.current = Date.now();
+    try {
+      b.media(
+        JSON.stringify({
+          title: current?.title ?? "",
+          artist: current?.artist ?? "",
+          coverUrl: current?.has_cover ? coverUrl(current.id) : "",
+          playing: !!current && playing,
+          position: Math.floor(timeRef.current.time),
+          duration: Math.floor(timeRef.current.duration || current?.duration || 0),
+        }),
+      );
+    } catch {
+      /* ponte indisponível */
+    }
+  }, [current, playing]);
+  useEffect(() => sendMedia(), [sendMedia]);
+  useEffect(() => {
+    if (playing && Date.now() - lastMedia.current >= 5000) sendMedia();
+  }, [time, playing, sendMedia]);
+
+  // botões da notificação (disparados pela casca): play, pause, next, previous, seek:<segundos>
+  useEffect(() => {
+    const onMedia = (e: Event) => {
+      const cmd = String((e as CustomEvent).detail ?? "");
+      if (cmd === "play") void engine.current?.play();
+      else if (cmd === "pause") engine.current?.pause();
+      else if (cmd === "next") next();
+      else if (cmd === "previous") prev();
+      else if (cmd.startsWith("seek:")) {
+        const sec = Number(cmd.slice(5));
+        if (Number.isFinite(sec)) seek(sec);
+      }
+    };
+    window.addEventListener("trackport-media", onMedia);
+    return () => window.removeEventListener("trackport-media", onMedia);
+  }, [next, prev, seek]);
 
   // atalhos: espaço pausa; ← → 5 s; Shift+← → troca de música; ↑ ↓ volume; M silencia
   useEffect(() => {

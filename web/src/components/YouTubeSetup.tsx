@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { api } from "../api";
+import { ANDROID } from "../android";
 import type { Settings } from "../types";
 import { Icon } from "./Icon";
 
@@ -25,6 +26,9 @@ export function YouTubeSetup({ settings, onChange }: { settings: Settings; onCha
       setBusy(false);
     }
   };
+
+  // no app Android a sessão do navegador não existe (o servidor responde 404)
+  if (ANDROID) return null;
 
   return (
     <section className="panel glass pane youtube">

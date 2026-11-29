@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { ANDROID } from "../android";
 import type { Settings } from "../types";
 import { Icon } from "./Icon";
 
@@ -87,7 +88,7 @@ export function FolderSetting({ settings, onChange }: { settings: Settings; onCh
             autoComplete="off"
             aria-describedby="folder-help"
           />
-          {settings.can_pick_folder && (
+          {settings.can_pick_folder && !ANDROID && (
             <button type="button" className="btn-ghost" disabled={!!busy} onClick={pick}>
               {busy === "pick" ? <Icon name="loader" size={16} className="spin" /> : <Icon name="folder" size={16} />}
               {busy === "pick" ? "Escolhendo…" : "Escolher…"}

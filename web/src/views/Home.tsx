@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import { useRef } from "react";
+import { deviceWord } from "../android";
 import { Favorites } from "../components/Favorites";
 import { LinkForm } from "../components/LinkForm";
 import { Icon } from "../components/Icon";
@@ -39,7 +40,7 @@ export function Home({ jobs, settings, onCreated, onOpen, onConfigure }: Props) 
           <br />
           Leve a playlist.
         </h1>
-        <p className="muted lead">Spotify, Deezer ou YouTube Music em MP3, com capa e tags, salvos direto no seu computador.</p>
+        <p className="muted lead">Spotify, Deezer ou YouTube Music em MP3, com capa e tags, salvos direto no seu {deviceWord()}.</p>
         <LinkForm size="large" onCreated={onCreated} inputRef={linkInput} />
         <div className="sources small muted">
           <span>Funciona com</span>

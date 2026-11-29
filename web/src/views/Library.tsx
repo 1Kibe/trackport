@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api";
+import { ANDROID } from "../android";
 import { Icon } from "../components/Icon";
 import { usePlaylistUpdate } from "../components/PlaylistUpdate";
 import { useSongMenu } from "../components/SongMenu";
@@ -277,7 +278,7 @@ export function Library({ local, onCreated }: Props) {
                 {update.busy === "check" ? "Conferindo…" : "Atualizar"}
               </button>
             )}
-            {local && !isFav && (
+            {local && !ANDROID && !isFav && (
               <button type="button" className="btn-ghost" onClick={() => openFolder(playlist?.name)}>
                 <Icon name="folder" size={16} /> Abrir pasta
               </button>

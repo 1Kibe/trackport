@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { ANDROID, bridge, deviceWord } from "../android";
 import { DESKTOP } from "../desktop";
 import type { SpotifyStatus } from "../types";
 import { Icon } from "./Icon";
@@ -83,13 +84,16 @@ export function SpotifySetup({ local, onChange }: { local: boolean; onChange: ()
   const login = async () => {
     // a aba é aberta já no clique (senão o navegador bloqueia) e só depois recebe o endereço; na
     // janela do app, o endereço abre no navegador do sistema e não há bloqueio
-    const tab = DESKTOP ? null : window.open("", "_blank");
+    const tab = DESKTOP || ANDROID ? null : window.open("", "_blank");
     setBusy("login");
     setError("");
     try {
       const { url } = await api.spotifyLogin();
       if (!url.startsWith(AUTHORIZE)) throw new Error("Endereço de login inesperado.");
-      if (tab) {
+      if (ANDROID) {
+        // o app abre o endereço numa aba do navegador (Custom Tab)
+        bridge()?.openExternal(url);
+      } else if (tab) {
         tab.opener = null;
         tab.location.href = url;
       } else {
@@ -143,7 +147,7 @@ export function SpotifySetup({ local, onChange }: { local: boolean; onChange: ()
 
       {!local && (
         <p className="note small">
-          <Icon name="alert" size={15} /> Para configurar, abra o TrackPort no computador onde ele está rodando.
+          <Icon name="alert" size={15} /> Para configurar, abra o TrackPort no {deviceWord()} onde ele está rodando.
         </p>
       )}
 
@@ -229,7 +233,7 @@ export function SpotifySetup({ local, onChange }: { local: boolean; onChange: ()
                 />
               </label>
               <p className="faint small">
-                O segredo fica só neste computador, num arquivo que apenas o seu usuário lê. O TrackPort confere com o
+                O segredo fica só neste {deviceWord()}, num arquivo que apenas o seu usuário lê. O TrackPort confere com o
                 Spotify antes de salvar.
               </p>
               <div className="form-actions">

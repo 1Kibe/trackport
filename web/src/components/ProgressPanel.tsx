@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { ANDROID } from "../android";
 import { bytes, clock, percent, quality, speed } from "../format";
 import type { Health, Job, Settings } from "../types";
 import { Icon } from "./Icon";
@@ -79,7 +80,7 @@ export function ProgressPanel({ job, health, settings }: { job: Job; health: Hea
           <span className="muted">Tags e capa</span>
           <span>ID3 v2.3 · até 1200 px</span>
         </div>
-        {health?.local && job.outdir && (
+        {health?.local && !ANDROID && job.outdir && (
           <motion.button
             type="button"
             className="btn-ghost wide"

@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { ANDROID } from "../android";
 import { DESKTOP } from "../desktop";
 import { clock } from "../format";
 import { usePlayer, usePlayerTime } from "../player";
@@ -110,7 +111,7 @@ export function useMiniPlayer() {
     return () => window.removeEventListener("pywebviewready", on);
   }, []);
 
-  const supported = ready || (!DESKTOP && !!window.documentPictureInPicture);
+  const supported = !ANDROID && (ready || (!DESKTOP && !!window.documentPictureInPicture));
 
   const close = useCallback(() => {
     if (desktop) {

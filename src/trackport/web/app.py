@@ -6,6 +6,9 @@ mandar requisições para localhost, a API se protege de duas formas:
 * Host permitido (TrustedHostMiddleware): barra ataques de DNS rebinding;
 * origem: requisições que mudam estado (POST/DELETE) vindas de outro site são recusadas.
 
+No Android, qualquer outro app instalado alcança 127.0.0.1: lá todo pedido precisa também do
+token gerado a cada abertura (TokenMiddleware).
+
 A pasta de saída é decidida pelo servidor, nunca pelo pedido.
 """
 
@@ -13,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 import os
 import platform
@@ -25,11 +29,13 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import requests
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.requests import HTTPConnection
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from trackport import __version__, library, loudness, userdata, ytdlp
 from trackport import folders as fold
@@ -55,6 +61,36 @@ CSP = (
 )
 KEEPALIVE_SECONDS = 15
 CHECK_TTL = 120  # segundos que a lista conferida vale para o download
+TOKEN_COOKIE = "trackport_token"
+TOKEN_HEADER = "x-trackport-token"
+
+
+class TokenMiddleware:
+    """Recusa todo pedido sem o token desta abertura: API, página, estáticos, eventos e áudio.
+
+    Vale o cookie ou o cabeçalho, nunca a query string (ela vaza para históricos e registros).
+    Fica por fora de todos os outros middlewares, então nada roda antes dele."""
+
+    def __init__(self, app: ASGIApp, token: str) -> None:
+        self.app = app
+        self._token = token.encode()
+
+    def _allowed(self, scope: Scope) -> bool:
+        conn = HTTPConnection(scope)
+        given = (conn.cookies.get(TOKEN_COOKIE), conn.headers.get(TOKEN_HEADER))
+        # em bytes: compare_digest recusa str com caracteres fora do ASCII (viraria erro 500)
+        return any(
+            value is not None and hmac.compare_digest(value.encode("utf-8", "replace"), self._token)
+            for value in given
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] not in ("http", "websocket") or self._allowed(scope):
+            await self.app(scope, receive, send)
+        elif scope["type"] == "http":
+            await JSONResponse({"detail": "token ausente ou inválido"}, status_code=403)(scope, receive, send)
+        else:
+            await send({"type": "websocket.close", "code": 1008})  # violação de política
 
 
 class LinkIn(BaseModel):
@@ -183,7 +219,14 @@ def create_app(
     out_locked: bool = False,
     youtube: YouTubeSettings | None = None,
     youtube_locked: bool = False,
+    token: str | None = None,
+    android: bool = False,
 ) -> FastAPI:
+    """token: exigido em todo pedido (cookie ou cabeçalho). android: modo do app no celular, sem
+    as rotas que só fazem sentido no computador; exige o token."""
+    if (android or token is not None) and not token:
+        # vazio bateria com um cookie vazio; no Android, sem token, qualquer app usaria o servidor
+        raise ValueError("o modo Android exige um token, e ele não pode ser vazio")
     app = FastAPI(title="TrackPort", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.manager = manager
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
@@ -202,6 +245,16 @@ def create_app(
         response.headers.setdefault("Content-Security-Policy", CSP)
         return response
 
+    if token:
+        # adicionado por último, roda primeiro: antes do guard, do Host, das rotas e dos estáticos
+        app.add_middleware(TokenMiddleware, token=token)
+
+    def desktop_only() -> None:
+        """No Android não há gerenciador de arquivos para abrir, seletor de pastas do sistema nem
+        navegador de onde ler a sessão do YouTube: a rota não existe."""
+        if android:
+            raise HTTPException(404, "indisponível no Android")
+
     def job_or_404(job_id: str, request: Request | None = None) -> dict:
         """request: quem pediu; de fora deste computador, sem os caminhos do servidor."""
         snap = manager.snapshot(job_id)
@@ -215,7 +268,10 @@ def create_app(
     def health(request: Request) -> dict:
         # "local": a interface mostra abrir pasta, seletor e configurações só para quem está aqui
         here = from_here(request)
-        return {"status": "ok", "version": __version__, "local": here, "dependencies": dependencies()}
+        body = {"status": "ok", "version": __version__, "local": here, "dependencies": dependencies()}
+        if android:
+            body["android"] = True
+        return body
 
     def from_here(request: Request) -> bool:
         """Pedido deste computador, sem ninguém de fora no caminho (proxy reverso, mesmo no próprio
@@ -279,7 +335,9 @@ def create_app(
         manager.publish("settings", settings(session=False))  # vai para todos os conectados
         return settings()
 
-    @app.put("/api/settings/youtube")
+    # rotas só do computador: dependência (e não chamada no corpo) para o 404 vir antes da
+    # validação do corpo do pedido
+    @app.put("/api/settings/youtube", dependencies=[Depends(desktop_only)])
     def set_youtube_session(body: YouTubeSessionIn, request: Request) -> dict:
         """Liga (com o navegador escolhido) ou desliga a leitura da sessão do YouTube."""
         require_local(request)
@@ -294,7 +352,7 @@ def create_app(
         manager.publish("settings", settings(session=False))  # vai para todos os conectados
         return settings()
 
-    @app.post("/api/settings/pick-folder")
+    @app.post("/api/settings/pick-folder", dependencies=[Depends(desktop_only)])
     def pick_output_dir(request: Request) -> dict:
         """Abre o seletor de pastas do sistema neste computador e devolve a escolha (sem salvar)."""
         require_local(request)
@@ -448,7 +506,7 @@ def create_app(
     def remove_favorite(song_id: str) -> dict:
         return set_favorite(song_id, False)
 
-    @app.post("/api/library/open")
+    @app.post("/api/library/open", dependencies=[Depends(desktop_only)])
     def open_library_folder(body: FolderIn, request: Request) -> dict:
         require_local(request)
         folder = index.folder(Path(manager.out_root), body.playlist)
@@ -568,7 +626,7 @@ def create_app(
         if not manager.remove(job_id):
             raise HTTPException(409, "cancele o job antes de removê-lo")
 
-    @app.post("/api/jobs/{job_id}/open-folder")
+    @app.post("/api/jobs/{job_id}/open-folder", dependencies=[Depends(desktop_only)])
     def open_folder(job_id: str, request: Request) -> dict:
         snap = job_or_404(job_id)
         require_local(request)

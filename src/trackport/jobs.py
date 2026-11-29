@@ -386,12 +386,13 @@ class JobManager:
             before = {
                 f.get("file"): f for f in library.read_meta(outdir).get("failed", []) if isinstance(f, dict)
             }
+            current = {p.stem for p in library.members(outdir, root)}  # pasta com links ou só o .m3u8
             names, failed = [], []
             for t, status, file in states:
                 name = downloader.file_name(t)
                 if file:
                     names.append(Path(file).stem)
-                elif (outdir / f"{name}.mp3").is_file():
+                elif name in current:
                     names.append(name)
                 elif status in (NOT_FOUND, FAILED):
                     failed.append({"file": name, "title": t.title, "artist": t.artist, "status": status})
@@ -478,6 +479,14 @@ class JobManager:
                 self._set(job, state, status=FAILED, error=e.__class__.__name__, progress=0.0, speed=None)
                 return
             status = _RESULT.get(result, FAILED)
-            file = str(outdir / f"{name}.mp3") if status in (DONE, SKIPPED) else ""
+            file = ""
+            if status in (DONE, SKIPPED):
+                # sem link na pasta da playlist (só o .m3u8), o arquivo está em "Todas as músicas"
+                for folder in (outdir, library.all_songs_dir(root)):
+                    if (folder / f"{name}.mp3").is_file():
+                        file = str(folder / f"{name}.mp3")
+                        break
+                else:
+                    file = str(outdir / f"{name}.mp3")
             self._set(job, state, status=status, progress=1.0 if file else 0.0, speed=None, file=file)
             return

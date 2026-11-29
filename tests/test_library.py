@@ -724,6 +724,45 @@ def test_compare_and_scan_use_m3u8_playlists(tmp_path):
     assert [by_id[i] for i in data["playlists"][0]["songs"]] == ["Art - B.mp3", "Art - A.mp3"]
 
 
+def no_links(monkeypatch):
+    def no_link(*a, **k):
+        raise OSError("sem links")
+
+    monkeypatch.setattr(library.os, "link", no_link)
+
+
+def test_m3u8_job_points_state_file_to_all_songs(tmp_path, monkeypatch):
+    no_links(monkeypatch)
+    m = JobManager(
+        tmp_path, resolver=lambda link, api: collection(1), download=fake_download, playlist_copies=False
+    )
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    file = Path(m.snapshot(job.id)["tracks"][0]["file"])
+    assert file.is_file() and file.parent == library.all_songs_dir(tmp_path)
+    assert not list((tmp_path / "Minha Lista").glob("*.mp3"))
+
+
+def test_cancelled_m3u8_job_keeps_unreached_tracks(tmp_path, monkeypatch):
+    no_links(monkeypatch)
+    lib = library.all_songs_dir(tmp_path)
+    mp3(lib / "Art - Faixa 3.mp3", "Faixa 3", "Art")
+    m3u_playlist(tmp_path, "Minha Lista", ["../Todas as músicas/Art - Faixa 3.mp3"])
+    gate = threading.Event()
+    m = JobManager(
+        tmp_path,
+        resolver=lambda link, api: collection(4),
+        download=blocking_download(gate),
+        workers=2,
+        playlist_copies=False,
+    )
+    job = m.create("x")
+    assert wait_until(lambda: m.snapshot(job.id)["summary"]["active"] == 2)
+    assert m.cancel(job.id) and m.wait(job.id, 5)
+    text = (tmp_path / "Minha Lista" / "Minha Lista.m3u8").read_text(encoding="utf-8")
+    assert "../Todas as músicas/Art - Faixa 3.mp3" in text
+
+
 def test_remove_from_playlist_rewrites_m3u8(tmp_path):
     lib = library.all_songs_dir(tmp_path)
     for n in ("A", "B"):

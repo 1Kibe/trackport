@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from trackport.sources.spotify_api import default_cache, write_private_json
@@ -185,7 +186,18 @@ def _has_tk() -> bool:
     return True
 
 
+# seletor trocado por quem roda a interface (a janela do app usa o diálogo dela)
+_picker: Callable[[Path], str | None] | None = None
+
+
+def use_picker(picker: Callable[[Path], str | None] | None) -> None:
+    global _picker
+    _picker = picker
+
+
 def can_pick_folder() -> bool:
+    if _picker:
+        return True
     system = platform.system()
     if system == "Darwin":
         return bool(shutil.which("osascript"))
@@ -221,6 +233,8 @@ def pick_folder(initial: Path | None = None) -> str | None:
     """Abre o seletor de pastas do sistema neste computador. None se o usuário cancelar."""
     system = platform.system()
     start = initial if initial and initial.is_dir() else Path.home()
+    if _picker:
+        return _picker(start)
     if system == "Darwin":
         script = (
             f'POSIX path of (choose folder with prompt "{PICK_TITLE}" '

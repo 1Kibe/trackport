@@ -42,7 +42,15 @@ Changelog = "https://github.com/1Kibe/trackport/blob/main/CHANGELOG.md"
 [project.scripts]
 trackport = "trackport.cli:main"
 
+[project.optional-dependencies]
+desktop = [
+    "pywebview>=5.3",
+]
+
 [dependency-groups]
+build = [
+    "pyinstaller>=6.11",
+]
 dev = [
     "httpx2>=2.14.0",
     "pytest>=8.3",

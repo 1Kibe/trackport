@@ -31,10 +31,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from trackport import __version__, library, ytdlp
+from trackport import __version__, library, loudness, userdata, ytdlp
 from trackport import folders as fold
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
+from trackport.lyrics import LyricsStore
 from trackport.models import Collection
 from trackport.sources import resolve
 from trackport.sources import youtube as yt
@@ -75,6 +76,10 @@ class OutputDirIn(BaseModel):
 
 class FolderIn(BaseModel):
     playlist: str | None = Field(default=None, max_length=255)  # None: "Todas as músicas"
+
+
+class PlayedIn(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
 
 
 class YouTubeSessionIn(BaseModel):
@@ -303,9 +308,29 @@ def create_app(
 
     # ───────────── biblioteca ─────────────
 
+    lyrics = LyricsStore()
+    analysis = {"running": False, "done": 0, "total": 0}
+    analysis_lock = threading.Lock()
+
+    def ids_by_file(data: dict) -> dict[str, str]:
+        return {s["file"]: s["id"] for s in data["songs"]}
+
+    def favorite_ids(root: Path, data: dict) -> list[str]:
+        ids = ids_by_file(data)
+        return [ids[n] for n in userdata.favorites(root) if n in ids]
+
+    def known_song(song_id: str) -> Path:
+        """Arquivo da música pelo id listado (nunca um caminho do pedido); 404 se não existir."""
+        path = index.path(song_id) if re.fullmatch(r"[0-9a-f]{16}", song_id) else None
+        if not path:
+            raise HTTPException(404, "música não encontrada")
+        return path
+
     @app.get("/api/library")
     def get_library(request: Request) -> dict:
-        data = index.scan(Path(manager.out_root))
+        root = Path(manager.out_root)
+        data = index.scan(root)
+        data["favorites"] = favorite_ids(root, data)
         if not from_here(request):  # na rede ou por proxy, sem caminhos completos do servidor
             data["root"] = Path(data["root"]).name
             data["all_songs_dir"] = library.ALL_SONGS
@@ -330,6 +355,95 @@ def create_app(
         if not path:
             raise HTTPException(404, "música não encontrada")
         return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+    # ───────────── volume, letras, reproduções e favoritas ─────────────
+
+    def run_analysis(root: Path) -> None:
+        def progress(done: int, total: int) -> None:
+            with analysis_lock:
+                analysis.update(done=done, total=total)
+            manager.publish("loudness", {"running": True, "done": done, "total": total})
+
+        try:
+            lib = library.all_songs_dir(root)
+            paths = sorted(lib.glob("*.mp3")) if lib.is_dir() and not lib.is_symlink() else []
+            loudness.analyze_missing(paths, progress)
+        finally:
+            with analysis_lock:
+                analysis["running"] = False
+                state = dict(analysis)
+            manager.publish("loudness", state)
+
+    @app.post("/api/library/loudness", status_code=202)
+    def start_loudness(request: Request) -> dict:
+        """Mede o volume das músicas que ainda não têm (em segundo plano)."""
+        require_local(request)
+        if not shutil.which("ffmpeg"):
+            raise HTTPException(501, "o ffmpeg não foi encontrado")
+        with analysis_lock:
+            if analysis["running"]:
+                raise HTTPException(409, "a análise de volume já está rodando")
+            analysis.update(running=True, done=0, total=0)
+            state = dict(analysis)
+        threading.Thread(
+            target=run_analysis, args=(Path(manager.out_root),), name="loudness", daemon=True
+        ).start()
+        return state
+
+    @app.get("/api/library/loudness")
+    def loudness_status() -> dict:
+        with analysis_lock:
+            return dict(analysis)
+
+    @app.get("/api/library/lyrics/{song_id}")
+    def library_lyrics(song_id: str) -> dict:
+        path = known_song(song_id)
+        song = index.song(song_id)
+        if not song:
+            raise HTTPException(404, "música não encontrada")
+        lrc = library.all_songs_dir(Path(manager.out_root)) / f"{path.stem}.lrc"
+        try:
+            found = lyrics.get(song, lrc)
+        except requests.RequestException:
+            raise HTTPException(502, "não consegui falar com o serviço de letras") from None
+        if not found:
+            raise HTTPException(404, "Letra não encontrada")
+        return {
+            "synced": found.synced,
+            "instrumental": found.instrumental,
+            "source": found.source,
+            "lines": found.lines,
+        }
+
+    @app.post("/api/library/played")
+    def library_played(body: PlayedIn) -> dict:
+        path = known_song(body.id)
+        userdata.record_play(Path(manager.out_root), path.name)
+        return {"ok": True}
+
+    @app.get("/api/library/stats")
+    def library_stats() -> dict:
+        root = Path(manager.out_root)
+        ids = ids_by_file(index.scan(root))
+        data = userdata.stats(root)
+        recent = [ids[n] for n in data["recent"] if n in ids][: userdata.LIST_MAX]
+        counted = [(ids[n], e["count"]) for n, e in data["plays"].items() if n in ids and isinstance(e, dict)]
+        counted.sort(key=lambda x: -x[1])
+        return {"recent": recent, "top": [{"id": i, "count": c} for i, c in counted[: userdata.LIST_MAX]]}
+
+    def set_favorite(song_id: str, on: bool) -> dict:
+        path = known_song(song_id)
+        root = Path(manager.out_root)
+        userdata.set_favorite(root, path.name, on)
+        return {"favorites": favorite_ids(root, index.scan(root))}
+
+    @app.put("/api/library/favorites/{song_id}")
+    def add_favorite(song_id: str) -> dict:
+        return set_favorite(song_id, True)
+
+    @app.delete("/api/library/favorites/{song_id}")
+    def remove_favorite(song_id: str) -> dict:
+        return set_favorite(song_id, False)
 
     @app.post("/api/library/open")
     def open_library_folder(body: FolderIn, request: Request) -> dict:

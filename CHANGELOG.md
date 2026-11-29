@@ -21,6 +21,13 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Player rápido na Biblioteca: clique numa música (ou em Tocar) e ela toca do próprio computador, com fila na ordem da lista, barra de progresso, volume, espaço para pausar e controles do sistema (teclas de mídia, central de mídia do Windows, tela bloqueada do celular).
 - Atualizar playlist: em Biblioteca (ou colando o link de novo), o TrackPort compara a playlist na origem com a pasta e mostra quantas entraram, quantas falharam da outra vez e quantas saíram, e pergunta se tira essas da pasta da playlist (continuam em "Todas as músicas"). As faixas não encontradas aparecem na playlist com o botão Tentar de novo. O link de origem e as falhas ficam num `.trackport.json` na pasta da playlist.
 - Favoritas sem link: em Início, botões para Curtidas do Spotify (API com login), favoritas do Deezer (pelo link do perfil público, sem login) e curtidas do YouTube Music. Essa última usa a sessão do navegador escolhido em Configurações (ou `--youtube-cookies`), só para listar as faixas, desligada por padrão e nunca com a interface exposta à rede.
+- App para Windows: instalador que traz o ffmpeg, o runtime JavaScript do yt-dlp e a interface, sem precisar de Python nem Node. Abre numa janela própria (Edge WebView2); fechar a janela encerra o TrackPort e, com download em andamento, pergunta antes. Montado e publicado nas releases pelo GitHub Actions. `trackport --app` abre a mesma janela pela linha de comando.
+- Player completo: aleatório, repetir, fila editável (arrastar, tirar, tocar a seguir, adicionar), continuar de onde parou, atalhos de teclado, timer para dormir, favoritas, recentes e mais tocadas, playlists na barra lateral e tocar direto dos Downloads.
+- Tela Tocando agora com um CD holográfico em shader (vgpu): capa impressa girando, inclinação pelo ponteiro, difração de arco-íris que segue a luz e o lado de dados ao clicar, com a posição do "laser" na música. Na troca de música o disco dá uma volta e troca a impressão de costas. Sem WebGPU, um CD em CSS.
+- Cartão Tocando agora na lateral direita (telas largas), com a prévia da letra na cor da capa.
+- Letras sincronizadas pelo LRCLIB, salvas em `.lrc` ao lado do MP3 para funcionar sem internet.
+- Mini player por cima das outras janelas, no app do Windows e no Chrome/Edge (Picture-in-Picture).
+- Som: volume igualado (ReplayGain medido pelo ffmpeg), transição sem pausa ou crossfade, equalizador e fundo que reage ao grave.
 - Pasta das músicas configurável em Configurações, com o seletor de pastas do sistema; `-o` na linha de comando continua valendo para aquela execução.
 
 ### Alterado

@@ -1,0 +1,288 @@
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useLibrary } from "../library";
+import type { HoloDisc } from "../nowplaying/holoDisc";
+import { coverUrl, usePlayer, usePlayerTime } from "../player";
+import type { LibrarySong } from "../types";
+import { Icon } from "./Icon";
+import { LyricsView } from "./LyricsView";
+import { Progress } from "./PlayerBar";
+import { QueuePanel } from "./QueuePanel";
+import { COVERS } from "./TrackList";
+
+export const colorsOf = (id: string): [string, string] => COVERS[parseInt(id.slice(0, 4), 16) % COVERS.length] as [string, string];
+
+const glowCache = new Map<string, string>();
+
+/** Cor média da capa (para o brilho atrás dela). Sem capa, a primeira cor do gradiente. */
+export function useCoverColor(song: LibrarySong | null): string {
+  const fallback = song ? colorsOf(song.id)[0] : "#3a3f8f";
+  const [color, setColor] = useState(() => (song && glowCache.get(song.id)) || fallback);
+  useEffect(() => {
+    if (!song) return;
+    const hit = glowCache.get(song.id);
+    if (hit) return setColor(hit);
+    setColor(colorsOf(song.id)[0]);
+    if (!song.has_cover) return;
+    let alive = true;
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas");
+        c.width = c.height = 12;
+        const g = c.getContext("2d")!;
+        g.drawImage(img, 0, 0, 12, 12);
+        const d = g.getImageData(0, 0, 12, 12).data;
+        let r = 0;
+        let gr = 0;
+        let b = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          r += d[i];
+          gr += d[i + 1];
+          b += d[i + 2];
+        }
+        const n = d.length / 4;
+        const rgb = `rgb(${Math.round(r / n)}, ${Math.round(gr / n)}, ${Math.round(b / n)})`;
+        glowCache.set(song.id, rgb);
+        if (alive) setColor(rgb);
+      } catch {
+        /* sem acesso aos pixels: fica o gradiente */
+      }
+    };
+    img.src = coverUrl(song.id);
+    return () => {
+      alive = false;
+    };
+  }, [song]);
+  return color;
+}
+
+/** CD em CSS, para navegadores sem WebGPU: a capa no rótulo girando e um brilho de arco-íris. */
+function CssDisc({ song, playing }: { song: LibrarySong; playing: boolean }) {
+  const [a, b] = colorsOf(song.id);
+  const bg = song.has_cover ? `url(${coverUrl(song.id)})` : `linear-gradient(135deg, ${a}, ${b})`;
+  return (
+    <div className={`css-disc ${playing ? "is-playing" : ""}`} aria-hidden="true">
+      <div className="css-disc-label" style={{ backgroundImage: bg }} />
+    </div>
+  );
+}
+
+/** CD holográfico (vgpu): inclina com o ponteiro, vira com um clique, gira tocando. */
+function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: boolean; onFail: () => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const ctl = useRef<HoloDisc | null>(null);
+  const [ready, setReady] = useState(false);
+  const { time, duration } = usePlayerTime();
+  const reduced = useReducedMotion() ?? false;
+  const failRef = useRef(onFail);
+  failRef.current = onFail;
+
+  useEffect(() => {
+    let alive = true;
+    const el = canvas.current;
+    if (!el) return;
+    import("../nowplaying/holoDisc")
+      .then(({ createHoloDisc }) => createHoloDisc(el, { reducedMotion: reduced }))
+      .then((disc) => {
+        if (!alive) return disc.dispose();
+        ctl.current = disc;
+        setReady(true);
+      })
+      .catch(() => alive && failRef.current());
+    return () => {
+      alive = false;
+      ctl.current?.dispose();
+      ctl.current = null;
+    };
+  }, [reduced]);
+
+  useEffect(() => {
+    ctl.current?.setCover(song.has_cover ? coverUrl(song.id) : null, colorsOf(song.id));
+  }, [ready, song]);
+  useEffect(() => ctl.current?.setPlaying(playing), [ready, playing]);
+  useEffect(() => ctl.current?.setProgress(duration ? time / duration : 0), [ready, time, duration]);
+
+  return (
+    <canvas
+      ref={canvas}
+      className={`holo-disc ${ready ? "is-ready" : ""}`}
+      aria-label={`CD de ${song.title}. Clique para virar o disco.`}
+      title="Clique para virar o disco"
+    />
+  );
+}
+
+/** O CD da música atual: holográfico com WebGPU, em CSS sem. */
+export function Art({ song, playing, compact = false }: { song: LibrarySong; playing: boolean; compact?: boolean }) {
+  const [gpu, setGpu] = useState(() => typeof navigator !== "undefined" && "gpu" in navigator);
+  return (
+    <div className={`np-art ${compact ? "is-compact" : ""}`}>
+      {gpu ? <HoloDiscView song={song} playing={playing} onFail={() => setGpu(false)} /> : <CssDisc song={song} playing={playing} />}
+    </div>
+  );
+}
+
+function Info({ lyrics }: { lyrics: boolean }) {
+  const p = usePlayer();
+  const song = p.current!;
+  const next = p.queue[p.index + 1];
+  return (
+    <div className="np-info">
+      <span className="eyebrow">Tocando agora</span>
+      <h2 className="np-title">{song.title}</h2>
+      <p className="np-artist muted">{song.artist || "Artista desconhecido"}</p>
+      {song.album && <p className="faint small">{song.album}</p>}
+      {p.error && <p className="tone-danger small">{p.error}</p>}
+      <Progress key={song.id} />
+      <div className="np-controls">
+        <button type="button" className={`player-btn ${p.shuffle ? "is-on" : ""}`} aria-label="Aleatório" aria-pressed={p.shuffle} onClick={p.toggleShuffle}>
+          <Icon name="shuffle" size={17} />
+        </button>
+        <motion.button type="button" className="player-btn" aria-label="Anterior" onClick={p.prev} whileTap={{ scale: 0.9 }}>
+          <Icon name="skipBack" size={18} />
+        </motion.button>
+        <motion.button
+          type="button"
+          className="player-btn play-btn np-play"
+          aria-label={p.playing ? "Pausar" : "Tocar"}
+          onClick={p.toggle}
+          whileTap={{ scale: 0.92 }}
+        >
+          <Icon name={p.playing ? "pause" : "play"} size={22} />
+        </motion.button>
+        <motion.button
+          type="button"
+          className="player-btn"
+          aria-label="Próxima"
+          onClick={p.next}
+          disabled={p.index >= p.queue.length - 1 && p.repeat !== "all"}
+          whileTap={{ scale: 0.9 }}
+        >
+          <Icon name="skipForward" size={18} />
+        </motion.button>
+        <button
+          type="button"
+          className={`player-btn ${p.repeat !== "off" ? "is-on" : ""}`}
+          aria-label={p.repeat === "off" ? "Repetir: desligado" : p.repeat === "all" ? "Repetir: a fila" : "Repetir: esta música"}
+          onClick={p.cycleRepeat}
+        >
+          <Icon name={p.repeat === "one" ? "repeatOne" : "repeat"} size={17} />
+        </button>
+      </div>
+      {lyrics ? (
+        <div className="np-lyrics">
+          <LyricsView />
+        </div>
+      ) : (
+        next && (
+          <p className="small faint np-next">
+            A seguir: <span className="muted">{next.title}</span>
+            {next.artist ? ` · ${next.artist}` : ""}
+          </p>
+        )
+      )}
+    </div>
+  );
+}
+
+/** Tela "Tocando agora": capa com o CD, a música atual, letra e fila. */
+export function NowPlaying({ open, onClose, onMini, lyricsFirst = false }: { open: boolean; onClose: () => void; onMini?: () => void; lyricsFirst?: boolean }) {
+  const p = usePlayer();
+  const lib = useLibrary();
+  const [lyrics, setLyrics] = useState(false);
+  const [queue, setQueue] = useState(false);
+  const show = open && !!p.current;
+  const fav = p.current ? lib.favorites.has(p.current.id) : false;
+  const glow = useCoverColor(p.current);
+  // aberta pela prévia da letra (cartão lateral): já mostra a letra
+  useEffect(() => {
+    if (open) setLyrics(lyricsFirst);
+  }, [open, lyricsFirst]);
+
+  // esconde o resto da interface (e tira os painéis dela do vidro do fundo)
+  useEffect(() => {
+    if (!show) return;
+    const root = document.documentElement;
+    root.dataset.nowplaying = "on";
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => {
+      delete root.dataset.nowplaying;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [show, onClose]);
+
+  return createPortal(
+    <AnimatePresence>
+      {show && (
+        <motion.div
+          className="np-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tocando agora"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.25 }}
+        >
+          <div className="np-toolbar">
+            <div className="np-actions">
+              <button
+                type="button"
+                className={`player-btn ${fav ? "is-on" : ""}`}
+                aria-label={fav ? "Tirar das favoritas" : "Adicionar às favoritas"}
+                aria-pressed={fav}
+                title={fav ? "Favorita" : "Favoritar"}
+                onClick={() => p.current && void lib.toggleFavorite(p.current.id)}
+              >
+                <Icon name={fav ? "heartFill" : "heart"} size={18} />
+              </button>
+              <button type="button" className={`player-btn ${lyrics ? "is-on" : ""}`} aria-label="Letra" aria-pressed={lyrics} title="Letra" onClick={() => setLyrics((v) => !v)}>
+                <Icon name="lyrics" size={18} />
+              </button>
+              <button type="button" className="player-btn" aria-label="Fila" title="Fila" onClick={() => setQueue(true)}>
+                <Icon name="queue" size={18} />
+              </button>
+              {onMini && (
+                <button type="button" className="player-btn" aria-label="Mini player" title="Mini player (fica por cima das outras janelas)" onClick={onMini}>
+                  <Icon name="pip" size={18} />
+                </button>
+              )}
+              <button
+                type="button"
+                className="player-btn"
+                aria-label="Parar e fechar o player"
+                title="Parar e fechar o player"
+                onClick={() => {
+                  onClose();
+                  p.close();
+                }}
+              >
+                <Icon name="stop" size={17} />
+              </button>
+            </div>
+            <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" title="Fechar (Esc)" onClick={onClose}>
+              <Icon name="close" size={18} />
+            </button>
+          </div>
+          <QueuePanel open={queue} onClose={() => setQueue(false)} />
+          <motion.section
+            className={`np-card ${lyrics ? "has-lyrics" : ""}`}
+            style={{ "--glow": glow } as React.CSSProperties}
+            initial={{ opacity: 0, y: 16, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <div className="np-stage">
+              <Art song={p.current!} playing={p.playing} />
+            </div>
+            <Info lyrics={lyrics} />
+          </motion.section>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  );
+}

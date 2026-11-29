@@ -12,6 +12,22 @@ const PATHS = {
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7.5V12l3 2",
   folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   pause: "M8 5v14M16 5v14",
+  stop: "M7 7h10v10H7z",
+  panel: "M4 5h16v14H4zM15 5v14",
+  shuffle: "M4 7h3c2.2 0 3.6 1 4.8 3l.4.8c1.2 2.2 2.6 3.2 4.8 3.2h3M17 4l3 3-3 3M4 17h3c1.3 0 2.3-.4 3.1-1.1M13.8 8.1C14.6 7.4 15.6 7 17 7h3M17 14l3 3-3 3",
+  repeat: "M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3",
+  repeatOne: "M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3M11.5 10.5 13 9.5v5",
+  queue: "M4 6h12M4 11h12M4 16h7M15 15.5v-1.5a2 2 0 1 1-2 2M20 14v6",
+  heart: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z",
+  heartFill: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z",
+  timer: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 1.5M10 3h4",
+  lyrics: "M4 6h16M4 10h10M4 14h16M4 18h8",
+  sliders: "M6 4v16M12 4v16M18 4v16M4 8h4M10 15h4M16 10h4",
+  pip: "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM12 12h6v5h-6z",
+  more: "M6 12h.01M12 12h.01M18 12h.01",
+  expand: "M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6",
+  disc: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 12a5 5 0 0 1 5-5",
+  eject: "M5 18h14M12 6l6 7H6z",
   play: "M8 5.5v13l11-6.5z",
   close: "M6 6l12 12M18 6 6 18",
   sun: "M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4",
@@ -34,7 +50,7 @@ const PATHS = {
 export type IconName = keyof typeof PATHS;
 
 export function Icon({ name, size = 20, className = "" }: { name: IconName; size?: number; className?: string }) {
-  const filled = name === "play" || name === "skipBack" || name === "skipForward";
+  const filled = name === "play" || name === "skipBack" || name === "skipForward" || name === "heartFill";
   return (
     <svg
       className={`icon ${filled ? "icon-fill" : ""} ${className}`}

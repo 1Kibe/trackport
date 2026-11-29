@@ -2,13 +2,23 @@ import { AnimatePresence, motion } from "motion/react";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { Icon } from "../components/Icon";
+import { usePlaylistUpdate } from "../components/PlaylistUpdate";
+import { useSongMenu } from "../components/SongMenu";
 import { COVERS } from "../components/TrackList";
 import { bytes, clock, plural } from "../format";
+import { FAVORITES, useLibrary } from "../library";
 import { usePlayer } from "../player";
-import { usePlaylistUpdate } from "../components/PlaylistUpdate";
-import type { Job, Library as LibraryData, LibraryPlaylist, LibrarySong } from "../types";
+import type { Job, LibrarySong } from "../types";
 
-type Tab = "todas" | "playlists";
+type Tab = "todas" | "playlists" | "favoritas" | "recentes" | "mais";
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "todas", label: "Todas" },
+  { id: "playlists", label: "Playlists" },
+  { id: "favoritas", label: "Favoritas" },
+  { id: "recentes", label: "Recentes" },
+  { id: "mais", label: "Mais tocadas" },
+];
 
 const PAGE = 200; // linhas desenhadas por vez (bibliotecas grandes)
 
@@ -23,13 +33,13 @@ function hashIndex(id: string) {
   return parseInt(id.slice(0, 4), 16) % COVERS.length;
 }
 
-function SongCover({ song }: { song: LibrarySong | undefined }) {
+export function SongCover({ song, className = "cover" }: { song: LibrarySong | undefined; className?: string }) {
   const [broken, setBroken] = useState(false);
   if (song?.has_cover && !broken) {
-    return <img className="cover" src={`/api/library/cover/${song.id}`} alt="" loading="lazy" onError={() => setBroken(true)} />;
+    return <img className={className} src={`/api/library/cover/${song.id}`} alt="" loading="lazy" onError={() => setBroken(true)} />;
   }
   const [a, b] = COVERS[song ? hashIndex(song.id) : 0];
-  return <span className="cover" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} aria-hidden="true" />;
+  return <span className={className} style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} aria-hidden="true" />;
 }
 
 interface RowProps {
@@ -37,10 +47,13 @@ interface RowProps {
   n: number;
   /** 0: parada, 1: é a música atual, pausada, 2: tocando */
   state: 0 | 1 | 2;
+  favorite: boolean;
+  extra?: string;
   onPlay: (n: number) => void;
+  onMenu: (song: LibrarySong, x: number, y: number) => void;
 }
 
-const SongRow = memo(function SongRow({ song, n, state, onPlay }: RowProps) {
+const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay, onMenu }: RowProps) {
   return (
     <li
       className={`track playable ${state ? "is-current" : ""}`}
@@ -49,10 +62,18 @@ const SongRow = memo(function SongRow({ song, n, state, onPlay }: RowProps) {
       aria-label={`Tocar ${song.title}${song.artist ? `, de ${song.artist}` : ""}`}
       aria-current={state ? "true" : undefined}
       onClick={() => onPlay(n - 1)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu(song, e.clientX, e.clientY);
+      }}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onPlay(n - 1);
+        } else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+          e.preventDefault();
+          const r = e.currentTarget.getBoundingClientRect();
+          onMenu(song, r.right - 240, r.bottom);
         }
       }}
     >
@@ -72,39 +93,62 @@ const SongRow = memo(function SongRow({ song, n, state, onPlay }: RowProps) {
       </span>
       <SongCover song={song} />
       <span className="track-main">
-        <span className="track-title">{song.title}</span>
+        <span className="track-title">
+          {favorite && <Icon name="heartFill" size={12} className="track-fav" />}
+          {song.title}
+        </span>
         <span className="track-artist muted">{song.artist || "Artista desconhecido"}</span>
       </span>
       <span className="track-album muted">{song.album}</span>
       <span className="track-dur mono faint">{song.duration ? clock(song.duration) : ""}</span>
-      <span className="track-status small faint mono">{bytes(song.size)}</span>
+      <span className="track-status small faint mono">{extra ?? bytes(song.size)}</span>
+      <button
+        type="button"
+        className="player-btn track-more"
+        aria-label={`Opções de ${song.title}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          const r = e.currentTarget.getBoundingClientRect();
+          onMenu(song, r.right - 230, r.bottom + 4);
+        }}
+      >
+        <Icon name="more" size={16} />
+      </button>
     </li>
   );
 });
 
-function SongList({ songs }: { songs: LibrarySong[] }) {
+function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s: LibrarySong) => string; context: string }) {
   const [shown, setShown] = useState(PAGE);
   const player = usePlayer();
-  const playAt = useCallback((i: number) => player.playList(songs, i), [player.playList, songs]);
+  const lib = useLibrary();
+  const menu = useSongMenu();
+  const playAt = useCallback((i: number) => player.playList(songs, i, context), [player.playList, songs, context]);
   useEffect(() => setShown(PAGE), [songs]);
+  // sem álbum nas tags (playlists do Spotify sem login não trazem), a coluna some
+  const hasAlbum = useMemo(() => songs.some((s) => s.album), [songs]);
   return (
-    <>
+    <div className={`song-list ${hasAlbum ? "" : "no-album"}`}>
       <div className="track track-head small faint" aria-hidden="true">
         <span>#</span>
         <span />
         <span>Título</span>
         <span className="track-album">Álbum</span>
         <span className="track-dur">Tempo</span>
-        <span>Tamanho</span>
+        <span className="track-status">{extra ? "Vezes" : "Tamanho"}</span>
+        <span />
       </div>
       <ol className="track-list" aria-label="Músicas">
         {songs.slice(0, shown).map((s, i) => (
           <SongRow
-            key={s.id}
+            key={`${s.id}-${i}`}
             song={s}
             n={i + 1}
             state={player.current?.id === s.id ? (player.playing ? 2 : 1) : 0}
+            favorite={lib.favorites.has(s.id)}
+            extra={extra?.(s)}
             onPlay={playAt}
+            onMenu={menu.openAt}
           />
         ))}
       </ol>
@@ -115,7 +159,8 @@ function SongList({ songs }: { songs: LibrarySong[] }) {
           </button>
         </div>
       )}
-    </>
+      {menu.element}
+    </div>
   );
 }
 
@@ -124,43 +169,42 @@ function matches(song: LibrarySong, q: string) {
 }
 
 interface Props {
-  /** muda quando um download termina, para reler a pasta */
-  finished: number;
   local: boolean;
   /** um download começou (atualizar a playlist): a tela vai para Downloads */
   onCreated: (job: Job) => void;
 }
 
-export function Library({ finished, local, onCreated }: Props) {
-  const [data, setData] = useState<LibraryData | null>(null);
+export function Library({ local, onCreated }: Props) {
+  const lib = useLibrary();
+  const { data, open, setOpen } = lib;
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("todas");
-  const [open, setOpen] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const player = usePlayer();
   const update = usePlaylistUpdate(onCreated);
 
-  const load = useCallback(async () => {
-    try {
-      setData(await api.library());
-      setError("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Não consegui ler a pasta das músicas.");
-    }
-  }, []);
-
   useEffect(() => {
-    load();
-  }, [load, finished]);
+    if (tab === "recentes" || tab === "mais") void lib.reloadStats();
+  }, [tab, lib.reloadStats]);
 
-  const byId = useMemo(() => new Map((data?.songs ?? []).map((s) => [s.id, s])), [data]);
   const q = query.trim().toLocaleLowerCase("pt-BR");
-  const playlist: LibraryPlaylist | undefined = open ? data?.playlists.find((p) => p.name === open) : undefined;
+  const isFav = open === FAVORITES;
+  const playlist = open && !isFav ? lib.playlist(open) : undefined;
+
+  const counts = useMemo(() => {
+    const top = new Map((lib.stats?.top ?? []).map((t) => [t.id, t.count]));
+    return (s: LibrarySong) => String(top.get(s.id) ?? "");
+  }, [lib.stats]);
 
   const songs = useMemo(() => {
-    const base = playlist ? playlist.songs.map((id) => byId.get(id)).filter((s): s is LibrarySong => !!s) : (data?.songs ?? []);
+    let base: LibrarySong[];
+    if (open) base = lib.songsOf(open);
+    else if (tab === "favoritas") base = lib.songsOf(FAVORITES);
+    else if (tab === "recentes") base = (lib.stats?.recent ?? []).map((id) => lib.byId.get(id)).filter((s): s is LibrarySong => !!s);
+    else if (tab === "mais") base = (lib.stats?.top ?? []).map((t) => lib.byId.get(t.id)).filter((s): s is LibrarySong => !!s);
+    else base = data?.songs ?? [];
     return q ? base.filter((s) => matches(s, q)) : base;
-  }, [data, playlist, byId, q]);
+  }, [open, tab, data, lib, q]);
 
   const playlists = useMemo(
     () => (data?.playlists ?? []).filter((p) => !q || p.name.toLocaleLowerCase("pt-BR").includes(q)),
@@ -172,10 +216,10 @@ export function Library({ finished, local, onCreated }: Props) {
   if (!data) {
     return (
       <section className="panel glass pane empty">
-        {error ? (
+        {lib.error ? (
           <>
             <Icon name="alert" size={22} className="tone-warn" />
-            <p className="muted">{error}</p>
+            <p className="muted">{lib.error}</p>
           </>
         ) : (
           <>
@@ -188,27 +232,36 @@ export function Library({ finished, local, onCreated }: Props) {
   }
 
   const total = data.songs.length;
-  const showing = playlist ? "playlist" : tab;
+  const listName = open ? (isFav ? "Favoritas" : open) : tab === "todas" ? "Todas as músicas" : (TABS.find((t) => t.id === tab)?.label ?? "Biblioteca");
+  const showing: Tab | "playlist" = open ? "playlist" : tab;
+  const title = isFav ? "Favoritas" : playlist ? playlist.name : "Suas músicas";
+  const subtitle = open
+    ? plural(songs.length, "música", "músicas")
+    : `${plural(total, "música", "músicas")} · ${plural(data.playlists.length, "playlist", "playlists")}`;
+  const emptyText =
+    tab === "favoritas" || isFav
+      ? "Nenhuma favorita ainda. Use o coração no menu de uma música (clique direito ou ⋯)."
+      : tab === "recentes" || tab === "mais"
+        ? "Toque algumas músicas e elas aparecem aqui."
+        : "Nada encontrado.";
 
   return (
     <div className="library">
       <div className="library-head">
         <div className="library-title">
           <span className="eyebrow">Biblioteca</span>
-          <h1>{playlist ? playlist.name : "Suas músicas"}</h1>
-          <span className="muted small">
-            {playlist
-              ? plural(playlist.songs.length, "música", "músicas")
-              : `${plural(total, "música", "músicas")} · ${plural(data.playlists.length, "playlist", "playlists")}`}
-          </span>
-          <span className="path mono faint small" title={data.root}>
-            {data.root}
-          </span>
+          <h1>{title}</h1>
+          <span className="muted small">{subtitle}</span>
+          {!open && (
+            <span className="path mono faint small" title={data.root}>
+              {data.root}
+            </span>
+          )}
         </div>
         {total > 0 && (
           <div className="form-actions">
             {showing !== "playlists" && songs.length > 0 && (
-              <motion.button type="button" className="btn-primary compact" onClick={() => player.playList(songs, 0)} whileTap={{ scale: 0.97 }}>
+              <motion.button type="button" className="btn-primary compact" onClick={() => player.playList(songs, 0, listName)} whileTap={{ scale: 0.97 }}>
                 <Icon name="play" size={15} /> Tocar
               </motion.button>
             )}
@@ -224,7 +277,7 @@ export function Library({ finished, local, onCreated }: Props) {
                 {update.busy === "check" ? "Conferindo…" : "Atualizar"}
               </button>
             )}
-            {local && (
+            {local && !isFav && (
               <button type="button" className="btn-ghost" onClick={() => openFolder(playlist?.name)}>
                 <Icon name="folder" size={16} /> Abrir pasta
               </button>
@@ -266,24 +319,20 @@ export function Library({ finished, local, onCreated }: Props) {
       ) : (
         <>
           <div className="library-bar">
-            {playlist ? (
+            {open ? (
               <button type="button" className="btn-ghost" onClick={() => setOpen(null)}>
-                <Icon name="back" size={16} /> Playlists
+                <Icon name="back" size={16} /> Biblioteca
               </button>
             ) : (
               <div className="job-tabs" role="tablist" aria-label="Ver">
-                <button type="button" role="tab" className="job-tab" aria-selected={tab === "todas"} onClick={() => setTab("todas")}>
-                  Todas as músicas · {total}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  className="job-tab"
-                  aria-selected={tab === "playlists"}
-                  onClick={() => setTab("playlists")}
-                >
-                  Playlists · {data.playlists.length}
-                </button>
+                {TABS.map((t) => (
+                  <button key={t.id} type="button" role="tab" className="job-tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
+                    {t.label}
+                    {t.id === "todas" && ` · ${total}`}
+                    {t.id === "playlists" && ` · ${data.playlists.length}`}
+                    {t.id === "favoritas" && data.favorites.length > 0 && ` · ${data.favorites.length}`}
+                  </button>
+                ))}
               </div>
             )}
             <label className="search-field">
@@ -302,7 +351,7 @@ export function Library({ finished, local, onCreated }: Props) {
             {showing === "playlists" ? (
               <motion.ul key="playlists" className="playlist-grid" {...fade}>
                 {playlists.map((p) => {
-                  const first = p.songs.map((id) => byId.get(id)).find((s) => s?.has_cover) ?? byId.get(p.songs[0]);
+                  const first = p.songs.map((id) => lib.byId.get(id)).find((s) => s?.has_cover) ?? lib.byId.get(p.songs[0]);
                   return (
                     <li key={p.name}>
                       <motion.button
@@ -330,14 +379,18 @@ export function Library({ finished, local, onCreated }: Props) {
                 {playlists.length === 0 && <li className="muted small">Nenhuma playlist com esse nome.</li>}
               </motion.ul>
             ) : (
-              <motion.section key={`list-${open ?? "todas"}`} className="panel glass pane job library-list" {...fade}>
-                {songs.length ? <SongList songs={songs} /> : <p className="muted small library-none">Nada encontrado.</p>}
+              <motion.section key={`list-${open ?? tab}`} className="panel glass pane job library-list" {...fade}>
+                {songs.length ? (
+                  <SongList songs={songs} extra={tab === "mais" && !open ? counts : undefined} context={listName} />
+                ) : (
+                  <p className="muted small library-none">{emptyText}</p>
+                )}
               </motion.section>
             )}
           </AnimatePresence>
         </>
       )}
-      {error && data && (
+      {error && (
         <p className="tone-danger small" role="alert">
           <Icon name="alert" size={14} /> {error}
         </p>

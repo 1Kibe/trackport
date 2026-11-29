@@ -92,6 +92,9 @@ export interface LibrarySong {
   size: number;
   added: number;
   has_cover: boolean;
+  /** volume igualado (ReplayGain), em dB; null se a música ainda não foi medida */
+  gain?: number | null;
+  peak?: number | null;
 }
 
 export interface LibraryPlaylist {
@@ -123,6 +126,29 @@ export interface Library {
   all_songs_dir: string;
   songs: LibrarySong[];
   playlists: LibraryPlaylist[];
+  /** ids das músicas favoritas, da mais recente para a mais antiga */
+  favorites: string[];
+}
+
+/** GET /api/library/stats */
+export interface LibraryStats {
+  recent: string[];
+  top: { id: string; count: number }[];
+}
+
+/** GET /api/library/lyrics/{id} */
+export interface Lyrics {
+  synced: boolean;
+  instrumental: boolean;
+  source: "arquivo" | "lrclib";
+  lines: { time: number | null; text: string }[];
+}
+
+/** GET /api/library/loudness e evento "loudness" */
+export interface LoudnessStatus {
+  running: boolean;
+  done: number;
+  total: number;
 }
 
 /** GET /api/spotify. O Client Secret nunca vem; o Client ID vem mascarado. */

@@ -68,6 +68,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ui.add_argument("--no-open", action="store_true", help="não abre o navegador")
     ui.add_argument(
+        "--app",
+        action="store_true",
+        help="abre numa janela própria em vez do navegador (precisa de: pip install 'trackport[desktop]')",
+    )
+    ui.add_argument(
         "--allow-host",
         action="append",
         default=[],
@@ -155,15 +160,12 @@ def main(argv: list[str] | None = None) -> int:
             print(
                 "Aviso: ffmpeg não encontrado no PATH; os downloads vão falhar até instalar.", file=sys.stderr
             )
-        from trackport.web.server import serve
-
-        return serve(
+        options = dict(
             out=out,
             out_locked=out_locked,
             folders=folders,
             host=args.host,
             port=args.port,
-            open_browser=not args.no_open,
             bitrate=args.bitrate,
             workers=args.jobs,
             spotify_api=spotify_api,
@@ -174,6 +176,13 @@ def main(argv: list[str] | None = None) -> int:
             youtube_browser=youtube_browser,
             youtube_locked=youtube_locked,
         )
+        if args.app:
+            from trackport.desktop import run
+
+            return run(**options)
+        from trackport.web.server import serve
+
+        return serve(open_browser=not args.no_open, **options)
 
     if not args.list and not shutil.which("ffmpeg"):
         print("ffmpeg não encontrado no PATH.", file=sys.stderr)

@@ -1,0 +1,366 @@
+// Motor de áudio do player. Dois <audio> que se revezam (a próxima música já fica carregada:
+// troca quase sem pausa, ou com crossfade) e, onde dá, o Web Audio por trás:
+//
+//   <audio A> ─ ganho A ─┐
+//                        ├─ graves ─ médios ─ agudos ─ volume ─ analisador ─ saída
+//   <audio B> ─ ganho B ─┘
+//
+// O ganho de cada lado leva o volume igualado (ReplayGain) e as rampas do crossfade. No iPhone e
+// no iPad o Web Audio fica desligado: o Safari suspende o áudio processado com a tela bloqueada e a
+// música pararia. Lá o áudio vai direto, sem equalizador, crossfade nem volume igualado.
+
+export interface Eq {
+  bass: number; // dB, -12..12
+  mid: number;
+  treble: number;
+}
+
+export interface EngineEvents {
+  time(time: number, duration: number): void;
+  playing(playing: boolean): void;
+  /** a música acabou e não havia próxima carregada */
+  ended(): void;
+  /** a próxima carregada assumiu (fim da música ou crossfade): o player avança o índice */
+  advanced(): void;
+  error(message: string): void;
+}
+
+interface Deck {
+  el: HTMLAudioElement;
+  gain: GainNode | null;
+  url: string;
+  gainDb: number | null;
+  peak: number | null;
+}
+
+export const isAppleMobile = () =>
+  typeof navigator !== "undefined" &&
+  (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
+const PRELOAD_BEFORE = 12; // segundos antes do fim para carregar a próxima
+const MAX_BOOST_DB = 9; // música baixa sobe no máximo isso
+
+function makeAudio(): HTMLAudioElement {
+  const a = new Audio();
+  a.preload = "auto";
+  a.crossOrigin = "anonymous";
+  return a;
+}
+
+/** Ganho linear do volume igualado: o do ReplayGain, sem passar do pico (não distorce). */
+export function normalizeGain(gainDb: number | null, peak: number | null): number {
+  if (gainDb === null || !Number.isFinite(gainDb)) return 1;
+  let g = 10 ** (Math.min(gainDb, MAX_BOOST_DB) / 20);
+  if (peak && peak > 0) g = Math.min(g, 1 / peak);
+  return g;
+}
+
+export class AudioEngine {
+  private decks: [Deck, Deck];
+  private cur = 0; // índice do deck que está tocando
+  private ctx: AudioContext | null = null;
+  private eqNodes: BiquadFilterNode[] = [];
+  private master: GainNode | null = null;
+  private analyserNode: AnalyserNode | null = null;
+  private volume = 0.9;
+  private crossfade = 0;
+  private normalize = true;
+  private eq: Eq = { bass: 0, mid: 0, treble: 0 };
+  private fading = false;
+  private nextReady = false;
+  private readonly webAudioAllowed: boolean;
+  private disposed = false;
+  private listeners: (() => void)[] = [];
+
+  constructor(private events: EngineEvents) {
+    this.webAudioAllowed = typeof AudioContext !== "undefined" && !isAppleMobile();
+    this.decks = [this.deck(), this.deck()];
+    this.decks.forEach((d, i) => this.listen(d, i));
+  }
+
+  private deck(): Deck {
+    return { el: makeAudio(), gain: null, url: "", gainDb: null, peak: null };
+  }
+
+  get webAudio(): boolean {
+    return this.webAudioAllowed;
+  }
+
+  private get current(): Deck {
+    return this.decks[this.cur];
+  }
+
+  private get other(): Deck {
+    return this.decks[1 - this.cur];
+  }
+
+  /** Cria o grafo do Web Audio no primeiro play (o navegador exige um gesto do usuário). */
+  private ensureGraph() {
+    if (this.ctx || !this.webAudioAllowed) return;
+    try {
+      const ctx = new AudioContext();
+      const bass = ctx.createBiquadFilter();
+      bass.type = "lowshelf";
+      bass.frequency.value = 120;
+      const mid = ctx.createBiquadFilter();
+      mid.type = "peaking";
+      mid.frequency.value = 1000;
+      mid.Q.value = 0.8;
+      const treble = ctx.createBiquadFilter();
+      treble.type = "highshelf";
+      treble.frequency.value = 8000;
+      const master = ctx.createGain();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.8;
+      bass.connect(mid).connect(treble).connect(master).connect(analyser).connect(ctx.destination);
+      for (const d of this.decks) {
+        d.gain = ctx.createGain();
+        ctx.createMediaElementSource(d.el).connect(d.gain).connect(bass);
+        d.el.volume = 1;
+      }
+      this.ctx = ctx;
+      this.eqNodes = [bass, mid, treble];
+      this.master = master;
+      this.analyserNode = analyser;
+      this.applyEq();
+      this.applyVolume();
+      this.applyDeckGain(this.current, 1);
+      this.applyDeckGain(this.other, 0);
+    } catch {
+      this.ctx = null; // sem Web Audio: segue com o áudio direto
+    }
+  }
+
+  private listen(d: Deck, i: number) {
+    const el = d.el;
+    const isCur = () => this.cur === i;
+    const on = (type: string, fn: () => void) => {
+      el.addEventListener(type, fn);
+      this.listeners.push(() => el.removeEventListener(type, fn));
+    };
+    on("timeupdate", () => {
+      if (!isCur()) return;
+      this.events.time(el.currentTime, Number.isFinite(el.duration) ? el.duration : 0);
+      this.maybeCrossfade();
+    });
+    on("durationchange", () => isCur() && this.events.time(el.currentTime, Number.isFinite(el.duration) ? el.duration : 0));
+    on("play", () => isCur() && this.events.playing(true));
+    on("pause", () => isCur() && !this.fading && this.events.playing(false));
+    on("ended", () => {
+      if (!isCur()) return;
+      if (this.nextReady && this.other.url) this.handOff(false);
+      else this.events.ended();
+    });
+    on("error", () => {
+      if (!isCur() || !el.getAttribute("src")) return;
+      this.events.playing(false);
+      this.events.error("Não consegui tocar este arquivo.");
+    });
+  }
+
+  private applyDeckGain(d: Deck, fade: number, at?: number) {
+    const norm = this.normalize ? normalizeGain(d.gainDb, d.peak) : 1;
+    if (d.gain && this.ctx) {
+      const t = at ?? this.ctx.currentTime;
+      d.gain.gain.cancelScheduledValues(t);
+      d.gain.gain.setValueAtTime(norm * fade, t);
+    } else {
+      // áudio direto: o volume do elemento faz o papel do ganho (só abaixa, nunca passa de 1)
+      d.el.volume = Math.min(1, this.volume * Math.min(norm, 1) * fade);
+    }
+  }
+
+  private applyVolume() {
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02);
+    else for (const d of this.decks) this.applyDeckGain(d, d === this.current ? 1 : 0);
+  }
+
+  private applyEq() {
+    if (!this.ctx) return;
+    const [b, m, t] = this.eqNodes;
+    const now = this.ctx.currentTime;
+    b.gain.setTargetAtTime(this.eq.bass, now, 0.05);
+    m.gain.setTargetAtTime(this.eq.mid, now, 0.05);
+    t.gain.setTargetAtTime(this.eq.treble, now, 0.05);
+  }
+
+  /** Começa o crossfade quando faltar o tempo configurado (só com Web Audio). */
+  private maybeCrossfade() {
+    const el = this.current.el;
+    const left = (el.duration || 0) - el.currentTime;
+    if (Number.isFinite(left) && left > 0 && left < PRELOAD_BEFORE && this.other.url && !this.nextReady) {
+      this.other.el.load();
+      this.nextReady = true;
+    }
+    if (!this.ctx || this.crossfade <= 0 || this.fading || !this.nextReady || el.paused) return;
+    if (left > 0 && left <= this.crossfade) this.handOff(true);
+  }
+
+  /** A próxima assume: com crossfade, as duas tocam juntas por alguns segundos. */
+  private handOff(fade: boolean) {
+    const from = this.current;
+    const to = this.other;
+    this.cur = 1 - this.cur;
+    this.nextReady = false;
+    to.el.currentTime = 0;
+    if (fade && this.ctx && from.gain && to.gain) {
+      const now = this.ctx.currentTime;
+      const len = Math.max(0.5, Math.min(this.crossfade, (from.el.duration || 0) - from.el.currentTime));
+      const nFrom = this.normalize ? normalizeGain(from.gainDb, from.peak) : 1;
+      const nTo = this.normalize ? normalizeGain(to.gainDb, to.peak) : 1;
+      from.gain.gain.cancelScheduledValues(now);
+      from.gain.gain.setValueAtTime(nFrom, now);
+      from.gain.gain.linearRampToValueAtTime(0, now + len);
+      to.gain.gain.cancelScheduledValues(now);
+      to.gain.gain.setValueAtTime(0, now);
+      to.gain.gain.linearRampToValueAtTime(nTo, now + len);
+      this.fading = true;
+      window.setTimeout(() => {
+        from.el.pause();
+        this.fading = false;
+      }, len * 1000 + 50);
+    } else {
+      from.el.pause();
+      this.applyDeckGain(to, 1);
+    }
+    to.el.play().catch(() => this.events.playing(false));
+    this.events.advanced();
+  }
+
+  /** Carrega a música atual. Se ela já é a que está tocando (veio de um crossfade), não faz nada. */
+  load(url: string, gainDb: number | null, peak: number | null, autoplay: boolean, startAt = 0) {
+    const d = this.current;
+    d.gainDb = gainDb;
+    d.peak = peak;
+    if (d.url === url) {
+      this.applyDeckGain(d, 1);
+      return;
+    }
+    this.other.el.pause();
+    this.fading = false;
+    d.url = url;
+    d.el.src = url;
+    if (startAt > 0) {
+      const seekOnce = () => {
+        d.el.currentTime = startAt;
+        d.el.removeEventListener("loadedmetadata", seekOnce);
+      };
+      d.el.addEventListener("loadedmetadata", seekOnce);
+    }
+    this.applyDeckGain(d, 1);
+    if (autoplay) void this.play();
+  }
+
+  /** Deixa a próxima pronta para entrar (null: não há próxima, ou repetir uma). */
+  preload(url: string | null, gainDb: number | null, peak: number | null) {
+    const d = this.other;
+    if (this.fading) return;
+    if (!url) {
+      d.url = "";
+      d.el.removeAttribute("src");
+      this.nextReady = false;
+      return;
+    }
+    d.gainDb = gainDb;
+    d.peak = peak;
+    if (d.url !== url) {
+      d.url = url;
+      d.el.preload = "none"; // só baixa perto do fim da atual (maybeCrossfade)
+      d.el.src = url;
+      this.nextReady = false;
+    }
+    this.applyDeckGain(d, 0);
+  }
+
+  async play() {
+    this.ensureGraph();
+    if (this.ctx?.state === "suspended") await this.ctx.resume().catch(() => undefined);
+    const el = this.current.el;
+    if (!el.getAttribute("src")) return;
+    await el.play().catch(() => this.events.playing(false));
+  }
+
+  pause() {
+    this.current.el.pause();
+    if (this.fading) {
+      this.other.el.pause();
+      this.fading = false;
+    }
+  }
+
+  toggle() {
+    if (this.current.el.paused) void this.play();
+    else this.pause();
+  }
+
+  seek(seconds: number) {
+    const el = this.current.el;
+    if (Number.isFinite(seconds)) el.currentTime = Math.max(0, Math.min(seconds, el.duration || seconds));
+  }
+
+  stop() {
+    for (const d of this.decks) {
+      d.el.pause();
+      d.el.removeAttribute("src");
+      d.el.load();
+      d.url = "";
+    }
+    this.nextReady = false;
+    this.fading = false;
+  }
+
+  get time(): number {
+    return this.current.el.currentTime;
+  }
+
+  get paused(): boolean {
+    return this.current.el.paused;
+  }
+
+  setVolume(v: number) {
+    this.volume = v;
+    this.applyVolume();
+  }
+
+  /** Baixa o volume até zero em alguns segundos (timer para dormir). */
+  fadeOut(seconds: number, then: () => void) {
+    if (this.master && this.ctx) {
+      const now = this.ctx.currentTime;
+      this.master.gain.cancelScheduledValues(now);
+      this.master.gain.setValueAtTime(this.volume, now);
+      this.master.gain.linearRampToValueAtTime(0, now + seconds);
+    }
+    window.setTimeout(() => {
+      then();
+      this.applyVolume();
+    }, seconds * 1000);
+  }
+
+  setCrossfade(seconds: number) {
+    this.crossfade = Math.max(0, Math.min(12, seconds));
+  }
+
+  setNormalize(on: boolean) {
+    this.normalize = on;
+    this.applyDeckGain(this.current, 1);
+  }
+
+  setEq(eq: Eq) {
+    this.eq = eq;
+    this.applyEq();
+  }
+
+  /** Para a seda do fundo reagir à música (null sem Web Audio). */
+  analyser(): AnalyserNode | null {
+    return this.analyserNode;
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.stop();
+    for (const off of this.listeners) off();
+    void this.ctx?.close();
+  }
+}

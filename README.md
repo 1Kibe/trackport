@@ -32,6 +32,19 @@ Qualquer pessoa pode usar: basta clonar o repositório e rodar um comando, no Wi
 - **Downloads em paralelo**, e faixas que você já tem são reaproveitadas, mesmo vindas de outra playlist.
 - **Roda local**, inclusive em Docker.
 
+## App para Windows
+
+Baixe o instalador `TrackPort-<versão>-windows-x64.exe` na página de [releases](https://github.com/1Kibe/trackport/releases/latest) e abra. Ele instala só para o seu usuário (sem pedir administrador), cria o atalho no menu Iniciar e já traz tudo junto: o ffmpeg, o runtime JavaScript do yt-dlp e a interface. Não precisa instalar Python, Node nem ffmpeg.
+
+O TrackPort abre numa janela própria. Fechar a janela encerra o programa; se houver download em andamento, ele pergunta antes. A interface, a Biblioteca e o player funcionam sem internet; baixar e atualizar playlists precisam dela.
+
+- Na primeira vez, o Windows pode mostrar **"O Windows protegeu o computador"**, porque o instalador ainda não é assinado digitalmente. Clique em **Mais informações** e em **Executar assim mesmo**. O SHA-256 de cada instalador está no arquivo `SHA256SUMS.txt` da release.
+- O app usa o Microsoft Edge WebView2, que já vem no Windows 11. Em alguns Windows 10 o instalador avisa e indica onde baixá-lo.
+- As músicas, as configurações e o login do Spotify são os mesmos da linha de comando. A janela guarda o tema e as preferências em `%LOCALAPPDATA%\TrackPort`, junto com o log (`trackport.log`).
+- Atualizar é só baixar e abrir o instalador da versão nova. Vale a pena de tempos em tempos: o YouTube muda e o yt-dlp, que vem dentro do app, acompanha.
+
+No macOS e no Linux, use a linha de comando abaixo.
+
 ## Começo rápido
 
 Você precisa de três coisas instaladas: o [uv](https://docs.astral.sh/uv/) (gerencia o Python e as dependências sozinho), o **ffmpeg** e o **Node.js 20+**. O Node é o runtime JavaScript que o yt-dlp usa para lidar com o YouTube e também compila a interface na primeira execução. Deno ou Bun também servem para o yt-dlp, mas aí a interface precisa do Node para ser compilada.
@@ -91,10 +104,26 @@ Prefere o terminal? Passe o link direto: `uv run trackport "https://open.spotify
 
 `uv run trackport` sem link sobe o TrackPort em `http://127.0.0.1:8765` (só este computador acessa) e abre o navegador. Cole o link, acompanhe cada faixa em tempo real, pause, continue ou cancele, e abra a pasta quando terminar. Na **Biblioteca** ficam todas as suas músicas e cada playlist, com capa e busca, e um player rápido: clique numa música para ouvir (espaço pausa; as teclas de mídia do teclado funcionam); em **Configurações** você escolhe a pasta das músicas (o botão "Escolher…" abre o seletor de pastas do sistema) e conecta o Spotify. `Ctrl+C` no terminal encerra.
 
+### Player
+
+Clique numa música da Biblioteca (ou num download terminado) e ela toca do próprio computador, também no celular pela rede de casa.
+
+- **Fila**: aleatório, repetir (a fila ou uma música), a fila visível para arrastar, tirar ou pular, e, no clique direito (ou no botão ⋯), **Tocar a seguir**, **Adicionar à fila** e **Favoritar**. Pular por cima de uma música que você adicionou à mão tira ela da fila, como no Spotify.
+- **Continua de onde parou**: ao abrir de novo, volta a mesma música, no mesmo ponto, com a mesma fila.
+- **Atalhos**: espaço pausa; ← e → andam 5 s; Shift+← e Shift+→ trocam de música; ↑ e ↓ mudam o volume; M silencia. As teclas de mídia e a tela bloqueada do celular também funcionam.
+- **Tocando agora**: clique na capa do player. Um CD holográfico desenhado num shader (vgpu, WebGPU): a capa impressa no rótulo gira enquanto toca, o disco inclina seguindo o ponteiro e o arco-íris de difração acompanha a luz. Clique no disco para virar e ver o lado de dados, com uma linha marcando onde o "laser" está na música. Na troca de música o disco dá uma volta e a impressão troca enquanto ele está de costas (com movimento reduzido, um fade). Pausado e parado, ele não gasta nada da GPU. Sem WebGPU (Firefox), aparece um CD em CSS.
+- **Cartão lateral** (telas largas): de onde a música está tocando, a capa, a favorita, a prévia da letra na cor da capa e a próxima da fila. O X esconde e o botão na barra do player mostra de novo.
+- **Letras sincronizadas**: buscadas no [LRCLIB](https://lrclib.net) (só o artista, o título, o álbum e a duração são enviados), salvas como `.lrc` ao lado do MP3 e, depois disso, funcionam sem internet.
+- **Mini player**: uma janelinha que fica por cima das outras, com o CD. No app do Windows a própria janela encolhe; no Chrome e no Edge abre uma janela flutuante (Picture-in-Picture). No Firefox não há essa opção.
+- **Favoritas, recentes e mais tocadas**: na Biblioteca e na barra lateral, que também lista as playlists.
+- **Som** (Configurações > Player): volume igualado entre as músicas (ReplayGain, medido pelo ffmpeg no download; as antigas são medidas pelo botão **Medir**), transição sem pausa ou crossfade de até 12 s, equalizador com modos prontos e o fundo que reage ao grave. No iPhone e no iPad esses quatro ficam desligados, porque o Safari pararia a música com a tela bloqueada.
+- **Timer para dormir**: 15 a 90 minutos (o volume baixa antes de pausar) ou no fim da música.
+
 No Chrome ou no Edge, use **Instalar app** na barra de endereço: o TrackPort ganha ícone no menu Iniciar, no Dock ou no lançador e abre em janela própria (o servidor precisa estar rodando).
 
 | Opção | Padrão | Descrição |
 |---|---|---|
+| `--app` | — | abre numa janela própria em vez do navegador (`uv sync --extra desktop`; no Linux, precisa também do GTK ou do Qt para o [pywebview](https://pywebview.flowrl.com/)) |
 | `--port` | `8765` | porta (usa outra livre se estiver ocupada) |
 | `--no-open` | — | não abre o navegador |
 | `--host` | `127.0.0.1` | endereço do servidor; `0.0.0.0` expõe na rede |
@@ -239,6 +268,20 @@ npm test                     # testes da interface
 npm run build                # compila para src/trackport/web/static
 ```
 
+### App do Windows
+
+O instalador é montado pelo workflow [App do Windows](.github/workflows/windows.yml): em pull request que mexe em `packaging/windows/`, ele só monta e guarda como artefato; numa tag `v*` igual à versão do `pyproject.toml`, publica a release. Para montar no seu Windows:
+
+```powershell
+uv sync --extra desktop --group build
+cd web; npm ci; npm run build; cd ..
+# build\bin precisa ter ffmpeg.exe, ffprobe.exe (com as DLLs, se for a versão "shared") e deno.exe
+uv run pyinstaller packaging/windows/trackport.spec --noconfirm   # dist\TrackPort\TrackPort.exe
+iscc /DAppVersion=0.1.0 packaging\windows\trackport.iss           # dist\TrackPort-0.1.0-windows-x64.exe (Inno Setup 6)
+```
+
+O ícone (`src/trackport/assets/trackport.ico`) sai de `web/public/icon.svg`: `node packaging/windows/make-icon.mjs`.
+
 Veja o [guia de contribuição](CONTRIBUTING.md) e o [histórico de mudanças](CHANGELOG.md).
 
 ## Roadmap
@@ -251,7 +294,9 @@ Veja o [guia de contribuição](CONTRIBUTING.md) e o [histórico de mudanças](C
 - [x] Pasta das músicas pela interface, biblioteca com todas as músicas e listas `.m3u8` por playlist
 - [ ] Formato e downloads em paralelo editáveis pela interface
 - [ ] Interface pelo Docker Compose (hoje a imagem roda a linha de comando)
-- [ ] Executáveis prontos para Windows, macOS e Linux, sem precisar instalar Python
+- [x] Instalador para Windows, com janela própria e sem precisar instalar Python, ffmpeg nem Node
+- [ ] App para macOS (precisa da notarização da Apple) e AppImage para Linux
+- [ ] Aviso de versão nova dentro do app
 - [ ] Usar o ISRC para melhorar a escolha da faixa
 - [ ] Cache de busca, para não procurar a mesma faixa de novo
 - [ ] Opção de manter o áudio original (Opus/M4A) sem recodificar

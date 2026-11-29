@@ -386,13 +386,6 @@ h2 {
   align-items: center;
   color: var(--warn);
 }
-.server-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 8px;
-}
-
 /* tema */
 .theme-toggle {
   width: 54px;
@@ -1713,5 +1706,1192 @@ h2 {
   }
   .pulse {
     animation: none;
+  }
+}
+
+/* ───────────── tocando agora ───────────── */
+.player-open {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 14px;
+}
+.player-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+:root[data-nowplaying] .shell,
+:root[data-nowplaying] .player-bar,
+:root[data-nowplaying] .tabbar,
+:root[data-nowplaying] .control-bar {
+  display: none !important;
+}
+.np-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.np-toolbar {
+  width: min(1040px, 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.np-close {
+  width: 44px;
+  height: 44px;
+}
+.np-card {
+  width: min(1040px, 100%);
+  min-height: min(620px, calc(100dvh - 120px));
+  border-radius: 32px;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 36px 20px 8px;
+}
+.np-stage {
+  position: relative;
+  align-self: stretch;
+  min-height: 460px;
+  display: grid;
+  place-items: center;
+}
+.np-info {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.np-title {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.np-artist {
+  margin: 0;
+  font-size: 17px;
+}
+.np-info p {
+  margin: 0;
+}
+.np-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 4px;
+}
+.player-btn.np-play {
+  width: 58px;
+  height: 58px;
+}
+.np-next {
+  margin-top: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 760px) {
+  .np-overlay {
+    justify-content: flex-start;
+  }
+  .np-card {
+    grid-template-columns: 1fr;
+    padding: 12px 20px 24px;
+    min-height: 0;
+  }
+  .np-stage {
+    min-height: 46vh;
+  }
+}
+
+/* ───────────── player: modos, fila e timer ───────────── */
+.player-bar {
+  max-width: 960px;
+  container-type: inline-size;
+}
+.player-top .player-info {
+  flex: 1 1 160px;
+  min-width: 110px;
+}
+@container (max-width: 820px) {
+  .player-volume .player-range {
+    display: none;
+  }
+}
+@container (max-width: 680px) {
+  .player-extra {
+    display: none;
+  }
+}
+.player-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.player-btn.is-on {
+  color: var(--accent-text);
+  position: relative;
+}
+.player-btn.is-on::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.player-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.menu-anchor {
+  position: relative;
+}
+.menu-wrap {
+  position: absolute;
+  right: -8px;
+  bottom: calc(100% + 12px);
+  z-index: 5;
+}
+.menu-pop {
+  width: 250px;
+  padding: 14px;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.menu-pop p {
+  margin: 0;
+}
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.menu-chip {
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+  background: var(--glass-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.menu-chip:hover {
+  border-color: var(--accent);
+}
+.menu-chip:last-child {
+  grid-column: span 3;
+}
+@media (max-width: 860px) {
+  .player-extra {
+    display: none;
+  }
+}
+
+.queue-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+  background: rgba(3, 4, 20, 0.35);
+}
+.queue-panel {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  width: min(420px, calc(100% - 32px));
+  border-radius: 24px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.queue-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.queue-head h2 {
+  margin: 2px 0 0;
+  font-size: 22px;
+}
+.queue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.queue-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 14px;
+  background: transparent;
+  touch-action: pan-y;
+  user-select: none;
+}
+.queue-item.is-current {
+  background: var(--glass-2);
+}
+.queue-item.is-played {
+  opacity: 0.55;
+}
+.queue-grip {
+  width: 18px;
+  text-align: center;
+  cursor: grab;
+  letter-spacing: -2px;
+  touch-action: none;
+}
+.queue-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: 0;
+  padding: 4px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 10px;
+}
+.queue-main:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.queue-cover {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  flex: none;
+  object-fit: cover;
+}
+.queue-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.queue-text > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.queue-title {
+  font-weight: 500;
+}
+.queue-item.is-current .queue-title {
+  color: var(--accent-text);
+}
+.queue-remove {
+  width: 30px;
+  height: 30px;
+  opacity: 0.6;
+}
+.queue-remove:hover {
+  opacity: 1;
+}
+
+/* ───────────── biblioteca: menu da música, favoritas e barra lateral ───────────── */
+.library-list .track {
+  grid-template-columns: 28px 44px minmax(0, 1.4fr) minmax(0, 1fr) 52px 84px 34px;
+}
+@container job (max-width: 720px) {
+  .panel.job.library-list .track {
+    grid-template-columns: 24px 40px minmax(0, 1fr) 44px 76px 34px;
+  }
+}
+@container job (max-width: 480px) {
+  .panel.job.library-list .track {
+    grid-template-columns: 22px 40px minmax(0, 1fr) 34px;
+  }
+  .library-list .track-status {
+    display: none;
+  }
+}
+.track-more {
+  width: 32px;
+  height: 32px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.track:hover .track-more,
+.track:focus-within .track-more,
+.track-more:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .track-more {
+    opacity: 0.8;
+  }
+}
+.track-fav {
+  margin-right: 6px;
+  color: var(--accent-text);
+  vertical-align: -1px;
+}
+.song-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+.song-menu {
+  position: fixed;
+  width: 230px;
+  padding: 8px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transform-origin: top left;
+}
+.song-menu-title {
+  padding: 4px 10px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.song-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.song-menu-item:hover,
+.song-menu-item:focus-visible {
+  background: var(--glass-2);
+  outline: none;
+}
+
+.side-playlists {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: -6px 0;
+}
+.side-title {
+  padding: 0 10px;
+}
+.side-playlists ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  scrollbar-width: thin;
+}
+.side-playlist {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.side-playlist:hover,
+.side-playlist[aria-current="true"] {
+  background: var(--glass-2);
+}
+.side-playlist:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.side-cover {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  flex: none;
+  object-fit: cover;
+}
+.side-fav {
+  display: grid;
+  place-items: center;
+  color: var(--on-accent);
+  background: linear-gradient(135deg, #ffd95e, #f2602a);
+}
+.side-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.side-name {
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.card-mini-close {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  margin-left: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+}
+.card-mini-close:hover {
+  background: var(--glass-2);
+  color: var(--text);
+}
+.card-mini-close:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+/* Downloads: faixa pronta toca pelo número */
+.track-play {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 8px;
+  height: 28px;
+}
+.track-play .n-play {
+  display: none;
+  color: var(--text);
+}
+.track:hover .track-play .n-num,
+.track-play:focus-visible .n-num {
+  display: none;
+}
+.track:hover .track-play .n-play,
+.track-play:focus-visible .n-play {
+  display: inline-block;
+}
+.track-play:focus-visible {
+  outline: 2px solid var(--accent);
+}
+@media (hover: none) {
+  .track-play .n-num {
+    display: none;
+  }
+  .track-play .n-play {
+    display: inline-block;
+  }
+}
+
+/* ───────────── configurações do player ───────────── */
+.player-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.setting-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.setting-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.setting-slider {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: 12px;
+}
+.setting-slider .mono {
+  text-align: right;
+}
+.eq-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.eq-presets .menu-chip {
+  padding: 0 12px;
+}
+.eq-presets .menu-chip[aria-checked="true"] {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 22%, transparent);
+}
+.menu-chip:disabled,
+.switch:disabled,
+.player-range:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.switch {
+  appearance: none;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  border-radius: 99px;
+  background: var(--track);
+  border: 1px solid var(--line-2);
+  position: relative;
+  cursor: pointer;
+  transition: background-color 0.2s var(--ease-out);
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform 0.2s var(--ease-out);
+}
+.switch:checked {
+  background: var(--accent);
+}
+.switch:checked::after {
+  transform: translateX(18px);
+  background: var(--on-accent);
+}
+.switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 520px) {
+  .setting-slider {
+    grid-template-columns: 58px minmax(0, 1fr) 44px;
+  }
+}
+
+/* ───────────── letra ───────────── */
+.np-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.np-actions .player-btn {
+  width: 42px;
+  height: 42px;
+}
+.queue-backdrop {
+  z-index: 36;
+}
+.np-lyrics {
+  margin-top: 4px;
+}
+.np-lyrics-panel {
+  width: min(440px, 100%);
+  border-radius: 22px;
+  padding: 10px 16px;
+}
+.lyrics {
+  position: relative; /* offsetTop das linhas fica relativo à lista (rolagem até a linha da vez) */
+  list-style: none;
+  margin: 0;
+  padding: 8px 0;
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+}
+.lyrics.is-compact {
+  max-height: 150px;
+}
+.lyrics li {
+  padding: 3px 0;
+}
+.lyrics-line {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.35;
+  text-align: left;
+  transition:
+    color 0.25s,
+    opacity 0.25s;
+}
+button.lyrics-line {
+  cursor: pointer;
+}
+button.lyrics-line:hover {
+  color: var(--text);
+}
+button.lyrics-line:focus-visible {
+  outline: 2px solid var(--accent);
+  border-radius: 6px;
+}
+.lyrics.is-synced li.is-past .lyrics-line {
+  opacity: 0.55;
+}
+.lyrics.is-synced li.is-active .lyrics-line {
+  color: var(--text);
+  font-weight: 600;
+}
+.lyrics.is-compact .lyrics-line {
+  font-size: 15px;
+}
+.lyrics-empty {
+  margin: 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ───────────── mini player ───────────── */
+:root[data-mini] .shell,
+:root[data-mini] .player-bar,
+:root[data-mini] .tabbar,
+:root[data-mini] .np-overlay,
+:root[data-mini] .control-bar {
+  display: none !important;
+}
+.mini-desktop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+}
+.mini-body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  background: radial-gradient(120% 90% at 20% 0%, #2a2470 0%, #0b0d2a 55%, #05061a 100%);
+  color: var(--text);
+  font-family: var(--font);
+  overflow: hidden;
+}
+:root[data-theme="light"] .mini-body {
+  background: radial-gradient(120% 90% at 20% 0%, #ffffff 0%, #e2dcf5 60%, #d6cdf0 100%);
+}
+.mini {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px 16px;
+  min-width: 0;
+}
+.mini-desktop .mini {
+  background: radial-gradient(120% 90% at 20% 0%, rgba(42, 36, 112, 0.6) 0%, rgba(5, 6, 26, 0.2) 100%);
+}
+.mini-stage {
+  position: relative;
+  flex: 1;
+  min-height: 180px;
+  display: grid;
+  place-items: center;
+}
+.mini-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: center;
+}
+.mini-title,
+.mini-artist {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mini-progress {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--track);
+  overflow: hidden;
+}
+.mini-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+}
+.mini-time {
+  display: flex;
+  justify-content: space-between;
+}
+.mini-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  position: relative;
+}
+.mini-exit {
+  position: absolute;
+  right: 0;
+}
+
+/* ───────────── o CD da tela Tocando agora ───────────── */
+.np-art {
+  position: relative;
+  width: min(100%, 470px);
+  aspect-ratio: 1;
+}
+.np-art.is-compact {
+  width: min(100%, 250px);
+}
+/* brilho com a cor da capa atrás do disco */
+.np-art::before {
+  content: "";
+  position: absolute;
+  inset: 14%;
+  border-radius: 50%;
+  background: var(--glow, #3a3f8f);
+  filter: blur(56px);
+  opacity: 0.5;
+  transition: background-color 0.8s;
+}
+.holo-disc {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: pointer;
+  touch-action: none;
+  opacity: 0;
+  transition: opacity 0.5s var(--ease-out);
+}
+.holo-disc.is-ready {
+  opacity: 1;
+}
+.css-disc {
+  position: absolute;
+  inset: 10%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 0 12.5%, rgba(235, 240, 246, 0.55) 13% 19%, #c4cad3 19.5% 40%, transparent 40.5%),
+    conic-gradient(from 20deg, #e2e6ec, #b4bbc6, #eef1f5, #aeb6c2, #e2e6ec);
+  -webkit-mask: radial-gradient(circle, transparent 0 12.4%, #000 12.6%);
+  mask: radial-gradient(circle, transparent 0 12.4%, #000 12.6%);
+  box-shadow: 0 24px 50px rgba(2, 3, 20, 0.45);
+}
+.css-disc::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  background: conic-gradient(
+    from 30deg,
+    rgba(255, 60, 160, 0.2),
+    rgba(60, 200, 255, 0.22),
+    rgba(255, 230, 60, 0.18),
+    rgba(80, 255, 170, 0.16),
+    rgba(255, 60, 160, 0.2)
+  );
+}
+.css-disc-label {
+  position: absolute;
+  inset: 1.5%;
+  border-radius: 50%;
+  background-size: cover;
+  background-position: center;
+  -webkit-mask: radial-gradient(circle, transparent 0 40%, #000 40.5%);
+  mask: radial-gradient(circle, transparent 0 40%, #000 40.5%);
+  animation: cd-spin 3s linear infinite;
+  animation-play-state: paused;
+}
+.css-disc.is-playing .css-disc-label {
+  animation-play-state: running;
+}
+@keyframes cd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .css-disc-label {
+    animation: none;
+  }
+}
+@media (max-width: 760px) {
+  .np-stage {
+    min-height: 0;
+  }
+  .np-art {
+    width: min(100%, 340px);
+  }
+}
+
+/* ───────────── cartão "Tocando agora" na lateral direita ───────────── */
+.now-side,
+.side-toggle {
+  display: none;
+}
+@media (min-width: 1280px) {
+  :root[data-side] .now-side {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    bottom: 20px;
+    z-index: 22;
+    width: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px;
+    border-radius: 24px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  :root[data-side] .main {
+    margin-right: 320px;
+  }
+  :root[data-side] .player-bar,
+  :root[data-side] .control-bar {
+    right: 340px;
+  }
+  .side-toggle {
+    display: grid;
+  }
+}
+:root[data-nowplaying] .now-side,
+:root[data-mini] .now-side {
+  display: none !important;
+}
+.ns-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ns-context {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ns-cover {
+  width: 100%;
+  aspect-ratio: 1;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  cursor: pointer;
+  background: none;
+  box-shadow: 0 22px 44px -18px var(--glow, #000);
+}
+.ns-cover:focus-visible,
+.ns-lyrics:focus-visible,
+.ns-next-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ns-cover img,
+.ns-cover span {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+.ns-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ns-track-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ns-track-text > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ns-title {
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.ns-lyrics {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 0;
+  border-radius: 16px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  color: #fff;
+  background: color-mix(in oklab, var(--glow, #3a3f8f) 52%, #120d18);
+  transition: filter 0.2s;
+}
+.ns-lyrics:hover {
+  filter: brightness(1.08);
+}
+.ns-lyrics-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ns-lyrics-lines span {
+  display: block;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.22;
+  opacity: 0.55;
+  overflow-wrap: anywhere;
+}
+.ns-lyrics-lines span.is-now {
+  opacity: 1;
+}
+.ns-next {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ns-next-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--glass-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ns-next-row:hover {
+  background: var(--hi);
+}
+.ns-next-row img,
+.ns-next-row > span:first-child {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  flex: none;
+  object-fit: cover;
+}
+.ns-next-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ns-next-text > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ───────────── celular: player ───────────── */
+/* abas quebram linha em vez de rolar para o lado */
+.job-tabs {
+  flex-wrap: wrap;
+  overflow: visible;
+  padding-bottom: 0;
+}
+.job-tab {
+  white-space: nowrap;
+}
+.np-card {
+  flex-shrink: 0; /* a tela rola em vez de espremer o cartão */
+}
+@container (max-width: 520px) {
+  /* barra estreita: capa, título e controles; o resto fica em Tocando agora (toque na capa) */
+  .player-tools {
+    display: none;
+  }
+}
+@container job (max-width: 480px) {
+  .library-list .track-head {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .np-overlay {
+    justify-content: safe center;
+  }
+  .np-card.has-lyrics .np-art {
+    width: min(100%, 210px);
+  }
+  .np-card.has-lyrics .np-stage {
+    padding-top: 4px;
+  }
+}
+
+/* ───────────── tema: botão no rodapé da lateral e em Ajustes ───────────── */
+.topbar {
+  min-height: 0;
+}
+.topbar:empty {
+  display: none; /* sem aviso de conexão, a barra de cima não ocupa espaço */
+}
+.theme-toggle {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  background: var(--glass-2);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s, background-color 0.15s;
+}
+.theme-toggle:hover {
+  color: var(--text);
+}
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sidebar-theme {
+  display: flex;
+  padding: 0 4px;
+}
+
+/* celular: a barra do player fica mais estreita que as abas, sem encostar nas bordas delas */
+@media (max-width: 860px) {
+  .player-bar {
+    left: 26px;
+    right: 26px;
+  }
+}
+
+/* ───────────── biblioteca: coluna de álbum só quando há álbum ───────────── */
+.song-list {
+  display: contents;
+}
+.no-album .track-album {
+  display: none;
+}
+.library-list .no-album .track {
+  grid-template-columns: 28px 44px minmax(0, 1fr) 52px 84px 34px;
+}
+
+/* ───────────── Tocando agora em tela cheia: sem cartão, botões juntos ───────────── */
+.np-overlay {
+  justify-content: safe center; /* janela baixa: rola em vez de esconder a barra de cima */
+}
+.np-card {
+  min-height: 0;
+}
+.np-stage {
+  min-height: min(460px, calc(100dvh - 180px));
+}
+.np-controls {
+  gap: 4px;
+}
+.np-controls .player-btn.np-play {
+  margin-inline: 6px;
+}
+
+/* ───────────── celular: degradê atrás das abas e do player ───────────── */
+@media (max-width: 860px) {
+  body::after {
+    content: "";
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 19; /* acima da página, abaixo das abas (20) e do player (21) */
+    height: 120px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, color-mix(in oklab, var(--bg) 86%, transparent) 55%);
+  }
+  :root[data-player] body::after {
+    height: 210px;
+  }
+}
+@media (min-width: 761px) {
+  /* janela baixa: o disco cabe na altura, ao lado do título e dos controles */
+  .np-stage .np-art:not(.is-compact) {
+    width: min(100%, 470px, calc(100dvh - 150px));
+  }
+}
+
+/* biblioteca: a busca ocupa a largura toda, na linha de baixo das abas */
+.library-bar .search-field {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+/* a lista em "Todas" começa no topo do painel: sem a linha de cima do cabeçalho, que é reta e
+   passava por cima do canto arredondado */
+.pane > .song-list:first-child > .track-head:first-child,
+.pane > .track-head:first-child {
+  border-top-color: transparent;
+}
+
+/* desktop: a barra do player fica um pouco mais estreita que a área das páginas, como no celular,
+   para as bordas dela não coincidirem com as dos painéis atrás */
+@media (min-width: 861px) {
+  .player-bar {
+    left: 300px;
+    right: 32px;
+  }
+}
+@media (min-width: 1280px) {
+  :root[data-side] .player-bar {
+    right: 352px;
   }
 }

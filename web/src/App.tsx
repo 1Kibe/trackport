@@ -5,11 +5,12 @@ import { ControlBar } from "./components/ControlBar";
 import { PlayerBar } from "./components/PlayerBar";
 import { Icon } from "./components/Icon";
 import { MobileTabs, Sidebar, type View } from "./components/Sidebar";
-import { ThemeToggle } from "./components/ThemeToggle";
+import { LibraryProvider } from "./library";
 import { PlayerProvider } from "./player";
 import { SilkBackground } from "./silk/SilkBackground";
 import { sortedJobs, useJobs } from "./store";
 import { useTheme } from "./theme";
+import { syncWindowTheme } from "./desktop";
 import { ACTIVE_JOB, type Health, type Job, type Settings as SettingsData } from "./types";
 import { Downloads } from "./views/Downloads";
 import { Home } from "./views/Home";
@@ -25,6 +26,7 @@ function viewFromHash(): View {
 
 export function App() {
   const { theme, toggle } = useTheme();
+  useEffect(() => syncWindowTheme(theme), [theme]);
   const { jobs, connection } = useJobs();
   const [view, setView] = useState<View>(viewFromHash);
   const [selected, setSelected] = useState<string | null>(null);
@@ -66,9 +68,18 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <PlayerProvider>
+      <LibraryProvider finished={finishedCount}>
       <SilkBackground theme={theme} />
       <div className="shell">
-        <Sidebar view={view} onNavigate={navigate} activeCount={activeCount} health={health} settings={settings} />
+        <Sidebar
+          view={view}
+          onNavigate={navigate}
+          activeCount={activeCount}
+          health={health}
+          settings={settings}
+          theme={theme}
+          onToggleTheme={toggle}
+        />
         <main className="main" id="conteudo">
           <div className="topbar">
             <AnimatePresence>
@@ -87,7 +98,6 @@ export function App() {
                 </motion.div>
               )}
             </AnimatePresence>
-            <ThemeToggle theme={theme} onToggle={toggle} />
           </div>
 
           <AnimatePresence mode="wait" initial={false}>
@@ -121,15 +131,16 @@ export function App() {
                   onSelect={setSelected}
                 />
               )}
-              {view === "biblioteca" && <Library finished={finishedCount} local={health?.local ?? true} onCreated={onCreated} />}
-              {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} onSpotifyChange={refreshSettings} />}
+              {view === "biblioteca" && <Library local={health?.local ?? true} onCreated={onCreated} />}
+              {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} onSpotifyChange={refreshSettings} theme={theme} onToggleTheme={toggle} />}
             </motion.div>
           </AnimatePresence>
         </main>
       </div>
       <AnimatePresence>{showControls && current && <ControlBar key={current.id} job={current} />}</AnimatePresence>
-      <PlayerBar />
+      <PlayerBar hideSide={view === "downloads"} />
       <MobileTabs view={view} onNavigate={navigate} activeCount={activeCount} />
+      </LibraryProvider>
       </PlayerProvider>
     </MotionConfig>
   );

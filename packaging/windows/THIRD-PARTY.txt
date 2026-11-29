@@ -1,0 +1,26 @@
+TrackPort para Windows: componentes de terceiros
+================================================
+
+O TrackPort é distribuído sob a licença MIT (LICENSE.txt). O instalador traz junto estes
+programas, cada um com a sua licença:
+
+FFmpeg (ffmpeg.exe, ffprobe.exe e bibliotecas em _internal\bin)
+  Compilação LGPL de https://github.com/BtbN/FFmpeg-Builds (sem componentes GPL nem "nonfree").
+  Licença: GNU LGPL 2.1 ou posterior (texto em licenses\ffmpeg-LICENSE.txt).
+  Código-fonte: https://ffmpeg.org/download.html e https://github.com/BtbN/FFmpeg-Builds
+  As bibliotecas são DLLs separadas e podem ser trocadas por outra compilação compatível.
+
+Deno (deno.exe em _internal\bin), usado pelo yt-dlp para o YouTube
+  Licença: MIT. https://github.com/denoland/deno
+
+Python e bibliotecas (em _internal), entre elas:
+  Python (PSF License), yt-dlp (Unlicense), yt-dlp-ejs (Unlicense), mutagen (GPL 2.0 ou
+  posterior), ytmusicapi (MIT), requests (Apache 2.0), FastAPI (MIT), Starlette (BSD-3-Clause),
+  uvicorn (BSD-3-Clause), pywebview (BSD-3-Clause), pythonnet (MIT).
+  O código-fonte de cada uma está no PyPI (https://pypi.org) e nos respectivos repositórios.
+  Como o mutagen é GPL, este programa empacotado, como um todo, é distribuído também nos termos
+  da GNU GPL 2.0 ou posterior. O código do TrackPort continua MIT, e o código-fonte completo
+  está em https://github.com/1Kibe/trackport.
+
+Microsoft Edge WebView2 (WebView2Loader.dll e Microsoft.Web.WebView2.*.dll)
+  Distribuídos conforme os termos do WebView2 SDK da Microsoft.

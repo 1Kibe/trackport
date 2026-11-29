@@ -7,6 +7,7 @@ import socket
 import sys
 import threading
 import webbrowser
+from dataclasses import dataclass
 from pathlib import Path
 
 LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
@@ -56,14 +57,26 @@ def allowed_hosts_for(host: str, extra: list[str]) -> list[str]:
     return [host, *LOOPBACK_HOSTS, *extra]
 
 
-def serve(
+@dataclass
+class Prepared:
+    """Servidor montado, ainda sem escutar: o terminal roda com uvicorn.run, a janela numa thread."""
+
+    app: object
+    manager: object
+    host: str
+    port: int
+    url: str
+    local: bool
+    hosts: list[str]
+
+
+def prepare(
     *,
     out: Path,
     out_locked: bool = False,
     folders=None,
     host: str = "127.0.0.1",
     port: int = 8765,
-    open_browser: bool = True,
     bitrate: str = "0",
     workers: int = 4,
     spotify_api=None,
@@ -73,20 +86,15 @@ def serve(
     youtube=None,
     youtube_browser: str | None = None,
     youtube_locked: bool = False,
-) -> int:
-    import uvicorn
-
+) -> Prepared:
+    """Monta a API e a interface. ValueError se o --host pedir um --allow-host que faltou."""
+    from trackport import library
     from trackport.jobs import JobManager
     from trackport.web.app import create_app
-
-    local = not is_exposed(host, allow_hosts)
-    try:
-        hosts = allowed_hosts_for(host, allow_hosts or [])
-    except ValueError as e:
-        print(f"Erro: {e}", file=sys.stderr)
-        return 2
     from trackport.web.build import ensure_built
 
+    local = not is_exposed(host, allow_hosts)
+    hosts = allowed_hosts_for(host, allow_hosts or [])
     if not ensure_built():
         print("  Interface não compilada: instale o Node.js 20+ ou rode `npm ci && npm run build` em web/.")
     port = pick_port(host, port)
@@ -110,21 +118,28 @@ def serve(
         youtube=youtube,
         youtube_locked=youtube_locked,
     )
-    from trackport import library
-
     # pastas de playlist de antes da biblioteca: as faixas ganham link em "Todas as músicas"
     threading.Thread(target=library.sync, args=(out,), name="library-sync", daemon=True).start()
-
     shown = "127.0.0.1" if is_loopback(host) else host
-    url = f"http://{shown}:{port}"
-    print(f"\n  TrackPort rodando em {url}")
-    print(f"  Músicas em {Path(out).resolve()}")
-    if not local:
+    return Prepared(app, manager, host, port, f"http://{shown}:{port}", local, hosts)
+
+
+def serve(*, open_browser: bool = True, **options) -> int:
+    import uvicorn
+
+    try:
+        p = prepare(**options)
+    except ValueError as e:
+        print(f"Erro: {e}", file=sys.stderr)
+        return 2
+    print(f"\n  TrackPort rodando em {p.url}")
+    print(f"  Músicas em {Path(options['out']).resolve()}")
+    if not p.local:
         print("  Atenção: a interface está acessível de fora. Use HTTPS (proxy reverso) fora de casa.")
-        print(f"  Endereços aceitos: {', '.join(hosts)}")
+        print(f"  Endereços aceitos: {', '.join(p.hosts)}")
         print("  Assim, a configuração do Spotify pela interface fica desligada (use o .env).")
     print("  Ctrl+C para sair.\n")
     if open_browser:
-        threading.Timer(0.8, webbrowser.open, args=(url,)).start()
-    uvicorn.run(app, host=host.strip("[]"), port=port, log_level="warning")
+        threading.Timer(0.8, webbrowser.open, args=(p.url,)).start()
+    uvicorn.run(p.app, host=p.host.strip("[]"), port=p.port, log_level="warning")
     return 0

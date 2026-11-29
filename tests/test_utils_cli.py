@@ -77,3 +77,36 @@ def test_safe_name_avoids_windows_reserved_names(raw, expected):
 
 def test_safe_name_never_ends_with_dot_after_cut():
     assert not safe_name("a" * 119 + ". b").endswith((".", " "))
+
+
+def test_desktop_closing_question():
+    from trackport.desktop import closing_question
+
+    class Manager:
+        def __init__(self, statuses):
+            self.statuses = statuses
+
+        def list_jobs(self):
+            return [{"id": str(i), "status": s} for i, s in enumerate(self.statuses)]
+
+    assert closing_question(Manager(["done", "cancelled", "failed"])) is None
+    assert closing_question(Manager(["running", "done"])).startswith("1 download em andamento")
+    assert closing_question(Manager(["paused", "resolving"])).startswith("2 downloads em andamento")
+
+
+def test_desktop_rejects_network_options(capsys):
+    from trackport import desktop
+
+    pytest.importorskip("webview")
+    assert desktop.run(out=None, host="0.0.0.0", allow_hosts=["x"]) == 2
+    assert "só neste computador" in capsys.readouterr().err
+
+
+def test_bundled_tools_go_first_on_path(tmp_path, monkeypatch):
+    from trackport import desktop
+
+    (tmp_path / "bin").mkdir()
+    monkeypatch.setattr(desktop.sys, "_MEIPASS", str(tmp_path), raising=False)
+    monkeypatch.setenv("PATH", "C:/outro")
+    desktop.use_bundled_tools()
+    assert desktop.os.environ["PATH"].split(desktop.os.pathsep)[0] == str(tmp_path / "bin")

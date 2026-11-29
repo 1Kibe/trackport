@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
+import { DESKTOP } from "../desktop";
 import type { SpotifyStatus } from "../types";
 import { Icon } from "./Icon";
 
@@ -80,8 +81,9 @@ export function SpotifySetup({ local, onChange }: { local: boolean; onChange: ()
   };
 
   const login = async () => {
-    // a aba é aberta já no clique (senão o navegador bloqueia) e só depois recebe o endereço
-    const tab = window.open("", "_blank");
+    // a aba é aberta já no clique (senão o navegador bloqueia) e só depois recebe o endereço; na
+    // janela do app, o endereço abre no navegador do sistema e não há bloqueio
+    const tab = DESKTOP ? null : window.open("", "_blank");
     setBusy("login");
     setError("");
     try {

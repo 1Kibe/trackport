@@ -69,3 +69,7 @@ Para usar em outros dispositivos da rede (um servidor doméstico acessado pelo c
 | Frontend | App web estático servido pelo backend; fundo de seda e vidro líquido dos painéis num único shader em [vgpu](https://github.com/vercel-labs/vgpu) (WebGPU), com versão em WebGL e alternativas em CSS quando nenhum dos dois estiver disponível, e respeito a `prefers-reduced-motion` |
 | PWA | Manifesto + service worker (instalação e tela de "servidor parado") |
 | Distribuição | `uv run trackport` a partir do código, imagem Docker e, depois, executáveis por sistema |
+
+## Android
+
+O app para Android (o TrackPort inteiro rodando no celular, inclusive o download) está descrito em [android.md](android.md).

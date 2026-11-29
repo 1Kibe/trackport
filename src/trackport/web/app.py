@@ -155,6 +155,9 @@ def collection_preview(col: Collection) -> dict:
 
 def dependencies() -> dict:
     runtime = next((rt for rt in ytdlp.JS_RUNTIMES if shutil.which(rt)), None)
+    qjs = ytdlp.quickjs_path()
+    if runtime is None and qjs and Path(qjs).is_file():
+        runtime = "quickjs"
     return {"ffmpeg": bool(shutil.which("ffmpeg")), "js_runtime": runtime}
 
 

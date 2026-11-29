@@ -29,7 +29,9 @@ env:
   FFMPEG_TAG: autobuild-2026-11-28-13-45
   FFMPEG_ZIP: ffmpeg-n9.1-6-gb2efecda3d-win64-lgpl-shared-9.1.zip
   FFMPEG_SHA256: 6f49b60e721ad45d90c850c38319a57b1ba3559472074bf95278a35b18ed688a
+  # Deno com o SHA-256 fixo (o .sha256sum do release é a saída do Get-FileHash, servida como binário)
   DENO_VERSION: v2.9.8
+  DENO_SHA256: cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf
 
 jobs:
   build:
@@ -86,9 +88,7 @@ jobs:
           Copy-Item "$($root.FullName)/LICENSE.txt" build/licenses/ffmpeg-LICENSE.txt
 
           $deno = "https://github.com/denoland/deno/releases/download/$env:DENO_VERSION/deno-x86_64-pc-windows-msvc.zip"
-          $denoSum = ((Invoke-WebRequest "$deno.sha256sum").Content -split '\s+')[0]
-          if ($denoSum -notmatch '^[0-9a-fA-F]{64}$') { $denoSum = ((Invoke-WebRequest "$deno.sha256sum").Content | Select-String -Pattern '[0-9a-fA-F]{64}').Matches[0].Value }
-          Get-Checked $deno "deno.zip" $denoSum
+          Get-Checked $deno "deno.zip" $env:DENO_SHA256
           Expand-Archive build/dl/deno.zip build/bin -Force
           Get-ChildItem build/bin | Select-Object Name, @{n = "MB"; e = { [math]::Round($_.Length / 1MB, 1) } }
 

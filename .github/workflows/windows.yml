@@ -22,8 +22,13 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # FFmpeg LGPL em DLLs separadas (BtbN), conferido pelo checksums.sha256 da própria release
-  FFMPEG_ZIP: ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip
+  # FFmpeg LGPL em DLLs separadas (BtbN), numa versão datada e com o SHA-256 fixo: o release
+  # "latest" é refeito todo dia e, durante a troca, a lista de checksums não bate com os arquivos.
+  # Para atualizar: escolha um autobuild em github.com/BtbN/FFmpeg-Builds/releases e copie o nome
+  # do zip e a linha dele no checksums.sha256 desse release.
+  FFMPEG_TAG: autobuild-2026-11-28-13-45
+  FFMPEG_ZIP: ffmpeg-n9.1-6-gb2efecda3d-win64-lgpl-shared-9.1.zip
+  FFMPEG_SHA256: 6f49b60e721ad45d90c850c38319a57b1ba3559472074bf95278a35b18ed688a
   DENO_VERSION: v2.9.8
 
 jobs:
@@ -72,11 +77,8 @@ jobs:
             if ($hash -ne $expected.ToLower()) { throw "SHA-256 de $file não confere ($hash)" }
             Write-Host "$file $hash"
           }
-          $ff = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest"
-          $sums = (Invoke-WebRequest "$ff/checksums.sha256").Content -split "`n"
-          $ffSum = ($sums | Where-Object { $_ -match [regex]::Escape($env:FFMPEG_ZIP) + '$' }) -split '\s+' | Select-Object -First 1
-          if (-not $ffSum) { throw "$env:FFMPEG_ZIP não está em checksums.sha256" }
-          Get-Checked "$ff/$env:FFMPEG_ZIP" "ffmpeg.zip" $ffSum
+          $ff = "https://github.com/BtbN/FFmpeg-Builds/releases/download/$env:FFMPEG_TAG"
+          Get-Checked "$ff/$env:FFMPEG_ZIP" "ffmpeg.zip" $env:FFMPEG_SHA256
           Expand-Archive build/dl/ffmpeg.zip build/dl/ffmpeg
           $root = Get-ChildItem build/dl/ffmpeg -Directory | Select-Object -First 1
           Copy-Item "$($root.FullName)/bin/*" build/bin/

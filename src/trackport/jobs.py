@@ -157,9 +157,12 @@ class JobManager:
         resolver: Callable[..., Collection] = resolve,
         download: Callable[..., tuple[str, str]] = downloader.download,
         cover: Callable[[str], str] = spotify.cover,
+        playlist_copies: bool = True,
     ) -> None:
         self.out_root = Path(out_root)
         self.bitrate = bitrate
+        # False: sem link físico, a faixa entra na playlist só pelo .m3u8 (sem cópia)
+        self.playlist_copies = playlist_copies
         self.workers = max(1, workers)
         self.spotify_api = spotify_api
         # API do Spotify sem a sessão do usuário (só Client Credentials, ou None: página pública),
@@ -360,7 +363,7 @@ class JobManager:
                 self._emit_job(job, tracks=True)
                 return
             if remove_missing:
-                gone = library.compare(outdir, col)["removed"]
+                gone = library.compare(outdir, col, root)["removed"]
                 with self._lock:
                     job.removed = library.remove_from_playlist(outdir, root, gone)
                 self._emit_job(job)
@@ -396,7 +399,7 @@ class JobManager:
                     failed.append(before[name])
             # a lista em ordem e o link de origem são um extra: sem eles, os MP3 continuam lá
             with contextlib.suppress(OSError):
-                library.write_playlist(outdir, names)
+                library.write_playlist(outdir, names, root)
             with contextlib.suppress(OSError):
                 library.write_meta(
                     outdir,
@@ -461,6 +464,7 @@ class JobManager:
                     root,
                     outdir,
                     self.bitrate,
+                    copy=self.playlist_copies,
                     on_progress=on_progress,
                     should_cancel=ctrl.interrupted,
                 )

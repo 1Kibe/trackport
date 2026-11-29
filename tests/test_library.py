@@ -624,3 +624,114 @@ def test_outside_event_strips_paths(tmp_path):
     assert snap["outdir"] == "Lista" and snap["error"].startswith("sem espaço em ~")
     assert snap["tracks"][0]["file"] == "A - B.mp3"
     assert web.outside_event("removed", {"id": "1"}, root) == {"id": "1"}
+
+
+# ───────────── playlist só pelo .m3u8 (sem links físicos) ─────────────
+
+
+def m3u_playlist(root: Path, name: str, lines: list[str]) -> Path:
+    folder = root / name
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{name}.m3u8").write_text("#EXTM3U\n" + "\n".join(lines) + "\n", encoding="utf-8")
+    return folder
+
+
+def test_members_reads_m3u8_when_folder_has_no_mp3(tmp_path):
+    lib = library.all_songs_dir(tmp_path)
+    mp3(lib / "A.mp3", "A", "Art")
+    mp3(lib / "B.mp3", "B", "Art")
+    folder = m3u_playlist(tmp_path, "Rock", ["../Todas as músicas/B.mp3", "../Todas as músicas/A.mp3"])
+    assert library.members(folder, tmp_path) == [lib / "B.mp3", lib / "A.mp3"]
+
+
+def test_members_prefers_files_in_folder(tmp_path):
+    lib = library.all_songs_dir(tmp_path)
+    mp3(lib / "B.mp3", "B", "Art")
+    folder = m3u_playlist(tmp_path, "Rock", ["../Todas as músicas/B.mp3"])
+    here = mp3(folder / "A.mp3", "A", "Art")
+    assert library.members(folder, tmp_path) == [here]
+
+
+def test_members_ignores_paths_outside_library(tmp_path):
+    lib = library.all_songs_dir(tmp_path)
+    mp3(lib / "A.mp3", "A", "Art")
+    mp3(tmp_path / "segredo.mp3", "S", "Art")
+    mp3(tmp_path / "Outra" / "A.mp3", "A", "Art")
+    folder = m3u_playlist(
+        tmp_path,
+        "Rock",
+        [
+            "../../segredo.mp3",
+            "/etc/x.mp3",
+            "..\\x.mp3",
+            "../Outra/A.mp3",
+            "../Todas as músicas/../segredo.mp3",
+        ],
+    )
+    assert library.members(folder, tmp_path) == []
+
+
+def test_members_keeps_special_names(tmp_path):
+    lib = library.all_songs_dir(tmp_path)
+    special = mp3(lib / "Já #1 – 🎵.mp3", "Já", "Art")
+    folder = m3u_playlist(tmp_path, "Rock", ["../Todas as músicas/Já #1 – 🎵.mp3", "# comentário"])
+    assert library.members(folder, tmp_path) == [special]
+
+
+def test_members_skips_symlinks(tmp_path):
+    lib = library.all_songs_dir(tmp_path)
+    lib.mkdir(parents=True)
+    real = mp3(tmp_path / "fora.mp3", "F", "Art")
+    symlink_or_skip(lib / "L.mp3", real)
+    folder = m3u_playlist(tmp_path, "Rock", ["../Todas as músicas/L.mp3"])
+    assert library.members(folder, tmp_path) == []
+
+
+def test_write_playlist_points_to_all_songs_without_links(tmp_path):
+    lib = library.all_songs_dir(tmp_path)
+    mp3(lib / "A.mp3", "A", "Art")
+    folder = tmp_path / "Rock"
+    folder.mkdir()
+    m3u = library.write_playlist(folder, ["A", "nao existe"], tmp_path)
+    assert m3u is not None
+    assert m3u.read_text(encoding="utf-8").splitlines() == ["#EXTM3U", "../Todas as músicas/A.mp3"]
+
+
+def test_fetch_without_copy_keeps_playlist_folder_empty(tmp_path, monkeypatch):
+    def no_link(*a, **k):
+        raise OSError("sem links")
+
+    monkeypatch.setattr(library.os, "link", no_link)
+    download, _ = counting_download()
+    folder = tmp_path / "Rock"
+    status, name = library.fetch(download, tracks("A")[0], tmp_path, folder, "0", copy=False)
+    assert status == downloader.OK
+    assert (library.all_songs_dir(tmp_path) / f"{name}.mp3").exists()
+    assert not list(folder.glob("*.mp3"))
+
+
+def test_compare_and_scan_use_m3u8_playlists(tmp_path):
+    lib = library.all_songs_dir(tmp_path)
+    for n in ("A", "B"):
+        mp3(lib / f"Art - {n}.mp3", n, "Art")
+    folder = m3u_playlist(
+        tmp_path, "Rock", ["../Todas as músicas/Art - B.mp3", "../Todas as músicas/Art - A.mp3"]
+    )
+    diff = library.compare(folder, Collection("Rock", tracks("A", "B", "C")), tmp_path)
+    assert diff["kept"] == 2 and [t.title for t in diff["added"]] == ["C"] and diff["removed"] == []
+    data = library.LibraryIndex().scan(tmp_path)
+    by_id = {s["id"]: s["file"] for s in data["songs"]}
+    assert [by_id[i] for i in data["playlists"][0]["songs"]] == ["Art - B.mp3", "Art - A.mp3"]
+
+
+def test_remove_from_playlist_rewrites_m3u8(tmp_path):
+    lib = library.all_songs_dir(tmp_path)
+    for n in ("A", "B"):
+        mp3(lib / f"{n}.mp3", n, "Art")
+    folder = m3u_playlist(tmp_path, "Rock", ["../Todas as músicas/A.mp3", "../Todas as músicas/B.mp3"])
+    assert library.remove_from_playlist(folder, tmp_path, ["A", "../fora"]) == 1
+    assert (lib / "A.mp3").exists() and (lib / "B.mp3").exists()
+    assert (folder / "Rock.m3u8").read_text(encoding="utf-8").splitlines() == [
+        "#EXTM3U",
+        "../Todas as músicas/B.mp3",
+    ]

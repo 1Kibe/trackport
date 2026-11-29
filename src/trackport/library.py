@@ -79,15 +79,59 @@ def _mp3s(folder: Path) -> list[Path]:
     return [p for p in folder.glob("*.mp3") if not p.is_symlink() and p.is_file()]
 
 
+_LIB_PREFIX = f"../{ALL_SONGS}/"  # como o .m3u8 aponta para "Todas as músicas"
+
+
+def _m3u_names(folder: Path) -> list[str]:
+    """Nomes de arquivo do .m3u8 da playlist, na ordem. Só vale "Nome.mp3" ou "../Todas as
+    músicas/Nome.mp3": qualquer outra linha com caminho é ignorada."""
+    try:
+        lines = (folder / f"{folder.name}.m3u8").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    names = []
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name = line.removeprefix(_LIB_PREFIX)
+        if "/" in name or "\\" in name or not name.lower().endswith(".mp3"):
+            continue
+        names.append(name)
+    return names
+
+
+def members(folder: Path, root: Path) -> list[Path]:
+    """Os MP3 da playlist: os arquivos da pasta, se houver algum; senão os do .m3u8, achados só
+    pelo nome dentro de "Todas as músicas" (nunca fora dela). Na ordem do .m3u8."""
+    if not folder.is_dir() or folder.is_symlink():
+        return []
+    order = _m3u_order(folder)
+    files = _mp3s(folder)
+    if files:
+        return sorted(files, key=lambda p: (order.get(p.name, len(order)), p.name.casefold()))
+    lib = all_songs_dir(root)
+    found = []
+    for name in dict.fromkeys(_m3u_names(folder)):
+        path = lib / name
+        if not path.is_symlink() and path.is_file():
+            found.append(path)
+    return found
+
+
 def fetch(
     download: Callable[..., tuple[str, str]],
     t: Track,
     root: Path,
     playlist: Path,
     bitrate: str,
+    *,
+    copy: bool = True,
     **kw,
 ) -> tuple[str, str]:
-    """Baixa a faixa para "Todas as músicas" (ou aproveita a que já está lá) e põe na playlist."""
+    """Baixa a faixa para "Todas as músicas" (ou aproveita a que já está lá) e põe na playlist.
+    Com copy=False, se o link físico não for possível a faixa não é copiada: entra na playlist só
+    pelo .m3u8 (armazenamento sem links, como o do Android)."""
     lib = all_songs_dir(root)
     lib.mkdir(parents=True, exist_ok=True)
     name = downloader.file_name(t)
@@ -98,13 +142,24 @@ def fetch(
     status, name = download(t, lib, bitrate, **kw)
     src = lib / f"{name}.mp3"
     if status in (downloader.OK, downloader.SKIPPED) and src.exists():
-        place(src, playlist)
+        if copy:
+            place(src, playlist)
+        else:
+            with contextlib.suppress(OSError):
+                place(src, playlist, copy=False)
     return status, name
 
 
-def write_playlist(playlist: Path, names: list[str]) -> Path | None:
-    """Lista .m3u8 na ordem da playlist, com caminhos relativos (abre em qualquer player)."""
-    files = [f"{n}.mp3" for n in names if (playlist / f"{n}.mp3").exists()]
+def write_playlist(playlist: Path, names: list[str], root: Path | None = None) -> Path | None:
+    """Lista .m3u8 na ordem da playlist, com caminhos relativos (abre em qualquer player). A faixa
+    que só está em "Todas as músicas" (playlist sem links físicos) entra apontando para lá."""
+    lib = all_songs_dir(root) if root is not None else None
+    files = []
+    for n in names:
+        if (playlist / f"{n}.mp3").exists():
+            files.append(f"{n}.mp3")
+        elif lib is not None and (lib / f"{n}.mp3").exists():
+            files.append(f"{_LIB_PREFIX}{n}.mp3")
     if not files:
         return None
     m3u = playlist / f"{playlist.name}.m3u8"
@@ -150,12 +205,13 @@ def write_meta(
     _write_atomic(folder / META, json.dumps(data, ensure_ascii=False, indent=2))
 
 
-def compare(folder: Path, col: Collection) -> dict:
+def compare(folder: Path, col: Collection, root: Path | None = None) -> dict:
     """O que mudou entre a lista atual (col) e a pasta da playlist: faixas novas, as que falharam
     da outra vez (serão tentadas de novo) e as que saíram da playlist. Com a lista cortada
-    (col.truncated), nada é dado como removido: a faixa pode só estar além do corte."""
+    (col.truncated), nada é dado como removido: a faixa pode só estar além do corte. root é a
+    biblioteca (padrão: a pasta de cima), onde ficam as faixas de playlists feitas só pelo .m3u8."""
     expected = {downloader.file_name(t): t for t in col.tracks}
-    local = {p.stem for p in _mp3s(folder)} if folder.is_dir() and not folder.is_symlink() else set()
+    local = {p.stem for p in members(folder, root if root is not None else folder.parent)}
     failed = {f.get("file") for f in read_meta(folder).get("failed", []) if isinstance(f, dict)}
     missing = [(n, t) for n, t in expected.items() if n not in local]
     return {
@@ -170,9 +226,12 @@ def compare(folder: Path, col: Collection) -> dict:
 
 def remove_from_playlist(folder: Path, root: Path, names: list[str]) -> int:
     """Tira as faixas da pasta da playlist (só o link: "Todas as músicas" continua com elas). Se
-    a faixa só existir nessa pasta, ela é movida para "Todas as músicas" em vez de apagada."""
+    a faixa só existir nessa pasta, ela é movida para "Todas as músicas" em vez de apagada. Playlist
+    sem MP3 na pasta (só o .m3u8): a linha sai do .m3u8 e nada é apagado."""
     lib = all_songs_dir(root)
     removed = 0
+    if not _mp3s(folder):
+        return _remove_from_m3u8(folder, names)
     for name in names:
         if Path(name).name != name:  # nunca um caminho
             continue
@@ -190,6 +249,27 @@ def remove_from_playlist(folder: Path, root: Path, names: list[str]) -> int:
             continue
         removed += 1
     return removed
+
+
+def _remove_from_m3u8(folder: Path, names: list[str]) -> int:
+    m3u = folder / f"{folder.name}.m3u8"
+    drop = {f"{n}.mp3" for n in names if Path(n).name == n}
+    try:
+        lines = m3u.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return 0
+    kept, gone = [], set()
+    for line in lines:
+        name = line.strip().removeprefix(_LIB_PREFIX)
+        if name in drop and not line.lstrip().startswith("#"):
+            gone.add(name)
+        else:
+            kept.append(line)
+    if gone:
+        with contextlib.suppress(OSError):
+            _write_atomic(m3u, "\n".join(kept) + "\n")
+            return len(gone)
+    return 0
 
 
 def playlist_dirs(root: Path) -> list[Path]:
@@ -304,10 +384,7 @@ class LibraryIndex:
                     by_file[mp3.name] = self._song(mp3)
             playlists = []
             for folder in playlist_dirs(root):
-                order = _m3u_order(folder)
-                files = sorted(
-                    _mp3s(folder), key=lambda p: (order.get(p.name, len(order)), p.name.casefold())
-                )
+                files = members(folder, root)
                 ids = []
                 for mp3 in files:
                     with contextlib.suppress(OSError):
@@ -372,10 +449,7 @@ class LibraryIndex:
 
 
 def _m3u_order(folder: Path) -> dict[str, int]:
-    m3u = folder / f"{folder.name}.m3u8"
-    try:
-        lines = m3u.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return {}
-    names = [line.strip() for line in lines if line.strip() and not line.startswith("#")]
-    return {Path(n).name: i for i, n in enumerate(names)}
+    order: dict[str, int] = {}
+    for i, name in enumerate(_m3u_names(folder)):
+        order.setdefault(name, i)
+    return order

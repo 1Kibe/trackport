@@ -95,7 +95,7 @@ def _m3u_names(folder: Path) -> list[str]:
         if not line or line.startswith("#"):
             continue
         name = line.removeprefix(_LIB_PREFIX)
-        if "/" in name or "\\" in name or not name.lower().endswith(".mp3"):
+        if "/" in name or "\\" in name or ":" in name or not name.lower().endswith(".mp3"):
             continue
         names.append(name)
     return names
@@ -114,7 +114,7 @@ def members(folder: Path, root: Path) -> list[Path]:
     found = []
     for name in dict.fromkeys(_m3u_names(folder)):
         path = lib / name
-        if not path.is_symlink() and path.is_file():
+        if path.parent == lib and not path.is_symlink() and path.is_file():  # nunca fora da pasta
             found.append(path)
     return found
 

@@ -666,6 +666,7 @@ def test_members_ignores_paths_outside_library(tmp_path):
             "..\\x.mp3",
             "../Outra/A.mp3",
             "../Todas as músicas/../segredo.mp3",
+            "D:segredo.mp3",
         ],
     )
     assert library.members(folder, tmp_path) == []

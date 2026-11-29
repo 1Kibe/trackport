@@ -25,3 +25,9 @@ cache/
 
 # Interface compilada (gerada pelo build do front)
 src/trackport/web/static/
+
+# App Android (Gradle): saída do build, SDK local e executáveis gerados por script
+android/.gradle/
+android/**/build/
+android/local.properties
+android/app/src/main/jniLibs/

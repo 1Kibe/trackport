@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TrackPort</string>
+    <string name="starting">Preparando tudo. Na primeira vez demora um pouco mais.</string>
+    <string name="start_failed">Não consegui abrir o TrackPort.</string>
+    <string name="page_failed">A interface não carregou.</string>
+    <string name="web_crashed">O navegador interno do Android fechou sozinho.</string>
+    <string name="retry">Tentar de novo</string>
+    <string name="no_browser">Nenhum navegador para abrir o link.</string>
+    <string name="notification_channel">TrackPort aberto</string>
+    <string name="notification_channel_description">Aviso fixo que mantém o TrackPort funcionando com a tela apagada.</string>
+    <string name="notification_text">Pronto para baixar e tocar</string>
+</resources>

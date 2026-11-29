@@ -1,0 +1,66 @@
+package app.trackport
+
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.webkit.JavascriptInterface
+import androidx.core.net.toUri
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * A ponte window.TrackPortAndroid entre a interface e o Android; recebe e devolve só texto.
+ *
+ * Os métodos rodam numa thread do WebView, fora da thread da tela, e não fazem nada (ou devolvem
+ * texto vazio) quando a página atual não é a do servidor do próprio app.
+ */
+class Bridge(
+    private val onTheme: (light: Boolean) -> Unit,
+    private val onOpenExternal: (Uri) -> Unit,
+) {
+    private val main = Handler(Looper.getMainLooper())
+    private val trusted = AtomicBoolean(false)
+
+    /** Chamado na thread da tela a cada navegação: true só para a página do servidor. */
+    fun setTrusted(value: Boolean) = trusted.set(value)
+
+    /** "dark" ou "light": a cor das barras do sistema acompanha o tema da interface. */
+    @JavascriptInterface
+    fun theme(name: String?) {
+        if (!trusted.get()) return
+        val light = when (name) {
+            "light" -> true
+            "dark" -> false
+            else -> return
+        }
+        main.post { if (trusted.get()) onTheme(light) }
+    }
+
+    /** Estado do player para a notificação e a tela de bloqueio (Task 8). */
+    @JavascriptInterface
+    fun media(json: String?) = Unit
+
+    /** Versão mais nova no Releases (Task 10); por enquanto, sempre em dia. */
+    @JavascriptInterface
+    fun checkUpdate(): String = if (trusted.get()) NO_UPDATE else ""
+
+    /** Baixa e instala a versão nova (Task 10). */
+    @JavascriptInterface
+    fun installUpdate() = Unit
+
+    /** Abre um endereço https numa aba do navegador (Custom Tab), nunca dentro do app. */
+    @JavascriptInterface
+    fun openExternal(url: String?) {
+        if (!trusted.get() || url == null || !url.startsWith("https://")) return
+        val uri = url.toUri()
+        if (uri.scheme != "https" || uri.host.isNullOrEmpty()) return
+        main.post { if (trusted.get()) onOpenExternal(uri) }
+    }
+
+    /** Texto recebido pelo "Compartilhar" do Android (Task 10). */
+    @JavascriptInterface
+    fun takeSharedText(): String = ""
+
+    private companion object {
+        const val NO_UPDATE = """{"latest":null}"""
+    }
+}

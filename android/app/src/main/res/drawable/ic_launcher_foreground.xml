@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- o desenho de web/public/icon.svg (100×100) na área visível do ícone adaptável (72 de 108); o
+     cabo sobe até a borda para encostar na máscara em qualquer formato -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.72"
+        android:scaleY="0.72"
+        android:translateX="18"
+        android:translateY="18">
+        <path
+            android:fillColor="#10133F"
+            android:pathData="M46,-25H54V22H46Z" />
+        <path
+            android:fillColor="#10133F"
+            android:pathData="M44,20H56A6,6 0,0 1,62 26V38A6,6 0,0 1,56 44H44A6,6 0,0 1,38 38V26A6,6 0,0 1,44 20Z" />
+        <path
+            android:fillColor="#FFF6DA"
+            android:pathData="M44,44H56V49H44Z" />
+        <path
+            android:fillColor="#FFF6DA"
+            android:pathData="M46.5,49H53.5A1,1 0,0 1,54.5 50V70A1,1 0,0 1,53.5 71H46.5A1,1 0,0 1,45.5 70V50A1,1 0,0 1,46.5 49Z" />
+        <path
+            android:fillColor="#10133F"
+            android:pathData="M45.5,55H54.5V57.6H45.5ZM45.5,62H54.5V64.6H45.5Z" />
+        <path
+            android:fillColor="#10133F"
+            android:pathData="M41,71L59,71L50,84Z"
+            android:strokeWidth="2"
+            android:strokeColor="#10133F"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

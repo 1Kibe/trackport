@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- fundo das barras do sistema em cada tema da interface -->
+    <color name="theme_dark">#05061A</color>
+    <color name="theme_light">#FFFFFF</color>
+    <!-- texto da tela de espera em cada tema -->
+    <color name="text_on_dark">#F4F5FF</color>
+    <color name="text_on_light">#10133F</color>
+    <color name="accent">#F2AE2A</color>
+</resources>

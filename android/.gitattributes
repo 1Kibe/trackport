@@ -1,0 +1,3 @@
+# o cmd do Windows lê rótulos de .bat com LF errado: o gradlew.bat fica com CRLF
+gradlew.bat text eol=crlf
+*.jar binary

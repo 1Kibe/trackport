@@ -1,0 +1,311 @@
+package app.trackport
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.util.Log
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.content.edit
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+/**
+ * A tela do app: espera o servidor subir e mostra a interface do TrackPort num WebView em tela
+ * cheia, sem passar por baixo das barras do sistema. O WebView só abre o servidor do próprio app.
+ */
+class MainActivity : ComponentActivity() {
+
+    private lateinit var container: FrameLayout
+    private lateinit var waiting: LinearLayout
+    private lateinit var waitingTitle: TextView
+    private lateinit var waitingText: TextView
+    private lateinit var progress: ProgressBar
+    private lateinit var retry: Button
+    private var web: WebView? = null
+    private var light = false
+
+    private val prefs by lazy { getSharedPreferences("shell", MODE_PRIVATE) }
+    private val bridge = Bridge(onTheme = ::applyTheme, onOpenExternal = ::openInBrowser)
+
+    // voltar navega no histórico da interface (as abas); sem histórico, o app vai para o fundo
+    // em vez de fechar, como o Android 12+ já faz sozinho
+    private val back = object : OnBackPressedCallback(Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        override fun handleOnBackPressed() {
+            val view = web
+            if (view != null && view.canGoBack()) view.goBack() else moveTaskToBack(true)
+        }
+    }
+
+    // o serviço já subiu sem a permissão, e a notificação dele ficou escondida: posta de novo
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) TrackPortService.startInForeground(this)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        // até a interface dizer o tema, vale o último que ela usou (ou o do sistema)
+        light = prefs.getBoolean(KEY_LIGHT, !isSystemDark())
+        buildViews()
+        applyTheme(light)
+        onBackPressedDispatcher.addCallback(this, back)
+        askNotificationsOnce()
+        start()
+    }
+
+    override fun onDestroy() {
+        dropWeb()
+        super.onDestroy()
+    }
+
+    private fun buildViews() {
+        val dp = resources.displayMetrics.density
+        waitingTitle = TextView(this).apply {
+            text = getString(R.string.app_name)
+            textSize = 28f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }
+        progress = ProgressBar(this).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(getColor(R.color.accent))
+        }
+        waitingText = TextView(this).apply {
+            textSize = 15f
+            gravity = Gravity.CENTER
+        }
+        retry = Button(this).apply {
+            text = getString(R.string.retry)
+            setOnClickListener { start() }
+        }
+        waiting = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            val pad = (32 * dp).toInt()
+            setPadding(pad, pad, pad, pad)
+            val gap = (24 * dp).toInt()
+            addView(waitingTitle)
+            addView(progress, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap })
+            addView(waitingText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = gap })
+            addView(retry, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap })
+        }
+        container = FrameLayout(this).apply { addView(waiting, MATCH_PARENT, MATCH_PARENT) }
+        // as barras do sistema (e o teclado) empurram o conteúdo; o fundo pintado aparece atrás delas
+        ViewCompat.setOnApplyWindowInsetsListener(container) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.ime() or
+                    WindowInsetsCompat.Type.displayCutout(),
+            )
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        setContentView(container)
+    }
+
+    /** Espera o servidor (subindo, se preciso) e abre a interface; se falhar, mostra o erro. */
+    private fun start() {
+        showWaiting(error = null)
+        lifecycleScope.launch {
+            try {
+                showWeb(TrackPortService.ensureStarted(this@MainActivity).await())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "o servidor não subiu", e)
+                showWaiting(getString(R.string.start_failed) + "\n\n" + (e.message ?: e.javaClass.simpleName))
+            }
+        }
+    }
+
+    private fun showWaiting(error: String?) {
+        waiting.visibility = View.VISIBLE
+        progress.visibility = if (error == null) View.VISIBLE else View.GONE
+        retry.visibility = if (error == null) View.GONE else View.VISIBLE
+        waitingText.text = error ?: getString(R.string.starting)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showWeb(server: TrackPortService.Server) {
+        if (web != null) return
+        val origin = "http://127.0.0.1:${server.port}"
+        val home = "$origin/"
+        val view = WebView(this)
+        view.setBackgroundColor(themeColor())
+        view.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            // o player troca de faixa sozinho e, depois, responde aos botões da notificação
+            mediaPlaybackRequiresUserGesture = false
+            // só abre o servidor do app (o resto vai para o navegador): nada a conferir no Google
+            safeBrowsingEnabled = false
+        }
+        view.webViewClient = Client(home)
+        view.addJavascriptInterface(bridge, "TrackPortAndroid")
+        // por baixo da tela de espera, que sai quando a interface aparece
+        container.addView(view, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        web = view
+        val cookies = CookieManager.getInstance()
+        cookies.setAcceptCookie(true)
+        // o token vai só no cookie (HttpOnly: a página não lê), nunca na URL
+        cookies.setCookie(origin, "trackport_token=${server.token}; HttpOnly; SameSite=Strict; Path=/") {
+            cookies.flush()
+            if (web === view) {
+                // a página que vai abrir é a do servidor; o onPageStarted confirma, mas pode chegar
+                // depois de os scripts dela já chamarem a ponte
+                bridge.setTrusted(true)
+                view.loadUrl("$home?android=1")
+            }
+        }
+    }
+
+    private fun dropWeb() {
+        val view = web ?: return
+        web = null
+        bridge.setTrusted(false)
+        back.isEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+        container.removeView(view)
+        view.destroy()
+    }
+
+    /** A interface não carregou: fora o WebView, e "Tentar de novo" abre outro. */
+    private fun failPage(reason: CharSequence) {
+        dropWeb()
+        showWaiting(getString(R.string.page_failed) + "\n\n" + reason)
+    }
+
+    private inner class Client(private val home: String) : WebViewClient() {
+        private fun isServer(url: String?) = url != null && url.startsWith(home)
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val url = request.url
+            if (isServer(url.toString())) return false
+            // links para fora abrem no navegador; outros esquemas (intent:, file:, data:...) não abrem
+            if (request.isForMainFrame && (url.scheme == "https" || url.scheme == "http")) openInBrowser(url)
+            return true
+        }
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            bridge.setTrusted(isServer(url))
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+            bridge.setTrusted(isServer(url))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) back.isEnabled = view.canGoBack()
+        }
+
+        override fun onPageCommitVisible(view: WebView, url: String?) {
+            if (view === web && isServer(url)) waiting.visibility = View.GONE
+        }
+
+        // o WebView sai depois da chamada, não durante
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (!request.isForMainFrame) return
+            val reason = error.description
+            container.post { if (view === web) failPage(reason) }
+        }
+
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+            if (!request.isForMainFrame) return
+            val reason = "HTTP ${response.statusCode}"
+            container.post { if (view === web) failPage(reason) }
+        }
+
+        // o Android pode encerrar o processo do WebView (memória): troca por outro em vez de fechar o app
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (view !== web) return true
+            Log.w(TAG, "processo do WebView encerrado (falha: ${detail.didCrash()})")
+            if (detail.didCrash()) {
+                failPage(getString(R.string.web_crashed))
+            } else {
+                dropWeb()
+                start()
+            }
+            return true
+        }
+    }
+
+    private fun applyTheme(light: Boolean) {
+        this.light = light
+        prefs.edit { putBoolean(KEY_LIGHT, light) }
+        val color = themeColor()
+        container.setBackgroundColor(color)
+        web?.setBackgroundColor(color)
+        val text = getColor(if (light) R.color.text_on_light else R.color.text_on_dark)
+        waitingTitle.setTextColor(text)
+        waitingText.setTextColor(text)
+        // barras transparentes sobre o fundo do contêiner; só os ícones mudam de cor
+        val style = if (light) {
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        } else {
+            SystemBarStyle.dark(Color.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
+
+    private fun themeColor() = getColor(if (light) R.color.theme_light else R.color.theme_dark)
+
+    private fun isSystemDark() =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    private fun openInBrowser(uri: Uri) {
+        try {
+            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, uri)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.no_browser, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Android 13+: a notificação do serviço (e, depois, a do player) precisa de permissão. */
+    private fun askNotificationsOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        if (prefs.getBoolean(KEY_ASKED_NOTIFICATIONS, false)) return
+        prefs.edit { putBoolean(KEY_ASKED_NOTIFICATIONS, true) }
+        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private companion object {
+        const val TAG = "TrackPort"
+        const val KEY_LIGHT = "light_theme"
+        const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
+    }
+}

@@ -516,7 +516,7 @@ def two_libraries(tmp_path):
 
 
 def test_choice_in_one_library_does_not_touch_a_job_from_another(tmp_path):
-    m, job_a, job_b, pid, lib_a, lib_b = two_libraries(tmp_path)
+    m, job_a, job_b, pid, lib_a, _lib_b = two_libraries(tmp_path)
     m.review.choose(pid, "aaaaaaaaaaa")  # a biblioteca atual é a B
     assert m.review.wait_idle(5)
     assert statuses(m, job_b.id)[1] == "done"

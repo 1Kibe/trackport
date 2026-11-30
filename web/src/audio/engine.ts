@@ -9,6 +9,8 @@
 // no iPad o Web Audio fica desligado: o Safari suspende o áudio processado com a tela bloqueada e a
 // música pararia. Lá o áudio vai direto, sem equalizador, crossfade nem volume igualado.
 
+import { decksToRelease } from "../swapGuard";
+
 export interface Eq {
   bass: number; // dB, -12..12
   mid: number;
@@ -308,6 +310,30 @@ export class AudioEngine {
     }
     this.nextReady = false;
     this.fading = false;
+  }
+
+  /**
+   * Solta o arquivo de uma música em TODOS os <audio> que podem segurá-lo (o que toca, o da
+   * próxima pré-carregada/crossfade e qualquer endereço que não dê para identificar, como blob).
+   * No Windows um MP3 aberto não pode ser trocado. Devolve se era a música atual e em que ponto
+   * estava, para voltar a ela depois sem começar do zero.
+   */
+  release(songId: string): { current: boolean; time: number } {
+    const at = decksToRelease(this.decks.map((d) => ({ url: d.url })), songId);
+    const result = { current: at.includes(this.cur), time: this.current.el.currentTime || 0 };
+    for (const i of at) {
+      const d = this.decks[i];
+      d.el.pause();
+      d.el.removeAttribute("src");
+      d.el.load(); // cancela o que o navegador ainda estava baixando
+      d.url = "";
+    }
+    if (at.length) {
+      if (this.fading) this.decks.forEach((d) => d.el.pause());
+      this.fading = false;
+      this.nextReady = false;
+    }
+    return result;
   }
 
   get time(): number {

@@ -5,6 +5,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { AudioEngine, type Eq } from "./audio/engine";
+import { BLOCKED_MESSAGE, audioSrc, isBlocked } from "./swapGuard";
 import type { LibrarySong } from "./types";
 
 const VOLUME_KEY = "trackport:volume";
@@ -12,8 +13,18 @@ const SESSION_KEY = "trackport:session";
 const SETTINGS_KEY = "trackport:player-settings";
 const RESTART_AFTER = 3; // segundos: "anterior" depois disso volta ao começo da música
 const SLEEP_FADE = 8; // segundos de volume baixando antes do timer pausar
+const VERSIONS_KEY = "trackport:audio-versions";
+const RELEASE_WAIT = 400; // ms: o navegador solta o arquivo um instante depois de tirar o endereço
 
-export const audioUrl = (id: string) => `/api/library/audio/${id}`;
+/** Contador local de trocas por música (sobrevive a recarregar a página): entra no endereço do áudio. */
+function loadVersions(): Record<string, number> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(VERSIONS_KEY) ?? "{}");
+    return raw && typeof raw === "object" ? raw : {};
+  } catch {
+    return {};
+  }
+}
 export const coverUrl = (id: string) => `/api/library/cover/${id}`;
 
 export type Repeat = "off" | "all" | "one";
@@ -55,6 +66,12 @@ interface PlayerState {
   context: string;
   /** equalizador, crossfade e volume igualado disponíveis (não no iPhone/iPad) */
   webAudio: boolean;
+  /** músicas cujo áudio está sendo trocado: não tocam até a troca terminar */
+  blocked: ReadonlySet<string>;
+  /** para a música e solta o arquivo antes de pedir a troca (espera o navegador soltar) */
+  prepareSwap: (songId: string) => Promise<void>;
+  /** a troca terminou: libera a música; com `swapped`, a próxima reprodução usa o arquivo novo */
+  finishSwap: (songId: string, swapped: boolean) => void;
   playList: (songs: LibrarySong[], index: number, context?: string) => void;
   playNext: (song: LibrarySong) => void;
   addToQueue: (song: LibrarySong) => void;
@@ -175,6 +192,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [sleep, setSleepState] = useState<Sleep>(null);
   const [settings, setSettingsState] = useState<PlayerSettings>(() => load(SETTINGS_KEY, DEFAULT_SETTINGS));
   const current = index >= 0 ? (queue[index] ?? null) : null;
+  const [blocked, setBlocked] = useState<ReadonlySet<string>>(() => new Set());
+  const blockedRef = useRef(blocked);
+  blockedRef.current = blocked;
+  const versions = useRef<Record<string, number>>(loadVersions());
+  // a música atual foi solta para a troca: o próximo "tocar" recarrega o arquivo novo (não toca sozinho)
+  const reload = useRef<{ id: string; time: number } | null>(null);
+  const srcOf = useCallback((song: LibrarySong) => audioSrc(song.id, song.size, versions.current[song.id] ?? 0), []);
   const lastVolume = useRef(volume || 0.9);
   const autoplay = useRef(false); // a música restaurada ao abrir começa pausada
   const counted = useRef(""); // id da música já contada como tocada
@@ -227,22 +251,34 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       e.stop();
       return;
     }
+    reload.current = null;
+    if (isBlocked(blockedRef.current, current.id)) {
+      // em troca: não toca e não pula para a próxima sem avisar
+      e.stop();
+      setPlaying(false);
+      setTime({ time: 0, duration: current.duration || 0 });
+      setError(BLOCKED_MESSAGE);
+      autoplay.current = true;
+      session.current = null;
+      return;
+    }
     setError("");
     const startAt = autoplay.current ? 0 : (session.current?.time ?? 0);
     setTime({ time: startAt, duration: current.duration || 0 });
-    e.load(audioUrl(current.id), current.gain ?? null, current.peak ?? null, autoplay.current, startAt);
+    e.load(srcOf(current), current.gain ?? null, current.peak ?? null, autoplay.current, startAt);
     autoplay.current = true;
     session.current = null;
-  }, [current]);
+  }, [current, srcOf]);
 
   // a próxima já fica pronta (troca sem pausa ou com crossfade)
   useEffect(() => {
     const e = engine.current;
     if (!e) return;
     const n = nextIndex(index, queue.length, repeat);
-    const song = n >= 0 && n !== index && repeat !== "one" && sleep?.kind !== "track" ? queue[n] : null;
-    e.preload(song ? audioUrl(song.id) : null, song?.gain ?? null, song?.peak ?? null);
-  }, [queue, index, repeat, sleep]);
+    const next = n >= 0 && n !== index && repeat !== "one" && sleep?.kind !== "track" ? queue[n] : null;
+    const song = next && !isBlocked(blocked, next.id) ? next : null; // a que está em troca não pré-carrega
+    e.preload(song ? srcOf(song) : null, song?.gain ?? null, song?.peak ?? null);
+  }, [queue, index, repeat, sleep, blocked, srcOf]);
 
   // preferências de som
   useEffect(() => {
@@ -320,7 +356,29 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setIndex(0);
   }, []);
 
-  const toggle = useCallback(() => engine.current?.toggle(), []);
+  /** Toca a atual: avisa se está em troca e, depois de uma troca, recarrega o arquivo novo. */
+  const resume = useCallback(async () => {
+    const e = engine.current;
+    const song = live.current.queue[live.current.index];
+    if (!e || !song) return;
+    if (isBlocked(blockedRef.current, song.id)) return setError(BLOCKED_MESSAGE);
+    const r = reload.current;
+    if (r && r.id === song.id) {
+      reload.current = null;
+      setError("");
+      e.load(srcOf(song), song.gain ?? null, song.peak ?? null, true, r.time);
+      return;
+    }
+    await e.play();
+  }, [srcOf]);
+
+  const toggle = useCallback(() => {
+    const e = engine.current;
+    const song = live.current.queue[live.current.index];
+    if (!e) return;
+    if (song && (isBlocked(blockedRef.current, song.id) || reload.current?.id === song.id)) return void resume();
+    e.toggle();
+  }, [resume]);
   const seek = useCallback((s: number) => engine.current?.seek(s), []);
 
   const playList = useCallback(
@@ -338,7 +396,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setQueue(songs);
         setIndex(i);
       }
-      void engine.current?.play(); // destrava o áudio no gesto do usuário
+      if (!isBlocked(blockedRef.current, songs[i]?.id)) void engine.current?.play(); // destrava o áudio no gesto do usuário
     },
     [shuffle],
   );
@@ -416,6 +474,31 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [index, queue],
   );
 
+  const prepareSwap = useCallback(async (songId: string) => {
+    blockedRef.current = new Set(blockedRef.current).add(songId);
+    setBlocked(blockedRef.current);
+    const released = engine.current?.release(songId);
+    if (released?.current) {
+      reload.current = { id: songId, time: released.time };
+      setPlaying(false);
+      setError(BLOCKED_MESSAGE);
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, RELEASE_WAIT));
+  }, []);
+
+  const finishSwap = useCallback((songId: string, swapped: boolean) => {
+    if (swapped) {
+      versions.current = { ...versions.current, [songId]: (versions.current[songId] ?? 0) + 1 };
+      save(VERSIONS_KEY, versions.current);
+    }
+    const next = new Set(blockedRef.current);
+    next.delete(songId);
+    blockedRef.current = next;
+    setBlocked(next);
+    // a música atual continua parada: quem decide tocar é a pessoa
+    if (live.current.queue[live.current.index]?.id === songId) setError("");
+  }, []);
+
   const setVolume = useCallback((v: number) => {
     const clamped = Math.max(0, Math.min(1, v));
     if (clamped > 0) lastVolume.current = clamped;
@@ -490,7 +573,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       artwork: current.has_cover ? [{ src: coverUrl(current.id), sizes: "640x640", type: "image/jpeg" }] : [],
     });
     const handlers: [MediaSessionAction, MediaSessionActionHandler | null][] = [
-      ["play", () => void engine.current?.play()],
+      ["play", () => void resume()],
       ["pause", () => engine.current?.pause()],
       ["stop", () => engine.current?.pause()],
       ["previoustrack", prev],
@@ -506,7 +589,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         /* ação não suportada neste navegador */
       }
     }
-  }, [current, next, prev, seek]);
+  }, [current, next, prev, seek, resume]);
 
   useEffect(() => {
     const ms = typeof navigator !== "undefined" ? navigator.mediaSession : undefined;
@@ -572,6 +655,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       settings,
       context,
       webAudio: engine.current?.webAudio ?? false,
+      blocked,
+      prepareSwap,
+      finishSwap,
       playList,
       playNext,
       addToQueue,
@@ -603,6 +689,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       sleep,
       settings,
       context,
+      blocked,
+      prepareSwap,
+      finishSwap,
       playList,
       playNext,
       addToQueue,

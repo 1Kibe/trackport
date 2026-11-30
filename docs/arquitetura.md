@@ -22,7 +22,7 @@ link ─► sources ─► matcher ─► downloader ─► tagger
 | `trackport/identity.py` | Tags de identidade (`TRACKPORT_SPOTIFY`, `_ISRC`, `_VIDEO`, `_DURATION`): dizem se um arquivo é a mesma gravação de uma faixa |
 | `trackport/origin.py` | Origem da música e do áudio baixado, em tags próprias, separadas da identidade; valida os códigos antes de montar qualquer endereço |
 | `trackport/review.py` | Músicas que esperam a escolha da pessoa (arquivo `.trackport-review.json`) e a fila que baixa o que foi escolhido e faz as trocas de áudio |
-| `trackport/swap.py` | Troca do áudio de uma música já baixada: ordem fixa, pasta de segurança, volta de tudo se algo falhar e recuperação na abertura |
+| `trackport/swap.py` | Troca do áudio de uma música já baixada: ordem fixa, volta de tudo se algo falhar, apagar o áudio antigo só depois de conferir e recuperação na abertura |
 | `trackport/songlock.py` | Trava por música: a mesma música nunca é baixada nem trocada por duas threads ao mesmo tempo |
 | `trackport/ytmusic.py` | Cliente único do ytmusicapi (busca e capa quadrada do álbum) |
 | `trackport/net.py` | Ponto único das requisições HTTP simples (facilita testes) |
@@ -56,12 +56,22 @@ Mexe na música da pessoa, então a ordem é fixa e cada passo que muda algo tem
 1. com a trava da música, baixa e converte o áudio novo numa pasta temporária (`.trackport-tmp-*`) dentro de "Todas as músicas";
 2. copia as tags do arquivo antigo para o novo (título, artista, álbum, faixa, capa, letra, códigos), atualiza só a parte do áudio, tira o ReplayGain antigo e mede o novo. `.lrc`, nome, favoritas, histórico e posição na playlist não mudam;
 3. com as travas das playlists envolvidas, acha as cópias: "Todas as músicas" e cada pasta de playlist da biblioteca com o mesmo nome **só se for o mesmo arquivo** (link físico) ou tiver conteúdo idêntico. Nome igual com conteúdo diferente e link simbólico não são tocados e voltam em `kept`;
-4. guarda o antigo em `.trackport-old-<aleatório>/` na raiz da biblioteca (link físico ou cópia conferida, com um `manifest.json`), prepara ao lado de cada cópia o arquivo novo e o de desfazer (nomes `.part` ocultos) e troca cada cópia por substituição atômica (`os.replace`): as playlists primeiro, "Todas as músicas" por último;
-5. qualquer erro: todas as trocas já feitas voltam (e são conferidas byte a byte contra a cópia de segurança). "Arquivo em uso" no Windows (`PermissionError`) vira o aviso "A música está em uso" e nada muda;
-6. com tudo certo, o antigo deveria ir para a Lixeira. O projeto não tem essa função (nem dependência para isso), então a pasta de segurança **fica** e a resposta traz `backup_kept: true` e um aviso. O mesmo vale se a Lixeira falhar: a troca nunca é desfeita por isso;
+4. guarda o antigo em `.trackport-audios-antigos/<AAAAMMDD-HHMMSS>-<aleatório>/` (uma pasta única na raiz da biblioteca, uma subpasta por troca; se a pasta única for link ou não for pasta, a troca nem começa). A subpasta tem o MP3 antigo (link físico ou cópia conferida) e o `manifest.json`: SHA-256 do antigo e do novo, as pastas exatas (só nomes de pasta de playlist e "Todas as músicas", nunca caminhos absolutos), o carimbo dos temporários e o estado. Prepara ao lado de cada cópia o arquivo novo e o de desfazer (nomes `.part` ocultos), grava o manifesto em disco (com `fsync`) e só então troca cada cópia por substituição atômica (`os.replace`), as playlists primeiro e "Todas as músicas" por último. Se o manifesto não pôde ser gravado, nada é trocado;
+5. qualquer erro: todas as trocas já feitas voltam (e são conferidas byte a byte contra o antigo). "Arquivo em uso" no Windows (`PermissionError`) vira o aviso "A música está em uso" e nada muda;
+6. com tudo certo, grava a marca de conclusão (arquivo `concluida` e estado `swapped`) e **apaga o áudio antigo de vez**, sem Lixeira. Com as travas ainda seguradas, só apaga se: a marca está em disco; toda cópia registrada existe, é arquivo comum (não link simbólico) e tem exatamente o SHA-256 do áudio novo; nenhuma é o mesmo arquivo (inode) da cópia de segurança; a cópia de segurança ainda tem o SHA-256 do antigo e os dois hashes diferem; e a subpasta só tem os arquivos que a troca criou. Apaga o MP3 primeiro e o manifesto e a marca por último, depois `rmdir` da subpasta e da pasta única se ficar vazia (sem `rmtree`, sem curingas). Qualquer falha ou dúvida: nada é apagado, `backup_kept: true`, e a troca nunca é desfeita por isso. O mesmo vale depois de uma volta verificada (todas as cópias com o áudio antigo): a cópia de segurança sai com as mesmas conferências, e nunca é o último nome do áudio antigo;
 7. a escolha é guardada e a lista é relida.
 
-A pasta de segurança nunca é apagada pelo programa. O prefixo `.trackport-old-` não é o dos temporários de download, então a limpeza de 24 h não a alcança, e `playlist_dirs` ignora pastas que começam com ponto. Na abertura, `swap.recover()` só restaura um original que **sumiu** de "Todas as músicas" e só quando a cópia de segurança bate com o registro (tamanho e SHA-256); nunca sobrescreve e nunca apaga. Uma queda no meio das trocas deixa cada nome com um arquivo inteiro (o antigo ou o novo); a pasta de segurança continua lá para trocar de novo ou recuperar.
+Por isso, **depois de uma troca conferida o áudio antigo não existe mais** (e não é recuperável pelo TrackPort). Ele só continua guardado quando algo não pôde ser conferido (por exemplo, arquivo em uso).
+
+Recuperação (`swap.recover`, antes de qualquer download, troca ou sincronização da biblioteca: na abertura do servidor e ao trocar a pasta das músicas; `ensure_recovered` faz os jobs, as escolhas e as trocas esperarem por ela):
+
+- só **desfaz** uma troca que não terminou (estado `swapping` ou `rollback_failed`, sem a marca `concluida`); `created`, `swapped` e `rolled_back` nunca são restauradas, então uma música apagada depois de uma troca concluída nunca volta;
+- com as mesmas travas da troca, restaura cada cópia registrada só se for arquivo comum cujo SHA-256 é exatamente o do áudio novo daquela troca: faz uma cópia conferida do antigo ao lado, troca por substituição atômica e confere. Cópia que sumiu não é recriada e conteúdo diferente não é tocado;
+- se todas as cópias registradas têm o áudio novo, a troca já tinha terminado (a queda foi só antes da marca): é marcada como concluída e não desfeita. Quando nem a marca nem o estado puderam ser gravados e falta alguma cópia, não há como provar: só as cópias com o áudio novo são restauradas e nada mais é feito (risco documentado);
+- depois de uma recuperação completa, marca `rolled_back`, remove só os `.part` daquela troca (pelo carimbo, nas pastas registradas) e apaga a cópia de segurança se toda cópia registrada voltou ao áudio antigo; uma limpeza que parou no meio também é terminada, repetindo todas as conferências do passo 6;
+- tudo que vem do manifesto é validado (nomes simples, sem `..`, separadores, caminho absoluto, unidade do Windows ou link simbólico; pastas reais da biblioteca). Falhas (arquivo em uso, por exemplo) não impedem o programa de abrir: ficam para a próxima vez, e rodar de novo é seguro.
+
+A pasta `.trackport-audios-antigos` começa com ponto, então `playlist_dirs`, a leitura da biblioteca e a sincronização a ignoram; o nome não é o dos temporários de download, então a limpeza de 24 h não a alcança.
 
 ### O que fica gravado no MP3
 
@@ -79,8 +89,8 @@ O link colado e parâmetros como `pt=` e `si=` nunca são gravados. As tags pode
 
 Quem segura uma nunca pede uma anterior:
 
-1. `songlock` da música (por nome base e, na troca, também pelo nome do arquivo): dentro de `library.fetch` e durante toda a troca de áudio;
-2. `library.playlist_lock` da pasta de cada playlist (reentrante; várias, sempre em ordem de nome): lê, muda e grava o `.m3u8` e o `.trackport.json`, e na troca cobre só a fase de achar as cópias e trocar os nomes. Nunca durante um download;
+1. `songlock` da música (por nome base e, na troca, também pelo nome do arquivo): dentro de `library.fetch`, durante toda a troca de áudio e na recuperação;
+2. `library.playlist_lock` da pasta de cada playlist (reentrante; várias, sempre em ordem de nome): lê, muda e grava o `.m3u8` e o `.trackport.json`, e na troca e na recuperação cobre a fase de achar as cópias, trocar os nomes e apagar o áudio antigo. Nunca durante um download;
 3. `review._store_lock`: uma leitura ou gravação do arquivo de pendências;
 4. `ReviewQueue._cv` e `_emit_lock`: listas em memória e avisos.
 

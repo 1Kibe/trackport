@@ -8,7 +8,7 @@ from pathlib import Path
 
 import requests
 
-from trackport import net, ytmusic
+from trackport import identity, net, ytmusic
 from trackport.models import Track
 from trackport.sources import spotify
 
@@ -56,6 +56,7 @@ def tag_mp3(path: Path, t: Track) -> None:
         tags.add(TRCK(encoding=3, text=str(t.track_no)))
     if t.isrc:
         tags.add(TSRC(encoding=3, text=t.isrc))
+    identity.write_identity(tags, t)  # códigos da origem e duração: para saber de que gravação é
     img = fetch_cover(t)
     if img:
         mime = "image/png" if img[:4] == b"\x89PNG" else "image/jpeg"

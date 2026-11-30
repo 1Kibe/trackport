@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from trackport import downloader, library
+from trackport import downloader, library, naming
 from trackport.models import Collection, Track
 from trackport.sources import resolve, spotify
 
@@ -359,6 +359,7 @@ class JobManager:
                     job.error = f"Não consegui criar a pasta {outdir}: {e.strerror or e}"
                 self._emit_job(job, tracks=True)
                 return
+            library.cleanup_temp(root)  # sobras de downloads interrompidos há mais de um dia
             if remove_missing:
                 gone = library.compare(outdir, col)["removed"]
                 with self._lock:
@@ -384,8 +385,9 @@ class JobManager:
                 f.get("file"): f for f in library.read_meta(outdir).get("failed", []) if isinstance(f, dict)
             }
             names, failed = [], []
-            for t, status, file in states:
-                name = downloader.file_name(t)
+            # os nomes de verdade, olhando o disco (gravações diferentes com o mesmo nome base)
+            planned = naming.plan_names(col.tracks, library.all_songs_dir(root), outdir)
+            for (t, status, file), name in zip(states, planned, strict=True):
                 if file:
                     names.append(Path(file).stem)
                 elif (outdir / f"{name}.mp3").is_file():

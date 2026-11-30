@@ -91,7 +91,9 @@ def test_download_converts_tags_and_reports_progress(tmp_path: Path, monkeypatch
 def test_cancel_mid_download_cleans_partials(tmp_path: Path, monkeypatch):
     class PartialYDL(yt_dlp.YoutubeDL):
         def download(self, urls):
-            (tmp_path / "Y - X.webm.part").write_bytes(b"meio")
+            # o yt-dlp trabalha na pasta temporária do download, que o outtmpl aponta
+            work = Path(self.params["outtmpl"]["default"]).parent
+            (work / "audio.webm.part").write_bytes(b"meio")
             for hook in self._progress_hooks:
                 hook({"status": "downloading", "downloaded_bytes": 10, "total_bytes": 100})
 

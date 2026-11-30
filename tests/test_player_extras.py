@@ -3,6 +3,7 @@ from __future__ import annotations
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 import pytest
 import requests
@@ -101,7 +102,7 @@ def test_download_applies_gain_and_survives_failure(tmp_path, monkeypatch):
 
     class FakeYDL:
         def __init__(self, opts):
-            pass
+            self.opts = opts
 
         def __enter__(self):
             return self
@@ -109,8 +110,9 @@ def test_download_applies_gain_and_survives_failure(tmp_path, monkeypatch):
         def __exit__(self, *a):
             return False
 
-        def download(self, urls):
-            mp3(tmp_path / "Y - X.mp3", "X", "Y")
+        def download(self, urls):  # o MP3 sai na pasta temporária que o outtmpl aponta
+            base = self.opts["outtmpl"].removesuffix(".%(ext)s")
+            mp3(Path(base + ".mp3"), "X", "Y")
 
     monkeypatch.setattr(matcher, "find_video", lambda t: "vid")
     monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)

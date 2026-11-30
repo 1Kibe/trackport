@@ -25,9 +25,9 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from trackport import downloader, loudness
+from trackport import downloader, loudness, naming, songlock
 from trackport.models import Collection, Track
-from trackport.utils import safe_name
+from trackport.utils import publish_new, safe_name
 
 ALL_SONGS = "Todas as músicas"
 
@@ -58,20 +58,27 @@ def place(src: Path, dest_dir: Path, *, copy: bool = True) -> Path:
     dest_dir.mkdir(parents=True, exist_ok=True)
     try:
         os.link(src, dest)
+    except FileExistsError:  # outra thread pôs o mesmo nome agora há pouco
+        pass
     except OSError:
         if not copy:
             raise
-        # copia para um temporário na mesma pasta e só então troca o nome: nunca escreve
-        # através de um link que tenha aparecido em dest no meio do caminho
-        fd, tmp = tempfile.mkstemp(dir=dest_dir, prefix=".trackport-", suffix=".part")
-        os.close(fd)
-        try:
-            shutil.copy2(src, tmp)
-            os.replace(tmp, dest)
-        finally:
-            with contextlib.suppress(FileNotFoundError):
-                os.unlink(tmp)
+        _copy_in(src, dest)
     return dest
+
+
+def _copy_in(src: Path, dest: Path) -> None:
+    """Copia para um temporário na mesma pasta e só então dá o nome final, sem sobrescrever: quem
+    olha `dest` vê o arquivo inteiro ou nada, e nunca se escreve através de um link que tenha
+    aparecido em `dest` no meio do caminho."""
+    fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=".trackport-", suffix=".part")
+    os.close(fd)
+    try:
+        shutil.copy2(src, tmp)
+        publish_new(Path(tmp), dest)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp)
 
 
 def _mp3s(folder: Path) -> list[Path]:
@@ -87,19 +94,34 @@ def fetch(
     bitrate: str,
     **kw,
 ) -> tuple[str, str]:
-    """Baixa a faixa para "Todas as músicas" (ou aproveita a que já está lá) e põe na playlist."""
+    """Baixa a faixa para "Todas as músicas" (ou aproveita a que já está lá) e põe na playlist.
+
+    Uma música por vez em cada pasta: quem chega enquanto outra thread baixa a mesma faixa espera
+    (ainda atento a pausar e cancelar) e, ao entrar, vê o arquivo pronto. Se o primeiro falhar ou for
+    cancelado, o próximo tenta. Devolve (status, nome do arquivo sem extensão)."""
     lib = all_songs_dir(root)
     lib.mkdir(parents=True, exist_ok=True)
-    name = downloader.file_name(t)
-    old = playlist / f"{name}.mp3"
-    if old.exists() and not (lib / old.name).exists():  # pasta de antes da biblioteca existir
-        place(old, lib)
-        return downloader.SKIPPED, name
-    status, name = download(t, lib, bitrate, **kw)
+    with songlock.hold(_lock_key(lib, t), kw.get("should_cancel")):
+        name, exists = naming.choose_name(lib, t, playlist)
+        if exists and not os.path.lexists(lib / f"{name}.mp3"):  # pasta de antes da biblioteca existir
+            place(playlist / f"{name}.mp3", lib)
+            return downloader.SKIPPED, name
+        if name != downloader.file_name(t):  # nome alternativo: o download precisa saber qual
+            kw = {**kw, "name": name}
+        status, name = download(t, lib, bitrate, **kw)
     src = lib / f"{name}.mp3"
     if status in (downloader.OK, downloader.SKIPPED) and src.exists():
         place(src, playlist)
     return status, name
+
+
+def _lock_key(lib: Path, t: Track) -> tuple[str, str]:
+    return naming.name_key(str(lib.resolve())), naming.name_key(downloader.file_name(t))
+
+
+def cleanup_temp(root: Path) -> int:
+    """Apaga as pastas temporárias de downloads que não terminaram há mais de 24 h."""
+    return downloader.clean_stale(all_songs_dir(root))
 
 
 def write_playlist(playlist: Path, names: list[str]) -> Path | None:
@@ -150,19 +172,30 @@ def write_meta(
     _write_atomic(folder / META, json.dumps(data, ensure_ascii=False, indent=2))
 
 
-def compare(folder: Path, col: Collection) -> dict:
+def compare(folder: Path, col: Collection, root: Path | None = None) -> dict:
     """O que mudou entre a lista atual (col) e a pasta da playlist: faixas novas, as que falharam
     da outra vez (serão tentadas de novo) e as que saíram da playlist. Com a lista cortada
-    (col.truncated), nada é dado como removido: a faixa pode só estar além do corte."""
-    expected = {downloader.file_name(t): t for t in col.tracks}
-    local = {p.stem for p in _mp3s(folder)} if folder.is_dir() and not folder.is_symlink() else set()
-    failed = {f.get("file") for f in read_meta(folder).get("failed", []) if isinstance(f, dict)}
-    missing = [(n, t) for n, t in expected.items() if n not in local]
+    (col.truncated), nada é dado como removido: a faixa pode só estar além do corte. root é a
+    biblioteca (padrão: a pasta de cima). Os nomes esperados são os de `naming.plan_names`, os mesmos
+    do download: gravações diferentes com o mesmo nome contam separadas, e faixas repetidas, uma vez."""
+    real = folder.is_dir() and not folder.is_symlink()
+    lib = all_songs_dir(root if root is not None else folder.parent)
+    planned = naming.plan_names(col.tracks, lib, folder if real else None)
+    expected = {naming.name_key(n): t for n, t in zip(planned, col.tracks, strict=True)}
+    local = {naming.name_key(p.stem): p.stem for p in _mp3s(folder)} if real else {}
+    failed = {
+        naming.name_key(str(f.get("file", "")))
+        for f in read_meta(folder).get("failed", [])
+        if isinstance(f, dict)
+    }
+    missing = [(k, t) for k, t in expected.items() if k not in local]
     return {
         "exists": folder.is_dir(),
-        "added": [t for n, t in missing if n not in failed],
-        "retry": [t for n, t in missing if n in failed],
-        "removed": [] if col.truncated else sorted(local - set(expected), key=str.casefold),
+        "added": [t for k, t in missing if k not in failed],
+        "retry": [t for k, t in missing if k in failed],
+        "removed": []
+        if col.truncated
+        else sorted((n for k, n in local.items() if k not in expected), key=str.casefold),
         "kept": len(expected) - len(missing),
         "truncated": col.truncated,
     }

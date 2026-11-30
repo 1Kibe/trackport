@@ -204,6 +204,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         outdir = library.playlist_dir(out, col.name)
         outdir.mkdir(parents=True, exist_ok=True)
+        library.cleanup_temp(out)  # sobras de downloads interrompidos há mais de um dia
         stats: dict[str, int] = {}
         saved: dict[int, str] = {}  # índice da faixa → nome do arquivo, para a lista .m3u8 em ordem
         t0 = time.time()

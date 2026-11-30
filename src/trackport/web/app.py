@@ -463,6 +463,8 @@ def create_app(
             col = resolver(body.link.strip(), manager.spotify_for(from_here(request)), **opts)
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
+        except SpotifyError as e:  # a mensagem já é para a pessoa, sem o corpo da resposta do Spotify
+            raise HTTPException(502, f"não consegui ler o link: {e}") from None
         except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
             raise HTTPException(502, f"não consegui ler o link: {e.__class__.__name__}") from None
         return collection_preview(col)
@@ -514,6 +516,8 @@ def create_app(
             col = resolver(link, manager.spotify_for(session), **manager.source_options(session))
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
+        except SpotifyError as e:  # a mensagem já é para a pessoa, sem o corpo da resposta do Spotify
+            raise HTTPException(502, f"não consegui ler o link: {e}") from None
         except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
             raise HTTPException(502, f"não consegui ler o link: {e.__class__.__name__}") from None
         now = time.monotonic()

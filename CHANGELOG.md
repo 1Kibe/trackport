@@ -41,6 +41,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Corrigido
 
+- Quando a API do Spotify recusa uma leitura, a mensagem diz o motivo (app bloqueado porque a conta dona não tem Premium, sessão expirada, sem acesso à lista) em vez de só `SpotifyError`, e nunca mostra o conteúdo da resposta do Spotify.
+- Com credenciais do Spotify salvas, o que é público volta a funcionar quando a API recusa a lista: o TrackPort tenta a página pública.
 - Escolha da faixa não aceita mais um resultado em que nem o artista nem o título batem (antes podia baixar outra música com duração parecida); comparação ignora acentos e pontuação.
 - Erro de encoding no Windows com a saída redirecionada para arquivo ou pipe.
 - Nomes de arquivo reservados do Windows (`CON`, `NUL`, `COM1`…) e `%` no título não quebram mais o download.

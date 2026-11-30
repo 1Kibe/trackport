@@ -2130,6 +2130,7 @@ h2 {
   scrollbar-width: thin;
 }
 .side-playlist {
+  position: relative;
   width: 100%;
   display: flex;
   align-items: center;

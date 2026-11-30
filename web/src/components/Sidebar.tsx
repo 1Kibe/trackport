@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { folderSize, songsSize } from "../format";
 import { FAVORITES, useLibrary } from "../library";
 import type { Theme } from "../theme";
 import type { Health, Settings } from "../types";
@@ -42,21 +43,31 @@ interface Props {
 /** Playlists na barra lateral: as Favoritas primeiro, depois as pastas da biblioteca. */
 function SidebarPlaylists({ view, onNavigate }: { view: View; onNavigate: (v: View) => void }) {
   const lib = useLibrary();
-  const data = lib.data;
+  const { data, byId } = lib;
+  const items = useMemo(() => {
+    if (!data) return [];
+    return [
+      {
+        name: FAVORITES,
+        label: "Favoritas",
+        count: data.favorites.length,
+        size: songsSize(data.favorites, byId),
+        first: byId.get(data.favorites[0]),
+      },
+      ...data.playlists.map((p) => ({
+        name: p.name,
+        label: p.name,
+        count: p.songs.length,
+        size: songsSize(p.songs, byId),
+        first: p.songs.map((id) => byId.get(id)).find((s) => s?.has_cover) ?? byId.get(p.songs[0]),
+      })),
+    ];
+  }, [data, byId]);
   if (!data || (data.playlists.length === 0 && data.favorites.length === 0)) return null;
   const go = (name: string) => {
     lib.setOpen(name);
     onNavigate("biblioteca");
   };
-  const items = [
-    { name: FAVORITES, label: "Favoritas", count: data.favorites.length, first: lib.byId.get(data.favorites[0]) },
-    ...data.playlists.map((p) => ({
-      name: p.name,
-      label: p.name,
-      count: p.songs.length,
-      first: p.songs.map((id) => lib.byId.get(id)).find((s) => s?.has_cover) ?? lib.byId.get(p.songs[0]),
-    })),
-  ];
   return (
     <section className="side-playlists" aria-label="Playlists">
       <span className="eyebrow side-title">Playlists</span>
@@ -75,7 +86,11 @@ function SidebarPlaylists({ view, onNavigate }: { view: View; onNavigate: (v: Vi
                 )}
                 <span className="side-text">
                   <span className="side-name">{it.label}</span>
-                  <span className="faint small">{it.count}</span>
+                  <span className="faint small">
+                    {it.count}
+                    <span className="sr-only">{it.count === 1 ? " música" : " músicas"}</span>
+                    {it.size > 0 && ` · ${folderSize(it.size)}`}
+                  </span>
                 </span>
               </button>
             </li>

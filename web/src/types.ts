@@ -138,6 +138,18 @@ export interface PlaylistCheck {
   removed: string[];
   kept: number;
   truncated: boolean;
+  /** faixas que esperam a escolha do áudio (não são "novas") */
+  review?: { title: string; artist: string }[];
+  /** já baixadas, com duração diferente da origem em mais de 3 s */
+  suspects?: Suspect[];
+}
+
+export interface Suspect {
+  song_id: string;
+  title: string;
+  artist: string;
+  source_duration: number;
+  file_duration: number;
 }
 
 export interface Library {
@@ -180,6 +192,88 @@ export interface SpotifyStatus {
   login_pending: boolean;
   login_error: string;
   redirect_uri: string;
+}
+
+/** Opção de áudio de uma pendência ou de uma troca (GET /api/review, rotas de troca). */
+export interface ReviewOption {
+  video_id: string;
+  title: string;
+  channel: string;
+  /** segundos; 0: desconhecida */
+  duration: number;
+  /** duração do resultado menos a da faixa (negativo: mais curto); null: desconhecida */
+  diff: number | null;
+  /** veio de "músicas" do YouTube Music */
+  official: boolean;
+  verdict: "sure" | "review" | "rejected";
+  reasons: string[];
+  /** troca de áudio: é o áudio que o arquivo já tem */
+  current?: boolean;
+}
+
+export type Service = "spotify" | "deezer" | "youtube";
+
+export interface OriginInfo {
+  service: Service;
+  id: string;
+  url: string;
+}
+
+export type ReviewState = "pending" | "queued" | "downloading" | "error" | "done";
+
+/** Item de /api/review: pendência de escolha ("review") ou troca de áudio ("swap"). */
+export interface ReviewItem {
+  type?: "review" | "swap";
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+  cover_url: string;
+  origin: OriginInfo | null;
+  /** nomes das pastas das playlists */
+  playlists: string[];
+  options: ReviewOption[];
+  state: ReviewState;
+  progress: number;
+  error: string;
+  /** troca: código do erro (in_use, download_failed...) */
+  code?: string;
+  /** troca: cópias que ficaram com outro arquivo */
+  kept?: { playlist: string; reason: string }[];
+  backup_kept?: boolean;
+  message?: string;
+}
+
+export interface ReviewProgress {
+  type?: "review" | "swap";
+  id: string;
+  state: ReviewState;
+  progress: number;
+  error: string;
+}
+
+/** Áudio realmente baixado, como a API de detalhes devolve. */
+export interface AudioDetail extends AudioSummary {
+  duration: number;
+}
+
+/** GET /api/library/song/{id} */
+export interface SongDetails {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+  origin: OriginInfo | null;
+  audio: AudioDetail | null;
+}
+
+/** GET /api/library/song/{id}/audio */
+export interface SwapOptions {
+  song: { id: string; title: string; artist: string; album: string; duration: number; source_duration: number };
+  current: AudioDetail | null;
+  options: ReviewOption[];
 }
 
 export type ServerEvent =

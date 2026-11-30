@@ -658,3 +658,21 @@ def test_finished_tracks_carry_a_short_audio_summary_without_server_paths(tmp_pa
     assert str(tmp_path) not in str(second["audio"])
     done_events = [d["track"] for e, d in events if e == "track" and d["track"]["index"] == 1]
     assert done_events[-1]["audio"]["channel"] == "Canal"
+
+
+def test_a_job_waits_for_the_swap_recovery_before_its_first_download(tmp_path, monkeypatch):
+    from trackport import swap
+
+    order = []
+    monkeypatch.setattr(swap, "ensure_recovered", lambda root: order.append(("recover", Path(root))))
+
+    def download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
+        order.append(("download", t.title))
+        (outdir / f"{name or t.title}.mp3").write_bytes(b"x")
+        return downloader.OK, name or t.title
+
+    m, _ = manager(tmp_path, download, n=2)
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    assert order[0] == ("recover", tmp_path) and [k for k, _ in order].count("recover") == 1
+    assert [k for k, _ in order[1:]] == ["download", "download"]

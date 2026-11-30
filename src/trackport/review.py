@@ -465,7 +465,9 @@ class ReviewQueue:
         """Tira a pendência sem baixar. Conflict se está baixando agora; False se não existe. Para o id
         de uma troca de áudio: tira da fila (ou da lista, se já terminou)."""
         root = Path(self._root())
-        if pid in self._swaps and self._swaps[pid]["_root"] == root:
+        with self._cv:
+            is_swap = pid in self._swaps and self._swaps[pid]["_root"] == root
+        if is_swap:
             return self._discard_swap(root, pid)
         key = (root, pid)
         with self._cv:
@@ -606,6 +608,7 @@ class ReviewQueue:
                 del self._swaps[k]
 
     def _resolve(self, root: Path, pid: str, video_id: str) -> None:
+        swap.ensure_recovered(root)
         entry = get(root, pid)
         if entry is None:  # desistiu enquanto esperava
             return

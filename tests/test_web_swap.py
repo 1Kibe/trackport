@@ -196,7 +196,7 @@ def test_choose_swaps_the_audio_and_reports_through_the_review_list(s):
     [item] = s.swap_items()
     assert item["state"] == "done" and item["id"] == s.sid and item["type"] == "swap"
     assert item["title"] == "Song" and item["kept"] == [] and item["playlists"] == ["Lista"]
-    assert item["backup_kept"] is True and "guardado" in item["message"]  # sem Lixeira
+    assert item["backup_kept"] is False and item["message"] == ""  # o antigo foi conferido e apagado
     assert "options" in item and item["progress"] == 1.0 and item["error"] == ""
     for p in (s.lib / NAME, s.root / "Lista" / NAME):
         assert p.read_bytes()[ID3(p).size :] == NEW_AUDIO
@@ -315,11 +315,46 @@ def test_origin_tags_after_a_swap_still_have_the_music_origin(s):
     assert origin.read_audio(ID3(s.lib / NAME))["video_id"] == VID
 
 
-def test_startup_restores_an_original_that_went_missing_after_an_interrupted_swap(s):
-    s.post(s.url("/choose"), video_id=VID)
-    assert s.manager.review.wait_idle(5)
-    [backup] = list(s.root.glob(f"{swap.BACKUP_PREFIX}*"))
-    (s.lib / NAME).unlink()
+def test_startup_rolls_back_a_swap_that_stopped_halfway(s, monkeypatch):
+    class Crash(BaseException):
+        pass
+
+    real = swap._replace
+
+    def dying(src, dst):
+        real(src, dst)
+        raise Crash
+
+    monkeypatch.setattr(swap, "_replace", dying)
+    with pytest.raises(Crash):
+        swap.run(s.root, NAME, VID, s.fetch_audio, "0")
+    monkeypatch.setattr(swap, "_replace", real)
+    playlist = s.root / "Lista" / NAME
+    assert playlist.read_bytes() != s.original  # a playlist já tinha o áudio novo
     with TestClient(web.create_app(s.manager, allowed_hosts=["testserver"], static_dir=None)):
         pass  # abrir o servidor roda a recuperação
-    assert (s.lib / NAME).read_bytes() == s.original and (backup / NAME).exists()
+    assert playlist.read_bytes() == s.original and (s.lib / NAME).read_bytes() == s.original
+    assert not (s.root / swap.BACKUP_DIR).exists()
+
+
+def test_open_old_audios_folder_is_local_only_and_coded_when_missing(s, monkeypatch):
+    opened = []
+    monkeypatch.setattr(web, "_open_folder", lambda p: opened.append(p))
+    r = s.post("/api/library/open-old-audios")
+    assert r.status_code == 404 and r.json()["code"] == "not_found" and opened == []
+    (s.root / swap.BACKUP_DIR).mkdir()
+    assert s.post("/api/library/open-old-audios", folder="/etc").json() == {"ok": True}  # corpo ignorado
+    assert opened == [(s.root / swap.BACKUP_DIR).resolve()]
+    r = s.client.post("/api/library/open-old-audios", headers={**SAME_ORIGIN, "x-forwarded-for": "10.0.0.9"})
+    assert r.status_code == 403 and len(opened) == 1
+    assert (
+        s.client.post("/api/library/open-old-audios", headers={"origin": "http://evil.example"}).status_code
+        == 403
+    )
+    (s.root / swap.BACKUP_DIR).rmdir()
+    link = s.root / swap.BACKUP_DIR
+    try:
+        link.symlink_to(s.root / "Lista", target_is_directory=True)
+    except (OSError, NotImplementedError):
+        return
+    assert s.post("/api/library/open-old-audios").status_code == 404 and len(opened) == 1

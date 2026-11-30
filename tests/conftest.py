@@ -54,15 +54,3 @@ def fake_get(monkeypatch):
 def no_network(monkeypatch):
     """Garante que nenhum teste sai pra internet por acidente."""
     monkeypatch.setattr(net, "get", mock.Mock(side_effect=AssertionError("rede desligada no teste")))
-
-
-@pytest.fixture(autouse=True)
-def no_real_recycle_bin(monkeypatch):
-    """Nenhum teste manda nada para a Lixeira de verdade: a função padrão do projeto já não faz isso, e
-    aqui ela é trocada por uma que sempre recusa (os testes da troca põem a deles quando precisam)."""
-    from trackport import swap
-
-    def refuse(path):
-        raise swap.TrashUnavailable("Lixeira desligada nos testes")
-
-    monkeypatch.setattr(swap, "send_to_trash", refuse)

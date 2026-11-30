@@ -6,6 +6,7 @@ os nomes são trocados, um a um, por substituição atômica (`os.replace`): que
 antigo inteiro ou o novo inteiro, nunca um pedaço.
 
 Passos, com a trava da música (`songlock`) segurada em todos:
+  0. a recuperação de uma troca interrompida antes (`ensure_recovered`) já terminou nesta biblioteca;
   1. baixar e converter o áudio novo numa pasta temporária própria dentro de "Todas as músicas";
   2. copiar para ele as tags do arquivo antigo (título, artista, álbum, faixa, capa, letra, códigos da
      origem...), trocar só a parte do áudio, tirar o ReplayGain antigo e medir o novo;
@@ -13,17 +14,38 @@ Passos, com a trava da música (`songlock`) segurada em todos:
      de playlist da biblioteca com o mesmo nome, só se for o mesmo arquivo (link físico) ou tiver o mesmo
      conteúdo. Nome igual com conteúdo diferente, link simbólico ou outra coisa não é tocado e volta em
      `kept`;
-  4. guardar o antigo numa pasta de segurança `.trackport-old-<aleatório>` na raiz da biblioteca (link
-     físico, ou cópia conferida), preparar ao lado de cada cópia o arquivo novo e o de desfazer (nomes
-     ocultos `.part`) e só então trocar cada cópia, as playlists primeiro e "Todas as músicas" por último;
+  4. guardar o antigo em `.trackport-audios-antigos/<AAAAMMDD-HHMMSS>-<aleatório>/` na raiz da biblioteca
+     (link físico, ou cópia conferida), com o `manifest.json`; preparar ao lado de cada cópia o arquivo
+     novo e o de desfazer (nomes ocultos `.part`); gravar no manifesto, em disco, tudo que a recuperação
+     precisa (SHA-256 do antigo e do novo, as pastas exatas, o carimbo dos `.part`) e só então trocar cada
+     cópia, as playlists primeiro e "Todas as músicas" por último. Se o manifesto não pôde ser gravado,
+     nada é trocado;
   5. qualquer erro no meio: todas as cópias já trocadas voltam ao áudio antigo (e são conferidas);
-  6. só depois de tudo certo o antigo vai para a Lixeira. Se a Lixeira não existir ou falhar, a pasta de
-     segurança fica, a troca não é desfeita e o resultado avisa (`backup_kept`);
+  6. com tudo certo: marca a troca como concluída (arquivo `concluida` e estado `swapped` no manifesto) e
+     APAGA o áudio antigo de vez (`_cleanup`), sem Lixeira, mas só se tudo for conferido de novo com as
+     travas ainda seguradas: a marca está em disco, TODA cópia registrada existe, é um arquivo comum e tem
+     exatamente o SHA-256 do áudio novo, nenhuma é o mesmo arquivo da cópia de segurança, e a cópia de
+     segurança ainda tem o SHA-256 do antigo. Qualquer dúvida: nada é apagado e o resultado traz
+     `backup_kept`. Apagar nunca desfaz uma troca que deu certo;
   7. quem chamou guarda a escolha e a lista de músicas é relida (o nome do arquivo não muda).
 
-A pasta de segurança nunca é apagada pelo programa: nem pela limpeza de temporários (o prefixo não é o
-dos downloads), nem na abertura. A recuperação (`recover`) só restaura um original que
-sumiu de "Todas as músicas", e nunca sobrescreve nada.
+Só são apagados os arquivos exatos que a troca criou na subpasta (o MP3 primeiro; depois o manifesto e a
+marca), e só se forem arquivos comuns e a subpasta não tiver mais nada; depois `rmdir` da subpasta e, se
+ficar vazia, da pasta `.trackport-audios-antigos`. Nada de `rmtree` nem de curinga. Depois de uma volta
+verificada (todas as cópias com o áudio ANTIGO), a cópia de segurança também sai, com as mesmas conferências
+e o SHA-256 antigo como esperado; ela nunca é a última cópia do áudio antigo. Se algo falhar (arquivo em uso
+no Windows, por exemplo), a subpasta fica e a próxima abertura tenta de novo.
+
+Recuperação (`recover`), antes de qualquer download, troca ou sincronização da biblioteca (na abertura e
+quando a pasta das músicas muda): só DESFAZ uma troca que NÃO terminou (estado `swapping` ou
+`rollback_failed`, sem a marca `concluida`). Trocas `created`, `swapped` e `rolled_back` nunca são
+restauradas: uma música apagada depois de uma troca concluída não volta. Cada cópia registrada só é
+restaurada se continua sendo um arquivo comum (nunca link simbólico) cujo SHA-256 é exatamente o do áudio
+NOVO daquela troca; antes de trocar, faz uma cópia conferida do antigo ao lado. Cópia que sumiu não é
+recriada; conteúdo diferente não é tocado. Se TODAS as cópias registradas têm o áudio novo, a troca tinha
+terminado (a queda foi só antes da marca) e é marcada como concluída. Tudo que vem do manifesto é validado
+(nomes simples, pastas reais da biblioteca) e a recuperação pode rodar de novo depois de falhar em
+qualquer ponto. Também termina a limpeza que parou no meio, repetindo todas as conferências.
 """
 
 from __future__ import annotations
@@ -32,9 +54,11 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import tempfile
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -42,9 +66,10 @@ from pathlib import Path
 
 from trackport import downloader, library, loudness, matcher, naming, origin, songlock
 from trackport.models import Track
-from trackport.utils import publish_new
 
-BACKUP_PREFIX = ".trackport-old-"
+BACKUP_DIR = ".trackport-audios-antigos"  # pasta única com uma subpasta por troca
+DONE_MARK = "concluida"  # arquivo gravado na subpasta quando a troca terminou
+MANIFEST_VERSION = 2
 STAGE_PREFIX = ".trackport-swap-"
 UNDO_PREFIX = ".trackport-undo-"
 MANIFEST = "manifest.json"
@@ -58,11 +83,11 @@ MSG_FAILED = "Não consegui trocar o áudio. A música continua como estava."
 MSG_BACKUP = "Não consegui guardar o áudio antigo. Nada foi mudado."
 MSG_ROLLBACK = (
     "A troca falhou e não consegui voltar tudo ao áudio antigo. O áudio antigo está guardado na pasta de "
-    "segurança da biblioteca."
+    "áudios antigos da biblioteca."
 )
 MSG_BACKUP_KEPT = (
-    "O áudio antigo ficou guardado na pasta de segurança da biblioteca "
-    "(não consegui mandá-lo para a Lixeira)."
+    "Não consegui apagar o áudio antigo com segurança: ele ficou guardado na pasta de áudios antigos da "
+    "biblioteca."
 )
 
 
@@ -74,23 +99,14 @@ class SwapError(Exception):
         self.code, self.message, self.backup_kept = code, message, backup_kept
 
 
-class TrashUnavailable(Exception):
-    """Não há como mandar um arquivo para a Lixeira."""
-
-
-def send_to_trash(path: Path) -> None:
-    """Manda uma pasta para a Lixeira do sistema. O projeto ainda não tem essa função (e não se apaga nada
-    de forma permanente), então ela só avisa que não dá: a pasta de segurança fica onde está. Os testes
-    substituem esta função; quando houver uma de verdade, é aqui que ela entra."""
-    raise TrashUnavailable("a Lixeira não está disponível")
-
-
 @dataclass
 class Result:
     kept: list[dict] = field(default_factory=list)  # [{"playlist", "reason"}]: cópias que não foram tocadas
     playlists: list[str] = field(default_factory=list)  # pastas de playlist que receberam o áudio novo
-    backup_kept: bool = False  # a pasta de segurança continua na biblioteca
-    backup: str = ""  # o nome dela (nunca o caminho)
+    backup_kept: bool = (
+        False  # o áudio antigo NÃO foi apagado (algo não pôde ser conferido) e continua guardado
+    )
+    backup: str = ""  # o nome da subpasta dele (nunca o caminho)
     message: str = ""
 
 
@@ -221,17 +237,26 @@ def run(
     """Troca o áudio do arquivo `name` de "Todas as músicas" pelo do vídeo `video_id`. Levanta SwapError
     (nada mudou, ou tudo foi desfeito) ou downloader.Cancelled (nada mudou)."""
     root = Path(root)
+    ensure_recovered(root)
     lib = library.all_songs_dir(root)
     old = lib / name
     _check_file(name, old)
     track = track_from_file(old)
-    keys = sorted(
-        {library.lock_key(lib, track), (library.lock_key(lib, track)[0], naming.name_key(old.stem))}
-    )
+    keys = _lock_keys(lib, track, name)
     with contextlib.ExitStack() as stack:
         for key in keys:
             stack.enter_context(songlock.hold(key, should_cancel))
         return _run_locked(root, lib, name, old, video_id, fetch_audio, bitrate, on_progress, should_cancel)
+
+
+def _lock_keys(lib: Path, track: Track | None, name: str) -> list:
+    """As chaves de `songlock` de uma música: a do nome base e a do nome do arquivo, em ordem fixa. Sem a
+    faixa (o MP3 antigo já foi apagado), só a do nome do arquivo."""
+    folder_key = naming.name_key(str(lib.resolve()))
+    keys = {(folder_key, naming.name_key(Path(name).stem))}
+    if track is not None:
+        keys.add(library.lock_key(lib, track))
+    return sorted(keys)
 
 
 def _check_file(name: str, path: Path) -> None:
@@ -247,6 +272,10 @@ def _run_locked(root, lib, name, old, video_id, fetch_audio, bitrate, on_progres
     _check_file(name, old)  # pode ter mudado enquanto esperava a trava
     track = replace(track_from_file(old), audio_id=video_id)
     before = _signature(old)
+    try:
+        _backup_parent(root, create=False)  # antes de baixar: se a pasta dos antigos não presta, nada muda
+    except OSError:
+        raise SwapError("backup_failed", MSG_BACKUP) from None
     work = Path(tempfile.mkdtemp(prefix=downloader.TMP_PREFIX, dir=lib))
     try:
         try:
@@ -282,6 +311,7 @@ def _prepare(old: Path, ready: Path, track: Track, video_id: str, info: dict) ->
         tags.delall(f"TXXX:{desc}")
     direct = matcher.Candidate(video_id, "", "", 0, False, matcher.SURE, None, [])
     origin.write_audio(tags, downloader.audio_info(track, direct, info))
+    tags.update_to_v23()  # de ID3v2.4: TDRC vira TYER/TDAT, TIPL vira IPLS... em vez de se perderem
     tags.save(ready, v2_version=3, v23_sep=", ")
 
 
@@ -316,11 +346,11 @@ def _swap_files(root: Path, lib: Path, name: str, old: Path, ready: Path, before
             raise SwapError("changed", MSG_CHANGED)
         targets, kept = _copies(root, name, old)
         order = [*targets, (library.ALL_SONGS, old)]  # as playlists primeiro, "Todas as músicas" por último
+        stamp = secrets.token_hex(4)
         try:
-            backup = _make_backup(root, name, old, [label for label, _ in order])
+            backup = _make_backup(root, name, old, [label for label, _ in order], ready, stamp)
         except Exception:  # noqa: BLE001
             raise SwapError("backup_failed", MSG_BACKUP) from None
-        stamp = secrets.token_hex(4)
         new_files: list[Path] = []
         undo_files: list[Path] = []
         try:
@@ -329,11 +359,14 @@ def _swap_files(root: Path, lib: Path, name: str, old: Path, ready: Path, before
                 _stage(ready, new_files[-1])
                 undo_files.append(path.parent / f"{UNDO_PREFIX}{stamp}-{i}.part")
                 _stage(backup / name, undo_files[-1])
+            # tudo que a recuperação precisa já está em disco antes da primeira troca; se não deu, nada muda
+            manifest = json.loads((backup / MANIFEST).read_text(encoding="utf-8"))
+            manifest["state"] = "swapping"
+            _write_manifest(backup, manifest)
         except Exception:  # noqa: BLE001 — nada foi trocado ainda
             _remove(new_files + undo_files)
-            kept_backup = _dispose(backup)
+            kept_backup = not _cleanup(root, backup, "old")
             raise SwapError("failed", MSG_FAILED, backup_kept=kept_backup) from None
-        _set_state(backup, "swapping")
         done: list[int] = []
         try:
             for i, (_, path) in enumerate(order):
@@ -346,13 +379,14 @@ def _swap_files(root: Path, lib: Path, name: str, old: Path, ready: Path, before
                 _set_state(backup, "rollback_failed")
                 raise SwapError("rollback_failed", MSG_ROLLBACK, backup_kept=True) from None
             _set_state(backup, "rolled_back")
-            kept_backup = _dispose(backup)
+            kept_backup = not _cleanup(root, backup, "old")
             if isinstance(e, PermissionError) or getattr(e, "winerror", None) in (5, 32):
                 raise SwapError("in_use", MSG_IN_USE, backup_kept=kept_backup) from None
             raise SwapError("failed", MSG_FAILED, backup_kept=kept_backup) from None
         _remove(undo_files)
-        _set_state(backup, "swapped")
-    kept_backup = _dispose(backup)
+        marked = _mark_done(backup)
+        # ainda com as travas: só apaga o áudio antigo se tudo conferir (senão fica guardado)
+        kept_backup = not (marked and _cleanup(root, backup, "new"))
     return Result(
         kept=kept,
         playlists=[label for label, _ in targets],
@@ -384,86 +418,397 @@ def _remove(paths: list[Path]) -> None:
             os.unlink(p)
 
 
-def _dispose(backup: Path) -> bool:
-    """Manda a pasta de segurança para a Lixeira. True se ela continua na biblioteca."""
+# ───────────── pasta dos áudios antigos ─────────────
+
+
+def old_audios_dir(root: Path) -> Path:
+    return Path(root) / BACKUP_DIR
+
+
+def _real_dir(path: Path) -> bool:
+    isjunction = getattr(os.path, "isjunction", lambda p: False)
+    return path.is_dir() and not path.is_symlink() and not isjunction(path)
+
+
+def _backup_parent(root: Path, create: bool = True) -> Path:
+    """A pasta única dos áudios antigos. Levanta OSError se existe e é link ou não é pasta."""
+    parent = old_audios_dir(root)
+    if os.path.lexists(parent):
+        if not _real_dir(parent):
+            raise OSError("a pasta dos áudios antigos não é uma pasta comum")
+    elif create:
+        parent.mkdir()
+    return parent
+
+
+def _durable_write(path: Path, text: str) -> None:
+    """Grava num temporário, força para o disco e troca o nome: o arquivo é o antigo inteiro ou o novo."""
+    tmp = path.with_name(f"{path.name}.{secrets.token_hex(3)}.tmp")
     try:
-        send_to_trash(backup)
-    except Exception:  # noqa: BLE001 — sem Lixeira, ou ela falhou: a cópia de segurança fica
-        return True
-    return False
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+    with contextlib.suppress(OSError, AttributeError):  # a pasta também (nem todo sistema deixa)
+        fd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
 
 
-# ───────────── pasta de segurança ─────────────
+def _write_manifest(folder: Path, manifest: dict) -> None:
+    _durable_write(folder / MANIFEST, json.dumps(manifest, ensure_ascii=False, indent=2))
 
 
-def _make_backup(root: Path, name: str, old: Path, labels: list[str]) -> Path:
-    """Guarda o antigo em `.trackport-old-<aleatório>/<nome>.mp3` (link físico ou cópia conferida) e o
-    registro `manifest.json`. Se não deu, a pasta pela metade sai (o original nunca foi tocado)."""
-    folder = Path(tempfile.mkdtemp(prefix=BACKUP_PREFIX, dir=root))
+def _make_backup(root: Path, name: str, old: Path, labels: list[str], ready: Path, stamp: str) -> Path:
+    """Guarda o antigo em `<antigos>/<AAAAMMDD-HHMMSS>-<aleatório>/<nome>.mp3` (link físico ou cópia
+    conferida) com o `manifest.json` (estado `created`: nada foi trocado ainda). Se não deu, a subpasta
+    pela metade sai (o original nunca foi tocado)."""
+    parent = _backup_parent(root)
+    folder = parent / f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
+    folder.mkdir()
     try:
         kept = folder / name
         _stage(old, kept)
         if not (os.path.samefile(old, kept) or _same_bytes(old, kept)):
             raise OSError("cópia de segurança diferente do original")
-        manifest = {
-            "version": 1,
-            "name": name,
-            "size": kept.stat().st_size,
-            "sha256": _hash(kept),
-            "created_at": time.time(),
-            "targets": labels,
-            "state": "created",
-        }
-        library._write_atomic(folder / MANIFEST, json.dumps(manifest, ensure_ascii=False, indent=2))
+        _write_manifest(
+            folder,
+            {
+                "version": MANIFEST_VERSION,
+                "name": name,
+                "size": kept.stat().st_size,
+                "sha256": _hash(kept),
+                "new_size": ready.stat().st_size,
+                "new_sha256": _hash(ready),
+                "targets": labels,  # só nomes de pasta de playlist e "Todas as músicas"
+                "stamp": stamp,
+                "created_at": time.time(),
+                "state": "created",
+            },
+        )
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)  # só o que acabou de ser criado, sem o original
         raise
     return folder
 
 
-def _set_state(backup: Path, state: str) -> None:
-    with contextlib.suppress(OSError, ValueError):
+def _set_state(backup: Path, state: str) -> bool:
+    """Muda o estado no manifesto (em disco). False se não deu: quem chama não pode depender só disto."""
+    try:
         manifest = json.loads((backup / MANIFEST).read_text(encoding="utf-8"))
         manifest["state"] = state
-        library._write_atomic(backup / MANIFEST, json.dumps(manifest, ensure_ascii=False, indent=2))
+        _write_manifest(backup, manifest)
+    except (OSError, ValueError):
+        return False
+    return True
 
 
-# ───────────── recuperação na abertura ─────────────
+def _mark_done(backup: Path) -> bool:
+    """A troca terminou: o arquivo `concluida` (que não depende do manifesto) e o estado `swapped`.
+    Basta um dos dois para a recuperação nunca desfazer esta troca. True se algum foi gravado em disco."""
+    marked = False
+    try:
+        _durable_write(backup / DONE_MARK, "ok\n")
+        marked = True
+    except OSError:
+        pass
+    return _set_state(backup, "swapped") or marked
+
+
+# ───────────── recuperação ─────────────
+
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+_STAMP = re.compile(r"[0-9a-f]{8}")
+_recover_lock = threading.Lock()
+_recovered: set[str] = set()
+
+
+def _simple_name(text: object, suffix: str = "") -> bool:
+    """Um nome simples: sem separadores, sem `..`, sem unidade do Windows, sem caminho absoluto."""
+    return (
+        isinstance(text, str)
+        and bool(text)
+        and text not in (".", "..")
+        and not text.startswith(".")
+        and "/" not in text
+        and "\\" not in text
+        and ":" not in text
+        and "\x00" not in text
+        and not os.path.isabs(text)
+        and Path(text).name == text
+        and text.lower().endswith(suffix)
+    )
+
+
+def _load_manifest(folder: Path) -> dict | None:
+    """O manifesto da subpasta, ou None se faltar, estiver ilegível ou tiver qualquer campo suspeito."""
+    path = folder / MANIFEST
+    try:
+        if path.is_symlink() or not path.is_file():
+            return None
+        m = json.loads(path.read_text(encoding="utf-8"))
+        targets = m["targets"]
+        ok = (
+            isinstance(m, dict)
+            and m["version"] == MANIFEST_VERSION
+            and _simple_name(m["name"], ".mp3")
+            and isinstance(m["size"], int)
+            and _HEX64.fullmatch(str(m["sha256"]))
+            and _HEX64.fullmatch(str(m["new_sha256"]))
+            and _STAMP.fullmatch(str(m["stamp"]))
+            and isinstance(m["state"], str)
+            and isinstance(targets, list)
+            and targets
+            and len(set(targets)) == len(targets)
+            and all(t == library.ALL_SONGS or _simple_name(t) for t in targets)
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return m if ok else None
+
+
+def _target_path(root: Path, label: str, name: str) -> Path | None:
+    """O arquivo de uma cópia registrada, ou None se a pasta não é uma pasta comum da biblioteca."""
+    folder = library.all_songs_dir(root) if label == library.ALL_SONGS else root / label
+    return folder / name if _real_dir(folder) else None
+
+
+def _unlink(path: Path) -> None:
+    os.unlink(path)
+
+
+def _rmdir(path: Path) -> None:
+    os.rmdir(path)
+
+
+def _cleanup(root: Path, folder: Path, expect: str) -> bool:
+    """Apaga de vez o áudio antigo guardado (sem Lixeira) se tudo conferir; True se a subpasta saiu.
+    Nunca levanta: qualquer dúvida ou erro (arquivo em uso...) deixa tudo como está.
+
+    expect="new": troca concluída; toda cópia registrada tem de ter o SHA-256 do áudio NOVO, e nenhuma
+    pode ser o mesmo arquivo da cópia de segurança. expect="old": volta verificada; toda cópia registrada
+    tem de ter o SHA-256 do ANTIGO (ela é um nome diferente da cópia de segurança, que então não é o último
+    nome do áudio antigo). Chamado com as travas da música e das playlists seguradas."""
+    try:
+        return _cleanup_checked(root, folder, expect)
+    except Exception:  # noqa: BLE001 — em uso, sem permissão, o que for: a pasta fica
+        return False
+
+
+def _cleanup_checked(root: Path, folder: Path, expect: str) -> bool:
+    manifest = _load_manifest(folder)
+    if manifest is None or manifest["sha256"] == manifest["new_sha256"]:
+        return False
+    name = manifest["name"]
+    allowed = {name, MANIFEST, DONE_MARK}
+    with os.scandir(folder) as it:
+        present = {e.name: e for e in it}
+    if not present.keys() <= allowed or MANIFEST not in present:  # qualquer coisa a mais: nada é apagado
+        return False
+    if any(e.is_symlink() or not e.is_file(follow_symlinks=False) for e in present.values()):
+        return False
+    state, marked = manifest["state"], DONE_MARK in present
+    if expect == "new":
+        if not (marked or state == "swapped"):
+            return False  # a marca de conclusão não está em disco
+        want = manifest["new_sha256"]
+    elif expect == "old":
+        if state not in ("created", "rolled_back") or marked:
+            return False
+        want = manifest["sha256"]
+    else:
+        return False
+    kept = folder / name
+    has_kept = name in present
+    if has_kept and (kept.stat().st_size != manifest["size"] or _hash(kept) != manifest["sha256"]):
+        return False
+    lib = library.all_songs_dir(root)
+    for label in manifest["targets"]:
+        path = _target_path(root, label, name)
+        if path is None or path.is_symlink() or not path.is_file() or _hash(path) != want:
+            return False
+        if expect == "new" and has_kept and os.path.samefile(path, kept):
+            return False
+    if not _real_dir(lib):
+        return False
+    # o MP3 antigo primeiro, o manifesto e a marca por último: uma queda no meio deixa o que
+    # a recuperação precisa
+    if has_kept:
+        _unlink(kept)
+    for n in (MANIFEST, DONE_MARK):
+        if n in present:
+            _unlink(folder / n)
+    _rmdir(folder)
+    with contextlib.suppress(OSError):
+        _rmdir(folder.parent)  # só sai se estiver vazia
+    return True
+
+
+def _restore(path: Path, kept: Path, manifest: dict) -> None:
+    """Troca o arquivo com o áudio novo pelo antigo: cópia conferida ao lado, troca atômica, conferência."""
+    stage = path.parent / f"{UNDO_PREFIX}{manifest['stamp']}-r{secrets.token_hex(2)}.part"
+    try:
+        _stage(kept, stage, link=False)  # cópia de verdade: a de segurança nunca é alterada
+        if _hash(stage) != manifest["sha256"]:
+            raise OSError("cópia do áudio antigo diferente do registro")
+        if _hash(path) != manifest["new_sha256"]:  # mudou desde que olhamos: não é mais da troca
+            raise OSError("o arquivo mudou")
+        _replace(stage, path)
+        if _hash(path) != manifest["sha256"]:
+            raise OSError("o arquivo restaurado não confere")
+    finally:
+        _remove([stage])
+
+
+def _leftovers(manifest: dict, folders: list[Path]) -> list[Path]:
+    """Os `.part` desta troca (pelo carimbo) dentro das pastas registradas, e só arquivos comuns."""
+    found = []
+    for folder in folders:
+        for prefix in (STAGE_PREFIX, UNDO_PREFIX):
+            for p in folder.glob(f"{prefix}{manifest['stamp']}-*.part"):
+                if not p.is_symlink() and p.is_file():
+                    found.append(p)
+    return found
+
+
+def _recover_one(root: Path, folder: Path) -> list[str]:
+    manifest = _load_manifest(folder)
+    if manifest is None:
+        return []
+    name, state = manifest["name"], manifest["state"]
+    kept = folder / name
+    has_kept = not kept.is_symlink() and kept.is_file()
+    lib = library.all_songs_dir(root)
+    track = track_from_file(kept) if has_kept else None
+    placed = [(label, _target_path(root, label, name)) for label in manifest["targets"]]
+    dirs = sorted(
+        {p.parent for _, p in placed if p is not None and p.parent != lib},
+        key=lambda f: naming.name_key(f.name),
+    )
+    restored: list[str] = []
+    with contextlib.ExitStack() as stack:
+        for key in _lock_keys(lib, track, name):
+            stack.enter_context(songlock.hold(key))
+        for d in dirs:
+            stack.enter_context(library.playlist_lock(d))
+        if os.path.lexists(folder / DONE_MARK) or state == "swapped":
+            if state != "swapped":
+                _set_state(folder, "swapped")
+            _cleanup(root, folder, "new")  # termina a limpeza que parou no meio, se tudo ainda conferir
+            return []
+        if state in ("created", "rolled_back"):
+            _cleanup(root, folder, "old")
+            return []
+        if state not in ("swapping", "rollback_failed"):
+            return []
+        if not has_kept or kept.stat().st_size != manifest["size"] or _hash(kept) != manifest["sha256"]:
+            return []  # a cópia de segurança não é claramente o original: nada é feito
+        kinds: dict[str, str] = {}
+        for label, path in placed:
+            if path is None or not os.path.lexists(path):
+                kinds[label] = "missing"  # nunca recriada: a pessoa pode tê-la apagado
+            elif path.is_symlink() or not path.is_file():
+                kinds[label] = "other"
+            else:
+                digest = _hash(path)
+                kinds[label] = (
+                    "new"
+                    if digest == manifest["new_sha256"]
+                    else "old"
+                    if digest == manifest["sha256"]
+                    else "other"
+                )
+        if all(k == "new" for k in kinds.values()):  # todas trocadas: a troca tinha terminado
+            if _mark_done(folder):
+                _remove(_leftovers(manifest, [p.parent for _, p in placed if p is not None]))
+                _cleanup(root, folder, "new")
+            return []
+        failed = False
+        for label, path in placed:
+            if kinds[label] != "new" or path is None:
+                continue
+            try:
+                _restore(path, kept, manifest)
+                restored.append(f"{label}/{name}")
+            except Exception:  # noqa: BLE001 — em uso, sem espaço...: tenta de novo na próxima abertura
+                failed = True
+        if not failed and _set_state(folder, "rolled_back"):
+            _remove(_leftovers(manifest, [p.parent for _, p in placed if p is not None]))
+            _cleanup(root, folder, "old")  # só sai se toda cópia registrada voltou a ter o áudio antigo
+    return restored
 
 
 def recover(root: Path) -> list[str]:
-    """Se o programa parou no meio de uma troca, o áudio antigo continua nas pastas de segurança. Aqui só
-    se restaura um original que SUMIU de "Todas as músicas", e só quando a cópia de segurança é claramente
-    ele (mesmo tamanho e conteúdo do registro). Nunca sobrescreve um arquivo, nunca apaga uma pasta de
-    segurança. Devolve os nomes restaurados."""
-    root = Path(root)
-    lib = library.all_songs_dir(root)
+    """Desfaz as trocas de áudio que foram interrompidas no meio (ver o texto no começo do arquivo).
+    Devolve "<pasta>/<arquivo>" de cada cópia que voltou ao áudio antigo. Nunca apaga uma pasta de
+    segurança nem sobrescreve um arquivo que não seja o áudio novo daquela troca; um arquivo em uso não
+    impede nada (fica para a próxima vez)."""
+    parent = old_audios_dir(Path(root))
     restored: list[str] = []
     try:
-        entries = sorted(root.iterdir())
+        if not _real_dir(parent):
+            return restored
+        folders = sorted(parent.iterdir())
     except OSError:
         return restored
-    for folder in entries:
-        if not folder.name.startswith(BACKUP_PREFIX) or folder.is_symlink() or not folder.is_dir():
+    for folder in folders:
+        if folder.is_symlink() or not _real_dir(folder):
             continue
         try:
-            manifest = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
-            name = manifest["name"]
-            if not isinstance(name, str) or Path(name).name != name or not name.lower().endswith(".mp3"):
+            if _tidy(folder):
                 continue
-            kept, target = folder / name, lib / name
-            if os.path.lexists(target) or kept.is_symlink() or not kept.is_file():
-                continue
-            if kept.stat().st_size != manifest.get("size") or _hash(kept) != manifest.get("sha256"):
-                continue
-            lib.mkdir(parents=True, exist_ok=True)
-            stage = lib / f"{UNDO_PREFIX}{secrets.token_hex(4)}.part"
-            _stage(kept, stage, link=False)  # cópia de verdade: a de segurança nunca é alterada
-            try:
-                if publish_new(stage, target):
-                    restored.append(name)
-            finally:
-                _remove([stage])
-        except (OSError, ValueError, KeyError, TypeError):
+            restored += _recover_one(Path(root), folder)
+        except Exception:  # noqa: BLE001 — qualquer problema: esta troca fica como está
             continue
+    with contextlib.suppress(OSError):
+        _rmdir(parent)  # só sai se estiver vazia
     return restored
+
+
+def _tidy(folder: Path) -> bool:
+    """Resto de uma limpeza que parou no meio: uma subpasta vazia, ou só com a marca `concluida` (o
+    manifesto e o MP3 já saíram), é removida. Qualquer outra coisa não é tocada. True se a subpasta saiu."""
+    with os.scandir(folder) as it:
+        entries = list(it)
+    if not entries:
+        _rmdir(folder)
+        return True
+    if len(entries) == 1 and entries[0].name == DONE_MARK and entries[0].is_file(follow_symlinks=False):
+        _unlink(folder / DONE_MARK)
+        _rmdir(folder)
+        return True
+    return False
+
+
+def _key(root: Path) -> str:
+    return naming.name_key(os.path.abspath(root))
+
+
+def recover_now(root: Path) -> list[str]:
+    """Roda a recuperação (uma por vez) e marca a biblioteca como recuperada neste processo."""
+    with _recover_lock:
+        try:
+            return recover(root)
+        finally:
+            _recovered.add(_key(Path(root)))
+
+
+def ensure_recovered(root: Path) -> None:
+    """Quem vai baixar, trocar ou sincronizar chama isto antes: a primeira chamada de cada biblioteca roda
+    a recuperação e as outras esperam por ela."""
+    if _key(Path(root)) in _recovered:
+        return
+    with _recover_lock:
+        if _key(Path(root)) in _recovered:
+            return
+        try:
+            recover(root)
+        finally:
+            _recovered.add(_key(Path(root)))

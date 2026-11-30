@@ -294,9 +294,10 @@ class JobManager:
         self.review.close()
 
     def recover(self) -> list[str]:
-        """Na abertura: restaura o original que sumiu de "Todas as músicas" depois de uma troca de áudio
-        interrompida (só o que sumiu; nunca sobrescreve nem apaga uma pasta de segurança)."""
-        return swap.recover(self.out_root)
+        """Na abertura: desfaz uma troca de áudio interrompida no meio (só nas cópias que ainda têm exatamente
+        o áudio novo daquela troca; nunca recria uma música apagada) e termina a limpeza do áudio antigo que
+        parou no meio, se tudo ainda conferir."""
+        return swap.recover_now(self.out_root)
 
     def publish(self, event: str, data: dict) -> None:
         """Publica um evento que não é de download (ex.: mudou a configuração do Spotify)."""
@@ -422,6 +423,7 @@ class JobManager:
             self._emit_job(job)
             return
         root = Path(self.out_root)  # a pasta pode mudar pela interface; o job segue na de quando começou
+        swap.ensure_recovered(root)  # uma troca de áudio interrompida é desfeita antes de qualquer download
         outdir = library.playlist_dir(root, col.name)
         with self._lock:
             job.name = col.name

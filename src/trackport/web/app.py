@@ -290,7 +290,7 @@ def create_app(
         return settings(session=from_here(request))
 
     def sync_library(path: Path) -> None:
-        swap.recover(path)  # só devolve o que sumiu depois de uma troca de áudio interrompida
+        swap.recover_now(path)  # desfaz uma troca de áudio interrompida antes de mexer na biblioteca
         library.sync(path)
 
     @app.put("/api/settings/output-dir")
@@ -506,6 +506,17 @@ def create_app(
         folder = index.folder(Path(manager.out_root), body.playlist)
         if not folder or not folder.is_dir():
             raise HTTPException(404, "pasta não encontrada")
+        _open_folder(folder.resolve())
+        return {"ok": True}
+
+    @app.post("/api/library/open-old-audios")
+    def open_old_audios(request: Request):
+        """Abre, neste computador, a pasta dos áudios antigos guardados (só o que não pôde ser apagado com
+        segurança). Sem caminho vindo do cliente."""
+        require_local(request)
+        folder = swap.old_audios_dir(Path(manager.out_root))
+        if folder.is_symlink() or not folder.is_dir():
+            return coded(404, "not_found", "ainda não há áudios antigos guardados")
         _open_folder(folder.resolve())
         return {"ok": True}
 

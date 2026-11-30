@@ -114,7 +114,8 @@ class Lib:
         }
 
     def backups(self) -> list[Path]:
-        return sorted(self.root.glob(f"{swap.BACKUP_PREFIX}*"))
+        parent = self.root / swap.BACKUP_DIR
+        return sorted(parent.iterdir()) if parent.is_dir() else []
 
 
 @pytest.fixture(params=["links", "copies"])
@@ -136,6 +137,7 @@ def test_swap_replaces_every_copy_and_keeps_everything_else(lib):
         assert os.path.samefile(lib.lib / NAME, lib.folders["A"] / NAME)  # continua link físico
     assert res.playlists == ["A", "B"] and res.kept == []
     assert lib.final_names() == names_before  # nomes, .lrc e o resto: nada novo, nada a menos
+    assert res.backup_kept is False and lib.backups() == []  # o antigo foi conferido e apagado
     assert (lib.lib / "Art - Song.lrc").read_text(encoding="utf-8") == "[00:01.00]la\n"
     tags = ID3(lib.lib / NAME)
     assert str(tags["TIT2"]) == "Song" and str(tags["TALB"]) == "Álbum" and tags.getall("APIC")[0].data == PNG
@@ -160,35 +162,6 @@ def test_old_replaygain_is_removed_and_the_new_one_measured(lib, monkeypatch):
         shutil.copy2(lib.lib / NAME, folder / NAME)
     lib.swap()
     assert loudness.read_gain(ID3(lib.lib / NAME)) == (None, None)
-
-
-def test_trash_gets_the_old_audio_when_it_works(lib, monkeypatch):
-    sent: list[tuple[Path, bytes]] = []
-    monkeypatch.setattr(swap, "send_to_trash", lambda p: sent.append((p, (p / NAME).read_bytes())))
-    res = lib.swap()
-    assert res.backup_kept is False and res.message == ""
-    [(backup, content)] = sent
-    assert backup.name.startswith(swap.BACKUP_PREFIX) and content == lib.originals[lib.lib / NAME]
-
-
-def test_without_a_recycle_bin_the_backup_stays_and_the_user_is_told(lib):
-    res = lib.swap()  # a Lixeira está desligada: a função padrão recusa
-    assert res.backup_kept is True and "guardado" in res.message and res.backup.startswith(swap.BACKUP_PREFIX)
-    [backup] = lib.backups()
-    assert backup.name == res.backup and (backup / NAME).read_bytes() == lib.originals[lib.lib / NAME]
-    assert str(lib.root) not in res.message
-
-
-def test_recycle_bin_failure_keeps_the_backup_and_never_undoes_the_swap(lib, monkeypatch):
-    def broken(path):
-        raise OSError("lixeira quebrada")
-
-    monkeypatch.setattr(swap, "send_to_trash", broken)
-    res = lib.swap()
-    assert res.backup_kept is True
-    assert all(lib.audio_of(p) == NEW_AUDIO for p in lib.song_paths())
-    [backup] = lib.backups()
-    assert (backup / NAME).read_bytes() == lib.originals[lib.lib / NAME]
 
 
 def test_same_name_but_different_file_is_left_alone_and_listed(lib):
@@ -325,9 +298,7 @@ def test_failure_replacing_any_copy_undoes_every_swap_already_done(lib, monkeypa
     settled(lib)
     if lib.links:  # e os links físicos continuam ligando as cópias entre si
         assert os.path.samefile(lib.lib / NAME, lib.folders["A"] / NAME)
-    [backup] = lib.backups()  # sem Lixeira a cópia de segurança fica
-    assert (backup / NAME).read_bytes() == lib.originals[lib.lib / NAME]
-    assert e.value.backup_kept is True
+    assert lib.backups() == [] and e.value.backup_kept is False  # a volta foi conferida: o antigo sai
 
 
 @pytest.mark.parametrize("nth", [1, 2, 3])
@@ -396,82 +367,580 @@ def test_file_changed_while_the_new_audio_downloads_is_not_overwritten(lib):
 
 
 class Crash(BaseException):
-    """O processo morreu (não é um erro tratável)."""
+    """O processo morreu (não é um erro tratável: nenhuma volta roda)."""
 
 
-def test_crash_in_the_middle_leaves_every_name_whole_and_the_backup_recoverable(lib, monkeypatch):
+def crash_after(lib, monkeypatch, nth: int) -> Path:
+    """Faz a troca morrer logo depois do `nth`-ésimo `os.replace` e devolve a subpasta do áudio antigo."""
     real = swap._replace
     n = {"i": 0}
 
     def dying(src, dst):
-        n["i"] += 1
-        if n["i"] == 2:
-            raise Crash
         real(src, dst)
+        n["i"] += 1
+        if n["i"] == nth:
+            raise Crash
 
     monkeypatch.setattr(swap, "_replace", dying)
     with pytest.raises(Crash):
         lib.swap()
+    monkeypatch.setattr(swap, "_replace", real)
+    [backup] = lib.backups()
+    return backup
+
+
+def swap_keeping_backup(lib, monkeypatch, **kw):
+    """Uma troca que dá certo mas não apaga o áudio antigo (para testar o que a recuperação faz com ele)."""
+    real = swap._cleanup
+    monkeypatch.setattr(swap, "_cleanup", lambda *a: False)
+    try:
+        res = lib.swap(**kw)
+    finally:
+        monkeypatch.setattr(swap, "_cleanup", real)
+    [backup] = lib.backups()
+    return res, backup
+
+
+def manifest_of(backup: Path) -> dict:
+    import json
+
+    return json.loads((backup / swap.MANIFEST).read_text(encoding="utf-8"))
+
+
+def write_manifest(backup: Path, **changes) -> None:
+    import json
+
+    data = {**manifest_of(backup), **changes}
+    (backup / swap.MANIFEST).write_text(json.dumps(data), encoding="utf-8")
+
+
+@pytest.mark.parametrize("nth", [1, 2, 3])
+def test_crash_after_each_replace_is_rolled_back_or_proved_finished_at_startup(lib, monkeypatch, nth):
+    backup = crash_after(lib, monkeypatch, nth)
+    assert (backup / NAME).read_bytes() == lib.originals[lib.lib / NAME]  # o original continua guardado
+    assert manifest_of(backup)["state"] == "swapping"
     for p in lib.song_paths():
         assert lib.audio_of(p) in (OLD_AUDIO, NEW_AUDIO), p  # nenhum nome ficou pela metade
+    first = swap.recover(lib.root)
+    snapshot = {p: p.read_bytes() for p in lib.song_paths()}
+    if nth < 3:  # parou no meio: tudo volta ao antigo, byte a byte
+        assert len(first) == nth and snapshot == lib.originals
+    else:  # as três trocadas: a troca tinha terminado, só faltou a marca
+        assert first == [] and all(lib.audio_of(p) == NEW_AUDIO for p in lib.song_paths())
+    assert lib.stray() == []  # só os `.part` desta troca, e só depois de recuperar
+    assert lib.backups() == [] and not (lib.root / swap.BACKUP_DIR).exists()  # tudo conferido: apagada
+    assert swap.recover(lib.root) == []  # de novo: nada muda
+    assert {p: p.read_bytes() for p in lib.song_paths()} == snapshot
+    res = lib.swap()  # uma nova troca depois da recuperação atualiza todas as cópias
+    assert res.kept == [] and all(lib.audio_of(p) == NEW_AUDIO for p in lib.song_paths())
+
+
+def test_the_first_swap_after_opening_recovers_before_doing_anything(lib, monkeypatch):
+    crash_after(lib, monkeypatch, 1)
+    monkeypatch.setattr(swap, "_recovered", set())  # processo novo
+    order = []
+    real = swap.recover
+
+    def watching(root):
+        order.append("recover")
+        return real(root)
+
+    monkeypatch.setattr(swap, "recover", watching)
+    res = lib.swap()
+    assert order == ["recover"] and res.kept == []
+    assert all(lib.audio_of(p) == NEW_AUDIO for p in lib.song_paths())
+
+
+def test_recovery_takes_the_song_lock(lib, monkeypatch):
+    crash_after(lib, monkeypatch, 1)
+    key = library.lock_key(lib.lib, swap.track_from_file(lib.lib / NAME))
+    done = threading.Event()
+    with songlock.hold(key):
+        t = threading.Thread(target=lambda: (swap.recover(lib.root), done.set()))
+        t.start()
+        assert not done.wait(0.5)
+        assert lib.audio_of(lib.folders["A"] / NAME) == NEW_AUDIO  # ainda esperando
+    assert done.wait(10)
+    t.join(5)
+    assert lib.audio_of(lib.folders["A"] / NAME) == OLD_AUDIO
+
+
+@pytest.mark.parametrize("state", ["created", "swapped", "rolled_back"])
+def test_a_deleted_song_never_comes_back_for_finished_or_untouched_swaps(lib, monkeypatch, state):
+    _, backup = swap_keeping_backup(lib, monkeypatch)
+    write_manifest(backup, state=state)
+    (backup / swap.DONE_MARK).unlink(missing_ok=True)
+    for p in lib.song_paths():
+        p.unlink()
+    assert swap.recover(lib.root) == []
+    assert not any(p.exists() for p in lib.song_paths())
+    assert (backup / NAME).exists()  # sem os arquivos, nada é conferido nem apagado
+
+
+def test_a_deleted_song_never_comes_back_when_the_completion_writes_fail(lib, monkeypatch):
+    real = swap._durable_write
+
+    def no_mark(path, text):
+        if path.name == swap.DONE_MARK:
+            raise OSError("sem espaço")
+        real(path, text)
+
+    monkeypatch.setattr(swap, "_set_state", lambda backup, state: False)
+    monkeypatch.setattr(swap, "_durable_write", no_mark)
+    res = lib.swap()
+    [backup] = lib.backups()
+    assert res.backup_kept is True and manifest_of(backup)["state"] == "swapping"
+    assert not (backup / swap.DONE_MARK).exists()  # nem a marca nem o estado: só resta a prova pelo conteúdo
+    monkeypatch.undo()
+    monkeypatch.setattr(loudness, "measure", lambda path: (-2.0, 0.5))
+    for p in lib.song_paths():
+        p.unlink()
+    assert swap.recover(lib.root) == [] and not any(p.exists() for p in lib.song_paths())
+    assert (backup / NAME).exists()
+
+
+def test_a_finished_swap_whose_marks_failed_is_proved_finished_by_the_hashes(lib, monkeypatch):
+    real = swap._durable_write
+
+    def no_mark(path, text):
+        if path.name == swap.DONE_MARK:
+            raise OSError("sem espaço")
+        real(path, text)
+
+    monkeypatch.setattr(swap, "_set_state", lambda backup, state: False)
+    monkeypatch.setattr(swap, "_durable_write", no_mark)
+    lib.swap()
+    monkeypatch.undo()
+    monkeypatch.setattr(loudness, "measure", lambda path: (-2.0, 0.5))
+    assert swap.recover(lib.root) == []  # todas têm o áudio novo: terminou, nada é desfeito
+    assert all(lib.audio_of(p) == NEW_AUDIO for p in lib.song_paths())
+    assert lib.backups() == []  # e a limpeza que faltava foi feita
+
+
+def test_deleting_a_song_after_a_finished_swap_never_brings_anything_back(lib):
+    lib.swap()
+    for p in lib.song_paths():
+        p.unlink()
+    assert swap.recover(lib.root) == [] and lib.backups() == []
+    assert not any(p.exists() for p in lib.song_paths())
+
+
+def test_user_changes_after_the_crash_are_respected(lib, monkeypatch):
+    backup = crash_after(lib, monkeypatch, 2)  # A e B com o áudio novo; "Todas as músicas" com o antigo
+    a, b = lib.folders["A"] / NAME, lib.folders["B"] / NAME
+    a.write_bytes(b"A PESSOA EDITOU ISTO")
+    b.unlink()  # a pessoa apagou a cópia da playlist B
+    assert swap.recover(lib.root) == []
+    assert a.read_bytes() == b"A PESSOA EDITOU ISTO" and not b.exists()  # nada tocado, nada recriado
+    assert (lib.lib / NAME).read_bytes() == lib.originals[lib.lib / NAME]
+    assert manifest_of(backup)["state"] == "rolled_back" and (backup / NAME).exists()  # há dúvida: guarda
+
+
+def test_a_symlink_where_a_copy_was_is_never_followed(lib, monkeypatch, tmp_path):
+    crash_after(lib, monkeypatch, 2)
+    a = lib.folders["A"] / NAME
+    target = tmp_path / "alvo.mp3"
+    target.write_bytes(a.read_bytes())  # o mesmo áudio novo, mas do outro lado de um link
+    a.unlink()
+    try:
+        a.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("sem permissão para criar link simbólico")
+    swap.recover(lib.root)
+    assert a.is_symlink() and lib.audio_of(target) == NEW_AUDIO
+    assert len(lib.backups()) == 1  # um alvo é link: o áudio antigo fica guardado
+
+
+def test_a_replace_that_fails_during_recovery_works_the_next_time(lib, monkeypatch):
+    backup = crash_after(lib, monkeypatch, 2)
+
+    def in_use(src, dst):
+        raise PermissionError(13, "em uso")
+
+    real = swap._replace
+    monkeypatch.setattr(swap, "_replace", in_use)
+    assert swap.recover(lib.root) == []  # não derruba nada
+    assert manifest_of(backup)["state"] == "swapping" and lib.audio_of(lib.folders["A"] / NAME) == NEW_AUDIO
+    assert lib.stray() != []  # os `.part` ainda podem ser úteis: ficam
+    monkeypatch.setattr(swap, "_replace", real)
+    assert len(swap.recover(lib.root)) == 2
+    assert {p: p.read_bytes() for p in lib.song_paths()} == lib.originals
+    assert lib.stray() == [] and lib.backups() == []
+
+
+def test_rollback_failed_is_recovered_by_the_same_rule(lib, monkeypatch):
+    real = swap._replace
+    state = {"n": 0}
+
+    def flaky(src, dst):
+        state["n"] += 1
+        if state["n"] >= 3:
+            raise PermissionError(13, "em uso")
+        real(src, dst)
+
+    monkeypatch.setattr(swap, "_replace", flaky)
+    with pytest.raises(swap.SwapError) as e:
+        lib.swap()
+    assert e.value.code == "rollback_failed"
+    monkeypatch.setattr(swap, "_replace", real)
+    [backup] = lib.backups()
+    assert manifest_of(backup)["state"] == "rollback_failed"
+    assert len(swap.recover(lib.root)) == 2
+    assert {p: p.read_bytes() for p in lib.song_paths()} == lib.originals
+    assert lib.stray() == [] and lib.backups() == []
+
+
+def test_manifest_that_cannot_be_written_before_the_first_replace_changes_nothing(lib, monkeypatch):
+    for nth in (1, 2):  # 1: ao guardar o antigo; 2: o registro completo, logo antes de trocar
+        with monkeypatch.context() as m:
+            Failer(m, "_write_manifest", nth, OSError("disco cheio"))
+            with pytest.raises(swap.SwapError):
+                lib.swap()
+        settled(lib)
+
+
+@pytest.mark.parametrize(
+    "tamper",
+    [
+        {"targets": ["../vitima", "Todas as músicas"]},
+        {"targets": ["A/../../vitima"]},
+        {"targets": ["C:vitima"]},
+        {"targets": ["/tmp/vitima"]},
+        {"targets": ["a\\b"]},
+        {"targets": [".trackport-audios-antigos"]},
+        {"name": "../vitima.mp3"},
+        {"name": "x/y.mp3"},
+        {"name": "C:\\x.mp3"},
+        {"stamp": "../../x"},
+        {"sha256": "zz"},
+        {"new_sha256": "abc"},
+        {"version": 99},
+        {"targets": []},
+        {"state": ["swapping"]},
+    ],
+)
+def test_a_tampered_manifest_never_reaches_outside_the_library(lib, monkeypatch, tmp_path, tamper):
+    backup = crash_after(lib, monkeypatch, 1)
+    victim = tmp_path / "vitima"
+    victim.mkdir()
+    (victim / NAME).write_bytes((lib.folders["A"] / NAME).read_bytes())
+    before = (victim / NAME).read_bytes()
+    write_manifest(backup, **tamper)
+    swap.recover(lib.root)
+    assert (victim / NAME).read_bytes() == before and not (tmp_path / "vitima.mp3").exists()
+    assert lib.audio_of(lib.folders["A"] / NAME) == NEW_AUDIO  # um manifesto suspeito não desfaz nada
+    assert (backup / NAME).exists()  # e não apaga nada
+
+
+def test_a_backup_that_is_not_the_original_is_ignored(lib, monkeypatch):
+    backup = crash_after(lib, monkeypatch, 1)
+    (backup / NAME).write_bytes(b"adulterado")  # não é mais o original do registro
+    assert swap.recover(lib.root) == [] and lib.audio_of(lib.folders["A"] / NAME) == NEW_AUDIO
+    assert (backup / NAME).read_bytes() == b"adulterado"
+
+
+def test_a_target_folder_that_is_a_symlink_is_not_followed(lib, monkeypatch, tmp_path):
+    crash_after(lib, monkeypatch, 1)
+    real = tmp_path / "outra"
+    real.mkdir()
+    shutil.copy2(lib.folders["A"] / NAME, real / NAME)
+    shutil.rmtree(lib.folders["A"])
+    try:
+        lib.folders["A"].symlink_to(real, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("sem permissão para criar link simbólico")
+    swap.recover(lib.root)
+    assert lib.audio_of(real / NAME) == NEW_AUDIO  # a pasta de fora não foi tocada
+
+
+# ───────────── apagar o áudio antigo depois de conferir (W6) ─────────────
+
+
+def test_a_normal_swap_leaves_no_backup_and_no_empty_parent_folder(lib):
+    res = lib.swap()
+    assert res.backup_kept is False and res.message == "" and res.backup == ""
+    assert lib.backups() == [] and not (lib.root / swap.BACKUP_DIR).exists()
+    assert all(lib.audio_of(p) == NEW_AUDIO for p in lib.song_paths()) and lib.stray() == []
+
+
+def test_the_backup_is_deleted_in_the_documented_order(lib, monkeypatch):
+    seen = []
+    real_unlink, real_rmdir = swap._unlink, swap._rmdir
+    monkeypatch.setattr(swap, "_unlink", lambda p: (seen.append(("unlink", p.name)), real_unlink(p))[1])
+    monkeypatch.setattr(swap, "_rmdir", lambda p: (seen.append(("rmdir", p.name)), real_rmdir(p))[1])
+    lib.swap()
+    kinds = [k for k, _ in seen]
+    assert [n for k, n in seen if k == "unlink"] == [NAME, swap.MANIFEST, swap.DONE_MARK]
+    assert kinds == ["unlink", "unlink", "unlink", "rmdir", "rmdir"]
+    assert seen[-1][1] == swap.BACKUP_DIR
+
+
+def break_condition(lib, backup, which: str, monkeypatch):
+    targets = [lib.lib / NAME, *(f / NAME for f in lib.folders.values())]
+    if which == "no_mark":
+        (backup / swap.DONE_MARK).unlink()
+        write_manifest(backup, state="swapping")
+    elif which == "target_missing":
+        targets[1].unlink()
+    elif which == "target_other_content":
+        targets[1].write_bytes(b"OUTRA COISA")
+    elif which == "target_old_content":
+        targets[0].unlink()
+        shutil.copy2(backup / NAME, targets[0])
+    elif which == "target_symlink":
+        outside = backup.parent.parent / "fora.mp3"
+        outside.write_bytes(targets[1].read_bytes())
+        targets[1].unlink()
+        try:
+            targets[1].symlink_to(outside)
+        except (OSError, NotImplementedError):
+            pytest.skip("sem permissão para criar link simbólico")
+    elif which == "same_inode":
+        monkeypatch.setattr(swap.os.path, "samefile", lambda a, b: True)
+    elif which == "backup_other_content":
+        (backup / NAME).write_bytes(b"adulterado")
+    elif which == "equal_hashes":
+        write_manifest(backup, new_sha256=manifest_of(backup)["sha256"])
+    elif which == "unexpected_file":
+        (backup / "extra.txt").write_text("não é meu", encoding="utf-8")
+    elif which == "unexpected_dir":
+        (backup / "pasta").mkdir()
+    elif which == "backup_is_symlink":
+        data = (backup / NAME).read_bytes()
+        (backup / NAME).unlink()
+        elsewhere = backup.parent.parent / "copia.mp3"
+        elsewhere.write_bytes(data)
+        try:
+            (backup / NAME).symlink_to(elsewhere)
+        except (OSError, NotImplementedError):
+            pytest.skip("sem permissão para criar link simbólico")
+
+
+@pytest.mark.parametrize(
+    "which",
+    [
+        "no_mark",
+        "target_missing",
+        "target_other_content",
+        "target_old_content",
+        "target_symlink",
+        "same_inode",
+        "backup_other_content",
+        "equal_hashes",
+        "unexpected_file",
+        "unexpected_dir",
+        "backup_is_symlink",
+    ],
+)
+def test_any_failing_condition_keeps_the_old_audio(lib, monkeypatch, which):
+    _, backup = swap_keeping_backup(lib, monkeypatch)
+    break_condition(lib, backup, which, monkeypatch)
+    before = sorted(p.name for p in backup.iterdir())
+    assert swap._cleanup(lib.root, backup, "new") is False
+    assert backup.is_dir() and sorted(p.name for p in backup.iterdir()) == before
+
+
+def test_a_backup_in_use_is_kept_without_touching_the_swap_and_goes_at_the_next_startup(lib, monkeypatch):
+    def busy(path):
+        raise PermissionError(13, "em uso")
+
+    with monkeypatch.context() as m:
+        m.setattr(swap, "_unlink", busy)
+        res = lib.swap()
+    assert res.backup_kept is True and res.message  # a troca vale
+    assert all(lib.audio_of(p) == NEW_AUDIO for p in lib.song_paths())
     [backup] = lib.backups()
     assert (backup / NAME).read_bytes() == lib.originals[lib.lib / NAME]
-    before = {p: p.read_bytes() for p in lib.song_paths()}
-    assert swap.recover(lib.root) == []  # nada sumiu: nada é mexido
-    assert {p: p.read_bytes() for p in lib.song_paths()} == before and lib.backups() == [backup]
+    assert swap.recover(lib.root) == [] and lib.backups() == []  # na próxima abertura, sai
 
 
-def test_recover_restores_an_original_that_is_missing_and_never_deletes_the_backup(lib):
-    lib.swap()
+@pytest.mark.parametrize("step", [1, 2, 3, 4, 5])
+@pytest.mark.parametrize("kind", ["error", "crash"])
+def test_error_or_hard_stop_at_each_deletion_step_is_finished_by_recovery(lib, monkeypatch, step, kind):
+    names = {"u": swap._unlink, "r": swap._rmdir}
+    count = {"i": 0}
+
+    def fail(real):
+        def wrapper(path):
+            count["i"] += 1
+            if count["i"] == step:
+                raise (OSError("falhou") if kind == "error" else Crash())
+            real(path)
+
+        return wrapper
+
+    with monkeypatch.context() as m:
+        m.setattr(swap, "_unlink", fail(names["u"]))
+        m.setattr(swap, "_rmdir", fail(names["r"]))
+        if kind == "crash":
+            with pytest.raises(Crash):
+                lib.swap()
+        else:
+            res = lib.swap()
+            assert res.backup_kept is (step <= 4)  # só o `rmdir` da pasta pai (passo 5) não deixa nada
+    assert all(lib.audio_of(p) == NEW_AUDIO for p in lib.song_paths())  # a troca nunca é desfeita
+    for _ in range(2):  # a recuperação termina a limpeza, e rodar de novo não muda nada
+        assert swap.recover(lib.root) == []
+        assert all(lib.audio_of(p) == NEW_AUDIO for p in lib.song_paths())
+    assert not (lib.root / swap.BACKUP_DIR).exists()
+    assert lib.stray() == []
+
+
+def test_leftover_files_are_removed_only_when_nothing_unexpected_is_there(lib, monkeypatch):
+    count = {"i": 0}
+    real = swap._unlink
+
+    def stop_after_the_mp3(path):
+        count["i"] += 1
+        if count["i"] == 2:
+            raise Crash
+        real(path)
+
+    with monkeypatch.context() as m:
+        m.setattr(swap, "_unlink", stop_after_the_mp3)
+        with pytest.raises(Crash):
+            lib.swap()
     [backup] = lib.backups()
-    (lib.lib / NAME).unlink()
-    assert swap.recover(lib.root) == [NAME]
-    assert (lib.lib / NAME).read_bytes() == lib.originals[lib.lib / NAME]  # o antigo, byte a byte
-    assert (backup / NAME).exists() and (backup / swap.MANIFEST).exists()
-    assert swap.recover(lib.root) == []  # já existe: nunca sobrescreve
-    assert not list(lib.lib.glob(f"{swap.UNDO_PREFIX}*"))
+    assert not (backup / NAME).exists() and (backup / swap.MANIFEST).exists()  # o MP3 saiu primeiro
+    (backup / "extra.txt").write_text("não é meu", encoding="utf-8")
+    assert (
+        swap.recover(lib.root) == [] and (backup / swap.MANIFEST).exists() and (backup / "extra.txt").exists()
+    )
+    (backup / "extra.txt").unlink()
+    swap.recover(lib.root)
+    assert lib.backups() == []
 
 
-def test_recover_never_overwrites_an_existing_file(lib):
-    lib.swap()
-    current = (lib.lib / NAME).read_bytes()
-    assert swap.recover(lib.root) == [] and (lib.lib / NAME).read_bytes() == current
+def test_a_swap_changed_after_the_mark_keeps_the_old_audio_at_startup(lib, monkeypatch):
+    _, backup = swap_keeping_backup(lib, monkeypatch)
+    tags = ID3(lib.lib / NAME)  # só tags editadas depois: o conteúdo do arquivo não é mais o da troca
+    tags.add(TIT2(encoding=3, text="Título corrigido"))
+    tags.save(lib.lib / NAME)
+    assert swap.recover(lib.root) == [] and (backup / NAME).exists()
 
 
-def test_recover_only_restores_when_the_backup_is_clearly_the_original(lib):
-    lib.swap()
+def test_a_verified_rollback_deletes_the_backup_but_never_the_last_old_copy(lib, monkeypatch):
+    Failer(monkeypatch, "_replace", 3, OSError("falhou a troca"))
+    with pytest.raises(swap.SwapError) as e:
+        lib.swap()
+    assert e.value.backup_kept is False and lib.backups() == []
+    assert {p: p.read_bytes() for p in lib.song_paths()} == lib.originals
+    if lib.links:  # com link físico, o nome do backup era o mesmo arquivo dos alvos: eles continuam inteiros
+        assert os.path.samefile(lib.lib / NAME, lib.folders["A"] / NAME)
+
+
+def test_a_rollback_with_a_missing_target_keeps_the_old_audio(lib, monkeypatch):
+    crash_after(lib, monkeypatch, 2)
+    (lib.lib / NAME).unlink()  # a única cópia do áudio antigo fora do backup some
+    swap.recover(lib.root)
     [backup] = lib.backups()
-    (lib.lib / NAME).unlink()
-    good = (backup / NAME).read_bytes()
-    (backup / NAME).write_bytes(b"adulterado")  # não é mais o que o registro diz
-    assert swap.recover(lib.root) == [] and not (lib.lib / NAME).exists()
-    (backup / NAME).write_bytes(good)
-    manifest = (backup / swap.MANIFEST).read_text(encoding="utf-8")
-    (backup / swap.MANIFEST).write_text("não é json", encoding="utf-8")
-    assert swap.recover(lib.root) == []
-    (backup / swap.MANIFEST).write_text('{"name": "../fora.mp3", "size": 1, "sha256": "x"}', encoding="utf-8")
-    assert swap.recover(lib.root) == [] and not (lib.root / "fora.mp3").exists()
-    (backup / swap.MANIFEST).write_text(manifest, encoding="utf-8")
-    assert swap.recover(lib.root) == [NAME]  # com tudo certo, volta
+    assert (backup / NAME).read_bytes() == lib.originals[lib.lib / NAME]  # nunca apaga o último nome
 
 
-def test_backups_never_match_the_temp_folder_cleanup(lib):
-    lib.swap()
-    [backup] = lib.backups()
-    assert not downloader.is_tmp_name(backup.name)
-    old = time.time() - 10 * 24 * 3600
-    os.utime(backup, (old, old))
-    assert downloader.clean_stale(lib.lib, older_than=0) == 0
-    assert downloader.clean_stale(lib.root, older_than=0) == 0
-    downloader.remove_tmp(backup)  # nem o apagador direto de temporários toca nela
-    assert backup.is_dir() and (backup / NAME).exists() and library.cleanup_temp(lib.root) == 0
+def test_files_that_are_not_copies_of_the_swap_stay_byte_identical(lib):
+    other = lib.root / "C"
+    write_song(other / NAME, audio=b"OUTRA GRAVACAO " * 20, title="Outra")
+    before = (other / NAME).read_bytes()
+    res = lib.swap()
+    assert res.kept == [{"playlist": "C", "reason": "different"}] and (other / NAME).read_bytes() == before
+    assert lib.backups() == []
 
 
-def test_backup_folders_are_not_playlists_or_songs(lib):
-    lib.swap()
+# ───────────── a pasta única dos áudios antigos ─────────────
+
+
+def test_every_old_audio_lives_in_one_folder_with_one_subfolder_per_swap(lib, monkeypatch):
+    import re
+
+    swap_keeping_backup(lib, monkeypatch)
+    swap_keeping_backup_again = lib.swap  # a segunda troca também não apaga
+    real = swap._cleanup
+    monkeypatch.setattr(swap, "_cleanup", lambda *a: False)
+    swap_keeping_backup_again(lib.fetch(b"OUTRO-AUDIO-" * 30))
+    monkeypatch.setattr(swap, "_cleanup", real)
+    parent = lib.root / swap.BACKUP_DIR
+    subs = sorted(parent.iterdir())
+    assert len(subs) == 2 and parent.name == ".trackport-audios-antigos"
+    assert not list(lib.root.glob(".trackport-old-*"))
+    for sub in subs:
+        assert re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]{6}", sub.name)
+        assert sorted(p.name for p in sub.iterdir()) == sorted([NAME, swap.MANIFEST, swap.DONE_MARK])
+    m = manifest_of(subs[0])
+    assert m["targets"] == ["A", "B", "Todas as músicas"] and m["name"] == NAME and m["state"] == "swapped"
+    assert str(lib.root) not in str(m)  # nada de caminho absoluto
+    assert m["sha256"] != m["new_sha256"] and len(m["stamp"]) == 8
+
+
+def test_a_parent_that_is_a_symlink_or_a_file_aborts_before_anything_changes(lib, tmp_path):
+    calls = []
+    other = tmp_path / "outro"
+    other.mkdir()
+    parent = lib.root / swap.BACKUP_DIR
+    try:
+        parent.symlink_to(other, target_is_directory=True)
+        linked = True
+    except (OSError, NotImplementedError):
+        linked = False
+    if linked:
+        with pytest.raises(swap.SwapError) as e:
+            lib.swap(lib.fetch(calls=calls))
+        assert e.value.code == "backup_failed" and calls == []  # nem baixou
+        settled(lib)
+        assert list(other.iterdir()) == []
+        parent.unlink()
+    parent.write_bytes(b"sou um arquivo")
+    with pytest.raises(swap.SwapError) as e:
+        lib.swap(lib.fetch(calls=calls))
+    assert e.value.code == "backup_failed" and calls == []
+    settled(lib)
+
+
+def test_the_old_audios_folder_is_never_a_playlist_music_or_temp(lib, monkeypatch):
+    _, backup = swap_keeping_backup(lib, monkeypatch)
+    parent = lib.root / swap.BACKUP_DIR
     assert [p.name for p in library.playlist_dirs(lib.root)] == ["A", "B"]
     data = library.LibraryIndex().scan(lib.root)
-    assert [s["file"] for s in data["songs"]] == [NAME]
+    assert [s["file"] for s in data["songs"]] == [NAME] and [p["name"] for p in data["playlists"]] == [
+        "A",
+        "B",
+    ]
+    assert library.sync(lib.root) == 0 and (backup / NAME).exists()
+    old = time.time() - 10 * 24 * 3600
+    os.utime(parent, (old, old))
+    assert not downloader.is_tmp_name(parent.name)
+    assert downloader.clean_stale(lib.lib, older_than=0) == 0
+    assert downloader.clean_stale(lib.root, older_than=0) == 0
+    assert library.cleanup_temp(lib.root) == 0 and (backup / NAME).exists()
+
+
+def test_v24_tags_survive_the_swap(lib):
+    from mutagen.id3 import ID3 as Id3
+    from mutagen.id3 import SYLT, TDRC, TIPL
+
+    path = lib.lib / NAME
+    tags = Id3(path)
+    tags.add(TDRC(encoding=3, text="2020-05-17"))
+    tags.add(TPE1(encoding=3, text=["Art", "Outro"]))
+    tags.add(TIPL(encoding=3, people=[["producer", "Alguém"]]))
+    tags.add(SYLT(encoding=3, lang="eng", format=2, type=1, desc="", text=[("la", 1000), ("lo", 2000)]))
+    tags.add(TXXX(encoding=3, desc="MEU_CAMPO", text="valor"))
+    tags.save(path, v2_version=4)
+    for folder in lib.folders.values():
+        (folder / NAME).unlink()
+        if lib.links:
+            os.link(path, folder / NAME)
+        else:
+            shutil.copy2(path, folder / NAME)
+    assert Id3(path, translate=False).version == (2, 4, 0)
+    lib.swap()
+    new = Id3(lib.lib / NAME, translate=False)  # como está gravado, sem a conversão de volta
+    assert new.version == (2, 3, 0)
+    assert str(new["TYER"]) == "2020" and new.get("TDRC") is None
+    assert "Art" in str(new["TPE1"]) and "Outro" in str(new["TPE1"])
+    assert new.getall("IPLS")  # TIPL virou IPLS (v2.3) em vez de se perder
+    assert new.getall("APIC")[0].data == PNG and new.getall("USLT")[0].text == "la la la"
+    assert new.getall("SYLT")[0].text == [("la", 1000), ("lo", 2000)]
+    assert str(new["TXXX:MEU_CAMPO"]) == "valor"
 
 
 # ───────────── trava e concorrência ─────────────
@@ -511,7 +980,7 @@ def test_two_swaps_of_the_same_song_run_one_at_a_time(lib):
     assert not errors and len(results) == 2 and peak[0] == 1
     final = {lib.audio_of(p) for p in lib.song_paths()}
     assert len(final) == 1 and final <= {first, second}
-    assert len(lib.backups()) == 2 and lib.stray() == []
+    assert lib.backups() == [] and lib.stray() == []
 
 
 def test_a_swap_waits_for_a_job_that_is_fetching_the_same_song(lib):

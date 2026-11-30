@@ -90,11 +90,12 @@ def fetch(
     download: Callable[..., tuple[str, str]],
     t: Track,
     root: Path,
-    playlist: Path,
+    playlist: Path | None,
     bitrate: str,
     **kw,
 ) -> tuple[str, str]:
-    """Baixa a faixa para "Todas as músicas" (ou aproveita a que já está lá) e põe na playlist.
+    """Baixa a faixa para "Todas as músicas" (ou aproveita a que já está lá) e põe na playlist
+    (sem playlist, só fica em "Todas as músicas").
 
     Uma música por vez em cada pasta: quem chega enquanto outra thread baixa a mesma faixa espera
     (ainda atento a pausar e cancelar) e, ao entrar, vê o arquivo pronto. Se o primeiro falhar ou for
@@ -103,14 +104,15 @@ def fetch(
     lib.mkdir(parents=True, exist_ok=True)
     with songlock.hold(_lock_key(lib, t), kw.get("should_cancel")):
         name, exists = naming.choose_name(lib, t, playlist)
-        if exists and not os.path.lexists(lib / f"{name}.mp3"):  # pasta de antes da biblioteca existir
+        if exists and playlist is not None and not os.path.lexists(lib / f"{name}.mp3"):
+            # pasta de antes da biblioteca existir
             place(playlist / f"{name}.mp3", lib)
             return downloader.SKIPPED, name
         if name != downloader.file_name(t):  # nome alternativo: o download precisa saber qual
             kw = {**kw, "name": name}
         status, name = download(t, lib, bitrate, **kw)
     src = lib / f"{name}.mp3"
-    if status in (downloader.OK, downloader.SKIPPED) and src.exists():
+    if status in (downloader.OK, downloader.SKIPPED) and src.exists() and playlist is not None:
         place(src, playlist)
     return status, name
 
@@ -159,8 +161,16 @@ def read_meta(folder: Path) -> dict:
 
 
 def write_meta(
-    folder: Path, *, source: str, name: str, files: list[str], failed: list[dict], truncated: bool
+    folder: Path,
+    *,
+    source: str,
+    name: str,
+    files: list[str],
+    failed: list[dict],
+    truncated: bool,
+    order: list[str] | None = None,
 ) -> None:
+    """`order`: todos os nomes planejados, na ordem da lista, inclusive os que ainda esperam escolha."""
     data = {
         "source": source,
         "name": name,
@@ -169,7 +179,47 @@ def write_meta(
         "files": files,
         "failed": failed,
     }
+    if order is not None:
+        data["order"] = order
     _write_atomic(folder / META, json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _insert_after_neighbor(items: list[str], item: str, order: list[str] | None, key: str) -> None:
+    """Põe `item` em `items` depois do vizinho anterior de `order` que já está em `items`; sem vizinho,
+    no começo; sem `order` (ou sem `key` nele), no fim. Não mexe no resto da ordem."""
+    if item in items:
+        return
+    if order is None or key not in order:
+        items.append(item)
+        return
+    for before in reversed(order[: order.index(key)]):
+        if before in items:
+            items.insert(items.index(before) + 1, item)
+            return
+    items.insert(0, item)
+
+
+def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
+    """Põe o MP3 `name` (sem extensão), que acabou de entrar na pasta, na lista .m3u8 e no
+    `.trackport.json` da playlist, no lugar que ele tem na ordem original (`order`). `slot` é o nome
+    planejado para a faixa em `order`, se for diferente de `name`. Nada é recriado: só entra o que
+    foi pedido, e o resto da ordem fica como está."""
+    meta = read_meta(folder)
+    order = meta.get("order")
+    order = [str(n) for n in order] if isinstance(order, list) else None
+    key = slot or name
+    files = _m3u_names(folder)
+    names = [f"{n}.mp3" for n in order] if order is not None else None
+    _insert_after_neighbor(files, f"{name}.mp3", names, f"{key}.mp3")
+    _write_atomic(folder / f"{folder.name}.m3u8", "#EXTM3U\n" + "\n".join(files) + "\n")
+    if meta:
+        listed = [str(n) for n in meta.get("files", [])] if isinstance(meta.get("files"), list) else []
+        _insert_after_neighbor(listed, name, order, key)
+        meta["files"] = listed
+        meta["failed"] = [
+            f for f in meta.get("failed", []) if not (isinstance(f, dict) and f.get("file") == name)
+        ]
+        _write_atomic(folder / META, json.dumps(meta, ensure_ascii=False, indent=2))
 
 
 def compare(folder: Path, col: Collection, root: Path | None = None) -> dict:
@@ -404,11 +454,14 @@ class LibraryIndex:
         return next((p for p in playlist_dirs(root) if p.name == playlist), None)
 
 
-def _m3u_order(folder: Path) -> dict[str, int]:
+def _m3u_names(folder: Path) -> list[str]:
     m3u = folder / f"{folder.name}.m3u8"
     try:
         lines = m3u.read_text(encoding="utf-8").splitlines()
     except OSError:
-        return {}
-    names = [line.strip() for line in lines if line.strip() and not line.startswith("#")]
-    return {Path(n).name: i for i, n in enumerate(names)}
+        return []
+    return [Path(line.strip()).name for line in lines if line.strip() and not line.startswith("#")]
+
+
+def _m3u_order(folder: Path) -> dict[str, int]:
+    return {n: i for i, n in enumerate(_m3u_names(folder))}

@@ -1,0 +1,442 @@
+"""Músicas que esperam a escolha da pessoa, e a fila que baixa o que ela escolheu.
+
+Quando nenhum resultado é certo, a música não é baixada: vira uma pendência com as opções, guardada
+no arquivo `.trackport-review.json` na raiz da biblioteca (junto das outras anotações da biblioteca,
+como as favoritas; trocar a pasta de músicas troca as pendências). A mesma música em várias playlists
+é uma pendência só. Junto ficam as escolhas já feitas (`choices`), usadas nos próximos downloads.
+
+Travas, sempre nesta ordem e nunca uma dentro da outra:
+  1. `songlock` da música (dentro de `library.fetch`), solta antes de mexer no arquivo de pendências;
+  2. `_store_lock`, só por uma leitura ou gravação do arquivo, nunca durante um download;
+  3. `ReviewQueue._cv`, só para mexer nas listas em memória, nunca durante um download.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import json
+import os
+import threading
+import time
+from collections import deque
+from collections.abc import Callable
+from dataclasses import asdict, fields, replace
+from pathlib import Path
+
+from trackport import downloader, library, matcher
+from trackport.models import Track
+
+FILE = ".trackport-review.json"
+MAX_PENDING = 5000
+MAX_CHOICES = 20000
+EMIT_GAP = 0.5  # segundos entre dois avisos de mudança na lista (o progresso não inunda a interface)
+
+PENDING, QUEUED, DOWNLOADING, ERROR = "pending", "queued", "downloading", "error"
+
+MSG_FAILED = "Não consegui baixar essa música. Tente de novo."
+MSG_ERROR = "Algo deu errado ao baixar. Tente de novo."
+
+_store_lock = threading.Lock()
+_TRACK_FIELDS = {f.name for f in fields(Track)}
+
+
+class Conflict(Exception):
+    """Já existe outra escolha em andamento para essa música."""
+
+
+class Unknown(LookupError):
+    """Não há pendência com esse id."""
+
+
+# ───────────── identidade ─────────────
+
+
+def track_key(t: Track) -> str:
+    """Id estável da faixa: o código da origem (Spotify, ISRC), ou artista, título e duração sem
+    maiúsculas, acentos e pontuação."""
+    if t.spotify_id.strip():
+        ident = f"spotify:{t.spotify_id.strip().casefold()}"
+    elif t.isrc.strip():
+        ident = f"isrc:{t.isrc.strip().casefold()}"
+    else:
+        ident = f"text:{matcher.norm(t.artist)}|{matcher.norm(t.title)}|{int(t.duration)}"
+    return hashlib.sha1(ident.encode("utf-8")).hexdigest()[:16]
+
+
+# ───────────── arquivo ─────────────
+
+
+def _empty() -> dict:
+    return {"version": 1, "items": {}, "choices": {}}
+
+
+def _valid_entry(pid: object, entry: object) -> bool:
+    return (
+        isinstance(pid, str)
+        and isinstance(entry, dict)
+        and isinstance(entry.get("track"), dict)
+        and isinstance(entry["track"].get("title"), str)
+        and isinstance(entry.get("playlists"), list)
+        and isinstance(entry.get("options"), list)
+    )
+
+
+def _load(root: Path) -> dict:
+    """Lê o arquivo. Se estiver ilegível, separa uma cópia (nunca o sobrescreve às cegas) e segue vazio."""
+    path = Path(root) / FILE
+    if path.is_symlink():  # nunca seguido: o próximo salvamento troca o link por um arquivo
+        return _empty()
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return _empty()
+    except OSError:
+        return _empty()
+    try:
+        data = json.loads(raw)
+        if not isinstance(data, dict) or not isinstance(data.get("items", {}), dict):
+            raise ValueError("formato inesperado")
+        if not isinstance(data.get("choices", {}), dict):
+            raise ValueError("formato inesperado")
+    except ValueError:
+        with contextlib.suppress(OSError):
+            os.replace(path, path.with_name(f".trackport-review.corrupt-{time.time_ns()}.json"))
+        return _empty()
+    items = {k: v for k, v in data.get("items", {}).items() if _valid_entry(k, v)}
+    choices = {
+        k: v
+        for k, v in data.get("choices", {}).items()
+        if isinstance(v, dict) and isinstance(v.get("video_id"), str)
+    }
+    return {"version": 1, "items": items, "choices": choices}
+
+
+def _save(root: Path, data: dict) -> None:
+    Path(root).mkdir(parents=True, exist_ok=True)
+    library._write_atomic(Path(root) / FILE, json.dumps(data, ensure_ascii=False))
+
+
+def _update(root: Path, change: Callable[[dict], object]):
+    """Lê, muda e grava com a trava do arquivo."""
+    with _store_lock:
+        data = _load(root)
+        result = change(data)
+        _save(root, data)
+        return result
+
+
+def entries(root: Path) -> list[dict]:
+    """As pendências, da mais antiga para a mais nova."""
+    with _store_lock:
+        return list(_load(root)["items"].values())
+
+
+def get(root: Path, pid: str) -> dict | None:
+    with _store_lock:
+        return _load(root)["items"].get(pid)
+
+
+def track_of(entry: dict) -> Track:
+    return Track(**{k: v for k, v in entry["track"].items() if k in _TRACK_FIELDS})
+
+
+def add(root: Path, t: Track, playlist: str, slot: str, options: list[matcher.Candidate]) -> str:
+    """Cria a pendência da faixa, ou acrescenta a playlist a que já existe (sem duplicar). `slot` é o
+    nome planejado do arquivo nessa playlist. As opções ficam as da busca mais recente."""
+    pid = track_key(t)
+
+    def change(data: dict) -> None:
+        items = data["items"]
+        entry = items.get(pid)
+        if entry is None:
+            entry = items[pid] = {
+                "id": pid,
+                "track": asdict(t),
+                "playlists": [],
+                "slots": {},
+                "options": [],
+                "created_at": time.time(),
+                "error": "",
+            }
+        if playlist not in entry["playlists"]:
+            entry["playlists"].append(playlist)
+        entry.setdefault("slots", {})[playlist] = slot
+        entry["options"] = [asdict(o) for o in options]
+        while len(items) > MAX_PENDING:
+            del items[next(iter(items))]
+
+    _update(root, change)
+    return pid
+
+
+def remove(root: Path, pid: str) -> bool:
+    return bool(_update(root, lambda data: data["items"].pop(pid, None) is not None))
+
+
+def set_error(root: Path, pid: str, error: str) -> None:
+    def change(data: dict) -> None:
+        if pid in data["items"]:
+            data["items"][pid]["error"] = error
+
+    _update(root, change)
+
+
+def choice(root: Path, t: Track) -> str | None:
+    """O vídeo que a pessoa já escolheu para essa faixa, se houver."""
+    with _store_lock:
+        hit = _load(root)["choices"].get(track_key(t))
+    return hit["video_id"] if hit else None
+
+
+def set_choice(root: Path, t: Track, video_id: str) -> None:
+    key = track_key(t)
+
+    def change(data: dict) -> None:
+        choices = data["choices"]
+        choices.pop(key, None)
+        choices[key] = {"video_id": video_id, "at": time.time()}
+        while len(choices) > MAX_CHOICES:
+            del choices[next(iter(choices))]
+
+    _update(root, change)
+
+
+# ───────────── fila ─────────────
+
+
+class ReviewQueue:
+    """Baixa o que a pessoa escolheu, uma música por vez, em uma thread própria."""
+
+    def __init__(
+        self,
+        root: Callable[[], Path],
+        bitrate: Callable[[], str],
+        download: Callable[..., tuple[str, str]],
+        publish: Callable[[str, dict], None],
+    ) -> None:
+        self._root, self._bitrate, self._download, self._publish = root, bitrate, download, publish
+        self._cv = threading.Condition()
+        self._waiting: deque[tuple[Path, str, str]] = deque()
+        self._queued: dict[tuple[Path, str], str] = {}  # (pasta, id) -> vídeo escolhido; inclui o atual
+        self._current: tuple[Path, str] | None = None
+        self._progress = 0.0
+        self._closing = False
+        self._worker: threading.Thread | None = None
+        self._emit_lock = threading.Lock()
+        self._last_emit = 0.0
+        self._timer: threading.Timer | None = None
+
+    # consultas
+
+    def track(self, pid: str) -> Track | None:
+        entry = get(self._root(), pid)
+        return track_of(entry) if entry else None
+
+    def items(self) -> list[dict]:
+        root = Path(self._root())
+        with self._cv:
+            queued, current, progress = dict(self._queued), self._current, self._progress
+        return [self._view(e, queued, current, progress, root) for e in entries(root)]
+
+    @staticmethod
+    def _view(entry: dict, queued: dict, current, progress: float, root: Path) -> dict:
+        t = entry["track"]
+        key = (root, entry["id"])
+        if key in queued:
+            state = DOWNLOADING if key == current else QUEUED
+        else:
+            state = ERROR if entry.get("error") else PENDING
+        options = [
+            {
+                k: o.get(k)
+                for k in (
+                    "video_id",
+                    "title",
+                    "channel",
+                    "duration",
+                    "diff",
+                    "official",
+                    "verdict",
+                    "reasons",
+                )
+            }
+            for o in entry["options"]
+            if isinstance(o, dict)
+        ]
+        return {
+            "id": entry["id"],
+            "title": t.get("title", ""),
+            "artist": ", ".join(t.get("artists") or []),
+            "album": t.get("album", ""),
+            "duration": t.get("duration", 0),
+            "cover_url": t.get("cover_url", ""),
+            "playlists": list(entry["playlists"]),
+            "options": options,
+            "state": state,
+            "progress": progress if state == DOWNLOADING else 0.0,
+            "error": entry.get("error", "") if state != DOWNLOADING else "",
+        }
+
+    def wait_idle(self, timeout: float) -> bool:
+        """Espera a fila esvaziar (para testes e para o fechamento)."""
+        end = time.monotonic() + timeout
+        with self._cv:
+            while self._queued:
+                left = end - time.monotonic()
+                if left <= 0:
+                    return False
+                self._cv.wait(left)
+        return True
+
+    # ações
+
+    def choose(self, pid: str, video_id: str) -> str:
+        """Põe a escolha na fila. "queued", ou "already" se a mesma escolha já está em andamento.
+        Conflict com outra escolha em andamento para a mesma música; Unknown sem pendência."""
+        root = Path(self._root())
+        if get(root, pid) is None:
+            raise Unknown(pid)
+        key = (root, pid)
+        with self._cv:
+            if self._closing:
+                raise Conflict("o TrackPort está fechando")
+            if key in self._queued:
+                if self._queued[key] == video_id:
+                    return "already"
+                raise Conflict("já existe outra escolha em andamento")
+            self._queued[key] = video_id
+            self._waiting.append((root, pid, video_id))
+            if self._worker is None:
+                self._worker = threading.Thread(target=self._run, name="review-queue", daemon=True)
+                self._worker.start()
+            self._cv.notify_all()
+        set_error(root, pid, "")
+        self._changed()
+        return "queued"
+
+    def discard(self, pid: str) -> bool:
+        """Tira a pendência sem baixar. Conflict se está baixando agora; False se não existe."""
+        root = Path(self._root())
+        key = (root, pid)
+        with self._cv:
+            if self._current == key:
+                raise Conflict("a música está sendo baixada agora")
+            if key in self._queued:
+                self._waiting = deque(w for w in self._waiting if (w[0], w[1]) != key)
+                del self._queued[key]
+                self._cv.notify_all()
+        removed = remove(root, pid)
+        if removed:
+            self._changed()
+        return removed
+
+    def close(self) -> None:
+        """Para a fila de forma limpa: interrompe o download em andamento e descarta o que esperava.
+        As pendências continuam no arquivo."""
+        with self._cv:
+            self._closing = True
+            self._waiting.clear()
+            self._cv.notify_all()
+            worker = self._worker
+        if worker is not None:
+            worker.join(10)
+        with self._emit_lock:
+            timer, self._timer = self._timer, None
+        if timer is not None:
+            timer.cancel()
+            self._flush()
+
+    # trabalho
+
+    def _run(self) -> None:
+        while True:
+            with self._cv:
+                while not self._waiting and not self._closing:
+                    self._cv.wait()
+                if self._closing:
+                    return
+                root, pid, video_id = self._waiting.popleft()
+                self._current, self._progress = (root, pid), 0.0
+            self._changed()
+            try:
+                self._resolve(root, pid, video_id)
+            except downloader.Cancelled:
+                pass  # fechando: a pendência continua como estava
+            except Exception:  # noqa: BLE001 — a pessoa vê a mensagem curta, nunca o erro interno
+                set_error(root, pid, MSG_ERROR)
+            finally:
+                with self._cv:
+                    self._current = None
+                    self._queued.pop((root, pid), None)
+                    self._cv.notify_all()
+                self._changed()
+
+    def _resolve(self, root: Path, pid: str, video_id: str) -> None:
+        entry = get(root, pid)
+        if entry is None:  # desistiu enquanto esperava
+            return
+        t = replace(track_of(entry), video_id=video_id)
+        slots = entry.get("slots") or {}
+        folders: list[tuple[str, Path]] = []
+        for name in entry["playlists"]:  # playlist apagada: não recria
+            folder = library.playlist_dir(root, name)
+            if folder.is_dir() and not folder.is_symlink():
+                folders.append((name, folder))
+
+        def on_progress(stage: str, fraction: float | None = None, speed: float | None = None) -> None:
+            if stage == downloader.DOWNLOADING and fraction is not None:
+                self._progress = fraction
+                self._changed()
+
+        status, name = library.fetch(
+            self._download,
+            t,
+            root,
+            folders[0][1] if folders else None,
+            self._bitrate(),
+            on_progress=on_progress,
+            should_cancel=lambda: self._closing,
+        )
+        source = library.all_songs_dir(root) / f"{name}.mp3"
+        if status not in (downloader.OK, downloader.SKIPPED) or not source.is_file():
+            set_error(root, pid, MSG_FAILED)
+            return
+        for _, folder in folders[1:]:
+            library.place(source, folder)
+        for playlist, folder in folders:
+            library.add_to_playlist(folder, name, slots.get(playlist))
+        set_choice(root, track_of(entry), video_id)
+        remove(root, pid)
+
+    # avisos
+
+    def _changed(self) -> None:
+        """Avisa a interface, no máximo uma vez a cada EMIT_GAP: o resto vira um aviso só, mais tarde."""
+        with self._emit_lock:
+            wait = self._last_emit + EMIT_GAP - time.monotonic()
+            if wait <= 0:
+                self._last_emit = time.monotonic()
+            elif self._timer is None and not self._closing:
+                self._timer = threading.Timer(wait, self._flush_timer)
+                self._timer.daemon = True
+                self._timer.start()
+                return
+            else:
+                return
+        self._send()
+
+    def _flush_timer(self) -> None:
+        with self._emit_lock:
+            self._timer = None
+            self._last_emit = time.monotonic()
+        self._send()
+
+    def _flush(self) -> None:
+        with self._emit_lock:
+            self._last_emit = time.monotonic()
+        self._send()
+
+    def _send(self) -> None:
+        with contextlib.suppress(Exception):  # um ouvinte com problema não derruba a fila
+            self._publish("review", {"items": self.items()})

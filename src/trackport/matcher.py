@@ -150,6 +150,8 @@ def _without_artists(got: str, artists: list[str], wanted: str) -> str:
 _VERSION_TOKENS = frozenset(v for v in VERSIONS if " " not in v and any(c.isdigit() for c in v))
 _PART_WORDS = frozenset(["part", "pt", "parte", "vol", "volume", "chapter", "capitulo", "act", "ato"])
 _AFFIXES = frozenset(["official", "oficial", "vevo", "topic", "channel", "canal", "music"])
+# palavras que só ligam os nomes de uma dupla ("Chitãozinho & Xororó": o "&" já virou espaço em `norm`)
+_JOINERS = frozenset(["e", "and", "x", "y"])
 _ROMAN_VALUES = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}
 _ROMAN_STEPS = (
     (100, "c"),
@@ -257,11 +259,20 @@ def _judge(track: Track, result: dict, official: bool) -> Candidate:
     wanted_artists = [n for n in (norm(a) for a in track.artists) if n]
     wanted_set = {_strip_the(a) for a in wanted_artists}
 
+    duo = frozenset(t for a in wanted_artists for t in a.split() if t not in _JOINERS)
+
+    def is_duo(n: str) -> bool:
+        """Faixa com dois ou mais artistas e canal com os mesmos nomes juntos ("A & B", "A e B"): nem
+        um nome a menos nem um a mais."""
+        return len(wanted_artists) > 1 and frozenset(t for t in n.split() if t not in _JOINERS) == duo
+
     def is_artist(name: str) -> bool:
         """O canal É o artista (e não só contém o nome). Resultado oficial: igual; vídeo: igual sem os
-        afixos de canal (vevo, topic, official...)."""
+        afixos de canal (vevo, topic, official...). Vale também a dupla com os nomes juntos."""
         n = _strip_the(norm(name))
-        return n in wanted_set or (not official and _strip_the(_without_affixes(n)) in wanted_set)
+        if n in wanted_set or is_duo(n):
+            return True
+        return not official and (_strip_the(_without_affixes(n)) in wanted_set or is_duo(_without_affixes(n)))
 
     chan = norm(channel)
     in_channel = any(is_artist(a) for a in artists)

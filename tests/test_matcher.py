@@ -468,3 +468,28 @@ def test_failed_search_without_options_is_an_error_but_with_options_is_not():
     with pytest.raises(SearchError):
         search("q", t, searches=Fake(songs=[], fail={"videos"}))
     assert find(t, searches=Fake(videos=[r("v", "Song", "X", 100)], fail={"songs"})).sure
+
+
+DUO = Track("Evidências", ["Chitãozinho", "Xororó"], duration=281)
+
+
+@pytest.mark.parametrize(
+    "channel",
+    ["Chitãozinho & Xororó", "Chitãozinho e Xororó", "Chitaozinho and Xororo", "Xororó x Chitãozinho"],
+)
+def test_duo_listed_as_two_artists_matches_the_joined_channel(channel):
+    res = find(DUO, searches=Fake(songs=[r("ok", "Evidências", channel, 282)]))
+    assert res.sure and res.sure.video_id == "ok"
+
+
+def test_duo_joined_channel_counts_for_videos_with_affixes_too():
+    hit = r("v", "Evidências", "Chitãozinho & Xororó - Topic", 282)
+    assert find(DUO, searches=Fake(videos=[hit])).sure
+
+
+@pytest.mark.parametrize(
+    "channel", ["Chitãozinho & Maria", "Chitão & Xororó", "Chitãozinho & Xororó Cover Band"]
+)
+def test_duo_partial_names_are_not_sure(channel):
+    res = find(DUO, searches=Fake(songs=[r("v", "Evidências", channel, 282)]))
+    assert res.sure is None

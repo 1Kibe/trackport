@@ -31,6 +31,41 @@ from trackport.utils import publish_new, safe_name
 
 ALL_SONGS = "Todas as músicas"
 
+# Uma trava (reentrante) por pasta de playlist para tudo que lê, muda e grava o `.m3u8` e o
+# `.trackport.json` dela. Nunca é segurada durante um download. Ordem das travas do projeto:
+#   songlock (por música, só dentro de fetch) -> playlist_lock -> review._store_lock -> review._cv.
+# A trava da playlist nunca é pedida por quem já segura a do arquivo de pendências.
+_plock_guard = threading.Lock()
+_plocks: dict[str, list] = {}  # chave da pasta -> [trava, quantos a usam ou esperam]
+
+
+def _plock_key(folder: Path) -> str:
+    return naming.name_key(os.path.abspath(folder))
+
+
+@contextlib.contextmanager
+def playlist_lock(folder: Path):
+    """Segura a trava da pasta da playlist (reentrante). A entrada some quando ninguém mais a usa."""
+    key = _plock_key(folder)
+    with _plock_guard:
+        entry = _plocks.setdefault(key, [threading.RLock(), 0])
+        entry[1] += 1
+    try:
+        with entry[0]:
+            yield
+    finally:
+        with _plock_guard:
+            entry[1] -= 1
+            if entry[1] == 0:
+                del _plocks[key]
+
+
+def playlist_lock_users(folder: Path) -> int:
+    """Quantos usam ou esperam a trava dessa pasta (para testes e diagnóstico)."""
+    with _plock_guard:
+        entry = _plocks.get(_plock_key(folder))
+        return entry[1] if entry else 0
+
 
 def all_songs_dir(root: Path) -> Path:
     return Path(root) / ALL_SONGS
@@ -204,30 +239,38 @@ def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
     `.trackport.json` da playlist, no lugar que ele tem na ordem original (`order`). `slot` é o nome
     planejado para a faixa em `order`, se for diferente de `name`. Nada é recriado: só entra o que
     foi pedido, e o resto da ordem fica como está."""
-    meta = read_meta(folder)
-    order = meta.get("order")
-    order = [str(n) for n in order] if isinstance(order, list) else None
-    key = slot or name
-    files = _m3u_names(folder)
-    names = [f"{n}.mp3" for n in order] if order is not None else None
-    _insert_after_neighbor(files, f"{name}.mp3", names, f"{key}.mp3")
-    _write_atomic(folder / f"{folder.name}.m3u8", "#EXTM3U\n" + "\n".join(files) + "\n")
-    if meta:
-        listed = [str(n) for n in meta.get("files", [])] if isinstance(meta.get("files"), list) else []
-        _insert_after_neighbor(listed, name, order, key)
-        meta["files"] = listed
-        meta["failed"] = [
-            f for f in meta.get("failed", []) if not (isinstance(f, dict) and f.get("file") == name)
-        ]
-        _write_atomic(folder / META, json.dumps(meta, ensure_ascii=False, indent=2))
+    with playlist_lock(folder):
+        meta = read_meta(folder)
+        order = meta.get("order")
+        order = [str(n) for n in order] if isinstance(order, list) else None
+        key = slot or name
+        files = _m3u_names(folder)
+        names = [f"{n}.mp3" for n in order] if order is not None else None
+        _insert_after_neighbor(files, f"{name}.mp3", names, f"{key}.mp3")
+        _write_atomic(folder / f"{folder.name}.m3u8", "#EXTM3U\n" + "\n".join(files) + "\n")
+        if meta:
+            listed = [str(n) for n in meta.get("files", [])] if isinstance(meta.get("files"), list) else []
+            _insert_after_neighbor(listed, name, order, key)
+            meta["files"] = listed
+            meta["failed"] = [
+                f for f in meta.get("failed", []) if not (isinstance(f, dict) and f.get("file") == name)
+            ]
+            _write_atomic(folder / META, json.dumps(meta, ensure_ascii=False, indent=2))
 
 
-def compare(folder: Path, col: Collection, root: Path | None = None) -> dict:
+def compare(
+    folder: Path,
+    col: Collection,
+    root: Path | None = None,
+    pending: Callable[[Track], bool] | None = None,
+) -> dict:
     """O que mudou entre a lista atual (col) e a pasta da playlist: faixas novas, as que falharam
     da outra vez (serão tentadas de novo) e as que saíram da playlist. Com a lista cortada
     (col.truncated), nada é dado como removido: a faixa pode só estar além do corte. root é a
     biblioteca (padrão: a pasta de cima). Os nomes esperados são os de `naming.plan_names`, os mesmos
-    do download: gravações diferentes com o mesmo nome contam separadas, e faixas repetidas, uma vez."""
+    do download: gravações diferentes com o mesmo nome contam separadas, e faixas repetidas, uma vez.
+    `pending(faixa)`: faixas que esperam a escolha da pessoa; vêm à parte, em `review`, e não contam como
+    novas, falhas nem removidas."""
     real = folder.is_dir() and not folder.is_symlink()
     lib = all_songs_dir(root if root is not None else folder.parent)
     planned = naming.plan_names(col.tracks, lib, folder if real else None)
@@ -239,10 +282,13 @@ def compare(folder: Path, col: Collection, root: Path | None = None) -> dict:
         if isinstance(f, dict)
     }
     missing = [(k, t) for k, t in expected.items() if k not in local]
+    waiting = [(k, t) for k, t in missing if pending is not None and pending(t)]
+    missing = [(k, t) for k, t in missing if (k, t) not in waiting]
     return {
         "exists": folder.is_dir(),
         "added": [t for k, t in missing if k not in failed],
         "retry": [t for k, t in missing if k in failed],
+        "review": [t for _, t in waiting],
         "removed": []
         if col.truncated
         else sorted((n for k, n in local.items() if k not in expected), key=str.casefold),
@@ -256,22 +302,23 @@ def remove_from_playlist(folder: Path, root: Path, names: list[str]) -> int:
     a faixa só existir nessa pasta, ela é movida para "Todas as músicas" em vez de apagada."""
     lib = all_songs_dir(root)
     removed = 0
-    for name in names:
-        if Path(name).name != name:  # nunca um caminho
-            continue
-        path = folder / f"{name}.mp3"
-        if path.is_symlink() or not path.is_file():
-            continue
-        keep = lib / path.name
-        try:
-            if os.path.lexists(keep):
-                path.unlink()
-            else:
-                lib.mkdir(parents=True, exist_ok=True)
-                os.replace(path, keep)
-        except OSError:
-            continue
-        removed += 1
+    with playlist_lock(folder):
+        for name in names:
+            if Path(name).name != name:  # nunca um caminho
+                continue
+            path = folder / f"{name}.mp3"
+            if path.is_symlink() or not path.is_file():
+                continue
+            keep = lib / path.name
+            try:
+                if os.path.lexists(keep):
+                    path.unlink()
+                else:
+                    lib.mkdir(parents=True, exist_ok=True)
+                    os.replace(path, keep)
+            except OSError:
+                continue
+            removed += 1
     return removed
 
 

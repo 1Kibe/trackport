@@ -6,10 +6,13 @@ import json
 import os
 import threading
 import time
+from pathlib import Path
 
 import pytest
+import yt_dlp
+from mutagen.id3 import ID3
 
-from trackport import downloader, library, matcher, review
+from trackport import downloader, library, loudness, matcher, review, tagger
 from trackport.models import Track
 
 
@@ -111,13 +114,21 @@ def test_symlink_is_not_followed(tmp_path):
     assert json.loads(outside.read_text(encoding="utf-8"))["items"] == {"x": {}}  # o alvo não mudou
 
 
-def test_limits_drop_the_oldest(tmp_path, monkeypatch):
+def test_full_pending_list_refuses_new_ones_and_keeps_the_old(tmp_path, monkeypatch):
     monkeypatch.setattr(review, "MAX_PENDING", 3)
+    for i in range(3):
+        review.add(tmp_path, track(f"T{i}", duration=100 + i), "L", f"n{i}", [cand()])
+    with pytest.raises(review.StoreFull):
+        review.add(tmp_path, track("T3", duration=103), "L", "n3", [cand()])
+    assert [e["track"]["title"] for e in review.entries(tmp_path)] == ["T0", "T1", "T2"]
+    review.add(tmp_path, track("T1", duration=101), "Outra", "n1", [cand()])  # já existente: continua valendo
+    assert review.get(tmp_path, review.track_key(track("T1", duration=101)))["playlists"] == ["L", "Outra"]
+
+
+def test_choices_drop_the_oldest(tmp_path, monkeypatch):
     monkeypatch.setattr(review, "MAX_CHOICES", 2)
     for i in range(5):
-        review.add(tmp_path, track(f"T{i}", duration=100 + i), "L", f"n{i}", [cand()])
         review.set_choice(tmp_path, track(f"T{i}", duration=100 + i), "aaaaaaaaaaa")
-    assert [e["track"]["title"] for e in review.entries(tmp_path)] == ["T2", "T3", "T4"]
     assert review.choice(tmp_path, track("T2", duration=102)) is None
     assert review.choice(tmp_path, track("T4", duration=104)) == "aaaaaaaaaaa"
 
@@ -229,7 +240,8 @@ class Env:
         )
 
     def download(self, t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
-        self.calls.append((t.video_id, t.title))
+        assert not t.video_id  # a escolha nunca vira código de identidade da gravação
+        self.calls.append((t.audio_id, t.title))
         on_progress(downloader.DOWNLOADING, 0.5, 10.0)
         while self.gate is not None and not self.gate.is_set():
             if should_cancel():
@@ -412,8 +424,9 @@ def test_events_are_coalesced_and_carry_the_list(env):
     env.queue.choose(pid, "aaaaaaaaaaa")
     assert env.queue.wait_idle(5)
     env.queue.close()  # termina o que estiver agendado
-    assert env.events and all(e == "review" for e, _ in env.events)
-    assert env.events[-1][1] == {"items": []}
+    full = [d for e, d in env.events if e == "review"]
+    assert full and {e for e, _ in env.events} <= {"review", "review_progress"}
+    assert full[-1] == {"items": []}
     assert len(env.events) < 10
 
 
@@ -452,3 +465,188 @@ def test_lookup_helpers(env):
     pid = env.pend()
     assert env.queue.track(pid) == track()
     assert env.queue.track("0123456789abcdef") is None
+
+
+# ───────────── arquivo ilegível nunca é sobrescrito ─────────────
+
+
+def flaky_read(monkeypatch, times=1):
+    real = Path.read_text
+    left = [times]
+
+    def read_text(self, *a, **kw):
+        if self.name == review.FILE and left[0] > 0:
+            left[0] -= 1
+            raise PermissionError("bloqueado por outro programa")
+        return real(self, *a, **kw)
+
+    monkeypatch.setattr(Path, "read_text", read_text)
+
+
+def test_transient_read_error_never_overwrites_the_store(tmp_path, monkeypatch):
+    t = track()
+    review.add(tmp_path, t, "L", "n", [cand()])
+    review.set_choice(tmp_path, t, "abcdefghijk")
+    path = tmp_path / review.FILE
+    original = path.read_bytes()
+    flaky_read(monkeypatch)
+    with pytest.raises(review.StoreError):
+        review.add(tmp_path, track("Outra"), "L", "n", [cand()])
+    assert path.read_bytes() == original
+    flaky_read(monkeypatch)
+    with pytest.raises(review.StoreError):
+        review.set_choice(tmp_path, track("Outra"), "abcdefghijk")
+    assert path.read_bytes() == original
+    flaky_read(monkeypatch)
+    assert review.entries(tmp_path) == []  # a visão só de leitura mostra vazio
+    assert review.choice(tmp_path, t) == "abcdefghijk"  # o erro passou: tudo continua lá
+    assert len(review.entries(tmp_path)) == 1
+
+
+def test_failing_to_set_a_corrupt_file_aside_does_not_overwrite_it(tmp_path, monkeypatch):
+    path = tmp_path / review.FILE
+    path.write_text("{quebrado", encoding="utf-8")
+
+    def refuse(*a, **kw):
+        raise PermissionError("sem permissão")
+
+    monkeypatch.setattr(review.os, "replace", refuse)
+    with pytest.raises(review.StoreError):
+        review.add(tmp_path, track(), "L", "n", [cand()])
+    assert review.entries(tmp_path) == []
+    assert path.read_text(encoding="utf-8") == "{quebrado"
+
+
+def test_dropping_invalid_entries_keeps_a_copy_first(tmp_path):
+    review.add(tmp_path, track(), "L", "n", [cand()])
+    path = tmp_path / review.FILE
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["items"]["lixo"] = {"sem": "formato"}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    original = path.read_bytes()
+    review.add(tmp_path, track("Outra"), "L", "n", [cand()])
+    [copy] = list(tmp_path.glob(".trackport-review.backup-*.json"))
+    assert copy.read_bytes() == original
+    assert "lixo" not in json.loads(path.read_text(encoding="utf-8"))["items"]
+
+
+def test_newer_version_is_never_written(tmp_path):
+    path = tmp_path / review.FILE
+    path.write_text(json.dumps({"version": 2, "items": {}, "choices": {}, "novo": True}), encoding="utf-8")
+    original = path.read_bytes()
+    with pytest.raises(review.StoreError):
+        review.add(tmp_path, track(), "L", "n", [cand()])
+    with pytest.raises(review.StoreError):
+        review.set_choice(tmp_path, track(), "abcdefghijk")
+    assert path.read_bytes() == original and review.entries(tmp_path) == []
+
+
+# ───────────── a escolha não é código de identidade ─────────────
+
+
+def test_chosen_video_is_not_an_identity_code_even_for_the_same_video(tmp_path, monkeypatch):
+    class FakeYDL:
+        def __init__(self, opts):
+            self.opts = opts
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def download(self, urls):
+            base = self.opts["outtmpl"].replace("%%", "%").removesuffix(".%(ext)s")
+            Path(base + ".mp3").write_bytes(b"MP3 " + urls[0].encode())
+
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
+    monkeypatch.setattr(tagger, "fetch_cover", lambda t: None)
+    monkeypatch.setattr(loudness, "measure", lambda path: None)
+    e = Env(tmp_path)
+    e.queue._download = downloader.download
+    e.playlist("Lista A")
+    one = track("Um", spotify_id="s1")
+    two = track("Dois", spotify_id="s2")
+    pids = [e.pend(one), e.pend(two)]
+    for pid in pids:
+        assert e.queue.choose(pid, "aaaaaaaaaaa") == "queued"
+    assert e.queue.wait_idle(10)
+    e.queue.close()
+    files = sorted(library.all_songs_dir(e.root).glob("*.mp3"))
+    assert len(files) == 2  # duas músicas diferentes, mesmo vídeo escolhido
+    for f in files:
+        assert not ID3(f).getall("TXXX:TRACKPORT_VIDEO")
+    assert review.entries(e.root) == []
+    assert review.choice(e.root, one) == review.choice(e.root, two) == "aaaaaaaaaaa"
+
+
+# ───────────── resolver: só OK guarda a escolha; playlist pelo nome da pasta ─────────────
+
+
+def test_skipped_does_not_store_the_choice(env):
+    env.playlist("Lista A")
+    pid = env.pend()
+    lib = library.all_songs_dir(env.root)
+    lib.mkdir(parents=True, exist_ok=True)
+
+    def kept(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
+        return downloader.SKIPPED, name or "Art - Faixa"
+
+    (lib / "Art - Faixa.mp3").write_bytes(b"x")
+    env.queue._download = kept
+    env.queue.choose(pid, "aaaaaaaaaaa")
+    assert env.queue.wait_idle(5)
+    assert review.choice(env.root, track()) is None
+
+
+def test_playlist_folder_named_like_the_library_folder_is_resolved(env):
+    folder = env.root / "Todas as músicas (playlist)"
+    folder.mkdir()
+    pid = env.pend(playlists=("Todas as músicas (playlist)",))
+    env.queue.choose(pid, "aaaaaaaaaaa")
+    assert env.queue.wait_idle(5)
+    assert (folder / "Art - Faixa.mp3").is_file()
+    assert not (env.root / "Todas as músicas (playlist) (playlist)").exists()
+
+
+# ───────────── trava por pasta de playlist ─────────────
+
+
+def test_playlist_lock_is_reentrant_serializes_and_does_not_grow(tmp_path):
+    folder = tmp_path / "Lista"
+    with library.playlist_lock(folder), library.playlist_lock(folder):
+        assert library.playlist_lock_users(folder) == 2
+    assert library.playlist_lock_users(folder) == 0
+    inside = []
+    gate = threading.Event()
+
+    def other():
+        with library.playlist_lock(folder):
+            inside.append("outra")
+
+    with library.playlist_lock(folder):
+        t = threading.Thread(target=other, daemon=True)
+        t.start()
+        assert wait(lambda: library.playlist_lock_users(folder) == 2)
+        assert inside == []  # a outra thread espera
+        gate.set()
+    t.join(5)
+    assert inside == ["outra"] and library.playlist_lock_users(folder) == 0
+
+
+# ───────────── eventos: só o progresso, sem a lista inteira ─────────────
+
+
+def test_progress_is_a_light_event_without_options(env):
+    env.playlist("Lista A")
+    env.gate = threading.Event()
+    pid = env.pend()
+    env.queue.choose(pid, "aaaaaaaaaaa")
+    assert wait(lambda: any(e == "review_progress" for e, _ in env.events))
+    light = [d for e, d in env.events if e == "review_progress"]
+    assert all(set(d) == {"id", "state", "progress", "error"} for d in light)
+    assert light[0]["id"] == pid and light[0]["state"] == "downloading" and light[0]["progress"] == 0.5
+    full = [d for e, d in env.events if e == "review"]
+    env.gate.set()
+    assert env.queue.wait_idle(5)
+    assert all("options" in i for d in full for i in d["items"])

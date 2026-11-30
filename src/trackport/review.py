@@ -5,10 +5,17 @@ no arquivo `.trackport-review.json` na raiz da biblioteca (junto das outras anot
 como as favoritas; trocar a pasta de músicas troca as pendências). A mesma música em várias playlists
 é uma pendência só. Junto ficam as escolhas já feitas (`choices`), usadas nos próximos downloads.
 
-Travas, sempre nesta ordem e nunca uma dentro da outra:
-  1. `songlock` da música (dentro de `library.fetch`), solta antes de mexer no arquivo de pendências;
-  2. `_store_lock`, só por uma leitura ou gravação do arquivo, nunca durante um download;
-  3. `ReviewQueue._cv`, só para mexer nas listas em memória, nunca durante um download.
+Travas, nesta ordem (quem segura uma nunca pede uma anterior):
+  1. `songlock` da música (dentro de `library.fetch`), solta antes de mexer em playlists e pendências;
+  2. `library.playlist_lock` da pasta da playlist, só para ler, mudar e gravar o `.m3u8` e o
+     `.trackport.json` (nunca durante um download);
+  3. `_store_lock`, só por uma leitura ou gravação do arquivo de pendências;
+  4. `ReviewQueue._cv` e `_emit_lock`, só para mexer nas listas em memória e nos avisos.
+
+O arquivo de pendências nunca é sobrescrito sem ter sido lido por inteiro: só "não existe" vale como
+vazio. Erro de leitura, arquivo de versão mais nova ou cópia do corrompido que falhou viram StoreError
+na escrita (e lista vazia só nas telas de leitura). Entradas inválidas só são descartadas depois de uma
+cópia `.trackport-review.backup-*.json`.
 """
 
 from __future__ import annotations
@@ -17,6 +24,7 @@ import contextlib
 import hashlib
 import json
 import os
+import shutil
 import threading
 import time
 from collections import deque
@@ -37,8 +45,17 @@ PENDING, QUEUED, DOWNLOADING, ERROR = "pending", "queued", "downloading", "error
 MSG_FAILED = "Não consegui baixar essa música. Tente de novo."
 MSG_ERROR = "Algo deu errado ao baixar. Tente de novo."
 
+VERSION = 1
 _store_lock = threading.Lock()
 _TRACK_FIELDS = {f.name for f in fields(Track)}
+
+
+class StoreError(Exception):
+    """O arquivo de pendências não pôde ser lido ou gravado com segurança: nada foi mudado."""
+
+
+class StoreFull(StoreError):
+    """Já há pendências demais (MAX_PENDING): a nova não entra."""
 
 
 class Conflict(Exception):
@@ -68,7 +85,7 @@ def track_key(t: Track) -> str:
 
 
 def _empty() -> dict:
-    return {"version": 1, "items": {}, "choices": {}}
+    return {"version": VERSION, "items": {}, "choices": {}}
 
 
 def _valid_entry(pid: object, entry: object) -> bool:
@@ -82,17 +99,19 @@ def _valid_entry(pid: object, entry: object) -> bool:
     )
 
 
-def _load(root: Path) -> dict:
-    """Lê o arquivo. Se estiver ilegível, separa uma cópia (nunca o sobrescreve às cegas) e segue vazio."""
+def _read(root: Path) -> tuple[dict, Path | None]:
+    """(dados, arquivo a copiar antes de gravar). O segundo só vem se ler descartou entradas inválidas.
+    Só "não existe" é vazio: qualquer outro erro de leitura levanta StoreError. Arquivo corrompido é
+    separado (cópia) e, se isso falhar, também é StoreError."""
     path = Path(root) / FILE
     if path.is_symlink():  # nunca seguido: o próximo salvamento troca o link por um arquivo
-        return _empty()
+        return _empty(), None
     try:
         raw = path.read_text(encoding="utf-8")
     except FileNotFoundError:
-        return _empty()
-    except OSError:
-        return _empty()
+        return _empty(), None
+    except OSError as e:
+        raise StoreError("não consegui ler o arquivo de pendências") from e
     try:
         data = json.loads(raw)
         if not isinstance(data, dict) or not isinstance(data.get("items", {}), dict):
@@ -100,28 +119,51 @@ def _load(root: Path) -> dict:
         if not isinstance(data.get("choices", {}), dict):
             raise ValueError("formato inesperado")
     except ValueError:
-        with contextlib.suppress(OSError):
+        try:
             os.replace(path, path.with_name(f".trackport-review.corrupt-{time.time_ns()}.json"))
-        return _empty()
-    items = {k: v for k, v in data.get("items", {}).items() if _valid_entry(k, v)}
+        except OSError as e:
+            raise StoreError("não consegui separar o arquivo corrompido") from e
+        return _empty(), None
+    version = data.get("version", VERSION)
+    if not isinstance(version, int) or version > VERSION:
+        raise StoreError("o arquivo de pendências é de uma versão mais nova")
+    raw_items, raw_choices = data.get("items", {}), data.get("choices", {})
+    items = {k: v for k, v in raw_items.items() if _valid_entry(k, v)}
     choices = {
-        k: v
-        for k, v in data.get("choices", {}).items()
-        if isinstance(v, dict) and isinstance(v.get("video_id"), str)
+        k: v for k, v in raw_choices.items() if isinstance(v, dict) and isinstance(v.get("video_id"), str)
     }
-    return {"version": 1, "items": items, "choices": choices}
+    dropped = len(items) != len(raw_items) or len(choices) != len(raw_choices)
+    return {"version": VERSION, "items": items, "choices": choices}, (path if dropped else None)
+
+
+def _view(root: Path) -> dict:
+    """Só para ler: se o arquivo não pôde ser lido, a lista aparece vazia (e nada é gravado)."""
+    try:
+        return _read(root)[0]
+    except StoreError:
+        return _empty()
 
 
 def _save(root: Path, data: dict) -> None:
-    Path(root).mkdir(parents=True, exist_ok=True)
-    library._write_atomic(Path(root) / FILE, json.dumps(data, ensure_ascii=False))
+    try:
+        Path(root).mkdir(parents=True, exist_ok=True)
+        library._write_atomic(Path(root) / FILE, json.dumps(data, ensure_ascii=False))
+    except OSError as e:
+        raise StoreError("não consegui gravar o arquivo de pendências") from e
 
 
 def _update(root: Path, change: Callable[[dict], object]):
-    """Lê, muda e grava com a trava do arquivo."""
+    """Lê, muda e grava com a trava do arquivo. Levanta StoreError sem mudar nada se não pôde ler."""
     with _store_lock:
-        data = _load(root)
+        data, backup_of = _read(root)
         result = change(data)
+        if backup_of is not None:  # vai descartar entradas inválidas: guarda antes uma cópia
+            try:
+                shutil.copy2(
+                    backup_of, backup_of.with_name(f".trackport-review.backup-{time.time_ns()}.json")
+                )
+            except OSError as e:
+                raise StoreError("não consegui guardar a cópia do arquivo de pendências") from e
         _save(root, data)
         return result
 
@@ -129,12 +171,12 @@ def _update(root: Path, change: Callable[[dict], object]):
 def entries(root: Path) -> list[dict]:
     """As pendências, da mais antiga para a mais nova."""
     with _store_lock:
-        return list(_load(root)["items"].values())
+        return list(_view(root)["items"].values())
 
 
 def get(root: Path, pid: str) -> dict | None:
     with _store_lock:
-        return _load(root)["items"].get(pid)
+        return _view(root)["items"].get(pid)
 
 
 def track_of(entry: dict) -> Track:
@@ -150,6 +192,8 @@ def add(root: Path, t: Track, playlist: str, slot: str, options: list[matcher.Ca
         items = data["items"]
         entry = items.get(pid)
         if entry is None:
+            if len(items) >= MAX_PENDING:
+                raise StoreFull("há pendências demais")
             entry = items[pid] = {
                 "id": pid,
                 "track": asdict(t),
@@ -163,8 +207,6 @@ def add(root: Path, t: Track, playlist: str, slot: str, options: list[matcher.Ca
             entry["playlists"].append(playlist)
         entry.setdefault("slots", {})[playlist] = slot
         entry["options"] = [asdict(o) for o in options]
-        while len(items) > MAX_PENDING:
-            del items[next(iter(items))]
 
     _update(root, change)
     return pid
@@ -185,20 +227,21 @@ def set_error(root: Path, pid: str, error: str) -> None:
 def choice(root: Path, t: Track) -> str | None:
     """O vídeo que a pessoa já escolheu para essa faixa, se houver."""
     with _store_lock:
-        hit = _load(root)["choices"].get(track_key(t))
+        hit = _view(root)["choices"].get(track_key(t))
     return hit["video_id"] if hit else None
 
 
 def choices(root: Path) -> dict[str, str]:
     """Todas as escolhas já feitas (id da faixa -> vídeo), lidas uma vez para uma lista inteira."""
     with _store_lock:
-        return {k: v["video_id"] for k, v in _load(root)["choices"].items()}
+        return {k: v["video_id"] for k, v in _view(root)["choices"].items()}
 
 
 def with_choice(t: Track, known: dict[str, str]) -> Track:
-    """A faixa com o vídeo que a pessoa já escolheu para ela (se houver e a faixa ainda não tem um)."""
+    """A faixa com o vídeo que a pessoa já escolheu para ela (se houver e a faixa ainda não tem um).
+    Vai em `audio_id`: só diz qual vídeo baixar, nunca vira código de identidade da gravação."""
     video_id = known.get(track_key(t))
-    return replace(t, video_id=video_id) if video_id and not t.video_id else t
+    return replace(t, audio_id=video_id) if video_id and not (t.video_id or t.audio_id) else t
 
 
 def set_choice(root: Path, t: Track, video_id: str) -> None:
@@ -226,8 +269,12 @@ class ReviewQueue:
         bitrate: Callable[[], str],
         download: Callable[..., tuple[str, str]],
         publish: Callable[[str, dict], None],
+        on_resolved: Callable[[Path, str, str], None] | None = None,
+        on_discarded: Callable[[str], None] | None = None,
     ) -> None:
         self._root, self._bitrate, self._download, self._publish = root, bitrate, download, publish
+        self._on_resolved, self._on_discarded = on_resolved, on_discarded
+        self._last_progress = 0.0
         self._cv = threading.Condition()
         self._waiting: deque[tuple[Path, str, str]] = deque()
         self._queued: dict[tuple[Path, str], str] = {}  # (pasta, id) -> vídeo escolhido; inclui o atual
@@ -323,7 +370,7 @@ class ReviewQueue:
                 self._worker = threading.Thread(target=self._run, name="review-queue", daemon=True)
                 self._worker.start()
             self._cv.notify_all()
-        set_error(root, pid, "")
+        self._quiet_error(root, pid, "")
         self.notify()
         return "queued"
 
@@ -340,6 +387,8 @@ class ReviewQueue:
                 self._cv.notify_all()
         removed = remove(root, pid)
         if removed:
+            if self._on_discarded:
+                self._on_discarded(pid)
             self.notify()
         return removed
 
@@ -376,7 +425,7 @@ class ReviewQueue:
             except downloader.Cancelled:
                 pass  # fechando: a pendência continua como estava
             except Exception:  # noqa: BLE001 — a pessoa vê a mensagem curta, nunca o erro interno
-                set_error(root, pid, MSG_ERROR)
+                self._quiet_error(root, pid, MSG_ERROR)
             finally:
                 with self._cv:
                     self._current = None
@@ -388,18 +437,24 @@ class ReviewQueue:
         entry = get(root, pid)
         if entry is None:  # desistiu enquanto esperava
             return
-        t = replace(track_of(entry), video_id=video_id)
+        t = replace(track_of(entry), audio_id=video_id)
         slots = entry.get("slots") or {}
         folders: list[tuple[str, Path]] = []
-        for name in entry["playlists"]:  # playlist apagada: não recria
-            folder = library.playlist_dir(root, name)
+        for name in entry["playlists"]:  # nome da pasta da playlist; apagada: não recria
+            if (
+                not isinstance(name, str)
+                or Path(name).name != name
+                or name in ("", ".", "..", library.ALL_SONGS)
+            ):
+                continue
+            folder = Path(root) / name
             if folder.is_dir() and not folder.is_symlink():
                 folders.append((name, folder))
 
         def on_progress(stage: str, fraction: float | None = None, speed: float | None = None) -> None:
             if stage == downloader.DOWNLOADING and fraction is not None:
                 self._progress = fraction
-                self.notify()
+                self.notify_progress()
 
         status, name = library.fetch(
             self._download,
@@ -412,16 +467,41 @@ class ReviewQueue:
         )
         source = library.all_songs_dir(root) / f"{name}.mp3"
         if status not in (downloader.OK, downloader.SKIPPED) or not source.is_file():
-            set_error(root, pid, MSG_FAILED)
+            self._quiet_error(root, pid, MSG_FAILED)
             return
         for _, folder in folders[1:]:
             library.place(source, folder)
         for playlist, folder in folders:
             library.add_to_playlist(folder, name, slots.get(playlist))
-        set_choice(root, track_of(entry), video_id)
+        if status == downloader.OK:  # SKIPPED: ficou um arquivo que já existia, não o áudio escolhido
+            set_choice(root, track_of(entry), video_id)
         remove(root, pid)
+        if self._on_resolved:
+            self._on_resolved(root, pid, name)
 
     # avisos
+
+    @staticmethod
+    def _quiet_error(root: Path, pid: str, message: str) -> None:
+        with contextlib.suppress(StoreError):
+            set_error(root, pid, message)
+
+    def notify_progress(self) -> None:
+        """Só o andamento da música que baixa (id, estado, progresso e erro), no máximo a cada EMIT_GAP:
+        a lista inteira, com as opções, só vai quando ela muda."""
+        with self._emit_lock:
+            now = time.monotonic()
+            if now - self._last_progress < EMIT_GAP:
+                return
+            self._last_progress = now
+        with self._cv:
+            current, progress = self._current, self._progress
+        if current is not None:
+            with contextlib.suppress(Exception):
+                self._publish(
+                    "review_progress",
+                    {"id": current[1], "state": DOWNLOADING, "progress": progress, "error": ""},
+                )
 
     def notify(self) -> None:
         """Avisa a interface, no máximo uma vez a cada EMIT_GAP: o resto vira um aviso só, mais tarde."""

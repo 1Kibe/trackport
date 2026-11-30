@@ -284,6 +284,7 @@ def compare(
         for f in read_meta(folder).get("failed", [])
         if isinstance(f, dict)
     }
+    present = [(t, local[k]) for k, t in expected.items() if k in local]
     missing = [(k, t) for k, t in expected.items() if k not in local]
     waiting = [(k, t) for k, t in missing if pending is not None and pending(t)]
     missing = [(k, t) for k, t in missing if (k, t) not in waiting]
@@ -295,6 +296,7 @@ def compare(
         "removed": []
         if col.truncated
         else sorted((n for k, n in local.items() if k not in expected), key=str.casefold),
+        "present": present,  # (faixa, nome do arquivo sem extensão) das que já estão na pasta
         "kept": len(expected) - len(missing),
         "truncated": col.truncated,
     }
@@ -377,6 +379,20 @@ class _Cached:
     key: tuple[float, int]
     song: Song
     path: Path
+
+
+def audio_signature(path: Path) -> str:
+    """Impressão do ÁUDIO do arquivo: o tamanho do que vem depois das tags ID3 e o começo desse trecho.
+    Reescrever as tags (ReplayGain, corrigir o título) não muda; trocar o áudio muda."""
+    from mutagen.id3 import ID3
+
+    size = 0
+    with contextlib.suppress(Exception):
+        size = ID3(path).size
+    with open(path, "rb") as f:
+        f.seek(size)
+        head = f.read(65536)
+    return f"{path.stat().st_size - size}:{hashlib.sha1(head).hexdigest()[:20]}"
 
 
 def song_id(path: Path) -> str:
@@ -471,6 +487,11 @@ class LibraryIndex:
                 "songs": [asdict(s) for s in songs],
                 "playlists": playlists,
             }
+
+    def song_at(self, path: Path) -> Song:
+        """A música desse arquivo (com cache) e o id dela, que passa a valer para as rotas por id."""
+        with self._lock:
+            return self._song(path)
 
     def path(self, sid: str) -> Path | None:
         """Arquivo de uma música listada (para tocar), pelo id; nunca por caminho vindo de fora."""

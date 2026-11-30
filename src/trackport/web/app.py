@@ -56,6 +56,8 @@ CSP = (
 )
 KEEPALIVE_SECONDS = 15
 MANUAL_QUERIES = 2  # buscas manuais (texto ou link) ao mesmo tempo
+SUSPECT_SECONDS = 3  # diferença de duração (origem x áudio) acima da qual a música é conferida
+SUSPECT_MAX = 50
 CHECK_TTL = 120  # segundos que a lista conferida vale para o download
 
 
@@ -545,6 +547,52 @@ def create_app(
         )
         return job_or_404(job.id, request)
 
+    def find_suspects(root: Path, folder: Path, present: list) -> list[dict]:
+        """Músicas que já estão na pasta e cuja duração difere mais de SUSPECT_SECONDS da origem (as duas
+        conhecidas), sem escolha, troca nem confirmação da pessoa. Até SUSPECT_MAX, as mais longe primeiro.
+        A duração da origem é a que o servidor acabou de ler na lista e fica guardada para as opções de
+        troca."""
+        if not present:
+            return []
+        lib = library.all_songs_dir(root)
+        chosen = review.choices(root)
+        confirmed = userdata.audio_confirmed(root)
+        found = []
+        for t, name in present:
+            if t.duration <= 0 or review.track_key(t) in chosen:
+                continue
+            path = lib / f"{name}.mp3"
+            if path.is_symlink() or not path.is_file():
+                path = folder / f"{name}.mp3"
+            if path.is_symlink() or not path.is_file():
+                continue
+            try:
+                song = index.song_at(path)
+                signature = library.audio_signature(path)
+            except OSError:
+                continue
+            if song.duration <= 0 or abs(song.duration - t.duration) <= SUSPECT_SECONDS:
+                continue
+            if confirmed.get(path.name) == signature or (origin.read(path)[1] or {}).get("chosen"):
+                continue
+            found.append((abs(song.duration - t.duration), song, t))
+        found.sort(key=lambda x: -x[0])
+        if len(durations) > 5000:
+            durations.clear()
+        out = []
+        for _, song, t in found[:SUSPECT_MAX]:
+            durations[song.id] = t.duration
+            out.append(
+                {
+                    "song_id": song.id,
+                    "title": t.title,
+                    "artist": t.artist,
+                    "source_duration": t.duration,
+                    "file_duration": song.duration,
+                }
+            )
+        return out
+
     @app.post("/api/playlists/check")
     def check_playlist(body: CheckIn, request: Request) -> dict:
         """Lê a lista na origem e compara com a pasta: faixas novas, as que falharam da outra vez e
@@ -578,6 +626,7 @@ def create_app(
             library.playlist_dir(root, col.name), col, pending=lambda t: review.track_key(t) in waiting
         )
         brief = [{"title": t.title, "artist": t.artist} for t in diff["added"]]
+        suspects = find_suspects(root, library.playlist_dir(root, col.name), diff["present"])
         return {
             "link": link,
             "name": col.name,
@@ -590,6 +639,8 @@ def create_app(
             "review": [{"title": t.title, "artist": t.artist} for t in diff["review"]],
             "kept": diff["kept"],
             "truncated": diff["truncated"],
+            # já baixadas, mas com a duração do áudio diferente da da origem (a pessoa decide)
+            "suspects": suspects,
         }
 
     @app.get("/api/jobs/{job_id}")
@@ -868,6 +919,21 @@ def create_app(
             (i["state"] for i in manager.review.items() if i["id"] == song_id and i["type"] == "swap"), result
         )
         return {"id": song_id, "state": state}
+
+    @app.post("/api/library/song/{song_id}/audio/confirm")
+    def song_audio_confirm(song_id: str):
+        """A pessoa diz que o áudio está certo: não avisar de novo para esse áudio (se o arquivo mudar,
+        avisa de novo). Nunca troca nada."""
+        try:
+            path = known_song(song_id)
+            signature = library.audio_signature(path)
+        except HTTPException:
+            return coded(404, "not_found", "música não encontrada")
+        except OSError:
+            return coded(404, "not_found", "música não encontrada")
+        userdata.confirm_audio(Path(manager.out_root), path.name, signature)
+        durations.pop(song_id, None)
+        return {"ok": True}
 
     @app.get("/api/events")
     async def events(request: Request) -> StreamingResponse:

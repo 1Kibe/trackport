@@ -1,0 +1,627 @@
+// Janela "Qual é o áudio certo?": a pessoa escolhe, uma música por vez, o áudio das que o
+// TrackPort não teve certeza ("queue"), ou troca o áudio de uma música já baixada ("swap").
+// Nada é escolhido sozinho e nada baixa antes de a pessoa confirmar.
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { api } from "../api";
+import { clock } from "../format";
+import { usePlayer } from "../player";
+import { type SwapTarget, useReview } from "../review/context";
+import { mergeOptions, nextToReview, sessionOrder, waitingItems } from "../review/logic";
+import type { ReviewOption, SwapOptions } from "../types";
+import { ManualFinder, OptionList, apiMessage } from "./AudioOptions";
+import { Icon } from "./Icon";
+import { useDialog } from "./useDialog";
+
+const NEED_CHOICE = "Escolha um áudio antes.";
+const SWAP_WARNING = "O áudio atual será apagado quando o novo estiver pronto. Não será possível recuperá-lo.";
+const LATER_HINT = "Para trocar depois, abra o menu da música e escolha Trocar áudio.";
+
+interface ShellProps {
+  title: string;
+  sub?: string;
+  opener: HTMLElement | null;
+  onClose: () => void;
+  announce: string;
+  children: ReactNode;
+}
+
+/** A moldura: janela de verdade (foco preso, Esc, foco volta ao botão), tela cheia no celular. */
+export function DialogShell({ title, sub, opener, onClose, announce, children }: ShellProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useDialog(ref, onClose, opener);
+  return createPortal(
+    <div className="modal-backdrop ac-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={ref} className="modal glass ac-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} data-audio-dialog="">
+        <header className="ac-head">
+          <div>
+            <h2 id={titleId}>{title}</h2>
+            {sub && <span className="small muted">{sub}</span>}
+          </div>
+          <button type="button" className="btn-ghost icon-only" aria-label="Fechar" title="Fechar (Esc)" onClick={onClose}>
+            <Icon name="close" size={16} />
+          </button>
+        </header>
+        <p className="sr-only" role="status" aria-live="polite">
+          {announce}
+        </p>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function SongBox({ title, artist, duration, headingRef }: { title: string; artist: string; duration: number; headingRef?: React.Ref<HTMLDivElement> }) {
+  return (
+    <section className="ac-song" aria-label="Na sua playlist" ref={headingRef} tabIndex={-1} data-autofocus="">
+      <span className="eyebrow">Na sua playlist</span>
+      <strong className="ac-song-title">{title}</strong>
+      <span className="small muted">
+        {artist || "Artista desconhecido"}
+        {duration > 0 ? ` · ${clock(duration)}` : ""}
+      </span>
+    </section>
+  );
+}
+
+// ───────────── fila de escolhas ─────────────
+
+interface Draft {
+  selected: string;
+  searched: ReviewOption[];
+  linked: ReviewOption[];
+  expanded: boolean;
+  error: string;
+}
+const EMPTY: Draft = { selected: "", searched: [], linked: [], expanded: false, error: "" };
+
+const STATE_TEXT: Record<string, string> = { queued: "Na fila", downloading: "Baixando", error: "Não deu certo" };
+
+function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => void; say: (t: string) => void }) {
+  const { items, reload } = useReview();
+  const byId = useMemo(() => new Map(items.filter((i) => i.type !== "swap").map((i) => [i.id, i])), [items]);
+  const [order, setOrder] = useState(() => sessionOrder([], items, scope));
+  const [activeId, setActiveId] = useState<string | null>(order[0] ?? null);
+  const [chosen, setChosen] = useState<Record<string, { title: string; video: string }>>({});
+  const [deferred, setDeferred] = useState<Set<string>>(() => new Set());
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [busy, setBusy] = useState("");
+  const heading = useRef<HTMLDivElement>(null);
+  const moved = useRef(false);
+  const groupLabel = useId();
+
+  // músicas novas entram no fim; as que já estavam não mudam de lugar
+  useEffect(() => {
+    setOrder((o) => {
+      const next = sessionOrder(o, items, scope);
+      return next.length === o.length ? o : next;
+    });
+  }, [items, scope]);
+
+  const skip = useMemo(() => new Set([...Object.keys(chosen), ...deferred]), [chosen, deferred]);
+  // a atual saiu da lista (resolvida em outro lugar) ou foi tratada: vai para a próxima
+  useEffect(() => {
+    const cur = activeId ? byId.get(activeId) : undefined;
+    const ok = !!cur && (cur.state === "pending" || cur.state === "error") && !skip.has(cur.id);
+    if (!ok) {
+      const next = nextToReview(order, activeId, items, skip);
+      if (next !== activeId) {
+        setActiveId(next);
+        moved.current = true;
+      }
+    }
+  }, [items, order, activeId, byId, skip]);
+
+  // depois de avançar, o foco vai para a música nova (não muda com eventos de fundo)
+  useEffect(() => {
+    if (moved.current && activeId) {
+      moved.current = false;
+      heading.current?.focus({ preventScroll: true });
+    }
+  }, [activeId]);
+
+  const item = activeId ? byId.get(activeId) : undefined;
+  const draft = (id: string) => drafts[id] ?? EMPTY;
+  const patch = (id: string, p: Partial<Draft>) => setDrafts((d) => ({ ...d, [id]: { ...(d[id] ?? EMPTY), ...p } }));
+  const position = activeId ? order.indexOf(activeId) + 1 : 0;
+
+  useEffect(() => {
+    if (item) say(`Música ${position} de ${order.length}: ${item.title}`);
+    // só quando a música muda
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item?.id]);
+
+  const options = useMemo(() => {
+    if (!item) return [];
+    const d = drafts[item.id] ?? EMPTY;
+    return mergeOptions(mergeOptions(item.options, d.searched), d.linked, { pin: true });
+  }, [item, drafts]);
+
+  const send = useCallback(
+    async (id: string, video: string, title: string) => {
+      setBusy(id);
+      try {
+        await api.reviewChoose(id, video);
+        setChosen((c) => ({ ...c, [id]: { title, video } }));
+        say(`Áudio escolhido para ${title}. Vai baixar enquanto você confere as outras.`);
+        void reload();
+        return true;
+      } catch (e) {
+        const msg = apiMessage(e);
+        setDrafts((d) => ({ ...d, [id]: { ...(d[id] ?? EMPTY), error: msg } }));
+        return false;
+      } finally {
+        setBusy("");
+      }
+    },
+    [reload, say],
+  );
+
+  const confirm = async () => {
+    if (!item) return;
+    const d = draft(item.id);
+    if (!d.selected) return patch(item.id, { error: NEED_CHOICE });
+    patch(item.id, { error: "" });
+    await send(item.id, d.selected, item.title);
+  };
+
+  const later = () => {
+    if (!item) return;
+    setDeferred((s) => new Set(s).add(item.id)); // nunca apaga: a pendência continua esperando
+    say(`${item.title} fica para depois.`);
+  };
+
+  // estado de cada escolha feita nesta sessão
+  const progress = Object.entries(chosen).map(([id, c]) => ({ id, ...c, it: byId.get(id) }));
+  const stillWaiting = waitingItems(items).filter((i) => deferred.has(i.id) && (!scope || scope.includes(i.id)));
+
+  const strip = progress.length > 0 && (
+    <section className="ac-progress" aria-label="Escolhas enviadas">
+      <ul>
+        {progress.map(({ id, title, video, it }) => (
+          <li key={id}>
+            {!it ? (
+              <span className="tone-ok small">
+                <Icon name="check" size={14} /> {title}: pronta
+              </span>
+            ) : it.state === "error" ? (
+              <span className="small">
+                <span className="tone-danger">
+                  <Icon name="alert" size={14} /> {title}: {it.error || "não deu certo"}
+                </span>{" "}
+                <button type="button" className="link-btn" onClick={() => send(id, video, title)} disabled={busy === id}>
+                  Tentar de novo
+                </button>{" "}
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => {
+                    setChosen((c) => {
+                      const n = { ...c };
+                      delete n[id];
+                      return n;
+                    });
+                    setActiveId(id);
+                  }}
+                >
+                  Escolher outro
+                </button>
+              </span>
+            ) : (
+              <span className="small muted">
+                <Icon name={it.state === "downloading" ? "download" : "clock"} size={14} /> {title}: {STATE_TEXT[it.state] ?? it.state}
+                {it.state === "downloading" && it.progress > 0 ? ` ${Math.round(it.progress * 100)}%` : ""}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+
+  if (!item) {
+    return (
+      <div className="ac-body">
+        {stillWaiting.length > 0 ? (
+          <>
+            <p className="ac-done">
+              <Icon name="alert" size={18} className="tone-warn" /> Ficou{stillWaiting.length === 1 ? "" : "m"} {stillWaiting.length}{" "}
+              {stillWaiting.length === 1 ? "música" : "músicas"} para depois.
+            </p>
+            <p className="muted small">Elas continuam esperando a sua escolha em Downloads. {LATER_HINT}</p>
+          </>
+        ) : (
+          <>
+            <p className="ac-done">
+              <Icon name="check" size={18} className="tone-ok" /> Tudo conferido
+            </p>
+            <p className="muted small">{LATER_HINT}</p>
+          </>
+        )}
+        {strip}
+        <div className="modal-actions">
+          {stillWaiting.length > 0 && (
+            <button type="button" className="btn-ghost" onClick={() => setDeferred(new Set())}>
+              Conferir agora
+            </button>
+          )}
+          <button type="button" className="btn-primary compact" onClick={onClose} data-autofocus="">
+            Fechar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const d = draft(item.id);
+  const noOptions = options.length === 0;
+  return (
+    <div className="ac-body">
+      <p className="ac-pos small muted">
+        {position} de {order.length}
+      </p>
+      <SongBox title={item.title} artist={item.artist} duration={item.duration} headingRef={heading} />
+      {item.state === "error" && (
+        <p className="tone-danger small" role="alert">
+          <Icon name="alert" size={14} /> {item.error || "Não consegui baixar essa música. Tente de novo."}
+        </p>
+      )}
+      <h3 className="ac-sub" id={groupLabel}>
+        {noOptions ? "Não achei opções para escolher" : "Escolha o áudio certo"}
+      </h3>
+      {noOptions && <p className="small muted">Tente buscar com outras palavras ou cole o link de um vídeo.</p>}
+      {!noOptions && (
+        <OptionList
+          options={options}
+          selected={d.selected}
+          onSelect={(v) => patch(item.id, { selected: v, error: "" })}
+          expanded={d.expanded}
+          onExpand={() => patch(item.id, { expanded: true })}
+          name={`ac-${item.id}`}
+          labelledBy={groupLabel}
+        />
+      )}
+      <ManualFinder
+        key={item.id}
+        initialQuery={`${item.artist} ${item.title}`.trim()}
+        defaultOpen={noOptions}
+        onSearch={async (q) => (await api.reviewSearch(item.id, q)).candidates}
+        onLink={async (l) => (await api.reviewLink(item.id, l)).candidate}
+        onAdd={(found, pin) =>
+          setDrafts((all) => {
+            const cur = all[item.id] ?? EMPTY;
+            return { ...all, [item.id]: pin ? { ...cur, linked: [...found, ...cur.linked], expanded: true } : { ...cur, searched: [...cur.searched, ...found], expanded: true } };
+          })
+        }
+        announce={say}
+      />
+      {d.error && (
+        <p className="tone-danger small" role="alert">
+          <Icon name="alert" size={14} /> {d.error}
+        </p>
+      )}
+      {strip}
+      <div className="modal-actions">
+        <button type="button" className="btn-ghost" onClick={later} disabled={busy === item.id}>
+          Decidir depois
+        </button>
+        <button type="button" className="btn-primary compact" onClick={confirm} disabled={busy === item.id}>
+          {busy === item.id ? <Icon name="loader" size={15} className="spin" /> : <Icon name="check" size={15} />} Usar este áudio
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ───────────── trocar áudio ─────────────
+
+const KEPT_REASON: Record<string, string> = {
+  different: "tem outro arquivo com o mesmo nome",
+  symlink: "o arquivo é um atalho",
+  not_file: "não é um arquivo comum",
+};
+
+function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: () => void; say: (t: string) => void; onSeen: () => void }) {
+  const rev = useReview();
+  const player = usePlayer();
+  const item = rev.swapOf(song.id);
+  const [load, setLoad] = useState<{ state: "loading" | "ok" | "error"; data?: SwapOptions; error?: string }>({ state: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [picking, setPicking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [openError, setOpenError] = useState("");
+  const lastVideo = useRef("");
+  const groupLabel = useId();
+  const warnId = useId();
+
+  useEffect(() => {
+    let alive = true;
+    setLoad({ state: "loading" });
+    api
+      .swapOptions(song.id)
+      .then((data) => alive && setLoad({ state: "ok", data }))
+      .catch((e) => alive && setLoad({ state: "error", error: apiMessage(e) }));
+    return () => {
+      alive = false;
+    };
+  }, [song.id, attempt]);
+
+  const showingResult = !!item && !picking;
+  const finished = showingResult && (item.state === "done" || item.state === "error");
+  useEffect(() => {
+    if (finished) {
+      onSeen(); // a pessoa está vendo o resultado: pode sair do servidor quando fechar
+      say(item?.state === "done" ? "Áudio trocado." : "A troca não deu certo.");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finished, item?.state]);
+
+  const options = useMemo(() => {
+    const base = load.data?.options ?? [];
+    return mergeOptions(mergeOptions(base, draft.searched), draft.linked, { pin: true });
+  }, [load.data, draft]);
+
+  const start = async (video: string) => {
+    setBusy(true);
+    setDraft((d) => ({ ...d, error: "" }));
+    try {
+      await rev.startSwap(song.id, video);
+      lastVideo.current = video;
+      setPicking(false);
+      say("Trocando o áudio. Você pode fechar esta janela: a troca continua.");
+    } catch (e) {
+      setDraft((d) => ({ ...d, error: apiMessage(e) }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirm = () => {
+    if (!draft.selected) return setDraft((d) => ({ ...d, error: NEED_CHOICE }));
+    void start(draft.selected);
+  };
+
+  const openOld = async () => {
+    setOpenError("");
+    try {
+      await api.openOldAudios();
+    } catch (e) {
+      setOpenError(apiMessage(e));
+    }
+  };
+
+  // ── andamento e resultado (o estado fica no servidor: reabrir a janela mostra o mesmo) ──
+  if (showingResult && item) {
+    if (item.state === "queued" || item.state === "downloading") {
+      return (
+        <div className="ac-body">
+          <SongBox title={song.title} artist={song.artist} duration={item.duration} />
+          <p className="ac-done" role="status">
+            <Icon name="loader" size={18} className="spin" /> {item.state === "queued" ? "Esperando a vez…" : "Trocando o áudio…"}
+          </p>
+          <div className="bar" role="progressbar" aria-label="Andamento da troca" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(item.progress * 100)}>
+            <span className="bar-fill" style={{ transform: `scaleX(${Math.max(0.02, item.progress)})` }} />
+          </div>
+          <p className="small muted">Você pode fechar esta janela: a troca continua. A música não toca até terminar.</p>
+          <div className="modal-actions">
+            <button type="button" className="btn-ghost" onClick={onClose} data-autofocus="">
+              Fechar
+            </button>
+          </div>
+        </div>
+      );
+    }
+    const ok = item.state === "done";
+    const inUse = item.code === "in_use";
+    return (
+      <div className="ac-body">
+        <SongBox title={song.title} artist={song.artist} duration={item.duration} />
+        {ok ? (
+          <>
+            <p className="ac-done tone-ok" role="status">
+              <Icon name="check" size={18} /> Áudio trocado
+            </p>
+            <p className="small muted">O novo áudio já está na biblioteca. Toque a música para ouvi-lo.</p>
+            {item.playlists.length > 0 && <p className="small muted">Trocado em: {item.playlists.join(", ")}.</p>}
+          </>
+        ) : (
+          <>
+            <p className="ac-done tone-danger" role="alert">
+              <Icon name="alert" size={18} /> Não consegui trocar o áudio
+            </p>
+            <p className="small">{item.error || "A música continua como estava."}</p>
+            {inUse && <p className="small muted">Pare a música em todos os lugares onde ela toca e tente de novo.</p>}
+          </>
+        )}
+        {(item.kept?.length ?? 0) > 0 && (
+          <div className="ac-note" role="note">
+            <strong className="small tone-warn">
+              <Icon name="alert" size={14} /> Estas playlists ficaram com um arquivo diferente e não foram trocadas:
+            </strong>
+            <ul className="small muted">
+              {item.kept!.map((k) => (
+                <li key={`${k.playlist}-${k.reason}`}>
+                  {k.playlist} ({KEPT_REASON[k.reason] ?? "arquivo diferente"})
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {item.backup_kept && (
+          <div className="ac-note" role="note">
+            <p className="small">
+              <Icon name="alert" size={14} className="tone-warn" /> {item.message || "O áudio antigo ficou guardado na pasta de áudios antigos da biblioteca."}
+            </p>
+            {rev.local && (
+              <button type="button" className="btn-ghost small-btn" onClick={openOld}>
+                <Icon name="folder" size={14} /> Abrir pasta dos áudios antigos
+              </button>
+            )}
+            {openError && (
+              <p className="tone-danger small" role="alert">
+                {openError}
+              </p>
+            )}
+          </div>
+        )}
+        <div className="modal-actions">
+          {!ok && (
+            <>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => {
+                  setPicking(true);
+                  setDraft(EMPTY);
+                }}
+              >
+                Escolher outro áudio
+              </button>
+              {lastVideo.current && (
+                <button type="button" className="btn-primary compact" disabled={busy} onClick={() => start(lastVideo.current)}>
+                  {busy ? <Icon name="loader" size={15} className="spin" /> : <Icon name="repeat" size={15} />} Tentar de novo
+                </button>
+              )}
+            </>
+          )}
+          <button type="button" className={ok ? "btn-primary compact" : "btn-ghost"} onClick={onClose} data-autofocus="">
+            Fechar
+          </button>
+        </div>
+        {draft.error && (
+          <p className="tone-danger small" role="alert">
+            {draft.error}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  // ── escolher o novo áudio ──
+  if (load.state === "loading") {
+    return (
+      <div className="ac-body">
+        <p className="ac-done" role="status">
+          <Icon name="loader" size={18} className="spin" /> Procurando opções de áudio…
+        </p>
+      </div>
+    );
+  }
+  if (load.state === "error") {
+    return (
+      <div className="ac-body">
+        <p className="tone-danger" role="alert">
+          <Icon name="alert" size={16} /> {load.error}
+        </p>
+        <div className="modal-actions">
+          <button type="button" className="btn-ghost" onClick={onClose}>
+            Fechar
+          </button>
+          <button type="button" className="btn-primary compact" onClick={() => setAttempt((n) => n + 1)} data-autofocus="">
+            Tentar de novo
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const data = load.data!;
+  const playingThis = player.current?.id === song.id;
+  const noOptions = options.length === 0;
+  return (
+    <div className="ac-body">
+      <SongBox title={data.song.title || song.title} artist={data.song.artist || song.artist} duration={data.song.source_duration || data.song.duration} />
+      {data.current && (
+        <p className="small muted ac-current">
+          <strong>Áudio atual:</strong> {data.current.title || "sem título"} · Canal: {data.current.channel || "desconhecido"}
+          {data.current.duration > 0 ? ` · ${clock(data.current.duration)}` : ""}
+        </p>
+      )}
+      <h3 className="ac-sub" id={groupLabel}>
+        {noOptions ? "Não achei opções para escolher" : "Escolha o novo áudio"}
+      </h3>
+      {!noOptions && (
+        <OptionList
+          options={options}
+          selected={draft.selected}
+          onSelect={(v) => setDraft((d) => ({ ...d, selected: v, error: "" }))}
+          expanded={draft.expanded}
+          onExpand={() => setDraft((d) => ({ ...d, expanded: true }))}
+          name={`ac-swap-${song.id}`}
+          labelledBy={groupLabel}
+        />
+      )}
+      <ManualFinder
+        initialQuery={`${data.song.artist || song.artist} ${data.song.title || song.title}`.trim()}
+        defaultOpen={noOptions}
+        onSearch={async (q) => (await api.swapSearch(song.id, q)).candidates}
+        onLink={async (l) => (await api.swapLink(song.id, l)).candidate}
+        onAdd={(found, pin) =>
+          setDraft((cur) => (pin ? { ...cur, linked: [...found, ...cur.linked], expanded: true } : { ...cur, searched: [...cur.searched, ...found], expanded: true }))
+        }
+        announce={say}
+      />
+      <p className="ac-warning" id={warnId} role="note">
+        <Icon name="alert" size={15} /> {SWAP_WARNING}
+      </p>
+      {playingThis && <p className="small muted">Esta música está tocando: o player vai parar para a troca.</p>}
+      {draft.error && (
+        <p className="tone-danger small" role="alert">
+          <Icon name="alert" size={14} /> {draft.error}
+        </p>
+      )}
+      <div className="modal-actions">
+        <button type="button" className="btn-ghost" onClick={onClose} disabled={busy}>
+          Cancelar
+        </button>
+        <button type="button" className="btn-primary compact" onClick={confirm} disabled={busy} aria-describedby={warnId}>
+          {busy ? <Icon name="loader" size={15} className="spin" /> : <Icon name="repeat" size={15} />} Trocar áudio
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ───────────── a janela ─────────────
+
+type Props =
+  | { mode: "queue"; scope?: string[]; opener: HTMLElement | null; onClose: () => void }
+  | { mode: "swap"; song: SwapTarget; opener: HTMLElement | null; onClose: () => void };
+
+export function AudioChoice(props: Props) {
+  const rev = useReview();
+  const [announce, setAnnounce] = useState("");
+  const seen = useRef(false);
+  const say = useCallback((t: string) => setAnnounce(t), []);
+  const swapId = props.mode === "swap" ? props.song.id : "";
+  const { onClose } = props;
+  const { clearSwap } = rev;
+
+  const close = useCallback(() => {
+    if (swapId && seen.current) void clearSwap(swapId); // o resultado já foi visto: sai do servidor
+    onClose();
+  }, [swapId, clearSwap, onClose]);
+
+  if (props.mode === "queue") {
+    return (
+      <DialogShell title="Qual é o áudio certo?" opener={props.opener} onClose={close} announce={announce}>
+        <QueueBody scope={props.scope} onClose={close} say={say} />
+      </DialogShell>
+    );
+  }
+  return (
+    <DialogShell title="Trocar áudio" sub={props.song.title} opener={props.opener} onClose={close} announce={announce}>
+      <SwapBody
+        song={props.song}
+        onClose={close}
+        say={say}
+        onSeen={() => {
+          seen.current = true;
+        }}
+      />
+    </DialogShell>
+  );
+}

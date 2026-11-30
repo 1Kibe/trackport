@@ -2896,3 +2896,422 @@ button.lyrics-line:focus-visible {
     right: 352px;
   }
 }
+
+/* ───────────── escolha e troca de áudio ───────────── */
+
+/* contagem de músicas esperando a escolha, ao lado da contagem de downloads ativos */
+.badge.badge-wait {
+  background: var(--warn);
+  color: #1b1200;
+  margin-left: 4px;
+}
+:root[data-theme="light"] .badge.badge-wait {
+  background: #8a5200;
+  color: #fff;
+}
+.tab-count {
+  position: absolute;
+  top: -6px;
+  right: -12px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--warn);
+  color: #1b1200;
+}
+:root[data-theme="light"] .tab-count {
+  background: #8a5200;
+  color: #fff;
+}
+.tab-icon {
+  position: relative;
+}
+
+/* aviso destacado: músicas esperando a escolha */
+.review-notice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in oklab, var(--warn) 55%, transparent);
+  background: color-mix(in oklab, var(--warn) 14%, var(--glass));
+}
+.review-notice-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklab, var(--warn) 24%, transparent);
+  color: var(--warn);
+}
+.review-notice-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.review-notice .btn-primary {
+  flex: none;
+}
+@media (max-width: 520px) {
+  .review-notice {
+    flex-wrap: wrap;
+  }
+  .review-notice-text {
+    flex-basis: calc(100% - 60px);
+  }
+  .review-notice .btn-primary {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* linha do áudio nas faixas do download */
+.track-audio {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* janela */
+.ac-backdrop {
+  z-index: 60;
+}
+.ac-modal {
+  width: min(640px, 100%);
+  gap: 14px;
+  animation: ac-in 0.2s var(--ease-out);
+}
+@keyframes ac-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-modal {
+    animation: none;
+  }
+  .ac-opt,
+  .swap-notice {
+    transition: none;
+  }
+}
+.ac-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ac-head h2 {
+  margin: 0;
+}
+.ac-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.ac-pos {
+  margin: 0;
+}
+.ac-song {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line-2);
+  background: var(--glass-2);
+  outline: none;
+}
+.ac-song:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ac-song-title,
+.ac-wrap {
+  overflow-wrap: anywhere;
+}
+.ac-sub {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ac-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+.ac-detail p {
+  margin: 0;
+}
+.ac-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ac-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+.ac-opt:hover {
+  background: var(--glass-2);
+}
+.ac-opt.is-selected {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+}
+.ac-opt.is-rejected {
+  border-style: dashed;
+  border-color: color-mix(in oklab, var(--danger) 60%, transparent);
+}
+.ac-opt.is-current {
+  opacity: 0.85;
+}
+.ac-opt-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.ac-opt-main input {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.ac-opt-main input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ac-opt-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ac-opt-title {
+  font-weight: 600;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ac-opt-channel {
+  overflow-wrap: anywhere;
+}
+.ac-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.ac-chips:empty {
+  display: none;
+}
+.ac-chip {
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  border: 1px solid var(--line-2);
+  color: var(--muted);
+}
+.ac-chip.tone-ok,
+.ac-chip.tone-warn,
+.ac-chip.tone-danger,
+.ac-chip.tone-accent {
+  border-color: currentColor;
+}
+.ac-reject-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+.ac-listen {
+  flex: none;
+  text-decoration: none;
+}
+.ac-more {
+  align-self: flex-start;
+}
+.ac-finder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ac-finder-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.ac-form {
+  display: flex;
+  gap: 8px;
+}
+.ac-form .field-input {
+  flex: 1;
+}
+.ac-progress ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ac-done {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.ac-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: var(--glass-2);
+}
+.ac-note p,
+.ac-note ul {
+  margin: 0;
+}
+.ac-note ul {
+  padding-left: 18px;
+}
+.ac-warning {
+  margin: 0;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  border: 1px solid color-mix(in oklab, var(--warn) 55%, transparent);
+  background: color-mix(in oklab, var(--warn) 12%, transparent);
+  color: var(--text);
+}
+.ac-warning .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+.ac-current {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.link-btn.small {
+  font-size: 13px;
+}
+@media (max-width: 640px) {
+  /* no celular a janela ocupa a tela toda */
+  .ac-backdrop {
+    padding: 0;
+    place-items: stretch;
+  }
+  .ac-modal {
+    width: 100%;
+    max-height: 100dvh;
+    height: 100dvh;
+    border-radius: 0;
+    padding: 16px;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  .ac-opt {
+    flex-direction: column;
+  }
+  .ac-listen {
+    align-self: flex-start;
+    margin-left: 28px;
+  }
+  .ac-form {
+    flex-wrap: wrap;
+  }
+  .ac-modal .modal-actions {
+    position: sticky;
+    bottom: -16px;
+    padding: 10px 0 4px;
+    background: var(--glass);
+  }
+}
+
+/* atualizar playlist: músicas com duração diferente */
+.suspect-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.suspect {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+}
+.suspect-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+.suspect-actions {
+  display: flex;
+  gap: 6px;
+}
+
+/* resultado das trocas de áudio fora da janela */
+.swap-notices {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(380px, calc(100vw - 24px));
+}
+.swap-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.swap-notice-actions {
+  display: flex;
+  gap: 14px;
+}

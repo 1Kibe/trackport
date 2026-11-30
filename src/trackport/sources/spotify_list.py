@@ -1,0 +1,100 @@
+"""Lista colada de músicas do Spotify: lê só os ids.
+
+Nunca se acessa o que a pessoa colou: só vale `https://open.spotify.com/[intl-xx/]track/<id>` e
+`spotify:track:<id>`, com id de 22 letras ou números, e o endereço consultado depois é montado só
+com o id. As regras (e os exemplos, que a interface testa também) estão em
+`tests/fixtures/spotify_list_cases.json`.
+
+A leitura é linear no tamanho do texto: nada de expressão regular com repetição aninhada, e os
+limites (1 MB, 10.000 músicas) valem antes de qualquer trabalho caro."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+MAX_BYTES = 1_048_576  # tamanho do texto, em bytes UTF-8
+MAX_TRACKS = 10_000  # músicas diferentes
+ID_LENGTH = 22
+
+_ID = r"[A-Za-z0-9]{22}"
+_TRACK = re.compile(rf"https://open\.spotify\.com/(?:intl-[a-z]{{2}}/)?track/({_ID})(?:[?#][\s\S]*)?")
+_URI = re.compile(rf"spotify:track:({_ID})")
+_ID_ONLY = re.compile(_ID)
+_LINES = re.compile(r"\r\n|\r|\n")
+_SEPARATORS = " \t 　"  # espaço, tab, espaço sem quebra e espaço ideográfico
+_SPLIT = re.compile(r"[ \t 　]+")
+
+
+class ListTooLong(Exception):
+    """O texto passa de 1 MB ou a lista de 10.000 músicas diferentes."""
+
+
+@dataclass
+class ParsedList:
+    ids: list[str] = field(default_factory=list)  # em ordem, sem repetir
+    duplicates: int = 0  # ocorrências a mais (as repetidas ignoradas)
+    invalid: list[str] = field(default_factory=list)  # o texto de cada linha que não é música
+
+
+def is_valid_id(sid: str) -> bool:
+    return _ID_ONLY.fullmatch(sid) is not None
+
+
+def track_url(sid: str) -> str:
+    """O link público da música, montado só com o id (o id precisa ser válido)."""
+    if not is_valid_id(sid):
+        raise ValueError("id de música inválido")
+    return f"https://open.spotify.com/track/{sid}"
+
+
+def check_size(text: str) -> None:
+    """ListTooLong se o texto passar de 1 MB. Barato: só conta, não analisa."""
+    if len(text) > MAX_BYTES or len(text.encode("utf-8", "surrogatepass")) > MAX_BYTES:
+        raise ListTooLong
+
+
+def _looks_like_address(token: str) -> bool:
+    low = token.lower()
+    return "://" in token or low.startswith(("spotify:", "mailto:")) or "open.spotify.com" in low
+
+
+def _track_id(token: str) -> str | None:
+    m = _TRACK.fullmatch(token) or _URI.fullmatch(token)
+    return m.group(1) if m else None
+
+
+def parse_list(text: str, max_tracks: int | None = None) -> ParsedList:
+    """Os ids das músicas do texto, em ordem e sem repetir, quantas eram repetidas e as linhas
+    que não servem. Uma linha é inválida se não tiver música ou se tiver outro endereço (então
+    nem as músicas dela entram). Texto comum ao lado de uma música válida é ignorado.
+
+    max_tracks: ListTooLong assim que passar de tantas músicas diferentes (sem ler o resto)."""
+    check_size(text)
+    if text.startswith("﻿"):
+        text = text[1:]
+    result, seen = ParsedList(), set()
+    for line in _LINES.split(text):
+        found, foreign = [], False
+        for token in _SPLIT.split(line):
+            if not token:
+                continue
+            sid = _track_id(token)
+            if sid:
+                found.append(sid)
+            elif _looks_like_address(token):
+                foreign = True
+        if foreign or not found:
+            stripped = line.strip(_SEPARATORS)
+            if stripped:  # linha em branco não conta
+                result.invalid.append(stripped)
+            continue
+        for sid in found:
+            if sid in seen:
+                result.duplicates += 1
+                continue
+            seen.add(sid)
+            result.ids.append(sid)
+            if max_tracks is not None and len(result.ids) > max_tracks:
+                raise ListTooLong
+    return result

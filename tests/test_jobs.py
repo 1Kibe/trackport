@@ -290,7 +290,7 @@ def test_search_failure_is_a_short_failure_not_not_found(tmp_path):
 
 
 def test_manager_exposes_the_review_queue_with_its_own_download(tmp_path):
-    m, events = manager(tmp_path, choice_download())
+    m, _ = manager(tmp_path, choice_download())
     job = m.create("x")
     assert m.wait(job.id, 5)
     [item] = m.review.items()

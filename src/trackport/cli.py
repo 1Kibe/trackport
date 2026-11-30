@@ -239,9 +239,8 @@ def main(argv: list[str] | None = None) -> int:
         library.write_playlist(outdir, [saved[i] for i in sorted(saved)])
         print(f"  ✔ {stats} em {time.time() - t0:.0f}s → {outdir}")
         if pending:
-            print(
-                f"  ⚠ {len(pending)} música(s) para conferir, não baixadas. Escolha na interface (rode trackport sem link):"
-            )
+            print(f"  ⚠ {len(pending)} música(s) para conferir, não baixadas.")
+            print("    A escolha é feita na interface (rode trackport sem link):")
             for name in pending:
                 print(f"      - {name}")
     return rc

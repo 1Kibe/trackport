@@ -25,7 +25,7 @@ Qualquer pessoa pode usar: basta clonar o repositório e rodar um comando, no Wi
 
 - **Interface visual** que abre no navegador e pode ser instalada como app: progresso de cada faixa em tempo real, pausar, continuar e cancelar, tema claro e escuro.
 - **Spotify, Deezer e YouTube Music**: playlists, álbuns e faixas avulsas.
-- **Sem chave de API** para começar. A API oficial do Spotify é opcional e libera playlists privadas, Músicas Curtidas e playlists com mais de 100 faixas.
+- **Sem chave de API nem login**: o Spotify é lido pela página pública, então a playlist precisa estar pública (até 100 músicas por playlist).
 - **Escolha cuidadosa da faixa**: compara duração, artista e título, e evita versões ao vivo, covers, karaokê, remix, 8D, slowed e afins quando a original não é uma delas. Se não achar a música certa, avisa em vez de baixar outra.
 - **Tags completas** (ID3 v2.3): título, artistas, álbum, nº da faixa, ISRC e capa em alta resolução.
 - **Biblioteca organizada**: uma pasta com todas as músicas e uma pasta por playlist (com lista `.m3u8` na ordem certa), sem ocupar espaço duas vezes. Na interface, a tela Biblioteca mostra todas as músicas e cada playlist, com busca.
@@ -40,7 +40,7 @@ O TrackPort abre numa janela própria. Fechar a janela encerra o programa; se ho
 
 - Na primeira vez, o Windows pode mostrar **"O Windows protegeu o computador"**, porque o instalador ainda não é assinado digitalmente. Clique em **Mais informações** e em **Executar assim mesmo**. O SHA-256 de cada instalador está no arquivo `SHA256SUMS.txt` da release.
 - O app usa o Microsoft Edge WebView2, que já vem no Windows 11. Em alguns Windows 10 o instalador avisa e indica onde baixá-lo.
-- As músicas, as configurações e o login do Spotify são os mesmos da linha de comando. A janela guarda o tema e as preferências em `%LOCALAPPDATA%\TrackPort`, junto com o log (`trackport.log`).
+- As músicas e as configurações são os mesmos da linha de comando. A janela guarda o tema e as preferências em `%LOCALAPPDATA%\TrackPort`, junto com o log (`trackport.log`).
 - Atualizar é só baixar e abrir o instalador da versão nova. Vale a pena de tempos em tempos: o YouTube muda e o yt-dlp, que vem dentro do app, acompanha.
 
 No macOS e no Linux, use a linha de comando abaixo.
@@ -159,7 +159,7 @@ Links aceitos:
 
 | Serviço | Formatos |
 |---|---|
-| Spotify | `open.spotify.com/playlist/…`, `/album/…`, `/track/…` (com ou sem `intl-xx/`) e `liked` (Músicas Curtidas, exige login) |
+| Spotify | `open.spotify.com/playlist/…`, `/album/…`, `/track/…` (com ou sem `intl-xx/`) (a playlist precisa estar pública, até 100 músicas) |
 | Deezer | `deezer.com/[xx/]playlist/…`, `/album/…`, `/track/…`, `/profile/…` (faixas favoritas do perfil) e links curtos `link.deezer.com/…` |
 | YouTube / YouTube Music | `youtube.com/playlist?list=…`, `music.youtube.com/playlist?list=…`, `watch?v=…`, `youtu.be/…` e `music.youtube.com/playlist?list=LM` (curtidas, exige a sessão do navegador) |
 
@@ -167,7 +167,7 @@ Links aceitos:
 
 Nenhum dos três serviços dá um link para copiar das favoritas. Em Início, a linha **Sem link para copiar? Baixe as favoritas** tem um botão para cada um:
 
-- **Curtidas do Spotify**: precisa da API do Spotify com login (veja [Spotify API](#spotify-api-opcional)). No terminal, o link é `liked`.
+- **Curtidas do Spotify**: são privadas e o TrackPort não lê a conta do Spotify, então esse botão só avisa isso. Playlists que você já baixou antes continuam na Biblioteca.
 - **Favoritas do Deezer**: cole o link do seu perfil (no site, clique na sua foto e em Meu perfil; algo como `deezer.com/br/profile/123456`). A API pública do Deezer lê as favoritas sem login, desde que o perfil seja público.
 - **Curtidas do YouTube Music**: a lista é privada, então o yt-dlp precisa da sua sessão. Em Configurações, escolha o navegador onde você entrou no YouTube (ou use `--youtube-cookies firefox` no terminal). O yt-dlp lê os cookies desse navegador só para listar as faixas; os downloads não usam, e o TrackPort guarda só o nome do navegador. No Windows, use o Firefox: Chrome, Edge e outros baseados no Chromium protegem os cookies e o yt-dlp não consegue lê-los. Com a interface exposta à rede (`--host 0.0.0.0` ou `--allow-host`) ou atrás de um proxy reverso, a sessão nunca é usada. No Docker não há navegador, então essa opção não funciona.
 
@@ -186,38 +186,15 @@ docker compose run --rm trackport --list "https://www.deezer.com/br/playlist/...
 
 As músicas ficam em `./musicas/`, com `Todas as músicas/` e uma pasta por playlist.
 
-## Spotify API (opcional)
+## Spotify
 
-Sem credenciais, o Spotify é lido pela página pública de incorporação (embed), que traz até 100 faixas e não informa o álbum. Com credenciais, a API oficial passa a ser usada automaticamente. Se ela recusar uma playlist, um álbum ou uma faixa, o TrackPort tenta a página pública.
+O TrackPort lê o Spotify só pela página pública (a mesma de incorporação), sem chave de API, sem credenciais e sem login. Isso vale para playlists, álbuns e faixas.
 
-> **Precisa de Premium:** o Spotify só libera a API se a conta **dona do app** (a que criou o app no painel) tiver Spotify Premium, como diz a página de [modos de cota](https://developer.spotify.com/documentation/web-api/concepts/quota-modes). Sem Premium, o login até funciona, mas Músicas Curtidas e playlists privadas são recusadas. O que é público continua funcionando pela página pública.
+- A playlist precisa estar **pública** até o download terminar; depois, pode voltar para privada. Se ela estiver privada, o TrackPort avisa.
+- A página pública traz **até 100 músicas por playlist** e, nas playlists, não informa o álbum.
+- As **Músicas Curtidas** são privadas e não são lidas.
 
-**Pela interface (mais fácil):** abra **Configurações**, siga os três passos da seção Spotify e clique em **Salvar e conectar**. O TrackPort confere as credenciais com o Spotify antes de salvar. Para Músicas Curtidas e playlists privadas, clique em **Entrar com o Spotify** e autorize na aba que abrir.
-
-**Pelo terminal ou `.env`:**
-
-1. Crie um app em <https://developer.spotify.com/dashboard> (marque **Web API**).
-2. Cadastre a Redirect URI `http://127.0.0.1:8888/callback` (o Spotify não aceita `localhost`).
-3. Copie `.env.example` para `.env` e preencha.
-
-As credenciais salvas pela interface ficam em `~/.cache/trackport/spotify_app.json` (ou na pasta de `TRACKPORT_CACHE`), legível só pelo seu usuário, e valem mais que as do `.env`. A linha de comando também usa. Por segurança, a interface só aceita configurar o Spotify quando o TrackPort roda no próprio computador. Com `--host 0.0.0.0` ou `--allow-host` (rede ou proxy reverso), use o `.env`; nesses modos a sessão de login salva também não é usada, para ninguém de fora ver suas Curtidas e playlists privadas. O mesmo vale para pedidos que chegam por um proxy reverso no próprio computador (cabeçalhos `X-Forwarded-*`): eles usam a API sem a sua sessão. Veja os [limites conhecidos](SECURITY.md#limites-conhecidos).
-
-| Modo | Precisa de | Libera |
-|---|---|---|
-| App (client credentials) | `SPOTIFY_CLIENT_ID` + `SPOTIFY_CLIENT_SECRET` | playlists públicas, álbuns e faixas, sem limite e com metadados completos |
-| Usuário (`--spotify-login`, PKCE) | `SPOTIFY_CLIENT_ID` | tudo acima + playlists privadas e **Músicas Curtidas** |
-
-```bash
-uv run trackport --spotify-login liked
-uv run trackport --spotify-login "https://open.spotify.com/playlist/<privada>"
-
-# Docker: --service-ports libera a porta 8888 para o retorno do login
-docker compose run --rm --service-ports trackport --spotify-login --no-browser liked
-```
-
-No primeiro login o link de autorização aparece no terminal (e abre no navegador, exceto com `--no-browser`). O token fica em `~/.cache/trackport/spotify_token.json` (no Docker, em `./cache/`), legível só pelo seu usuário, e é renovado sozinho.
-
-> Rodando num servidor via SSH e autorizando pelo navegador do seu PC? Abra um túnel antes: `ssh -L 8888:127.0.0.1:8888 usuario@servidor`.
+Versões anteriores guardavam as credenciais e o login do Spotify em `spotify_app.json` e `spotify_token.json`, na pasta de dados (`~/.cache/trackport`, ou a de `TRACKPORT_CACHE`). Na primeira vez que a versão nova abre, ela apaga esses dois arquivos, e só eles. As variáveis `SPOTIFY_*` do `.env` não são mais usadas e podem ser apagadas.
 
 ## Como funciona
 
@@ -229,8 +206,7 @@ link ─► lista de faixas ─► busca no YouTube Music ─► comparação �
 
 | Origem | Como a lista é lida |
 |---|---|
-| Spotify (padrão) | Página pública `open.spotify.com/embed/…`, sem chave de API. A capa de cada faixa vem do oEmbed público |
-| Spotify (API) | Spotify Web API, sem limite e com álbum, nº da faixa e ISRC |
+| Spotify | Página pública `open.spotify.com/embed/…`, sem chave de API nem login. A capa de cada faixa vem do oEmbed público |
 | Deezer | API pública `api.deezer.com`, com paginação |
 | YouTube / YouTube Music | `yt-dlp`, sem baixar nada para listar |
 
@@ -294,8 +270,9 @@ A fonte do YouTube tem por volta de 130–160 kbps (Opus/AAC). Converter para MP
 | `A música está em uso` ao trocar o áudio | No Windows, outro programa (ou o próprio player) está com o arquivo aberto. Pare a música e tente de novo; nada foi mudado. |
 | Pasta `.trackport-audios-antigos` na pasta das músicas | Guarda o áudio antigo de uma troca que não pôde ser apagada com segurança (arquivo em uso, cópia que mudou, dúvida na conferência). O TrackPort tenta limpá-la de novo na próxima abertura; você também pode apagá-la quando tiver certeza de que o áudio novo está bom. |
 | Erros do YouTube (`Sign in to confirm`, formatos ausentes, 403) | Atualize o yt-dlp: `uv sync --upgrade-package yt-dlp`. Confira também se o Deno (ou Node 20+) está instalado. |
-| Spotify com só 100 faixas ou sem álbum | Limite da página pública. Configure a [Spotify API](#spotify-api-opcional). |
-| `o Spotify bloqueou o seu app` | A conta dona do app no painel do Spotify precisa ter Premium (veja [Spotify API](#spotify-api-opcional)). Depois de assinar, a liberação pode levar algumas horas. |
+| Spotify com só 100 faixas ou sem álbum | É o limite da página pública do Spotify (veja [Spotify](#spotify)). |
+| `Sua playlist parece estar privada` | Deixe a playlist pública no Spotify até o download terminar; depois, pode voltar para privada. |
+| `As Músicas Curtidas são privadas` | O TrackPort não lê as Músicas Curtidas. |
 | `Interface não compilada` ao abrir | Instale o Node.js 20+ e rode `uv run trackport` de novo, ou compile à mão: `cd web`, `npm ci`, `npm run build`. |
 | `O TrackPort abre com as telas anteriores` | A interface mudou, mas não deu para atualizá-la. O motivo aparece logo acima: sem Node.js 20+ ou internet, erro na compilação ou outro TrackPort aberto (feche-o). Resolva e abra de novo; as telas anteriores continuam funcionando. |
 
@@ -340,10 +317,9 @@ Veja o [guia de contribuição](CONTRIBUTING.md) e o [histórico de mudanças](C
 ## Roadmap
 
 - [x] Linha de comando com Spotify, Deezer e YouTube Music
-- [x] Spotify via API oficial (playlists privadas, Curtidas, mais de 100 faixas)
+- [x] Spotify pela página pública, sem API nem login (até 100 músicas por playlist)
 - [x] **Interface visual**: app web local, instalável como app (PWA) no Windows, macOS e Linux, que abre com um único comando
 - [x] Progresso por faixa em tempo real, pausar, continuar e cancelar pela interface
-- [x] Credenciais e login do Spotify pela interface
 - [x] Pasta das músicas pela interface, biblioteca com todas as músicas e listas `.m3u8` por playlist
 - [ ] Formato e downloads em paralelo editáveis pela interface
 - [ ] Interface pelo Docker Compose (hoje a imagem roda a linha de comando)

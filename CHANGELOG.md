@@ -8,19 +8,18 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 ### Adicionado
 
 - Linha de comando `trackport` para baixar playlists, álbuns e faixas do Spotify, Deezer e YouTube Music em MP3, com tags ID3 e capa.
-- Spotify sem credenciais (página embed pública) ou pela Web API oficial, com login PKCE para playlists privadas e Músicas Curtidas.
+- Spotify pela página pública, sem credenciais nem login: playlists, álbuns e faixas, até 100 músicas por playlist.
 - Capa por faixa nas playlists do Spotify lidas pela embed (oEmbed, 640 px) e capa quadrada do álbum para faixas vindas do YouTube.
 - Node.js e Bun aceitos como runtime JS do yt-dlp, além do Deno.
 - Imagem Docker e `compose.yaml`.
 - Interface visual: `trackport` sem link sobe um servidor local em `127.0.0.1:8765` e abre o navegador. Importa o link, mostra o progresso de cada faixa em tempo real e permite pausar, continuar, cancelar e abrir a pasta. Tema claro e escuro, layout para celular e instalação como app (PWA).
 - Vidro líquido nos painéis da interface, com a lente do liquidGL (MIT): o miolo amplia o fundo, a borda refrata com separação de cores (no estilo da demo chromatic-aberration), o vidro é limpo, sem fosco, e painéis dentro de painéis (campo de link, cartão do menu, item ativo) refratam o vidro de fora. Perto do ponteiro, o vidro escorrega alguns pixels com o movimento e volta devagar (desligado com movimento reduzido). Desenhado no mesmo shader do fundo (WebGPU, com versão em WebGL). `?render=webgl` ou `?render=css` na URL força um modo.
-- Configuração da API do Spotify pela interface: passo a passo, Client ID e Client Secret conferidos com o Spotify antes de salvar e botão para entrar com a conta (Curtidas e playlists privadas). As credenciais ficam num arquivo do usuário e valem também na linha de comando.
 - Capas das faixas do Spotify aparecem na interface logo que a lista é lida, não só depois do download.
 - Biblioteca: as músicas ficam por padrão na pasta Músicas do sistema, em `TrackPort/` (Windows, macOS e Linux), com `Todas as músicas/` guardando cada faixa uma vez e uma pasta por playlist com links físicos para ela (cópia se o link não for possível) e uma lista `.m3u8` na ordem da playlist. Faixas repetidas entre playlists não são baixadas de novo, e pastas de playlist antigas entram em "Todas as músicas" sozinhas.
 - Tela Biblioteca na interface: todas as músicas e cada playlist, com capa, busca e botão para abrir a pasta.
 - Player rápido na Biblioteca: clique numa música (ou em Tocar) e ela toca do próprio computador, com fila na ordem da lista, barra de progresso, volume, espaço para pausar e controles do sistema (teclas de mídia, central de mídia do Windows, tela bloqueada do celular).
 - Atualizar playlist: em Biblioteca (ou colando o link de novo), o TrackPort compara a playlist na origem com a pasta e mostra quantas entraram, quantas falharam da outra vez e quantas saíram, e pergunta se tira essas da pasta da playlist (continuam em "Todas as músicas"). As faixas não encontradas aparecem na playlist com o botão Tentar de novo. O link de origem e as falhas ficam num `.trackport.json` na pasta da playlist.
-- Favoritas sem link: em Início, botões para Curtidas do Spotify (API com login), favoritas do Deezer (pelo link do perfil público, sem login) e curtidas do YouTube Music. Essa última usa a sessão do navegador escolhido em Configurações (ou `--youtube-cookies`), só para listar as faixas, desligada por padrão e nunca com a interface exposta à rede.
+- Favoritas sem link: em Início, botões para Curtidas do Spotify (privadas: o botão só explica), favoritas do Deezer (pelo link do perfil público, sem login) e curtidas do YouTube Music. Essa última usa a sessão do navegador escolhido em Configurações (ou `--youtube-cookies`), só para listar as faixas, desligada por padrão e nunca com a interface exposta à rede.
 - App para Windows: instalador que traz o ffmpeg, o runtime JavaScript do yt-dlp e a interface, sem precisar de Python nem Node. Abre numa janela própria (Edge WebView2); fechar a janela encerra o TrackPort e, com download em andamento, pergunta antes. Montado e publicado nas releases pelo GitHub Actions. `trackport --app` abre a mesma janela pela linha de comando.
 - Player completo: aleatório, repetir, fila editável (arrastar, tirar, tocar a seguir, adicionar), continuar de onde parou, atalhos de teclado, timer para dormir, favoritas, recentes e mais tocadas, playlists na barra lateral e tocar direto dos Downloads.
 - Tela Tocando agora com um CD holográfico em shader (vgpu): capa impressa girando, inclinação pelo ponteiro, difração de arco-íris que segue a luz e o lado de dados ao clicar, com a posição do "laser" na música. Na troca de música o disco dá uma volta e troca a impressão de costas. Sem WebGPU, um CD em CSS.
@@ -39,6 +38,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Alterado
 
+- A API do Spotify foi removida, junto com as credenciais, o login e a configuração na interface. Os links públicos continuam funcionando (até 100 músicas por playlist). Playlists privadas precisam ficar públicas até o download terminar, e as Músicas Curtidas, que são privadas, não são mais lidas. Na primeira vez que esta versão abre, ela apaga `spotify_app.json` e `spotify_token.json` da pasta de dados (`~/.cache/trackport` ou `TRACKPORT_CACHE`); as playlists que você já baixou continuam na Biblioteca. Saíram também as opções `--spotify-api`, `--no-spotify-api`, `--spotify-login` e `--no-browser`, as variáveis `SPOTIFY_*` e a porta 8888 do Docker.
 - A pasta padrão deixou de ser `./Downloads` e passou a ser `Músicas/TrackPort`.
 - Vários artistas ficam separados por ", " na tag de artista (antes, "/").
 - Logo nova: um pendrive com o play e o plugue de fone. É preta no repositório, nos ícones e no tema escuro, e amarela no tema claro. Nos tamanhos pequenos, o desenho é mais simples.
@@ -51,8 +51,6 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - "O TrackPort prefere pular a baixar a música errada" não era bem verdade: ele podia baixar um resultado parecido com outro canal, outra versão ou palavras a mais. Agora só baixa o que é certo e espera a sua escolha nos casos de dúvida (nenhuma comparação é perfeita).
 - A conversão para MP3 comprime o áudio de novo, com uma pequena perda que costuma ser difícil de notar; a documentação já não diz que o MP3 "preserva tudo" da fonte, e o TrackPort segue sem anunciar "320 kbps".
-- Quando a API do Spotify recusa uma leitura, a mensagem diz o motivo (app bloqueado porque a conta dona não tem Premium, sessão expirada, sem acesso à lista) em vez de só `SpotifyError`, e nunca mostra o conteúdo da resposta do Spotify.
-- Com credenciais do Spotify salvas, o que é público volta a funcionar quando a API recusa a lista: o TrackPort tenta a página pública.
 - Escolha da faixa não aceita mais um resultado em que nem o artista nem o título batem (antes podia baixar outra música com duração parecida); comparação ignora acentos e pontuação.
 - A mesma música não é mais baixada duas vezes ao mesmo tempo (dois downloads, ou a mesma faixa repetida numa lista): um baixa e os outros esperam e usam o arquivo pronto. Quem espera ainda pode pausar e cancelar, e, se o primeiro falhar ou for cancelado, o próximo tenta.
 - O MP3 só aparece com o nome final quando está pronto (áudio, tags e volume): o download trabalha numa pasta temporária `.trackport-tmp-*` e nunca sobrescreve um arquivo que já exista. Cancelar ou falhar um download não afeta outro, e as sobras de downloads interrompidos há mais de 24 h são apagadas.

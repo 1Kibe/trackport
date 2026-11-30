@@ -7,8 +7,10 @@ como as favoritas; trocar a pasta de músicas troca as pendências). A mesma mú
 
 Travas, nesta ordem (quem segura uma nunca pede uma anterior):
   1. `songlock` da música (dentro de `library.fetch`), solta antes de mexer em playlists e pendências;
+     a troca de áudio (`swap.py`) a segura, pelo nome base e pelo nome do arquivo, do download até o fim;
   2. `library.playlist_lock` da pasta da playlist, só para ler, mudar e gravar o `.m3u8` e o
-     `.trackport.json` (nunca durante um download);
+     `.trackport.json` (nunca durante um download); a troca de áudio pede as das playlists que têm a
+     música, em ordem de nome, só enquanto acha as cópias e troca os nomes;
   3. `_store_lock`, só por uma leitura ou gravação do arquivo de pendências;
   4. `ReviewQueue._cv` e `_emit_lock`, só para mexer nas listas em memória e nos avisos.
 

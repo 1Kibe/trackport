@@ -33,7 +33,8 @@ ALL_SONGS = "Todas as músicas"
 
 # Uma trava (reentrante) por pasta de playlist para tudo que lê, muda e grava o `.m3u8` e o
 # `.trackport.json` dela. Nunca é segurada durante um download. Ordem das travas do projeto:
-#   songlock (por música, só dentro de fetch) -> playlist_lock -> review._store_lock -> review._cv.
+#   songlock (por música: dentro de fetch e durante toda a troca de áudio, em swap.py) -> playlist_lock
+#   (a troca de áudio pede várias, sempre em ordem de nome) -> review._store_lock -> review._cv.
 # A trava da playlist nunca é pedida por quem já segura a do arquivo de pendências.
 _plock_guard = threading.Lock()
 _plocks: dict[str, list] = {}  # chave da pasta -> [trava, quantos a usam ou esperam]

@@ -313,3 +313,13 @@ def test_origin_tags_after_a_swap_still_have_the_music_origin(s):
     body = s.client.get(f"/api/library/song/{s.sid}").json()
     assert body["origin"]["service"] == "spotify" and body["audio"]["chosen"] is True
     assert origin.read_audio(ID3(s.lib / NAME))["video_id"] == VID
+
+
+def test_startup_restores_an_original_that_went_missing_after_an_interrupted_swap(s):
+    s.post(s.url("/choose"), video_id=VID)
+    assert s.manager.review.wait_idle(5)
+    [backup] = list(s.root.glob(f"{swap.BACKUP_PREFIX}*"))
+    (s.lib / NAME).unlink()
+    with TestClient(web.create_app(s.manager, allowed_hosts=["testserver"], static_dir=None)):
+        pass  # abrir o servidor roda a recuperação
+    assert (s.lib / NAME).read_bytes() == s.original and (backup / NAME).exists()

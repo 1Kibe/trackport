@@ -289,6 +289,10 @@ def create_app(
     def get_settings(request: Request) -> dict:
         return settings(session=from_here(request))
 
+    def sync_library(path: Path) -> None:
+        swap.recover(path)  # só devolve o que sumiu depois de uma troca de áudio interrompida
+        library.sync(path)
+
     @app.put("/api/settings/output-dir")
     def set_output_dir(body: OutputDirIn, request: Request) -> dict:
         require_local(request)
@@ -304,7 +308,7 @@ def create_app(
             raise HTTPException(400, str(e)) from None
         manager.out_root = path
         folders.save(path if body.path else None)
-        threading.Thread(target=library.sync, args=(path,), name="library-sync", daemon=True).start()
+        threading.Thread(target=sync_library, args=(path,), name="library-sync", daemon=True).start()
         manager.publish("settings", settings(session=False))  # vai para todos os conectados
         return settings()
 

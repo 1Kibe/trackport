@@ -30,6 +30,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Mini player por cima das outras janelas, no app do Windows e no Chrome/Edge (Picture-in-Picture).
 - Som: volume igualado (ReplayGain medido pelo ffmpeg), transição sem pausa ou crossfade, equalizador e fundo que reage ao grave.
 - Pasta das músicas configurável em Configurações, com o seletor de pastas do sistema; `-o` na linha de comando continua valendo para aquela execução.
+- Escolha do áudio com conferência: o TrackPort compara título, artista, canal e duração de cada resultado. Só baixa sozinho o que é certo; quando há dúvida, a música fica **Para conferir** (sem baixar nem entrar na biblioteca) e as outras seguem. Até 5 opções (até 10 com "Mostrar mais"), busca à mão, link de vídeo ou decidir depois; a escolha é lembrada. Uma busca que falha por inteiro faz a faixa falhar em vez de ser dada como não encontrada.
+- Trocar o áudio de uma música já baixada, com opções, busca e link. O áudio novo é preparado antes de mexer em qualquer arquivo; o antigo vai para uma pasta de segurança `.trackport-old-…` e, se algo falhar, tudo volta. Só troca as cópias que são o mesmo arquivo; nome igual com conteúdo diferente e links simbólicos ficam como estão. Título, capa, letra, `.lrc`, nome, favoritas, histórico e posição na playlist não mudam. A pasta de segurança não é apagada pelo programa (ainda não há envio para a Lixeira); se o programa parar no meio, o original que sumir de "Todas as músicas" volta na abertura.
+- Músicas já baixadas com a duração diferente da origem (mais de 3 s) aparecem na conferência da playlist; dá para conferir ou dizer que está certa (o aviso só volta se o áudio do arquivo mudar). Nunca troca sozinho.
+- Origem gravada em cada MP3: de qual serviço (Spotify, Deezer ou YouTube) e qual código a música veio, e, do áudio baixado, o vídeo, o título, o canal, a duração, se o canal é o do artista e se a escolha foi sua. Detalhes da música pela API (`/api/library/song/{id}`) e resumo do áudio nas músicas concluídas dos downloads. Músicas baixadas antes não têm esse registro e aparecem como "Não registrada". O link colado nunca é guardado.
 
 ### Alterado
 
@@ -42,6 +46,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Corrigido
 
+- "O TrackPort prefere pular a baixar a música errada" não era bem verdade: ele podia baixar um resultado parecido com outro canal, outra versão ou palavras a mais. Agora só baixa o que é certo e espera a sua escolha nos casos de dúvida (nenhuma comparação é perfeita).
+- A conversão para MP3 comprime o áudio de novo, com uma pequena perda que costuma ser difícil de notar; a documentação já não diz que o MP3 "preserva tudo" da fonte, e o TrackPort segue sem anunciar "320 kbps".
 - Quando a API do Spotify recusa uma leitura, a mensagem diz o motivo (app bloqueado porque a conta dona não tem Premium, sessão expirada, sem acesso à lista) em vez de só `SpotifyError`, e nunca mostra o conteúdo da resposta do Spotify.
 - Com credenciais do Spotify salvas, o que é público volta a funcionar quando a API recusa a lista: o TrackPort tenta a página pública.
 - Escolha da faixa não aceita mais um resultado em que nem o artista nem o título batem (antes podia baixar outra música com duração parecida); comparação ignora acentos e pontuação.

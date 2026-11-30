@@ -435,6 +435,7 @@ def test_item_view_has_the_documented_fields(env):
     pid = env.pend(track("Faixa", "Art", 100, spotify_id="sp", cover_url="https://c"))
     [item] = env.queue.items()
     assert set(item) == {
+        "type",
         "id",
         "title",
         "artist",
@@ -645,7 +646,7 @@ def test_progress_is_a_light_event_without_options(env):
     env.queue.choose(pid, "aaaaaaaaaaa")
     assert wait(lambda: any(e == "review_progress" for e, _ in env.events))
     light = [d for e, d in env.events if e == "review_progress"]
-    assert all(set(d) == {"id", "state", "progress", "error"} for d in light)
+    assert all(set(d) == {"type", "id", "state", "progress", "error"} for d in light)
     assert light[0]["id"] == pid and light[0]["state"] == "downloading" and light[0]["progress"] == 0.5
     full = [d for e, d in env.events if e == "review"]
     env.gate.set()

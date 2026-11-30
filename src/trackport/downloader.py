@@ -163,6 +163,12 @@ def audio_info(t: Track, found: matcher.Candidate, info: dict | None = None) -> 
     )
 
 
+def fetch_audio(t: Track, vid: str, work: Path, bitrate: str, notify, cancelled) -> tuple[Path | None, dict]:
+    """Baixa e converte o vídeo `vid` para MP3 dentro de `work` (a troca de áudio usa isto). Devolve o MP3,
+    ou None se não saiu, e o que o yt-dlp contou do vídeo."""
+    return _convert(t, vid, work, bitrate, notify, cancelled)
+
+
 def _convert(t, vid, work: Path, bitrate: str, notify, cancelled) -> tuple[Path | None, dict]:
     """Baixa o vídeo e converte para MP3 dentro de `work`. Devolve o MP3 (ou None se não saiu) e o que o
     yt-dlp contou do vídeo (título, canal, duração)."""

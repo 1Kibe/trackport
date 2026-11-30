@@ -32,7 +32,7 @@ from collections.abc import Callable
 from dataclasses import asdict, fields, replace
 from pathlib import Path
 
-from trackport import downloader, library, matcher, origin
+from trackport import downloader, library, matcher, origin, swap
 from trackport.models import Track
 
 FILE = ".trackport-review.json"
@@ -41,7 +41,9 @@ MAX_CHOICES = 20000
 MAX_ROUNDS = 20  # voltas ao pôr a música nas playlists que entraram durante o trabalho
 EMIT_GAP = 0.5  # segundos entre dois avisos de mudança na lista (o progresso não inunda a interface)
 
-PENDING, QUEUED, DOWNLOADING, ERROR = "pending", "queued", "downloading", "error"
+PENDING, QUEUED, DOWNLOADING, ERROR, DONE = "pending", "queued", "downloading", "error", "done"
+SWAP = "swap:"  # prefixo da chave de uma troca de áudio na fila (o id de uma pendência nunca o tem)
+MAX_FINISHED_SWAPS = 20  # resultados de troca que ficam na lista até a pessoa tirar
 
 MSG_FAILED = "Não consegui baixar essa música. Tente de novo."
 MSG_ERROR = "Algo deu errado ao baixar. Tente de novo."
@@ -295,9 +297,13 @@ class ReviewQueue:
         publish: Callable[[str, dict], None],
         on_resolved: Callable[[Path, str, str], None] | None = None,
         on_discarded: Callable[[Path, str], None] | None = None,
+        fetch_audio: Callable[..., tuple[Path | None, dict]] | None = None,
     ) -> None:
         self._root, self._bitrate, self._download, self._publish = root, bitrate, download, publish
         self._on_resolved, self._on_discarded = on_resolved, on_discarded
+        self._fetch_audio = fetch_audio or downloader.fetch_audio
+        # trocas de áudio (só em memória): id da música -> item. Entram na mesma fila das escolhas
+        self._swaps: dict[str, dict] = {}
         self._last_progress = 0.0
         self._cv = threading.Condition()
         self._waiting: deque[tuple[Path, str, str]] = deque()
@@ -320,7 +326,16 @@ class ReviewQueue:
         root = Path(self._root())
         with self._cv:
             queued, current, progress = dict(self._queued), self._current, self._progress
-        return [self._view(e, queued, current, progress, root) for e in entries(root)]
+            swaps = [self._swap_view(s) for s in self._swaps.values() if s["_root"] == root]
+        return [*(self._view(e, queued, current, progress, root) for e in entries(root)), *swaps]
+
+    @staticmethod
+    def _swap_view(s: dict) -> dict:
+        return {k: (list(v) if isinstance(v, list) else v) for k, v in s.items() if not k.startswith("_")}
+
+    def has_swap(self, song_id: str) -> bool:
+        with self._cv:
+            return song_id in self._swaps and self._swaps[song_id]["_root"] == Path(self._root())
 
     @staticmethod
     def _view(entry: dict, queued: dict, current, progress: float, root: Path) -> dict:
@@ -348,6 +363,7 @@ class ReviewQueue:
             if isinstance(o, dict)
         ]
         return {
+            "type": "review",
             "id": entry["id"],
             "title": t.get("title", ""),
             "artist": ", ".join(t.get("artists") or []),
@@ -399,9 +415,56 @@ class ReviewQueue:
         self.notify()
         return "queued"
 
-    def discard(self, pid: str) -> bool:
-        """Tira a pendência sem baixar. Conflict se está baixando agora; False se não existe."""
+    def choose_swap(self, song_id: str, name: str, track: Track, video_id: str) -> str:
+        """Põe a troca de áudio da música na fila: "queued", ou "already" se a mesma troca já está em
+        andamento. Conflict com outra troca em andamento para a mesma música."""
         root = Path(self._root())
+        key = (root, SWAP + song_id)
+        with self._cv:
+            if self._closing:
+                raise Conflict("o TrackPort está fechando")
+            if key in self._queued:
+                if self._queued[key] == video_id:
+                    return "already"
+                raise Conflict("já existe outra troca em andamento")
+            self._queued[key] = video_id
+            self._swaps.pop(song_id, None)  # o resultado de uma troca anterior sai da lista
+            self._swaps[song_id] = {
+                "type": "swap",
+                "id": song_id,
+                "title": track.title,
+                "artist": track.artist,
+                "album": track.album,
+                "duration": track.duration,
+                "cover_url": "",
+                "origin": _origin(asdict(track)),
+                "playlists": [],
+                "options": [],
+                "state": QUEUED,
+                "progress": 0.0,
+                "error": "",
+                "code": "",
+                "kept": [],
+                "backup_kept": False,
+                "message": "",
+                "_root": root,
+                "_file": name,
+                "_track": track,
+            }
+            self._waiting.append((root, SWAP + song_id, video_id))
+            if self._worker is None:
+                self._worker = threading.Thread(target=self._run, name="review-queue", daemon=True)
+                self._worker.start()
+            self._cv.notify_all()
+        self.notify()
+        return "queued"
+
+    def discard(self, pid: str) -> bool:
+        """Tira a pendência sem baixar. Conflict se está baixando agora; False se não existe. Para o id
+        de uma troca de áudio: tira da fila (ou da lista, se já terminou)."""
+        root = Path(self._root())
+        if pid in self._swaps and self._swaps[pid]["_root"] == root:
+            return self._discard_swap(root, pid)
         key = (root, pid)
         with self._cv:
             if self._current == key:
@@ -414,6 +477,20 @@ class ReviewQueue:
         if removed:
             if self._on_discarded:
                 self._on_discarded(root, pid)
+            self.notify()
+        return removed
+
+    def _discard_swap(self, root: Path, song_id: str) -> bool:
+        key = (root, SWAP + song_id)
+        with self._cv:
+            if self._current == key:
+                raise Conflict("a troca está sendo feita agora")
+            if key in self._queued:
+                self._waiting = deque(w for w in self._waiting if (w[0], w[1]) != key)
+                del self._queued[key]
+            removed = self._swaps.pop(song_id, None) is not None
+            self._cv.notify_all()
+        if removed:
             self.notify()
         return removed
 
@@ -446,17 +523,85 @@ class ReviewQueue:
                 self._current, self._progress = (root, pid), 0.0
             self.notify()
             try:
-                self._resolve(root, pid, video_id)
+                if pid.startswith(SWAP):
+                    self._run_swap(root, pid.removeprefix(SWAP), video_id)
+                else:
+                    self._resolve(root, pid, video_id)
             except downloader.Cancelled:
                 pass  # fechando: a pendência continua como estava
             except Exception:  # noqa: BLE001 — a pessoa vê a mensagem curta, nunca o erro interno
-                self._quiet_error(root, pid, MSG_ERROR)
+                if pid.startswith(SWAP):
+                    self._swap_update(pid.removeprefix(SWAP), state=ERROR, error=MSG_ERROR, code="failed")
+                else:
+                    self._quiet_error(root, pid, MSG_ERROR)
             finally:
                 with self._cv:
                     self._current = None
                     self._queued.pop((root, pid), None)
                     self._cv.notify_all()
                 self.notify()
+
+    def _swap_update(self, song_id: str, **changes) -> None:
+        with self._cv:
+            if song_id in self._swaps:
+                self._swaps[song_id].update(changes)
+
+    def _run_swap(self, root: Path, song_id: str, video_id: str) -> None:
+        """Troca o áudio de uma música da biblioteca (ver swap.py). O resultado fica na lista até a pessoa
+        tirar. Fechando o servidor, a troca em andamento para sem mudar nada e sai da lista."""
+        with self._cv:
+            item = self._swaps.get(song_id)
+            if item is None:
+                return
+            name, track = item["_file"], item["_track"]
+            item["state"], item["progress"] = DOWNLOADING, 0.0
+
+        def on_progress(stage: str, fraction: float | None = None, speed: float | None = None) -> None:
+            if stage == downloader.DOWNLOADING and fraction is not None:
+                self._progress = fraction
+                self._swap_update(song_id, progress=fraction)
+                self.notify_progress()
+
+        try:
+            result = swap.run(
+                root,
+                name,
+                video_id,
+                self._fetch_audio,
+                self._bitrate(),
+                on_progress=on_progress,
+                should_cancel=lambda: self._closing,
+            )
+        except swap.SwapError as e:
+            self._swap_update(
+                song_id, state=ERROR, error=e.message, code=e.code, backup_kept=e.backup_kept, progress=0.0
+            )
+            return
+        except downloader.Cancelled:
+            with self._cv:
+                self._swaps.pop(song_id, None)
+            raise
+        with contextlib.suppress(StoreError):
+            set_choice(root, track, video_id)
+        self._swap_update(
+            song_id,
+            state=DONE,
+            progress=1.0,
+            error="",
+            code="",
+            kept=result.kept,
+            playlists=result.playlists,
+            backup_kept=result.backup_kept,
+            message=result.message,
+        )
+        self._trim_swaps()
+
+    def _trim_swaps(self) -> None:
+        """Só os últimos resultados ficam na lista (as trocas na fila ou em andamento nunca saem)."""
+        with self._cv:
+            finished = [k for k, s in self._swaps.items() if s["state"] in (DONE, ERROR)]
+            for k in finished[: max(0, len(finished) - MAX_FINISHED_SWAPS)]:
+                del self._swaps[k]
 
     def _resolve(self, root: Path, pid: str, video_id: str) -> None:
         entry = get(root, pid)
@@ -541,10 +686,17 @@ class ReviewQueue:
         with self._cv:
             current, progress = self._current, self._progress
         if current is not None:
+            swapping = current[1].startswith(SWAP)
             with contextlib.suppress(Exception):
                 self._publish(
                     "review_progress",
-                    {"id": current[1], "state": DOWNLOADING, "progress": progress, "error": ""},
+                    {
+                        "type": "swap" if swapping else "review",
+                        "id": current[1].removeprefix(SWAP),
+                        "state": DOWNLOADING,
+                        "progress": progress,
+                        "error": "",
+                    },
                 )
 
     def notify(self) -> None:

@@ -70,6 +70,7 @@ def test_list_has_the_documented_shape(s):
     assert r.status_code == 200
     [item] = r.json()["items"]
     assert item == {
+        "type": "review",
         "id": s.pid,
         "title": "Faixa",
         "artist": "Art",

@@ -19,7 +19,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from trackport import downloader, library, matcher, naming, origin, review, songlock
+from trackport import downloader, library, matcher, naming, origin, review, songlock, swap
 from trackport.models import Collection, Track
 from trackport.sources import resolve, spotify
 
@@ -183,6 +183,7 @@ class JobManager:
         resolver: Callable[..., Collection] = resolve,
         download: Callable[..., tuple[str, str]] = downloader.download,
         cover: Callable[[str], str] = spotify.cover,
+        fetch_audio: Callable[..., tuple[Path | None, dict]] = downloader.fetch_audio,
     ) -> None:
         self.out_root = Path(out_root)
         self.bitrate = bitrate
@@ -204,6 +205,7 @@ class JobManager:
             self.publish,
             on_resolved=self._review_resolved,
             on_discarded=self._review_discarded,
+            fetch_audio=fetch_audio,
         )
         self._jobs: dict[str, Job] = {}
         self._controls: dict[str, _Control] = {}
@@ -290,6 +292,11 @@ class JobManager:
     def close(self) -> None:
         """Para a fila de escolhas de forma limpa (as pendências continuam guardadas)."""
         self.review.close()
+
+    def recover(self) -> list[str]:
+        """Na abertura: restaura o original que sumiu de "Todas as músicas" depois de uma troca de áudio
+        interrompida (só o que sumiu; nunca sobrescreve nem apaga uma pasta de segurança)."""
+        return swap.recover(self.out_root)
 
     def publish(self, event: str, data: dict) -> None:
         """Publica um evento que não é de download (ex.: mudou a configuração do Spotify)."""

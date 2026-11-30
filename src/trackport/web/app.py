@@ -21,7 +21,7 @@ import shutil
 import subprocess
 import threading
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -32,7 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from trackport import __version__, library, loudness, matcher, origin, review, userdata, ytdlp
+from trackport import __version__, library, loudness, matcher, origin, review, swap, userdata, ytdlp
 from trackport import folders as fold
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
@@ -197,6 +197,7 @@ def create_app(
 ) -> FastAPI:
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI):
+        await asyncio.to_thread(manager.recover)  # troca de áudio que parou no meio: volta o que sumiu
         yield
         await asyncio.to_thread(manager.close)  # a fila de escolhas para de forma limpa
 
@@ -253,6 +254,9 @@ def create_app(
 
     index = library.LibraryIndex()
     picking = threading.Lock()
+    # duração da origem lida pelo servidor na conferência da playlist (id da música -> segundos): é ela, e
+    # nunca um valor do cliente, que vai para as opções de troca das músicas já baixadas
+    durations: dict[str, int] = {}
 
     def settings(session: bool = True) -> dict:
         """session=False: como um pedido de fora vê (sem as sessões do Spotify e do YouTube)."""
@@ -725,6 +729,12 @@ def create_app(
 
     @app.delete("/api/review/{pid}", status_code=204)
     def review_discard(pid: str):
+        if re.fullmatch(r"[0-9a-f]{16}", pid) and manager.review.has_swap(pid):  # troca de áudio
+            try:
+                manager.review.discard(pid)
+            except review.Conflict as e:
+                return coded(409, "conflict", str(e))
+            return Response(status_code=204)
         if pending_track(pid) is None:
             return coded(404, "not_found", "música não encontrada")
         try:
@@ -738,6 +748,9 @@ def create_app(
         track = pending_track(pid)
         if track is None:
             return coded(404, "not_found", "música não encontrada")
+        return lookup_track(track, lookup)
+
+    def lookup_track(track, lookup):
         if not manual.acquire(blocking=False):
             return coded(429, "busy", "muitas buscas ao mesmo tempo; tente de novo", {"Retry-After": "2"})
         try:
@@ -761,6 +774,100 @@ def create_app(
     @app.post("/api/review/{pid}/link")
     def review_link(pid: str, body: ReviewLinkIn):
         return manual_lookup(pid, lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
+
+    # ───────────── trocar o áudio de uma música da biblioteca ─────────────
+
+    def swap_target(song_id: str):
+        """(caminho, faixa pelas tags) de uma música de "Todas as músicas" pelo id listado (nunca por
+        caminho do pedido); ou a resposta de erro. A duração da origem vem do servidor, nunca do cliente."""
+        try:
+            path = known_song(song_id)
+        except HTTPException:
+            return coded(404, "not_found", "música não encontrada")
+        lib = library.all_songs_dir(Path(manager.out_root))
+        try:
+            in_library = path.parent.resolve() == lib.resolve()
+        except OSError:
+            in_library = False
+        if not in_library or path.suffix.lower() != ".mp3":
+            return coded(409, "not_in_library", "essa música não está em Todas as músicas")
+        track = swap.track_from_file(path)
+        return path, replace(track, duration=durations.get(song_id) or track.duration)
+
+    @app.get("/api/library/song/{song_id}/audio")
+    def song_audio(song_id: str):
+        """A música (pelas tags), o áudio de hoje e as opções de troca. Não baixa nada."""
+        got = swap_target(song_id)
+        if isinstance(got, JSONResponse):
+            return got
+        path, track = got
+        song = index.song(song_id)
+        current = origin.read(path)[1]
+
+        def options(t):
+            found = matcher.find(replace(t, video_id="", audio_id=""))  # busca de verdade, sem vídeo fixo
+            return {
+                "options": [
+                    {**asdict(c), "current": bool(current) and c.video_id == current["video_id"]}
+                    for c in found.options
+                ]
+            }
+
+        out = lookup_track(track, options)
+        if isinstance(out, JSONResponse):
+            return out
+        return {
+            "song": {
+                "id": song_id,
+                "title": track.title,
+                "artist": track.artist,
+                "album": track.album,
+                "duration": song.duration if song else 0,
+                "source_duration": track.duration,
+            },
+            "current": current,
+            **out,
+        }
+
+    @app.post("/api/library/song/{song_id}/audio/search")
+    def song_audio_search(song_id: str, body: ManualSearchIn):
+        got = swap_target(song_id)
+        if isinstance(got, JSONResponse):
+            return got
+        query = body.query.strip()
+        if not query:
+            return coded(400, "invalid_query", "digite o que buscar")
+        return lookup_track(
+            got[1],
+            lambda t: {"candidates": [asdict(c) for c in matcher.search(query, replace(t, video_id=""))]},
+        )
+
+    @app.post("/api/library/song/{song_id}/audio/link")
+    def song_audio_link(song_id: str, body: ReviewLinkIn):
+        got = swap_target(song_id)
+        if isinstance(got, JSONResponse):
+            return got
+        return lookup_track(got[1], lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
+
+    @app.post("/api/library/song/{song_id}/audio/choose", status_code=202)
+    def song_audio_choose(song_id: str, body: ChooseIn):
+        got = swap_target(song_id)
+        if isinstance(got, JSONResponse):
+            return got
+        path, track = got
+        if not re.fullmatch(r"[A-Za-z0-9_-]{11}", body.video_id):
+            return coded(400, "invalid_video_id", "vídeo inválido")
+        current = origin.read(path)[1]
+        if current and current["video_id"] == body.video_id:
+            return coded(409, "same_audio", "essa música já usa esse áudio")
+        try:
+            result = manager.review.choose_swap(song_id, path.name, track, body.video_id)
+        except review.Conflict as e:
+            return coded(409, "conflict", str(e))
+        state = next(
+            (i["state"] for i in manager.review.items() if i["id"] == song_id and i["type"] == "swap"), result
+        )
+        return {"id": song_id, "state": state}
 
     @app.get("/api/events")
     async def events(request: Request) -> StreamingResponse:

@@ -2,9 +2,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ApiError, api } from "../api";
-import { plural } from "../format";
+import { clock, plural } from "../format";
+import { useReview } from "../review/context";
+import { matchPending, noticeHeadline } from "../review/logic";
 import type { Job, PlaylistCheck } from "../types";
+import { apiMessage } from "./AudioOptions";
 import { Icon } from "./Icon";
+import { hasAudioDialog } from "./useDialog";
 
 const SHOW = 6; // faixas listadas em cada grupo antes do "e mais N"
 
@@ -40,17 +44,49 @@ interface DialogProps {
 /** Confirmação ao atualizar uma playlist que mudou na origem: novas, que falharam antes e removidas. */
 function UpdateDialog({ check, busy, error, onCancel, onConfirm }: DialogProps) {
   const first = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const rev = useReview();
+  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
+  const [confirming, setConfirming] = useState("");
+  const [confirmError, setConfirmError] = useState("");
   useEffect(() => {
     if (!check) return;
     first.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    // com a janela de escolha de áudio aberta por cima, o Esc é dela
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !hasAudioDialog() && onCancel();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [check, onCancel]);
+  useEffect(() => {
+    setDismissed(new Set());
+    setConfirmError("");
+  }, [check]);
 
   const download = check ? check.added.length + check.retry.length : 0;
   const removed = check?.removed.length ?? 0;
-  const unchanged = !!check && download === 0 && removed === 0;
+  const pending = check?.review ?? [];
+  const suspects = (check?.suspects ?? []).filter((s) => !dismissed.has(s.song_id));
+  const attention = pending.length > 0 || suspects.length > 0;
+  const unchanged = !!check && download === 0 && removed === 0 && !attention;
+  const onlyAttention = !!check && download === 0 && removed === 0 && attention;
+  const pendingIds = (() => {
+    const mine = matchPending(rev.items, pending).map((i) => i.id);
+    return mine.length ? mine : rev.waiting.map((i) => i.id);
+  })();
+
+  const confirmRight = async (id: string) => {
+    setConfirming(id);
+    setConfirmError("");
+    try {
+      await api.confirmAudio(id);
+      setDismissed((d) => new Set(d).add(id));
+      requestAnimationFrame(() => box.current?.focus()); // o botão clicado saiu da tela
+    } catch (e) {
+      setConfirmError(apiMessage(e));
+    } finally {
+      setConfirming("");
+    }
+  };
 
   // no body, fora dos painéis: um ancestral com transform ou backdrop-filter prenderia o "fixed"
   return createPortal(
@@ -65,6 +101,8 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm }: DialogProps) 
           onClick={(e) => e.target === e.currentTarget && onCancel()}
         >
           <motion.div
+            ref={box}
+            tabIndex={-1}
             className="modal glass"
             role="dialog"
             aria-modal="true"
@@ -75,11 +113,15 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm }: DialogProps) 
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           >
             <span className="eyebrow">Playlist</span>
-            <h2 id="update-title">{unchanged ? `${check.name} já está atualizada` : `${check.name} mudou`}</h2>
+            <h2 id="update-title">
+              {unchanged ? `${check.name} já está atualizada` : onlyAttention ? `${check.name}: nada novo para baixar` : `${check.name} mudou`}
+            </h2>
             <p className="muted small">
               {unchanged
                 ? `As ${plural(check.kept, "faixa", "faixas")} da origem já estão na pasta.`
-                : `${plural(check.kept, "faixa continua igual", "faixas continuam iguais")}.`}
+                : onlyAttention
+                  ? "Nenhuma música nova na origem, mas há o que conferir."
+                  : `${plural(check.kept, "faixa continua igual", "faixas continuam iguais")}.`}
             </p>
 
             {check.added.length > 0 && (
@@ -110,6 +152,67 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm }: DialogProps) 
                 </p>
               </section>
             )}
+            {pending.length > 0 && (
+              <section className="update-group">
+                <strong className="tone-warn small">
+                  <Icon name="headphones" size={14} /> {noticeHeadline(pending.length)}
+                </strong>
+                <List items={pending.map(label)} />
+                <div>
+                  <button type="button" className="btn-ghost small-btn" onClick={(e) => rev.openReview(pendingIds, e.currentTarget)}>
+                    Conferir
+                  </button>
+                </div>
+              </section>
+            )}
+            {suspects.length > 0 && (
+              <section className="update-group">
+                <strong className="tone-warn small">
+                  <Icon name="alert" size={14} /> {plural(suspects.length, "música com duração diferente da origem", "músicas com duração diferente da origem")}
+                </strong>
+                <p className="faint small">
+                  Uma duração diferente pode indicar que o áudio é outro, mas não prova isso. Nada é trocado sozinho: confira, e troque o áudio só se
+                  quiser.
+                </p>
+                <ul className="suspect-list">
+                  {suspects.map((s) => {
+                    const swap = rev.swapOf(s.song_id);
+                    return (
+                      <li key={s.song_id} className="suspect">
+                        <span className="suspect-text">
+                          <strong className="small">{label(s)}</strong>
+                          <span className="small muted">
+                            Na origem: {clock(s.source_duration)} · No arquivo: {clock(s.file_duration)}
+                          </span>
+                          {swap && (
+                            <span className="small tone-accent">
+                              {swap.state === "done" ? "Áudio trocado" : swap.state === "error" ? "A troca não deu certo" : "Trocando o áudio…"}
+                            </span>
+                          )}
+                        </span>
+                        <span className="suspect-actions">
+                          <button
+                            type="button"
+                            className="btn-ghost small-btn"
+                            onClick={(e) => rev.openSwap({ id: s.song_id, title: s.title, artist: s.artist }, e.currentTarget)}
+                          >
+                            Conferir
+                          </button>
+                          <button type="button" className="btn-ghost small-btn" disabled={confirming === s.song_id} onClick={() => confirmRight(s.song_id)}>
+                            Está certa
+                          </button>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {confirmError && (
+                  <p className="tone-danger small" role="alert">
+                    <Icon name="alert" size={14} /> {confirmError}
+                  </p>
+                )}
+              </section>
+            )}
             {check.truncated && (
               <p className="faint small">
                 A página pública do Spotify mostra só as primeiras 100 faixas: as que passam disso não são dadas como
@@ -123,7 +226,7 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm }: DialogProps) 
             )}
 
             <div className="modal-actions">
-              {unchanged ? (
+              {unchanged || onlyAttention ? (
                 <button ref={first} type="button" className="btn-primary compact" onClick={onCancel}>
                   Fechar
                 </button>

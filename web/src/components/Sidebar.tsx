@@ -1,7 +1,9 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
-import { folderSize, songsSize } from "../format";
+import { folderSize, plural, songsSize } from "../format";
 import { FAVORITES, useLibrary } from "../library";
+import { useReview } from "../review/context";
+import { noticeHeadline } from "../review/logic";
 import type { Theme } from "../theme";
 import type { Health, Settings } from "../types";
 import { SongCover } from "../views/Library";
@@ -103,6 +105,7 @@ function SidebarPlaylists({ view, onNavigate }: { view: View; onNavigate: (v: Vi
 
 export function Sidebar({ view, onNavigate, activeCount, health, settings, theme, onToggleTheme }: Props) {
   const missing = health && (!health.dependencies.ffmpeg || !health.dependencies.js_runtime);
+  const { total: waiting } = useReview();
   const [hideSpotify, setHideSpotify] = useState(spotifyHidden);
   const dismissSpotify = () => {
     setHideSpotify(true);
@@ -134,7 +137,22 @@ export function Sidebar({ view, onNavigate, activeCount, health, settings, theme
             )}
             <Icon name={item.icon} />
             <span className="nav-label">{item.label}</span>
-            {item.view === "downloads" && activeCount > 0 && <span className="badge mono">{activeCount}</span>}
+            {item.view === "downloads" && activeCount > 0 && (
+              <>
+                <span className="badge mono" aria-hidden="true">
+                  {activeCount}
+                </span>
+                <span className="sr-only">, {plural(activeCount, "download ativo", "downloads ativos")}</span>
+              </>
+            )}
+            {item.view === "downloads" && waiting > 0 && (
+              <>
+                <span className="badge badge-wait mono" aria-hidden="true">
+                  {waiting}
+                </span>
+                <span className="sr-only">, {noticeHeadline(waiting)}</span>
+              </>
+            )}
           </motion.button>
         ))}
         <a className="nav-item" href={HELP_URL} target="_blank" rel="noreferrer">
@@ -182,6 +200,7 @@ export function Sidebar({ view, onNavigate, activeCount, health, settings, theme
 }
 
 export function MobileTabs({ view, onNavigate, activeCount }: Pick<Props, "view" | "onNavigate" | "activeCount">) {
+  const { total: waiting } = useReview();
   return (
     <nav className="tabbar glass" aria-label="Navegação">
       {NAV.map((item) => (
@@ -194,7 +213,20 @@ export function MobileTabs({ view, onNavigate, activeCount }: Pick<Props, "view"
         >
           <span className="tab-icon">
             <Icon name={item.icon} />
-            {item.view === "downloads" && activeCount > 0 && <span className="badge-dot" />}
+            {item.view === "downloads" && activeCount > 0 && (
+              <>
+                <span className="badge-dot" aria-hidden="true" />
+                <span className="sr-only">{plural(activeCount, "download ativo", "downloads ativos")}. </span>
+              </>
+            )}
+            {item.view === "downloads" && waiting > 0 && (
+              <>
+                <span className="tab-count mono" aria-hidden="true">
+                  {waiting}
+                </span>
+                <span className="sr-only">{noticeHeadline(waiting)}. </span>
+              </>
+            )}
           </span>
           <span>{item.view === "config" ? "Ajustes" : item.label}</span>
         </button>

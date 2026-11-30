@@ -4,8 +4,10 @@ import { createPortal } from "react-dom";
 import { useLibrary } from "../library";
 import type { HoloDisc } from "../nowplaying/holoDisc";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
+import { useReview } from "../review/context";
 import type { LibrarySong } from "../types";
 import { Icon } from "./Icon";
+import { hasAudioDialog } from "./useDialog";
 import { LyricsView } from "./LyricsView";
 import { Progress } from "./PlayerBar";
 import { QueuePanel } from "./QueuePanel";
@@ -191,6 +193,7 @@ function Info({ lyrics }: { lyrics: boolean }) {
 export function NowPlaying({ open, onClose, onMini, lyricsFirst = false }: { open: boolean; onClose: () => void; onMini?: () => void; lyricsFirst?: boolean }) {
   const p = usePlayer();
   const lib = useLibrary();
+  const review = useReview();
   const [lyrics, setLyrics] = useState(false);
   const [queue, setQueue] = useState(false);
   const show = open && !!p.current;
@@ -206,7 +209,8 @@ export function NowPlaying({ open, onClose, onMini, lyricsFirst = false }: { ope
     if (!show) return;
     const root = document.documentElement;
     root.dataset.nowplaying = "on";
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // com a janela de Detalhes aberta por cima, o Esc é dela
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !hasAudioDialog() && onClose();
     window.addEventListener("keydown", onKey);
     return () => {
       delete root.dataset.nowplaying;
@@ -241,6 +245,15 @@ export function NowPlaying({ open, onClose, onMini, lyricsFirst = false }: { ope
               </button>
               <button type="button" className={`player-btn ${lyrics ? "is-on" : ""}`} aria-label="Letra" aria-pressed={lyrics} title="Letra" onClick={() => setLyrics((v) => !v)}>
                 <Icon name="lyrics" size={18} />
+              </button>
+              <button
+                type="button"
+                className="player-btn"
+                aria-label="Detalhes da música"
+                title="Detalhes da música"
+                onClick={(e) => p.current && review.openDetails(p.current.id, e.currentTarget)}
+              >
+                <Icon name="info" size={18} />
               </button>
               <button type="button" className="player-btn" aria-label="Fila" title="Fila" onClick={() => setQueue(true)}>
                 <Icon name="queue" size={18} />

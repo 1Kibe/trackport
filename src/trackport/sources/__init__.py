@@ -5,6 +5,7 @@ from __future__ import annotations
 from urllib.parse import urlsplit
 
 from trackport import net
+from trackport.errors import LIKED_NEEDS_LIST, PASTE_LIST_AGAIN, CodedError
 from trackport.models import Collection
 from trackport.sources import deezer, spotify, youtube
 
@@ -24,7 +25,7 @@ ALLOWED_HOSTS = {
 }
 DEEZER_HOSTS = {"deezer.com", "www.deezer.com"}
 LIKED_ALIASES = {"liked", "spotify:liked"}
-LIKED_PRIVATE = "As Músicas Curtidas são privadas. Cole a lista das suas músicas para baixar."
+LIST_SOURCE = "lista:spotify"  # `source` guardado numa playlist que veio de uma lista colada
 
 
 def host_of(link: str) -> str | None:
@@ -44,6 +45,16 @@ def host_of(link: str) -> str | None:
     return (parts.hostname or "").lower() or None
 
 
+def check_saved_source(link: str) -> None:
+    """O `source` de uma playlist salva (ou um link) que não dá para ler de novo: as Curtidas do
+    Spotify e as listas coladas. CodedError com a orientação; nada é acessado."""
+    link = link.strip()
+    if link == LIST_SOURCE:
+        raise CodedError(PASTE_LIST_AGAIN)
+    if spotify.LIKED_RE.search(link):
+        raise CodedError(LIKED_NEEDS_LIST)
+
+
 def validate_link(link: str) -> str:
     link = link.strip()
     if link in LIKED_ALIASES or host_of(link) in ALLOWED_HOSTS:
@@ -61,13 +72,15 @@ def resolve(link: str, youtube_browser: str | None = None) -> Collection:
 
 def _resolve(link: str, youtube_browser: str | None = None) -> Collection:
     """youtube_browser: navegador de onde ler a sessão do YouTube (curtidas e playlists privadas)."""
+    if link.strip() == LIST_SOURCE:
+        raise CodedError(PASTE_LIST_AGAIN)
     link = validate_link(link)
     if host_of(link) in ("link.deezer.com", "deezer.page.link"):  # link curto: segue o redirecionamento
         link = net.final_url(link, allowed=lambda u: host_of(u) in ALLOWED_HOSTS)
         if host_of(link) not in DEEZER_HOSTS:
             raise ValueError(f"Link curto do Deezer levou a um endereço inesperado: {link}")
     if spotify.LIKED_RE.search(link):
-        raise ValueError(LIKED_PRIVATE)
+        raise CodedError(LIKED_NEEDS_LIST)
     if m := spotify.LINK_RE.search(link):
         return spotify.from_embed(*m.groups())
     if m := deezer.LINK_RE.search(link):

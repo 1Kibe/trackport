@@ -113,7 +113,7 @@ def test_unexpected_error_keeps_its_text_private(tmp_path, route):
         raise RuntimeError("detalhe interno")
 
     client, _ = make_client(tmp_path, resolver=broken)
-    r = client.post(route, json={"link": "liked"})
+    r = client.post(route, json={"link": "https://open.spotify.com/playlist/x"})
     assert r.status_code == 502 and r.json()["detail"] == "não consegui ler o link: RuntimeError"
 
 

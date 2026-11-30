@@ -20,6 +20,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from trackport import downloader, library, matcher, naming, origin, review, songlock, swap
+from trackport.errors import code_of
 from trackport.models import Collection, Track
 from trackport.sources import resolve, spotify
 
@@ -88,6 +89,12 @@ class Job:
     finished_at: float | None = None
     tracks: list[TrackState] = field(default_factory=list)
     removed: int = 0  # faixas tiradas da playlist porque saíram dela na origem
+    error_code: str = ""  # código estável do erro (vazio se não houver): a interface escolhe o guia por ele
+    kind: str = "link"  # "link" ou "list" (lista colada)
+    reading: dict | None = None  # lista colada: {done, total, waiting} enquanto lê as músicas; senão None
+    unread: list[dict] = field(default_factory=list)  # músicas que não deu para ler: {id, link}
+    ignored: dict = field(default_factory=lambda: {"duplicates": 0, "invalid": 0})
+    missing: list[str] = field(default_factory=list)  # na playlist e não na lista (até remove-missing)
 
     def summary(self) -> dict:
         counts = {s: 0 for s in (QUEUED, *ACTIVE, *FINISHED)}
@@ -132,6 +139,12 @@ class Job:
             "name": self.name,
             "outdir": self.outdir,
             "error": self.error,
+            "error_code": self.error_code,
+            "kind": self.kind,
+            "reading": dict(self.reading) if self.reading is not None else None,
+            "unread": [dict(u) for u in self.unread],
+            "ignored": dict(self.ignored),
+            "missing": list(self.missing),
             "created_at": self.created_at,
             "started_at": self.started_at,
             "finished_at": self.finished_at,
@@ -408,6 +421,7 @@ class JobManager:
         except Exception as e:  # noqa: BLE001 — erro de link/rede vira estado do job
             with self._lock:
                 job.status, job.error, job.finished_at = FAILED, str(e) or e.__class__.__name__, time.time()
+                job.error_code = code_of(e)
             self._emit_job(job)
             return
         root = Path(self.out_root)  # a pasta pode mudar pela interface; o job segue na de quando começou

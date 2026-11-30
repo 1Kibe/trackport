@@ -8,6 +8,7 @@ import re
 import requests
 
 from trackport import net
+from trackport.errors import PRIVATE_PLAYLIST, CodedError
 from trackport.models import Collection, Track
 from trackport.utils import find_key
 
@@ -15,9 +16,13 @@ LINK_RE = re.compile(r"open\.spotify\.com/(?:intl-\w+/)?(playlist|album|track)/(
 LIKED_RE = re.compile(r"open\.spotify\.com/(?:intl-\w+/)?collection/tracks|^spotify:liked$|^liked$")
 _NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
 EMBED_LIMIT = 100  # a página embed não traz mais que isso
+NOT_FOUND_TEXT = {
+    "album": "Não encontrei esse álbum no Spotify. Confira se o link está completo e correto.",
+    "track": "Não encontrei essa música no Spotify. Confira se o link está completo e correto.",
+}
 
 
-def parse_embed(html: str) -> Collection:
+def parse_embed(html: str, kind: str = "playlist") -> Collection:
     """A página embed do Spotify é pública e traz a lista em __NEXT_DATA__.
     Não precisa de chave de API. Limite: a embed traz até ~100 faixas."""
     m = _NEXT_DATA.search(html)
@@ -26,12 +31,12 @@ def parse_embed(html: str) -> Collection:
     data = json.loads(m.group(1))
     entity = find_key(data, "entity") or {}
     # playlist privada (inclusive a compartilhada por link, com "pt=") ou removida: a página
-    # pública responde 404 sem a lista
+    # pública responde 404 sem a lista. Álbum e música não ficam "privados": o link está errado
+    # ou o conteúdo saiu do ar, e o aviso de playlist privada seria enganoso.
     if not entity and str(find_key(data, "status") or "") == "404":
-        raise ValueError(
-            "Sua playlist parece estar privada. Deixe a playlist pública até o download terminar; "
-            "depois, pode voltar para privada."
-        )
+        if kind == "playlist":
+            raise CodedError(PRIVATE_PLAYLIST)
+        raise ValueError(NOT_FOUND_TEXT.get(kind, NOT_FOUND_TEXT["track"]))
     name = entity.get("name") or entity.get("title") or "Spotify"
     cover = ""
     sources = (entity.get("coverArt") or {}).get("sources") or []
@@ -72,11 +77,12 @@ def parse_embed(html: str) -> Collection:
                 spotify_id=entity.get("id", ""),
             )
         )
-    return Collection(name, tracks, truncated=len(tracks) >= EMBED_LIMIT)
+    truncated = len(tracks) >= EMBED_LIMIT
+    return Collection(name, tracks, truncated=truncated, page_limit=EMBED_LIMIT if truncated else 0)
 
 
 def from_embed(kind: str, sid: str) -> Collection:
-    return parse_embed(net.get(f"https://open.spotify.com/embed/{kind}/{sid}").text)
+    return parse_embed(net.get(f"https://open.spotify.com/embed/{kind}/{sid}").text, kind)
 
 
 def cover(track_id: str) -> str:

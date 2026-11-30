@@ -34,11 +34,12 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from trackport import __version__, library, loudness, matcher, origin, review, swap, userdata, ytdlp
 from trackport import folders as fold
+from trackport.errors import CodedError
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
 from trackport.lyrics import LyricsStore
 from trackport.models import Collection
-from trackport.sources import resolve
+from trackport.sources import check_saved_source, resolve
 from trackport.sources import youtube as yt
 from trackport.youtube_settings import YouTubeSettings
 
@@ -204,6 +205,11 @@ def create_app(
     )
     app.state.manager = manager
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+
+    @app.exception_handler(CodedError)
+    async def coded_error(request: Request, exc: CodedError) -> JSONResponse:
+        """O único lugar que monta uma resposta com código: `detail` é texto, `code` é estável."""
+        return JSONResponse({"detail": str(exc), "code": exc.code}, status_code=exc.status)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -509,18 +515,22 @@ def create_app(
         _open_folder(folder.resolve())
         return {"ok": True}
 
-    @app.post("/api/resolve")
-    def preview(body: LinkIn, request: Request) -> dict:
-        # a sessão do YouTube (curtidas e playlists privadas) só vale para quem está
-        # neste computador: por um proxy, outra pessoa leria as listas privadas do dono
-        opts = manager.source_options(session=from_here(request))
+    def read_link(link: str, session: bool) -> Collection:
+        """Lê a lista do link. CodedError segue com o código; o texto de um erro desconhecido nunca sai."""
         try:
-            col = resolver(body.link.strip(), **opts)
+            return resolver(link, **manager.source_options(session))
+        except CodedError:
+            raise
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
             raise HTTPException(502, f"não consegui ler o link: {e.__class__.__name__}") from None
-        return collection_preview(col)
+
+    @app.post("/api/resolve")
+    def preview(body: LinkIn, request: Request) -> dict:
+        # a sessão do YouTube (curtidas e playlists privadas) só vale para quem está
+        # neste computador: por um proxy, outra pessoa leria as listas privadas do dono
+        return collection_preview(read_link(body.link.strip(), from_here(request)))
 
     @app.get("/api/jobs")
     def list_jobs(request: Request) -> list[dict]:
@@ -540,6 +550,7 @@ def create_app(
     @app.post("/api/jobs", status_code=201)
     def create_job(body: JobIn, request: Request) -> dict:
         link = body.link.strip()
+        check_saved_source(link)
         session = from_here(request)
         job = manager.create(
             link,
@@ -610,13 +621,9 @@ def create_app(
                 raise HTTPException(409, "Essa playlist não guarda o link de origem: cole o link em Início")
         if not link:
             raise HTTPException(400, "informe o link")
+        check_saved_source(link)  # Curtidas e lista colada não se leem de novo pelo link guardado
         session = from_here(request)
-        try:
-            col = resolver(link, **manager.source_options(session))
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from None
-        except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
-            raise HTTPException(502, f"não consegui ler o link: {e.__class__.__name__}") from None
+        col = read_link(link, session)
         now = time.monotonic()
         for k in [k for k, (t, _) in checked.items() if now - t > CHECK_TTL]:
             del checked[k]
@@ -643,6 +650,7 @@ def create_app(
             "truncated": diff["truncated"],
             # já baixadas, mas com a duração do áudio diferente da da origem (a pessoa decide)
             "suspects": suspects,
+            "limit": col.page_limit,
         }
 
     @app.get("/api/jobs/{job_id}")

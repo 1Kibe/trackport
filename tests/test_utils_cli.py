@@ -137,3 +137,31 @@ def test_cli_does_not_download_what_needs_a_choice_and_lists_it(monkeypatch, cap
     assert not list(out.rglob("*Duvida*"))
     [pending] = review.entries(out)
     assert pending["track"]["title"] == "Duvida" and pending["playlists"] == ["Lista"]
+
+
+def test_cli_keeps_going_when_the_pending_cannot_be_stored(monkeypatch, capsys, tmp_path):
+    from trackport import downloader, matcher, review
+    from trackport.models import Collection, Track
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: "ffmpeg")
+    tracks = [Track("Duvida", ["Ana"], duration=70), Track("Boa", ["Ana"], duration=61)]
+    monkeypatch.setattr(cli, "resolve", lambda link, api, **kw: Collection("Lista", tracks))
+
+    def download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
+        if t.title == "Duvida":
+            opt = matcher.Candidate("aaaaaaaaaaa", "Outra", "Canal", 69, False, "review", -1, ["channel"])
+            raise downloader.NeedsChoice([opt])
+        (outdir / f"{name or 'Ana - Boa'}.mp3").write_bytes(b"x")
+        return downloader.OK, name or "Ana - Boa"
+
+    def broken(*a, **kw):
+        raise OSError("disco cheio")
+
+    monkeypatch.setattr(cli, "download", download)
+    monkeypatch.setattr(review, "add", broken)
+    out = tmp_path / "musicas"
+    assert cli.main(["--no-spotify-api", "-o", str(out), "https://open.spotify.com/playlist/x"]) == 0
+    text = capsys.readouterr().out
+    assert "não consegui guardar para conferir" in text and "disco" not in text
+    assert (out / "Lista" / "Ana - Boa.mp3").is_file()

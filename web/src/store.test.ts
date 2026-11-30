@@ -9,7 +9,7 @@ const summary: Summary = {
 };
 
 function track(index: number, status: TrackState["status"] = "queued"): TrackState {
-  return { index, title: `T${index}`, artist: "A", album: "", duration: 60, cover_url: "", status, progress: 0, speed: null, error: "", file: "" };
+  return { index, title: `T${index}`, artist: "A", album: "", duration: 60, cover_url: "", status, progress: 0, speed: null, error: "", file: "", review_id: "" };
 }
 
 function job(id: string, created_at: number, tracks?: TrackState[]): Job {

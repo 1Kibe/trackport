@@ -550,7 +550,10 @@ def create_app(
         for k in [k for k, (t, _) in checked.items() if now - t > CHECK_TTL]:
             del checked[k]
         checked[(link, session)] = (now, col)
-        diff = library.compare(library.playlist_dir(root, col.name), col)
+        waiting = {e["id"] for e in review.entries(root)}
+        diff = library.compare(
+            library.playlist_dir(root, col.name), col, pending=lambda t: review.track_key(t) in waiting
+        )
         brief = [{"title": t.title, "artist": t.artist} for t in diff["added"]]
         return {
             "link": link,
@@ -560,6 +563,8 @@ def create_app(
             "added": brief,
             "retry": [{"title": t.title, "artist": t.artist} for t in diff["retry"]],
             "removed": diff["removed"],
+            # esperam a escolha da pessoa: não são novas, nem falhas, nem removidas
+            "review": [{"title": t.title, "artist": t.artist} for t in diff["review"]],
             "kept": diff["kept"],
             "truncated": diff["truncated"],
         }

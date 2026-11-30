@@ -27,6 +27,8 @@ export interface TrackState {
   speed: number | null;
   error: string;
   file: string;
+  /** a pendência de escolha que a faixa espera (vazio se não espera nenhuma) */
+  review_id: string;
 }
 
 export interface Summary {

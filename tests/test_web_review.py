@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -43,7 +45,7 @@ class Setup:
         self.pid = review.add(self.root, self.track, "Lista", "Art - Faixa", opts)
 
     def download(self, t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
-        self.calls.append(t.video_id)
+        self.calls.append(t.audio_id)
         on_progress(downloader.DOWNLOADING, 0.5, 1.0)
         while self.gate is not None and not self.gate.is_set():
             if should_cancel():
@@ -292,8 +294,8 @@ def test_events_carry_the_review_list(s):
     assert s.manager.review.wait_idle(5)
     s.manager.close()
     kinds = [e for e, _ in events]
-    assert kinds and set(kinds) == {"review"}
-    assert events[-1][1] == {"items": []}
+    assert "review" in kinds and set(kinds) <= {"review", "review_progress"}
+    assert [d for e, d in events if e == "review"][-1] == {"items": []}
     assert len(events) < 10
 
 
@@ -316,3 +318,54 @@ def test_pending_from_a_job_shows_up_in_the_list(tmp_path):
     assert item["title"] == "Faixa" and item["playlists"] == ["Lista"]
     assert not list(root.rglob("*.mp3")) and library.read_meta(root / "Lista")["failed"] == []
     m.close()
+
+
+def test_check_lists_pending_apart_and_a_pending_only_update_has_nothing_new(tmp_path):
+    def download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
+        opt = matcher.Candidate(VID, "Outra", "Canal", 99, False, "review", -1, ["channel"])
+        raise downloader.NeedsChoice([opt])
+
+    root = tmp_path / "musicas"
+    cols = [Collection("Lista", [Track("Faixa", ["Art"], duration=100)])]
+    m = JobManager(root, resolver=lambda link, api: cols[0], download=download)
+    client = TestClient(
+        web.create_app(
+            m,
+            allowed_hosts=["testserver"],
+            static_dir=None,
+            resolver=lambda link, api, **kw: cols[0],
+        )
+    )
+    job = client.post("/api/jobs", json={"link": "x"}, headers=SAME_ORIGIN).json()
+    assert m.wait(job["id"], 5)
+    check = client.post("/api/playlists/check", json={"link": "x"}, headers=SAME_ORIGIN).json()
+    assert check["added"] == [] and check["retry"] == [] and check["removed"] == []
+    assert check["review"] == [{"title": "Faixa", "artist": "Art"}]
+    cols[0] = Collection("Lista", [*cols[0].tracks, Track("Nova", ["Art"], duration=50)])
+    check = client.post("/api/playlists/check", json={"link": "x"}, headers=SAME_ORIGIN).json()
+    assert [t["title"] for t in check["added"]] == ["Nova"] and len(check["review"]) == 1
+    job = client.post("/api/jobs", json={"link": "x"}, headers=SAME_ORIGIN).json()
+    assert m.wait(job["id"], 5)
+    assert len(client.get("/api/review").json()["items"]) == 2  # a antiga não duplicou
+    m.close()
+
+
+def test_review_event_is_sent_when_a_client_connects(s):
+    route = next(r for r in s.client.app.routes if getattr(r, "path", "") == "/api/events")
+
+    async def go():
+        async def never_disconnected():
+            return False
+
+        request = SimpleNamespace(headers={}, is_disconnected=never_disconnected)
+        response = await route.endpoint(request)
+        seen = ""
+        try:
+            while "event: review" not in seen:
+                seen += await asyncio.wait_for(response.body_iterator.__anext__(), 5)
+        finally:
+            await response.body_iterator.aclose()
+        return seen
+
+    text = asyncio.run(go())
+    assert "event: snapshot" in text and "event: review\ndata:" in text and s.pid in text

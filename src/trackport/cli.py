@@ -225,10 +225,14 @@ def main(argv: list[str] | None = None) -> int:
                         saved[futs[f]] = name
                 except downloader.NeedsChoice as e:
                     track = col.tracks[futs[f]]
-                    slot = naming.choose_name(library.all_songs_dir(out), track, outdir)[0]
-                    review.add(out, track, col.name, slot, e.options)
-                    status, name = "para conferir", f"{track.artist} - {track.title}"
-                    pending.append(name)
+                    name = f"{track.artist} - {track.title}"
+                    try:
+                        slot = naming.choose_name(library.all_songs_dir(out), track, outdir)[0]
+                        review.add(out, track, outdir.name, slot, e.options)
+                        status = "para conferir"
+                        pending.append(name)
+                    except Exception:  # noqa: BLE001 — essa faixa falha, o resto da playlist segue
+                        status = "erro: não consegui guardar para conferir"
                 except matcher.SearchError:
                     status, name = "erro: sem resposta da busca", col.tracks[futs[f]].title
                 except Exception as e:  # noqa: BLE001 — uma faixa com erro não derruba a playlist
@@ -236,7 +240,8 @@ def main(argv: list[str] | None = None) -> int:
                 key = status.split(":")[0]
                 stats[key] = stats.get(key, 0) + 1
                 print(f"  [{n}/{len(futs)}] {status:14} {name}")
-        library.write_playlist(outdir, [saved[i] for i in sorted(saved)])
+        with library.playlist_lock(outdir):
+            library.write_playlist(outdir, [saved[i] for i in sorted(saved)])
         print(f"  ✔ {stats} em {time.time() - t0:.0f}s → {outdir}")
         if pending:
             print(f"  ⚠ {len(pending)} música(s) para conferir, não baixadas.")

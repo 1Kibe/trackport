@@ -4,7 +4,10 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
+
 from trackport import downloader, library, matcher, review
+from trackport import loudness as loudness_mod
 from trackport.jobs import JobManager
 from trackport.models import Collection, Track
 
@@ -197,8 +200,8 @@ def choice_download(seen: list | None = None):
 
     def download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
         if seen is not None:
-            seen.append((t.title, t.video_id))
-        if t.title == "Faixa 1" and not t.video_id:
+            seen.append((t.title, t.audio_id))
+        if t.title == "Faixa 1" and not t.audio_id:
             opts = [matcher.Candidate("aaaaaaaaaaa", "Outra", "Canal", 99, False, "review", -1, ["channel"])]
             raise downloader.NeedsChoice(opts)
         name = name or f"Art - {t.title}"
@@ -304,3 +307,192 @@ def test_manager_exposes_the_review_queue_with_its_own_download(tmp_path):
     ]
     assert review.entries(tmp_path) == []
     m.close()
+
+
+# ───────────── revisão: guardar, posição, ligação com a fila ─────────────
+
+
+def test_pending_is_keyed_by_the_real_folder_name(tmp_path):
+    m = JobManager(
+        tmp_path,
+        resolver=lambda link, api: Collection("Rock: 2024/1", [Track("Faixa 1", ["Art"], duration=100)]),
+        download=choice_download(),
+    )
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    folder = Path(m.snapshot(job.id)["outdir"])
+    assert folder.name != "Rock: 2024/1"
+    [pending] = review.entries(tmp_path)
+    assert pending["playlists"] == [folder.name] and list(pending["slots"]) == [folder.name]
+
+
+@pytest.mark.parametrize("error", [OSError("disco cheio"), review.StoreFull("cheio"), review.StoreError("x")])
+def test_failure_to_store_the_pending_fails_only_that_track_with_a_short_message(
+    tmp_path, monkeypatch, error
+):
+    def broken(*a, **kw):
+        raise error
+
+    monkeypatch.setattr(review, "add", broken)
+    m, _ = manager(tmp_path, choice_download())
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    snap = m.snapshot(job.id)
+    assert snap["status"] == "done" and statuses(m, job.id) == ["done", "failed", "done"]
+    msg = snap["tracks"][1]["error"]
+    assert msg and "disco" not in msg and "OSError" not in msg and snap["tracks"][1]["review_id"] == ""
+
+
+def test_review_tracks_know_their_pending_and_follow_its_fate(tmp_path):
+    m, events = manager(tmp_path, choice_download())
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    snap = m.snapshot(job.id)
+    pid = snap["tracks"][1]["review_id"]
+    assert pid and snap["tracks"][0]["review_id"] == ""
+    m.review.choose(pid, "aaaaaaaaaaa")
+    assert m.review.wait_idle(5)
+    snap = m.snapshot(job.id)
+    track = snap["tracks"][1]
+    assert track["status"] == "done" and Path(track["file"]) == tmp_path / "Minha Lista" / "Art - Faixa 1.mp3"
+    assert snap["summary"]["review"] == 0 and snap["summary"]["done"] == 3
+    assert any(
+        e == "track" and d["track"]["status"] == "done" and d["track"]["index"] == 1 for e, d in events
+    )
+    assert events[-1][0] in ("job", "track", "review", "review_progress")
+
+
+def test_discarding_a_pending_cancels_its_tracks(tmp_path):
+    m, _ = manager(tmp_path, choice_download())
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    pid = m.snapshot(job.id)["tracks"][1]["review_id"]
+    assert m.review.discard(pid)
+    snap = m.snapshot(job.id)
+    assert snap["tracks"][1]["status"] == "cancelled" and snap["summary"]["review"] == 0
+    assert snap["summary"]["cancelled"] == 1
+
+
+def test_choice_that_finishes_before_the_job_marks_the_track_still_resolves_it(tmp_path, monkeypatch):
+    real_add = review.add
+    holder = {}
+
+    def add_then_resolve(root, t, playlist, slot, options):
+        pid = real_add(root, t, playlist, slot, options)
+        holder["queue"].choose(pid, "aaaaaaaaaaa")
+        assert holder["queue"].wait_idle(5)  # a escolha termina antes de add devolver
+        return pid
+
+    monkeypatch.setattr(review, "add", add_then_resolve)
+    m, _ = manager(tmp_path, choice_download())
+    holder["queue"] = m.review
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    snap = m.snapshot(job.id)
+    assert snap["tracks"][1]["status"] == "done" and snap["summary"]["review"] == 0
+    assert "Art - Faixa 1.mp3" in (tmp_path / "Minha Lista" / "Minha Lista.m3u8").read_text(encoding="utf-8")
+
+
+def tagged_download(gate: threading.Event, wait_for: str):
+    """Baixa com tags de verdade (para o nome olhar a gravação); a faixa `wait_for` espera o portão."""
+    from trackport import tagger
+
+    inner_names = {}
+
+    def download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
+        if t.title == wait_for:
+            while not gate.is_set():
+                if should_cancel():
+                    raise downloader.Cancelled
+                time.sleep(0.01)
+        elif t.spotify_id == "sB" and not t.audio_id:
+            opts = [matcher.Candidate("aaaaaaaaaaa", "Outra", "Canal", 99, False, "review", -1, ["channel"])]
+            raise downloader.NeedsChoice(opts)
+        name = name or downloader.file_name(t)
+        path = outdir / f"{name}.mp3"
+        path.write_bytes(b"MP3 audio")
+        tagger.tag_mp3(path, t)
+        inner_names[t.spotify_id] = name
+        return downloader.OK, name
+
+    return download
+
+
+def test_choice_finished_while_the_job_runs_keeps_its_planned_position_even_with_alternative_name(
+    tmp_path, monkeypatch
+):
+    from trackport import tagger
+
+    monkeypatch.setattr(tagger, "fetch_cover", lambda t: None)
+    monkeypatch.setattr(loudness_mod, "measure", lambda path: None)
+    gate = threading.Event()
+    tracks = [
+        Track("Faixa", ["Art"], duration=100, spotify_id="sA"),
+        Track("Faixa", ["Art"], duration=200, spotify_id="sB"),  # mesmo nome base, outra gravação
+        Track("Ultima", ["Art"], duration=100, spotify_id="sC"),
+    ]
+    m = JobManager(
+        tmp_path,
+        resolver=lambda link, api: Collection("Lista", tracks),
+        download=tagged_download(gate, "Ultima"),
+        workers=3,
+    )
+    job = m.create("x")
+    assert wait_until(lambda: len(review.entries(tmp_path)) == 1)
+    assert wait_until(lambda: m.snapshot(job.id)["tracks"][0]["status"] == "done")
+    [pending] = review.entries(tmp_path)
+    m.review.choose(pending["id"], "aaaaaaaaaaa")
+    assert m.review.wait_idle(5)
+    gate.set()  # só agora o job termina e grava a lista
+    assert m.wait(job.id, 5)
+    folder = tmp_path / "Lista"
+    lines = [x for x in (folder / "Lista.m3u8").read_text(encoding="utf-8").splitlines() if x[0] != "#"]
+    assert (len(lines) == 3 and lines[0] == "Art - Faixa.mp3" and lines[2] == "Ultima.mp3") or lines[
+        2
+    ] == "Art - Ultima.mp3"
+    assert lines[1] != lines[0] and (folder / lines[1]).is_file()  # nome alternativo, na posição planejada
+    meta = library.read_meta(folder)
+    assert [f"{n}.mp3" for n in meta["files"]] == lines and meta["failed"] == []
+    assert m.snapshot(job.id)["tracks"][1]["status"] == "done"
+
+
+def test_discarded_or_removed_songs_are_not_re_added_by_the_job(tmp_path, monkeypatch):
+    from trackport import tagger
+
+    monkeypatch.setattr(tagger, "fetch_cover", lambda t: None)
+    monkeypatch.setattr(loudness_mod, "measure", lambda path: None)
+    gate = threading.Event()
+    tracks = [
+        Track("Faixa", ["Art"], duration=100, spotify_id="sA"),
+        Track("Outra", ["Art"], duration=100, spotify_id="sB"),
+        Track("Ultima", ["Art"], duration=100, spotify_id="sC"),
+    ]
+    m = JobManager(
+        tmp_path,
+        resolver=lambda link, api: Collection("Lista", tracks),
+        download=tagged_download(gate, "Ultima"),
+        workers=3,
+    )
+    job = m.create("x")
+    assert wait_until(lambda: len(review.entries(tmp_path)) == 1)
+    [pending] = review.entries(tmp_path)
+    assert m.review.discard(pending["id"])
+    gate.set()
+    assert m.wait(job.id, 5)
+    text = (tmp_path / "Lista" / "Lista.m3u8").read_text(encoding="utf-8")
+    assert "Outra" not in text and library.read_meta(tmp_path / "Lista")["files"] == [
+        "Art - Faixa",
+        "Art - Ultima",
+    ]
+
+
+def test_compare_lists_pending_apart(tmp_path):
+    folder = tmp_path / "Lista"
+    folder.mkdir()
+    (folder / "Art - Faixa 0.mp3").write_bytes(b"x")
+    col = collection(3)
+    diff = library.compare(folder, col, tmp_path, pending=lambda t: t.title == "Faixa 1")
+    assert [t.title for t in diff["review"]] == ["Faixa 1"]
+    assert [t.title for t in diff["added"]] == ["Faixa 2"] and diff["retry"] == [] and diff["removed"] == []
+    diff = library.compare(folder, col, tmp_path)
+    assert diff["review"] == [] and [t.title for t in diff["added"]] == ["Faixa 1", "Faixa 2"]

@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from trackport import loudness, matcher, naming, tagger, ytdlp
+from trackport import loudness, matcher, naming, origin, tagger, ytdlp
 from trackport.models import Track
 from trackport.utils import publish_new
 
@@ -129,11 +129,11 @@ def download(
     outdir.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix=TMP_PREFIX, dir=outdir))
     try:
-        ready = _convert(t, vid, work, bitrate, notify, cancelled)
+        ready, info = _convert(t, vid, work, bitrate, notify, cancelled)
         if not ready:
             return FAILED, name
         notify(TAGGING, None, None)
-        tagger.tag_mp3(ready, t)
+        tagger.tag_mp3(ready, t, audio_info(t, found.sure, info))
         loudness.apply(ready)  # ReplayGain: se falhar, a faixa fica sem ganho e o download vale
         # outro processo pode ter terminado a mesma música enquanto este baixava: fica o dele
         return (OK if publish_new(ready, final) else SKIPPED), name
@@ -141,12 +141,44 @@ def download(
         remove_tmp(work)
 
 
-def _convert(t, vid, work: Path, bitrate: str, notify, cancelled) -> Path | None:
-    """Baixa o vídeo e converte para MP3 dentro de `work`. Devolve o MP3, ou None se não saiu."""
+def audio_info(t: Track, found: matcher.Candidate, info: dict | None = None) -> origin.AudioInfo:
+    """O áudio que foi baixado, para gravar nas tags: o que o yt-dlp diz do vídeo e, na falta, o que a
+    busca viu. Quando o vídeo veio direto (a origem é o YouTube ou a pessoa escolheu), o candidato só tem
+    os dados da faixa, e título e canal ficam vazios se o yt-dlp não disse."""
+    info = info or {}
+    direct = bool(t.audio_id or t.video_id)
+    title = info.get("title") or ("" if direct else found.title)
+    channel = info.get("channel") or info.get("uploader") or ("" if direct else found.channel)
+    secs = info.get("duration") or (0 if direct else found.duration)
+    if direct:
+        artist_channel = bool(channel) and matcher.channel_is_artist(t, str(channel))
+    else:
+        artist_channel = "channel" not in found.reasons and "artist" not in found.reasons
+    try:
+        duration = max(0, int(secs or 0))
+    except (TypeError, ValueError):
+        duration = 0
+    return origin.AudioInfo(
+        found.video_id, str(title), str(channel), duration, artist_channel, chosen=bool(t.audio_id)
+    )
+
+
+def _convert(t, vid, work: Path, bitrate: str, notify, cancelled) -> tuple[Path | None, dict]:
+    """Baixa o vídeo e converte para MP3 dentro de `work`. Devolve o MP3 (ou None se não saiu) e o que o
+    yt-dlp contou do vídeo (título, canal, duração)."""
     import yt_dlp
     from yt_dlp.utils import DownloadCancelled
 
+    seen: dict = {}
+
+    def remember(d: dict) -> None:
+        if isinstance(d.get("info_dict"), dict):
+            seen.update(
+                {k: v for k, v in d["info_dict"].items() if k in ("title", "channel", "uploader", "duration")}
+            )
+
     def progress_hook(d: dict) -> None:
+        remember(d)
         if cancelled():
             raise DownloadCancelled("interrompido")
         if d.get("status") == "downloading":
@@ -155,6 +187,7 @@ def _convert(t, vid, work: Path, bitrate: str, notify, cancelled) -> Path | None
             notify(DOWNLOADING, fraction, d.get("speed"))
 
     def postprocessor_hook(d: dict) -> None:
+        remember(d)
         if d.get("status") == "started":
             notify(CONVERTING, None, None)
 
@@ -174,4 +207,4 @@ def _convert(t, vid, work: Path, bitrate: str, notify, cancelled) -> Path | None
     except DownloadCancelled:
         raise Cancelled from None
     mp3 = work / "audio.mp3"
-    return mp3 if mp3.is_file() else None
+    return (mp3 if mp3.is_file() else None), seen

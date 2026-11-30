@@ -29,6 +29,20 @@ export interface TrackState {
   file: string;
   /** a pendência de escolha que a faixa espera (vazio se não espera nenhuma) */
   review_id: string;
+  /** resumo do áudio gravado no arquivo; null/ausente: sem registro (arquivo antigo) */
+  audio?: AudioSummary | null;
+}
+
+export interface AudioSummary {
+  service: "youtube_music";
+  video_id: string;
+  url: string;
+  title: string;
+  channel: string;
+  /** o canal é o do artista */
+  artist_channel: boolean;
+  /** foi escolha da pessoa */
+  chosen: boolean;
 }
 
 export interface Summary {

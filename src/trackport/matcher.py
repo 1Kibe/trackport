@@ -249,6 +249,31 @@ def _without_affixes(name: str) -> str:
     return " ".join(kept) or name
 
 
+def _artist_check(track: Track, official: bool) -> Callable[[str], bool]:
+    """Diz se o nome de um canal É o artista da faixa (e não só contém o nome). Resultado oficial: igual;
+    vídeo: igual sem os afixos de canal (vevo, topic, official...). Vale também a dupla com os nomes
+    juntos ("A & B", "A e B"): nem um nome a menos nem um a mais."""
+    wanted = [n for n in (norm(a) for a in track.artists) if n]
+    wanted_set = {_strip_the(a) for a in wanted}
+    duo = frozenset(t for a in wanted for t in a.split() if t not in _JOINERS)
+
+    def is_duo(n: str) -> bool:
+        return len(wanted) > 1 and frozenset(t for t in n.split() if t not in _JOINERS) == duo
+
+    def is_artist(name: str) -> bool:
+        n = _strip_the(norm(name))
+        if n in wanted_set or is_duo(n):
+            return True
+        return not official and (_strip_the(_without_affixes(n)) in wanted_set or is_duo(_without_affixes(n)))
+
+    return is_artist
+
+
+def channel_is_artist(track: Track, channel: str, official: bool = False) -> bool:
+    """O canal do áudio é o do artista da faixa (mesma regra da comparação dos resultados)."""
+    return _artist_check(track, official)(channel)
+
+
 def _judge(track: Track, result: dict, official: bool) -> Candidate:
     title = result.get("title") or ""
     artists = [a.get("name", "") for a in result.get("artists") or []]
@@ -257,22 +282,7 @@ def _judge(track: Track, result: dict, official: bool) -> Candidate:
     diff = secs - track.duration if secs and track.duration else None
 
     wanted_artists = [n for n in (norm(a) for a in track.artists) if n]
-    wanted_set = {_strip_the(a) for a in wanted_artists}
-
-    duo = frozenset(t for a in wanted_artists for t in a.split() if t not in _JOINERS)
-
-    def is_duo(n: str) -> bool:
-        """Faixa com dois ou mais artistas e canal com os mesmos nomes juntos ("A & B", "A e B"): nem
-        um nome a menos nem um a mais."""
-        return len(wanted_artists) > 1 and frozenset(t for t in n.split() if t not in _JOINERS) == duo
-
-    def is_artist(name: str) -> bool:
-        """O canal É o artista (e não só contém o nome). Resultado oficial: igual; vídeo: igual sem os
-        afixos de canal (vevo, topic, official...). Vale também a dupla com os nomes juntos."""
-        n = _strip_the(norm(name))
-        if n in wanted_set or is_duo(n):
-            return True
-        return not official and (_strip_the(_without_affixes(n)) in wanted_set or is_duo(_without_affixes(n)))
+    is_artist = _artist_check(track, official)
 
     chan = norm(channel)
     in_channel = any(is_artist(a) for a in artists)

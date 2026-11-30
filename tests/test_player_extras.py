@@ -117,7 +117,7 @@ def test_download_applies_gain_and_survives_failure(tmp_path, monkeypatch):
 
     monkeypatch.setattr(matcher, "find", fakes.sure())
     monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
-    monkeypatch.setattr(downloader.tagger, "tag_mp3", lambda path, t: None)
+    monkeypatch.setattr(downloader.tagger, "tag_mp3", lambda path, t, audio=None: None)
     monkeypatch.setattr(loudness, "measure", lambda path: (-4.0, 0.8))
     t = Track("X", ["Y"])
     assert downloader.download(t, tmp_path, "0") == (downloader.OK, "Y - X")

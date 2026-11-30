@@ -32,7 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from trackport import __version__, library, loudness, matcher, review, userdata, ytdlp
+from trackport import __version__, library, loudness, matcher, origin, review, userdata, ytdlp
 from trackport import folders as fold
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
@@ -361,6 +361,25 @@ def create_app(
             data["root"] = Path(data["root"]).name
             data["all_songs_dir"] = library.ALL_SONGS
         return data
+
+    @app.get("/api/library/song/{song_id}")
+    def song_details(song_id: str) -> dict:
+        """Dados da música e de onde vieram a música e o áudio. `origin` e `audio` são null quando o
+        arquivo não tem registro (os de antes: a origem nunca é adivinhada). Sem caminhos do servidor."""
+        path = known_song(song_id)
+        song = index.song(song_id)
+        if not song:
+            raise HTTPException(404, "música não encontrada")
+        found_origin, found_audio = origin.read(path)
+        return {
+            "id": song.id,
+            "title": song.title,
+            "artist": song.artist,
+            "album": song.album,
+            "duration": song.duration,
+            "origin": found_origin,
+            "audio": found_audio,
+        }
 
     @app.get("/api/library/cover/{song_id}")
     def library_cover(song_id: str) -> Response:

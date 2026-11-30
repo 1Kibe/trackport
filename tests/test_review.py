@@ -441,6 +441,7 @@ def test_item_view_has_the_documented_fields(env):
         "album",
         "duration",
         "cover_url",
+        "origin",
         "playlists",
         "options",
         "state",

@@ -32,7 +32,7 @@ from collections.abc import Callable
 from dataclasses import asdict, fields, replace
 from pathlib import Path
 
-from trackport import downloader, library, matcher
+from trackport import downloader, library, matcher, origin
 from trackport.models import Track
 
 FILE = ".trackport-review.json"
@@ -266,10 +266,19 @@ def set_choice(root: Path, t: Track, video_id: str) -> None:
         choices = data["choices"]
         choices.pop(key, None)
         choices[key] = {"video_id": video_id, "at": time.time()}
+        if origin.valid(t.source, t.source_id):  # de onde veio a música, junto da escolha
+            choices[key].update(source=t.source, source_id=t.source_id)
         while len(choices) > MAX_CHOICES:
             del choices[next(iter(choices))]
 
     _update(root, change)
+
+
+def _origin(track: dict) -> dict | None:
+    """{"service", "id", "url"} da origem de uma faixa guardada, ou None (sem origem ou id inválido)."""
+    service, sid = track.get("source", ""), track.get("source_id", "")
+    url = origin.song_url(service, sid) if isinstance(service, str) and isinstance(sid, str) else None
+    return {"service": service, "id": sid, "url": url} if url else None
 
 
 # ───────────── fila ─────────────
@@ -345,6 +354,7 @@ class ReviewQueue:
             "album": t.get("album", ""),
             "duration": t.get("duration", 0),
             "cover_url": t.get("cover_url", ""),
+            "origin": _origin(t),
             "playlists": list(entry["playlists"]),
             "options": options,
             "state": state,

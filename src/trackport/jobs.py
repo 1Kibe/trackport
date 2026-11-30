@@ -19,7 +19,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from trackport import downloader, library, matcher, naming, review, songlock
+from trackport import downloader, library, matcher, naming, origin, review, songlock
 from trackport.models import Collection, Track
 from trackport.sources import resolve, spotify
 
@@ -71,6 +71,8 @@ class TrackState:
     error: str = ""
     file: str = ""
     review_id: str = ""  # a pendência que esta faixa espera (vazio se não espera nenhuma)
+    # resumo do áudio gravado no arquivo (sem caminhos do servidor); None se o arquivo não tem registro
+    audio: dict | None = None
 
 
 @dataclass
@@ -276,6 +278,7 @@ class JobManager:
                         else:
                             state.status, state.progress = DONE, 1.0
                             state.file, state.error = str(mp3), ""
+                            state.audio = origin.audio_summary(mp3)
                     else:
                         state.status, state.progress = status, 0.0
                     touched.append((job, state))
@@ -616,5 +619,8 @@ class JobManager:
                 return
             status = _RESULT.get(result, FAILED)
             file = str(outdir / f"{name}.mp3") if status in (DONE, SKIPPED) else ""
-            self._set(job, state, status=status, progress=1.0 if file else 0.0, speed=None, file=file)
+            audio = origin.audio_summary(Path(file)) if file else None
+            self._set(
+                job, state, status=status, progress=1.0 if file else 0.0, speed=None, file=file, audio=audio
+            )
             return

@@ -619,3 +619,42 @@ def test_stale_check_runs_once_and_never_loops(tmp_path):
     assert m.wait(job.id, 5)
     assert len(seen) <= 2 and statuses(m, job.id) == ["review"]
     assert len(review.entries(tmp_path)) == 1
+
+
+# ───────────── resumo do áudio no item concluído ─────────────
+
+
+def audio_download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
+    from trackport import origin, tagger
+
+    name = name or downloader.file_name(t)
+    path = outdir / f"{name}.mp3"
+    if path.exists():
+        return downloader.SKIPPED, name
+    path.write_bytes(b"")
+    audio = None if t.title == "Faixa 0" else origin.AudioInfo("dQw4w9WgXcQ", "Vídeo", "Canal", 99, True)
+    tagger.tag_mp3(path, t, audio)
+    return downloader.OK, name
+
+
+def test_finished_tracks_carry_a_short_audio_summary_without_server_paths(tmp_path, monkeypatch):
+    from trackport import tagger
+
+    monkeypatch.setattr(tagger, "fetch_cover", lambda t: None)
+    m, events = manager(tmp_path, audio_download, n=2)
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    first, second = m.snapshot(job.id)["tracks"]
+    assert first["audio"] is None  # arquivo sem registro do áudio
+    assert second["audio"] == {
+        "service": "youtube_music",
+        "video_id": "dQw4w9WgXcQ",
+        "url": "https://music.youtube.com/watch?v=dQw4w9WgXcQ",
+        "title": "Vídeo",
+        "channel": "Canal",
+        "artist_channel": True,
+        "chosen": False,
+    }
+    assert str(tmp_path) not in str(second["audio"])
+    done_events = [d["track"] for e, d in events if e == "track" and d["track"]["index"] == 1]
+    assert done_events[-1]["audio"]["channel"] == "Canal"

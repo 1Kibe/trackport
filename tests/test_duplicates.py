@@ -279,9 +279,9 @@ def test_final_name_appears_only_after_tags_and_loudness(tmp_path, studio, monke
     seen: dict[str, bool] = {}
     real_tag = tagger.tag_mp3
 
-    def tag(path, t):
+    def tag(path, t, audio=None):
         seen["tag"] = (lib / "A - T.mp3").exists()
-        real_tag(path, t)
+        real_tag(path, t, audio)
 
     def measure(path):
         seen["loud"] = (lib / "A - T.mp3").exists()

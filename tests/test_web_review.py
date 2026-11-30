@@ -76,6 +76,7 @@ def test_list_has_the_documented_shape(s):
         "album": "Álbum",
         "duration": 100,
         "cover_url": "https://capa",
+        "origin": None,
         "playlists": ["Lista"],
         "options": [
             {

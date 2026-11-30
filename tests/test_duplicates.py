@@ -14,6 +14,7 @@ import pytest
 import yt_dlp
 from mutagen.id3 import ID3, TIT2, TPE1
 
+import fakes
 from trackport import downloader, identity, library, loudness, matcher, naming, tagger
 from trackport.jobs import JobManager
 from trackport.models import Collection, Track
@@ -83,11 +84,13 @@ def studio(request, monkeypatch, no_network) -> Studio:
             target.write_bytes(b"MP3" + data)
             source.unlink()
 
-    def find_video(t):
-        return None if t.spotify_id in st.missing else f"vid-{t.spotify_id or t.title}"
+    def find(t):
+        if t.spotify_id in st.missing:
+            return matcher.Result()
+        return fakes.sure(f"vid-{t.spotify_id or t.title}")(t)
 
     monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
-    monkeypatch.setattr(matcher, "find_video", find_video)
+    monkeypatch.setattr(matcher, "find", find)
     monkeypatch.setattr(tagger, "fetch_cover", lambda t: None)
     monkeypatch.setattr(loudness, "measure", lambda path: None)
     if request.param == "copy":

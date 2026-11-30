@@ -16,7 +16,7 @@ link ─► sources ─► matcher ─► downloader ─► tagger
 | `trackport/sources/spotify_api.py` | Cliente da Spotify Web API: client credentials e login do usuário (Authorization Code + PKCE), com cache e renovação do token |
 | `trackport/sources/deezer.py` | API pública do Deezer, com paginação |
 | `trackport/sources/youtube.py` | Playlists e vídeos do YouTube/YouTube Music via yt-dlp, sem baixar |
-| `trackport/matcher.py` | Pontua os resultados do YouTube Music (duração, artista, título, versões alternativas) e escolhe o vídeo |
+| `trackport/matcher.py` | Compara os resultados do YouTube Music (duração, artista, título, versões alternativas) e separa o que é certo do que a pessoa precisa conferir |
 | `trackport/downloader.py` | Baixa o melhor áudio com yt-dlp e converte para MP3 com ffmpeg |
 | `trackport/tagger.py` | Grava as tags ID3 v2.3 e escolhe a melhor capa disponível |
 | `trackport/ytmusic.py` | Cliente único do ytmusicapi (busca e capa quadrada do álbum) |
@@ -24,14 +24,13 @@ link ─► sources ─► matcher ─► downloader ─► tagger
 
 ### Escolha da faixa
 
-`matcher.score()` soma penalidades; quanto menor, melhor, e acima de 60 o resultado é descartado:
+`matcher.find()` compara cada resultado do YouTube Music com a faixa e dá um veredito:
 
-- diferença de duração, em segundos;
-- +30 se nenhum artista bate, +15 se o título não bate;
-- +40 se o resultado é uma versão alternativa (ao vivo, cover, karaokê, remix, 8D, slowed, sped up) e a faixa original não é;
-- +100 se nem artista nem título batem: é outra música, mesmo com duração parecida.
+- **certa** (`sure`): quase todas as palavras do título nos dois sentidos (80%), números iguais, artista no canal e duração até 3 s de diferença. Só essa é baixada sem perguntar;
+- **conferir** (`review`): pelo menos 60% das palavras pedidas e duração até 10 s de diferença (ou até 3 s se o artista não aparece). Não baixa: espera a escolha da pessoa;
+- **recusada** (`rejected`): o resto. Nunca entra na lista automática.
 
-As comparações ignoram maiúsculas, acentos e pontuação e consideram palavras inteiras.
+Versões alternativas (ao vivo, cover, karaokê, remix, 8D, slowed, sped up, nightcore e outras) no resultado, e não na faixa, recusam o resultado. Carinhas (`</3`) e ruído entre parênteses ("official video", "feat.") não contam no título. As comparações ignoram maiúsculas, acentos e pontuação e consideram palavras inteiras.
 
 ### Capa
 

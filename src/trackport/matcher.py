@@ -1,15 +1,102 @@
-"""Escolhe, entre os resultados do YouTube Music, o vídeo que corresponde à faixa."""
+"""Compara os resultados do YouTube Music com a faixa pedida.
+
+Cada resultado vira um `Candidate` com um veredito: `sure` (pode baixar sem perguntar), `review` (a
+pessoa confere) ou `rejected` (outra música). Na dúvida, o TrackPort não escolhe sozinho: o que não é
+`sure` espera a escolha da pessoa.
+"""
 
 from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from difflib import SequenceMatcher
+from urllib.parse import parse_qs, urlsplit
 
 from trackport import ytmusic
 from trackport.models import Track
 
-CUTOFF = 60  # score máximo aceito
-BAD_WORDS = ("live", "ao vivo", "cover", "karaoke", "remix", "8d", "slowed", "sped up")
+SURE, REVIEW, REJECTED = "sure", "review", "rejected"
+MAX_OPTIONS = 10
+
+SURE_WORDS = 0.8  # parte das palavras (nos dois sentidos) para ser `sure`
+REVIEW_WORDS = 0.6  # parte das palavras pedidas para ser `review`
+SURE_SECONDS = 3  # diferença de duração aceita no `sure` (e no `review` sem o artista)
+REVIEW_SECONDS = 10
+
+# Versões que não são a gravação original: palavras inteiras, já normalizadas (ver `norm`)
+VERSIONS = (
+    "live",
+    "ao vivo",
+    "cover",
+    "karaoke",
+    "remix",
+    "8d",
+    "slowed",
+    "sped up",
+    "nightcore",
+    "reverb",
+    "432hz",
+    "extended",
+    "instrumental",
+    "acoustic",
+    "acustico",
+    "demo",
+    "fixed",
+)
+
+# Ruído de título: carinhas e o que vem entre parênteses/colchetes só para enfeitar
+_EMOTICON = re.compile(r"[<˂]\s*/?\s*3+(?!\d)|(?<!\w)[:;=][-']?[()DPp/|\\](?!\w)")
+_BRACKET = re.compile(r"[(\[][^()\[\]]*[)\]]")
+_TRAILING_NOISE = re.compile(
+    r"\s[-–—|]\s*(official\s+)?(music\s+)?(video|audio|lyrics?|lyric\s+video|visuali[sz]er)\s*$", re.I
+)
+_NOISE_WORDS = frozenset(
+    {"official", "oficial", "video", "videoclip", "videoclipe", "clip", "music", "lyrics", "lyric"}
+    | {"letra", "audio", "visualizer", "visualiser", "hd", "hq", "4k", "mv", "full"}
+)
+_LEAD_WORDS = frozenset(["feat", "ft", "featuring", "with", "prod", "produced"])
+# escritas sem espaço entre as palavras: japonês, chinês e tailandês
+_UNSPACED = re.compile("[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]")
+_VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+_YOUTUBE_HOSTS = frozenset(
+    {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
+)
+_OFFICIAL_AUDIO = "MUSIC_VIDEO_TYPE_ATV"  # faixa de áudio oficial no YouTube Music
+
+
+class SearchError(Exception):
+    """Nenhuma busca respondeu (rede, serviço): não é o mesmo que "não encontrada"."""
+
+
+class InvalidLink(ValueError):
+    """O link colado não é de um vídeo do YouTube que o TrackPort aceita."""
+
+
+class NotFound(LookupError):
+    """O vídeo do link não existe ou não pôde ser lido."""
+
+
+@dataclass
+class Candidate:
+    video_id: str
+    title: str
+    channel: str
+    duration: int  # segundos; 0 se desconhecida
+    official: bool  # veio de "songs" (áudio oficial)
+    verdict: str  # sure | review | rejected
+    diff: int | None  # duração do resultado menos a da faixa; None se alguma é desconhecida
+    reasons: list[str] = field(default_factory=list)  # title, artist, channel, duration, version, number
+
+
+@dataclass
+class Result:
+    sure: Candidate | None = None
+    options: list[Candidate] = field(default_factory=list)
+
+
+Searches = Callable[[str, str], list[dict]]
 
 
 def norm(s: str) -> str:
@@ -24,45 +111,231 @@ def has_words(text: str, words: str) -> bool:
     return bool(words) and f" {words} " in f" {text} "
 
 
-def score(track: Track, result: dict) -> float:
-    """Quanto menor, melhor. Penaliza diferença de duração, artista/título diferentes
-    e versões alternativas (ao vivo, cover, remix...)."""
-    dur = result.get("duration_seconds") or 0
-    d = abs(dur - track.duration) if track.duration and dur else 15
-    res_title = norm(result.get("title") or "")
-    res_artists = norm(" ".join(a.get("name", "") for a in result.get("artists") or []))
-    my_title = norm(track.title)
-    base_title = norm(re.split(r" \(| \[| - ", track.title)[0])
-    artist_hit = any(has_words(res_artists, norm(a)) for a in track.artists)
-    title_hit = has_words(res_title, base_title)
-    bad = any(has_words(res_title, w) and not has_words(my_title, w) for w in BAD_WORDS)
-    return (
-        d
-        + (0 if artist_hit else 30)
-        + (0 if title_hit else 15)
-        + (40 if bad else 0)
-        + (0 if artist_hit or title_hit else 100)  # nem artista nem título: é outra música
-    )
+def strip_symbols(text: str) -> str:
+    """Tira as carinhas (`</3`, `<3`, `:(`...) e deixa o resto como está."""
+    return " ".join(_EMOTICON.sub(" ", text).split())
 
 
-def pick_best(track: Track, results: list[dict]) -> dict | None:
-    cands = [r for r in results if r.get("videoId")]
-    if not cands:
-        return None
-    best = min(cands, key=lambda r: score(track, r))
-    return best if score(track, best) < CUTOFF else None
+def _drop_noise_group(m: re.Match) -> str:
+    words = norm(m.group(0)).split()
+    noisy = bool(words) and (words[0] in _LEAD_WORDS or all(w in _NOISE_WORDS for w in words))
+    return " " if noisy else m.group(0)
 
 
-def find_video(track: Track) -> str | None:
-    """videoId da faixa no YouTube Music: primeiro entre as músicas, depois entre os vídeos."""
-    if track.video_id:
-        return track.video_id
-    q = f"{track.artists[0]} {track.title}"
+def clean_title(text: str) -> str:
+    """Título normalizado sem carinhas e sem o ruído entre parênteses ou colchetes ("feat.", "official
+    video", "lyrics"...). "Remaster", "live" e outras versões ficam: dizem qual gravação é. Números de
+    verdade ("3", "Part 3", "1979") nunca são apagados: só o que parece carinha."""
+    text = _TRAILING_NOISE.sub("", _BRACKET.sub(_drop_noise_group, strip_symbols(text)))
+    return norm(text)
+
+
+def _base_title(text: str) -> str:
+    """O título sem a parte depois de " (", " [" ou " - " (subtítulo, versão, tema)."""
+    return re.split(r"\s[(\[]|\s[-–—]\s", text, maxsplit=1)[0]
+
+
+def _without_artists(got: str, artists: list[str], wanted: str) -> str:
+    """O título do resultado sem o nome do artista ("Artista - Música"), a não ser que o nome faça
+    parte do título pedido. Se não sobrar nada, fica como estava."""
+    out = f" {got} "
+    for name in artists:
+        if name and not has_words(wanted, name):
+            out = out.replace(f" {name} ", " ")
+    out = " ".join(out.split())
+    return out or got
+
+
+def _compare(want: str, got: str) -> tuple[float, float, bool]:
+    """(parte das palavras pedidas que estão no resultado, parte das do resultado que foram pedidas,
+    números iguais). Textos já limpos. Escritas sem espaço comparam o trecho em comum."""
+    if _UNSPACED.search(want) or _UNSPACED.search(got):
+        a, b = want.replace(" ", ""), got.replace(" ", "")
+        if not a or not b:
+            return 0.0, 0.0, True
+        size = SequenceMatcher(None, a, b, autojunk=False).find_longest_match(0, len(a), 0, len(b)).size
+        return size / len(a), size / len(b), True
+    wt, gt = want.split(), got.split()
+    wn, gn = [t for t in wt if t.isdigit()], [t for t in gt if t.isdigit()]
+    ww, gw = [t for t in wt if not t.isdigit()], [t for t in gt if not t.isdigit()]
+    if not ww:  # título só de números ("1979"): os números são o título
+        ww, gw, wn, gn = wt, gt, [], []
+    if not ww:
+        return 0.0, 0.0, True
+    got_in = sum(w in gw for w in ww) / len(ww)
+    asked = sum(w in ww for w in gw) / len(gw) if gw else 1.0
+    return got_in, asked, set(wn) == set(gn)
+
+
+def _judge(track: Track, result: dict, official: bool) -> Candidate:
+    title = result.get("title") or ""
+    artists = [a.get("name", "") for a in result.get("artists") or []]
+    channel = ", ".join(a for a in artists if a)
+    secs = int(result.get("duration_seconds") or 0)
+    diff = secs - track.duration if secs and track.duration else None
+
+    wanted_artists = [n for n in (norm(a) for a in track.artists) if n]
+    chan = norm(channel)
+    in_channel = any(has_words(chan, a) for a in wanted_artists)
+
+    want_full = clean_title(track.title)
+    got = _without_artists(clean_title(title), wanted_artists, want_full)
+    in_title = any(has_words(norm(title), a) for a in wanted_artists)
+    any_artist = in_channel or in_title
+
+    extra = [v for v in VERSIONS if has_words(got, v) and not has_words(want_full, v)]
+    missing = [v for v in VERSIONS if has_words(want_full, v) and not has_words(got, v)]
+
+    degraded = not want_full  # título só de símbolos: compara o texto cru e nunca dá `sure`
+    if degraded:
+        raw, other = "".join(track.title.split()).casefold(), "".join(title.split()).casefold()
+        found = bool(raw) and raw in other
+        sim_want, sim_res, same_numbers = (1.0, len(raw) / len(other), True) if found else (0.0, 0.0, True)
+    else:
+        variants = [want_full]
+        base = clean_title(_base_title(track.title))
+        if base and base != want_full:
+            variants.append(base)
+        scored = [(*_compare(v, got), v) for v in variants]
+        sim_want, sim_res, same_numbers, _ = max(scored, key=lambda s: (s[2], min(s[0], s[1]), s[0]))
+
+    reasons: list[str] = []
+    if degraded or sim_want < SURE_WORDS or sim_res < SURE_WORDS:
+        reasons.append("title")
+    if not same_numbers:
+        reasons.append("number")
+    if extra or missing:
+        reasons.append("version")
+    if not any_artist:
+        reasons.append("artist")
+    elif not in_channel:
+        reasons.append("channel")
+    if diff is None or abs(diff) > SURE_SECONDS:
+        reasons.append("duration")
+
+    verdict = REJECTED
+    if not extra and sim_want >= REVIEW_WORDS:
+        if diff is not None:
+            near = abs(diff) <= (REVIEW_SECONDS if any_artist else SURE_SECONDS)
+        else:  # sem a duração de um dos lados, só com o título quase todo e o artista
+            near = any_artist and sim_want >= SURE_WORDS
+        if near:
+            verdict = REVIEW if reasons else SURE
+    return Candidate(result.get("videoId") or "", title, channel, secs, official, verdict, diff, reasons)
+
+
+_ORDER = {SURE: 0, REVIEW: 1, REJECTED: 2}
+
+
+def _rank(c: Candidate) -> tuple[int, bool, int]:
+    """Certa antes de conferir, oficial antes de vídeo, menor diferença de duração primeiro."""
+    return _ORDER[c.verdict], not c.official, abs(c.diff) if c.diff is not None else 10**6
+
+
+def _search(query: str, flt: str) -> list[dict]:
+    return ytmusic.client().search(query, filter=flt, limit=10)
+
+
+def find(track: Track, *, searches: Searches | None = None) -> Result:
+    """Procura a faixa no YouTube Music. `sure` é o resultado que pode ser baixado sem perguntar;
+    `options` são até 10 (certos e a conferir) para a pessoa escolher. Só levanta SearchError se
+    nenhuma busca respondeu."""
+    if track.video_id:  # a origem já é o YouTube, ou a pessoa escolheu: sem comparar
+        picked = Candidate(track.video_id, track.title, "", track.duration, False, SURE, None, [])
+        return Result(picked, [picked])
+    run = searches or _search
+    artist = track.artists[0] if track.artists else ""
+    first = f"{artist} {track.title}".strip()
+    second = f"{artist} {strip_symbols(track.title)}".strip()
+    steps = [(first, "songs"), (first, "videos")]
+    if second != first:
+        steps += [(second, "songs"), (second, "videos")]
+    found: dict[str, Candidate] = {}
+    answered = failed = 0
+    for query, flt in steps:
+        try:
+            results = run(query, flt)
+        except Exception:  # noqa: BLE001 — uma busca com erro não derruba as outras
+            failed += 1
+            continue
+        answered += 1
+        for item in results:
+            vid = item.get("videoId")
+            if vid and vid not in found:
+                cand = _judge(track, item, official=flt == "songs")
+                if cand.verdict != REJECTED:
+                    found[vid] = cand
+        if any(c.verdict == SURE for c in found.values()):
+            break
+    if not answered and failed:
+        raise SearchError("a busca no YouTube Music não respondeu")
+    options = sorted(found.values(), key=_rank)[:MAX_OPTIONS]
+    return Result(options[0] if options and options[0].verdict == SURE else None, options)
+
+
+def search(query: str, track: Track, *, searches: Searches | None = None) -> list[Candidate]:
+    """Busca manual: até 10 resultados, inclusive os recusados (com os motivos), para a pessoa decidir."""
+    run = searches or _search
+    found: dict[str, Candidate] = {}
+    answered = failed = 0
     for flt in ("songs", "videos"):
         try:
-            hit = pick_best(track, ytmusic.client().search(q, filter=flt, limit=10))
-        except Exception:  # noqa: BLE001 — erro de rede/parse numa busca não derruba a playlist
-            hit = None
-        if hit:
-            return hit["videoId"]
-    return None
+            results = run(query, flt)
+        except Exception:  # noqa: BLE001
+            failed += 1
+            continue
+        answered += 1
+        for item in results:
+            vid = item.get("videoId")
+            if vid and vid not in found:
+                found[vid] = _judge(track, item, official=flt == "songs")
+    if not answered and failed:
+        raise SearchError("a busca no YouTube Music não respondeu")
+    return sorted(found.values(), key=_rank)[:MAX_OPTIONS]
+
+
+def video_id_from_link(link: str) -> str:
+    """O id do vídeo de um link do YouTube (watch, shorts, youtu.be). Só olha o texto do link."""
+    try:
+        parts = urlsplit(link.strip())
+        host, port = (parts.hostname or "").lower(), parts.port
+    except ValueError:
+        raise InvalidLink("link inválido") from None
+    if parts.scheme not in ("http", "https") or parts.username or parts.password or port is not None:
+        raise InvalidLink("link inválido")
+    if host not in _YOUTUBE_HOSTS:
+        raise InvalidLink("só links do YouTube")
+    if host == "youtu.be":
+        vid = parts.path.lstrip("/").split("/")[0]
+    elif parts.path == "/watch":
+        vid = (parse_qs(parts.query).get("v") or [""])[0]
+    elif parts.path.startswith("/shorts/"):
+        vid = parts.path.split("/")[2] if parts.path.count("/") >= 2 else ""
+    else:
+        raise InvalidLink("link de vídeo inválido")
+    if not _VIDEO_ID.fullmatch(vid):
+        raise InvalidLink("link de vídeo inválido")
+    return vid
+
+
+def from_link(link: str, track: Track) -> Candidate:
+    """Compara com a faixa o vídeo de um link colado. Nunca acessa o endereço colado: monta a consulta
+    só com o id."""
+    vid = video_id_from_link(link)
+    try:
+        details = (ytmusic.client().get_song(vid) or {}).get("videoDetails")
+    except Exception:  # noqa: BLE001
+        raise SearchError("o YouTube Music não respondeu") from None
+    if not isinstance(details, dict) or not details.get("title"):
+        raise NotFound("vídeo não encontrado")
+    try:
+        secs = int(details.get("lengthSeconds") or 0)
+    except (TypeError, ValueError):
+        secs = 0
+    item = {
+        "videoId": vid,
+        "title": details["title"],
+        "artists": [{"name": str(details.get("author") or "")}],
+        "duration_seconds": secs,
+    }
+    return _judge(track, item, official=details.get("musicVideoType") == _OFFICIAL_AUDIO)

@@ -32,6 +32,14 @@ class Cancelled(Exception):
     """O download foi interrompido por should_cancel() (cancelamento ou pausa)."""
 
 
+class NeedsChoice(Exception):
+    """Nenhum resultado é certo, mas há opções: a pessoa escolhe. Nada foi baixado nem criado."""
+
+    def __init__(self, options: list[matcher.Candidate]) -> None:
+        super().__init__(f"{len(options)} opções para conferir")
+        self.options = options
+
+
 def _noop(stage: str, fraction: float | None = None, speed: float | None = None) -> None:
     pass
 
@@ -95,8 +103,9 @@ def download(
     name: str | None = None,
 ) -> tuple[str, str]:
     """Devolve (status, nome do arquivo sem extensão). Levanta Cancelled se should_cancel()
-    ficar verdadeiro no meio do caminho. `name` é o nome já escolhido (library.fetch); sem ele,
-    vale o nome base da faixa.
+    ficar verdadeiro no meio do caminho e NeedsChoice (antes de criar pasta ou arquivo) se nenhum
+    resultado é certo e há opções; matcher.SearchError se nenhuma busca respondeu. `name` é o nome já
+    escolhido (library.fetch); sem ele, vale o nome base da faixa.
 
     Tudo (baixar, converter, tags, volume) acontece numa pasta temporária exclusiva: o nome final
     só aparece com o MP3 pronto e nunca sobrescreve um arquivo que já exista."""
@@ -109,9 +118,12 @@ def download(
     if cancelled():
         raise Cancelled
     notify(SEARCHING, None, None)
-    vid = matcher.find_video(t)
-    if not vid:
+    found = matcher.find(t)
+    if not found.sure:
+        if found.options:
+            raise NeedsChoice(found.options)
         return NOT_FOUND, name
+    vid = found.sure.video_id
     if cancelled():
         raise Cancelled
     outdir.mkdir(parents=True, exist_ok=True)

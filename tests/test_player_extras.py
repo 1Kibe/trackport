@@ -9,6 +9,7 @@ import pytest
 import requests
 from mutagen.id3 import ID3
 
+import fakes
 from test_library import SAME_ORIGIN, client, mp3
 from trackport import downloader, library, loudness, lyrics, matcher, userdata
 from trackport.models import Track
@@ -114,7 +115,7 @@ def test_download_applies_gain_and_survives_failure(tmp_path, monkeypatch):
             base = self.opts["outtmpl"].removesuffix(".%(ext)s")
             mp3(Path(base + ".mp3"), "X", "Y")
 
-    monkeypatch.setattr(matcher, "find_video", lambda t: "vid")
+    monkeypatch.setattr(matcher, "find", fakes.sure())
     monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
     monkeypatch.setattr(downloader.tagger, "tag_mp3", lambda path, t: None)
     monkeypatch.setattr(loudness, "measure", lambda path: (-4.0, 0.8))

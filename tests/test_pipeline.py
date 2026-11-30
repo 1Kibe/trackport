@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 import yt_dlp
 
+import fakes
 from conftest import FakeResponse
 from trackport import downloader, matcher, ytdlp
 from trackport.models import Track
@@ -61,7 +62,7 @@ def test_download_converts_tags_and_reports_progress(tmp_path: Path, monkeypatch
     from mutagen.id3 import ID3
     from mutagen.mp3 import MP3
 
-    monkeypatch.setattr(matcher, "find_video", lambda t: "vid")
+    monkeypatch.setattr(matcher, "find", fakes.sure())
     monkeypatch.setattr(yt_dlp, "YoutubeDL", fake_ydl(make_source(tmp_path)))
     fake_get({"https://capa": FakeResponse(content=PNG)})
 
@@ -97,7 +98,7 @@ def test_cancel_mid_download_cleans_partials(tmp_path: Path, monkeypatch):
             for hook in self._progress_hooks:
                 hook({"status": "downloading", "downloaded_bytes": 10, "total_bytes": 100})
 
-    monkeypatch.setattr(matcher, "find_video", lambda t: "vid")
+    monkeypatch.setattr(matcher, "find", fakes.sure())
     monkeypatch.setattr(yt_dlp, "YoutubeDL", PartialYDL)
     calls = iter([False, False, True])  # antes da busca, depois da busca, no hook de progresso
     with pytest.raises(downloader.Cancelled):
@@ -106,13 +107,13 @@ def test_cancel_mid_download_cleans_partials(tmp_path: Path, monkeypatch):
 
 
 def test_cancel_before_search(tmp_path: Path, monkeypatch):
-    monkeypatch.setattr(matcher, "find_video", lambda t: pytest.fail("não devia buscar"))
+    monkeypatch.setattr(matcher, "find", lambda t: pytest.fail("não devia buscar"))
     with pytest.raises(downloader.Cancelled):
         downloader.download(Track("X", ["Y"]), tmp_path, "0", should_cancel=lambda: True)
 
 
 def test_not_found(tmp_path, monkeypatch):
-    monkeypatch.setattr(matcher, "find_video", lambda t: None)
+    monkeypatch.setattr(matcher, "find", fakes.nothing())
     assert downloader.download(Track("X", ["Y"]), tmp_path, "0") == (downloader.NOT_FOUND, "Y - X")
 
 
@@ -122,3 +123,21 @@ def test_outtmpl_keeps_percent_literal(tmp_path: Path):
     ydl = yt_dlp.YoutubeDL({"outtmpl": downloader.outtmpl(out, "DJ - 50% Off (%(title)s)")})
     name = ydl.prepare_filename({"id": "x", "ext": "webm", "title": "IGNORAR"})
     assert name == str(out / "DJ - 50% Off (%(title)s).webm")
+
+
+def test_needs_choice_raises_before_creating_anything(tmp_path, monkeypatch):
+    monkeypatch.setattr(matcher, "find", fakes.needs_choice("aaaaaaaaaaa", "bbbbbbbbbbb"))
+    out = tmp_path / "ainda-nao-existe"
+    with pytest.raises(downloader.NeedsChoice) as e:
+        downloader.download(Track("X", ["Y"]), out, "0")
+    assert [o.video_id for o in e.value.options] == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
+    assert not out.exists()
+
+
+def test_search_error_propagates_as_failure_not_as_not_found(tmp_path, monkeypatch):
+    def broken(t):
+        raise matcher.SearchError("sem resposta")
+
+    monkeypatch.setattr(matcher, "find", broken)
+    with pytest.raises(matcher.SearchError):
+        downloader.download(Track("X", ["Y"]), tmp_path, "0")

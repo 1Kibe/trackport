@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import threading
 import time
+from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -31,7 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from trackport import __version__, library, loudness, userdata, ytdlp
+from trackport import __version__, library, loudness, matcher, review, userdata, ytdlp
 from trackport import folders as fold
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
@@ -54,6 +55,7 @@ CSP = (
     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 )
 KEEPALIVE_SECONDS = 15
+MANUAL_QUERIES = 2  # buscas manuais (texto ou link) ao mesmo tempo
 CHECK_TTL = 120  # segundos que a lista conferida vale para o download
 
 
@@ -68,6 +70,18 @@ class JobIn(LinkIn):
 class CheckIn(BaseModel):
     link: str | None = Field(default=None, max_length=2048)
     playlist: str | None = Field(default=None, max_length=255)  # pasta da biblioteca (usa o link guardado)
+
+
+class ChooseIn(BaseModel):
+    video_id: str = Field(min_length=1, max_length=64)  # a rota confere o formato (11 caracteres do YouTube)
+
+
+class ManualSearchIn(BaseModel):
+    query: str = Field(min_length=1, max_length=200)
+
+
+class ReviewLinkIn(BaseModel):
+    link: str = Field(min_length=1, max_length=500)
 
 
 class OutputDirIn(BaseModel):
@@ -181,7 +195,19 @@ def create_app(
     youtube: YouTubeSettings | None = None,
     youtube_locked: bool = False,
 ) -> FastAPI:
-    app = FastAPI(title="TrackPort", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        yield
+        await asyncio.to_thread(manager.close)  # a fila de escolhas para de forma limpa
+
+    app = FastAPI(
+        title="TrackPort",
+        version=__version__,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+    )
     app.state.manager = manager
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 
@@ -643,6 +669,75 @@ def create_app(
         spotify_changed()
         return s.status()
 
+    # ───────────── músicas que esperam a escolha da pessoa ─────────────
+
+    manual = threading.BoundedSemaphore(MANUAL_QUERIES)
+
+    def coded(status: int, code: str, detail: str, headers: dict | None = None) -> JSONResponse:
+        return JSONResponse({"detail": detail, "code": code}, status_code=status, headers=headers)
+
+    def pending_track(pid: str):
+        """A faixa da pendência (nunca por caminho); None se o id não é de uma pendência."""
+        return manager.review.track(pid) if re.fullmatch(r"[0-9a-f]{16}", pid) else None
+
+    @app.get("/api/review")
+    def list_review() -> dict:
+        return {"items": manager.review.items()}
+
+    @app.post("/api/review/{pid}/choose", status_code=202)
+    def review_choose(pid: str, body: ChooseIn):
+        if pending_track(pid) is None:
+            return coded(404, "not_found", "música não encontrada")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{11}", body.video_id):
+            return coded(400, "invalid_video_id", "vídeo inválido")
+        try:
+            result = manager.review.choose(pid, body.video_id)
+        except review.Unknown:
+            return coded(404, "not_found", "música não encontrada")
+        except review.Conflict as e:
+            return coded(409, "conflict", str(e))
+        state = next((i["state"] for i in manager.review.items() if i["id"] == pid), result)
+        return {"id": pid, "state": state}
+
+    @app.delete("/api/review/{pid}", status_code=204)
+    def review_discard(pid: str):
+        if pending_track(pid) is None:
+            return coded(404, "not_found", "música não encontrada")
+        try:
+            manager.review.discard(pid)
+        except review.Conflict as e:
+            return coded(409, "conflict", str(e))
+        return Response(status_code=204)
+
+    def manual_lookup(pid: str, lookup):
+        """Consulta manual (busca ou link): a faixa pela pendência, no máximo 2 consultas ao mesmo tempo."""
+        track = pending_track(pid)
+        if track is None:
+            return coded(404, "not_found", "música não encontrada")
+        if not manual.acquire(blocking=False):
+            return coded(429, "busy", "muitas buscas ao mesmo tempo; tente de novo", {"Retry-After": "2"})
+        try:
+            return lookup(track)
+        except matcher.InvalidLink:
+            return coded(400, "invalid_link", "esse não é um link de vídeo do YouTube")
+        except matcher.NotFound:
+            return coded(404, "not_found", "não encontrei esse vídeo")
+        except matcher.SearchError:
+            return coded(502, "search_failed", "não consegui buscar no YouTube Music agora")
+        finally:
+            manual.release()
+
+    @app.post("/api/review/{pid}/search")
+    def review_search(pid: str, body: ManualSearchIn):
+        query = body.query.strip()
+        if not query:
+            return coded(400, "invalid_query", "digite o que buscar")
+        return manual_lookup(pid, lambda t: {"candidates": [asdict(c) for c in matcher.search(query, t)]})
+
+    @app.post("/api/review/{pid}/link")
+    def review_link(pid: str, body: ReviewLinkIn):
+        return manual_lookup(pid, lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
+
     @app.get("/api/events")
     async def events(request: Request) -> StreamingResponse:
         queue: asyncio.Queue[tuple[str, dict]] = asyncio.Queue(maxsize=2000)
@@ -666,6 +761,7 @@ def create_app(
                 yield "retry: 2000\n\n"
                 snapshot = {"jobs": [manager.snapshot(j["id"]) for j in manager.list_jobs()]}
                 yield sse("snapshot", view("snapshot", snapshot))
+                yield sse("review", {"items": manager.review.items()})
                 while not await request.is_disconnected():
                     try:
                         event, data = await asyncio.wait_for(queue.get(), timeout=KEEPALIVE_SECONDS)

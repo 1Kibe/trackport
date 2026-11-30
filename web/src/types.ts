@@ -9,6 +9,7 @@ export type TrackStatus =
   | "done"
   | "skipped"
   | "not_found"
+  | "review"
   | "failed"
   | "cancelled";
 
@@ -32,6 +33,8 @@ export interface Summary {
   total: number;
   done: number;
   not_found: number;
+  /** não baixadas: esperam a escolha da pessoa */
+  review: number;
   failed: number;
   cancelled: number;
   active: number;

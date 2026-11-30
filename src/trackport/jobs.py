@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from trackport import downloader, library, naming
+from trackport import downloader, library, matcher, naming, review
 from trackport.models import Collection, Track
 from trackport.sources import resolve, spotify
 
@@ -31,8 +31,10 @@ QUEUED, SEARCHING, DOWNLOADING, CONVERTING, TAGGING = (
     "tagging",
 )
 DONE, SKIPPED, NOT_FOUND, FAILED, CANCELLED = "done", "skipped", "not_found", "failed", "cancelled"
+# REVIEW: nenhum resultado é certo; a música não foi baixada e espera a escolha da pessoa (terminal)
+REVIEW = "review"
 ACTIVE = {SEARCHING, DOWNLOADING, CONVERTING, TAGGING}
-FINISHED = {DONE, SKIPPED, NOT_FOUND, FAILED, CANCELLED}
+FINISHED = {DONE, SKIPPED, NOT_FOUND, FAILED, CANCELLED, REVIEW}
 
 # Estado de um job
 RESOLVING, RUNNING, PAUSED = "resolving", "running", "paused"
@@ -44,6 +46,7 @@ _RESULT = {
     downloader.NOT_FOUND: NOT_FOUND,
     downloader.FAILED: FAILED,
 }
+MSG_SEARCH = "Não consegui buscar no YouTube Music"
 _EMIT_INTERVAL = 0.25  # segundos entre eventos de progresso da mesma faixa
 _COVER_WORKERS = 6  # capas buscadas ao mesmo tempo quando a lista não traz (embed do Spotify)
 
@@ -101,6 +104,7 @@ class Job:
             "total": total,
             "done": counts[DONE] + counts[SKIPPED],
             "not_found": counts[NOT_FOUND],
+            "review": counts[REVIEW],
             "failed": counts[FAILED],
             "cancelled": counts[CANCELLED],
             "active": sum(counts[s] for s in ACTIVE),
@@ -130,6 +134,21 @@ class Job:
         if tracks:
             data["tracks"] = [asdict(t) for t in self.tracks]
         return data
+
+
+class _Slots:
+    """O nome planejado de cada faixa da lista, calculado só se alguma precisar (olha o disco)."""
+
+    def __init__(self, tracks: list[Track], lib: Path, folder: Path) -> None:
+        self._args = (tracks, lib, folder)
+        self._names: list[str] | None = None
+        self._lock = threading.Lock()
+
+    def name(self, index: int) -> str:
+        with self._lock:
+            if self._names is None:
+                self._names = naming.plan_names(*self._args)
+            return self._names[index]
 
 
 class _Control:
@@ -170,6 +189,8 @@ class JobManager:
         self._resolve = resolver
         self._download = download
         self._cover = cover
+        # escolhas da pessoa para as músicas sem resultado certo (baixadas uma por vez, em fila própria)
+        self.review = review.ReviewQueue(lambda: self.out_root, lambda: self.bitrate, download, self.publish)
         self._jobs: dict[str, Job] = {}
         self._controls: dict[str, _Control] = {}
         self._listeners: list[Listener] = []
@@ -207,6 +228,10 @@ class JobManager:
         for listener in listeners:
             with contextlib.suppress(Exception):  # um ouvinte com problema não derruba o download
                 listener(event, data)
+
+    def close(self) -> None:
+        """Para a fila de escolhas de forma limpa (as pendências continuam guardadas)."""
+        self.review.close()
 
     def publish(self, event: str, data: dict) -> None:
         """Publica um evento que não é de download (ex.: mudou a configuração do Spotify)."""
@@ -365,9 +390,11 @@ class JobManager:
                 with self._lock:
                     job.removed = library.remove_from_playlist(outdir, root, gone)
                 self._emit_job(job)
+            choices = review.choices(root)
+            slots = _Slots(col.tracks, library.all_songs_dir(root), outdir)
             with cf.ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix=f"dl-{job.id}") as pool:
                 futures = [
-                    pool.submit(self._run_track, job, ctrl, t, i, outdir, root)
+                    pool.submit(self._run_track, job, ctrl, t, i, outdir, root, choices, slots)
                     for i, t in enumerate(col.tracks)
                 ]
                 cf.wait(futures)
@@ -407,6 +434,7 @@ class JobManager:
                     files=names,
                     failed=failed,
                     truncated=col.truncated,
+                    order=planned,
                 )
         self._emit_job(job, tracks=True)
 
@@ -435,7 +463,15 @@ class JobManager:
         self._emit_track(job, state)
 
     def _run_track(
-        self, job: Job, ctrl: _Control, track: Track, index: int, outdir: Path, root: Path
+        self,
+        job: Job,
+        ctrl: _Control,
+        track: Track,
+        index: int,
+        outdir: Path,
+        root: Path,
+        choices: dict[str, str],
+        slots: _Slots,
     ) -> None:
         state = job.tracks[index]
         last_emit = [0.0]
@@ -456,10 +492,11 @@ class JobManager:
             if ctrl.cancelled:
                 self._set(job, state, status=CANCELLED, progress=0.0, speed=None)
                 return
+            wanted = review.with_choice(track, choices)
             try:
                 result, name = library.fetch(
                     self._download,
-                    track,
+                    wanted,
                     root,
                     outdir,
                     self.bitrate,
@@ -472,6 +509,14 @@ class JobManager:
                     return
                 self._set(job, state, status=QUEUED, progress=0.0, speed=None)  # pausado: volta pra fila
                 continue
+            except downloader.NeedsChoice as e:
+                review.add(root, track, job.name, slots.name(index), e.options)
+                self._set(job, state, status=REVIEW, progress=0.0, speed=None)
+                self.review.notify()
+                return
+            except matcher.SearchError:
+                self._set(job, state, status=FAILED, error=MSG_SEARCH, progress=0.0, speed=None)
+                return
             except Exception as e:  # noqa: BLE001 — uma faixa com erro não derruba a playlist
                 self._set(job, state, status=FAILED, error=e.__class__.__name__, progress=0.0, speed=None)
                 return

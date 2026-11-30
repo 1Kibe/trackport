@@ -189,6 +189,18 @@ def choice(root: Path, t: Track) -> str | None:
     return hit["video_id"] if hit else None
 
 
+def choices(root: Path) -> dict[str, str]:
+    """Todas as escolhas já feitas (id da faixa -> vídeo), lidas uma vez para uma lista inteira."""
+    with _store_lock:
+        return {k: v["video_id"] for k, v in _load(root)["choices"].items()}
+
+
+def with_choice(t: Track, known: dict[str, str]) -> Track:
+    """A faixa com o vídeo que a pessoa já escolheu para ela (se houver e a faixa ainda não tem um)."""
+    video_id = known.get(track_key(t))
+    return replace(t, video_id=video_id) if video_id and not t.video_id else t
+
+
 def set_choice(root: Path, t: Track, video_id: str) -> None:
     key = track_key(t)
 
@@ -312,7 +324,7 @@ class ReviewQueue:
                 self._worker.start()
             self._cv.notify_all()
         set_error(root, pid, "")
-        self._changed()
+        self.notify()
         return "queued"
 
     def discard(self, pid: str) -> bool:
@@ -328,7 +340,7 @@ class ReviewQueue:
                 self._cv.notify_all()
         removed = remove(root, pid)
         if removed:
-            self._changed()
+            self.notify()
         return removed
 
     def close(self) -> None:
@@ -358,7 +370,7 @@ class ReviewQueue:
                     return
                 root, pid, video_id = self._waiting.popleft()
                 self._current, self._progress = (root, pid), 0.0
-            self._changed()
+            self.notify()
             try:
                 self._resolve(root, pid, video_id)
             except downloader.Cancelled:
@@ -370,7 +382,7 @@ class ReviewQueue:
                     self._current = None
                     self._queued.pop((root, pid), None)
                     self._cv.notify_all()
-                self._changed()
+                self.notify()
 
     def _resolve(self, root: Path, pid: str, video_id: str) -> None:
         entry = get(root, pid)
@@ -387,7 +399,7 @@ class ReviewQueue:
         def on_progress(stage: str, fraction: float | None = None, speed: float | None = None) -> None:
             if stage == downloader.DOWNLOADING and fraction is not None:
                 self._progress = fraction
-                self._changed()
+                self.notify()
 
         status, name = library.fetch(
             self._download,
@@ -411,7 +423,7 @@ class ReviewQueue:
 
     # avisos
 
-    def _changed(self) -> None:
+    def notify(self) -> None:
         """Avisa a interface, no máximo uma vez a cada EMIT_GAP: o resto vira um aviso só, mais tarde."""
         with self._emit_lock:
             wait = self._last_emit + EMIT_GAP - time.monotonic()

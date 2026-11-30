@@ -110,3 +110,30 @@ def test_bundled_tools_go_first_on_path(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", "C:/outro")
     desktop.use_bundled_tools()
     assert desktop.os.environ["PATH"].split(desktop.os.pathsep)[0] == str(tmp_path / "bin")
+
+
+def test_cli_does_not_download_what_needs_a_choice_and_lists_it(monkeypatch, capsys, tmp_path):
+    from trackport import downloader, matcher, review
+    from trackport.models import Collection, Track
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: "ffmpeg")
+    tracks = [Track("Boa", ["Ana"], duration=61), Track("Duvida", ["Ana"], duration=70)]
+    monkeypatch.setattr(cli, "resolve", lambda link, api, **kw: Collection("Lista", tracks))
+
+    def download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
+        if t.title == "Duvida":
+            opt = matcher.Candidate("aaaaaaaaaaa", "Outra", "Canal", 69, False, "review", -1, ["channel"])
+            raise downloader.NeedsChoice([opt])
+        (outdir / f"{name or 'Ana - Boa'}.mp3").write_bytes(b"x")
+        return downloader.OK, name or "Ana - Boa"
+
+    monkeypatch.setattr(cli, "download", download)
+    out = tmp_path / "musicas"
+    assert cli.main(["--no-spotify-api", "-o", str(out), "https://open.spotify.com/playlist/x"]) == 0
+    text = capsys.readouterr().out
+    assert "1 música(s) para conferir" in text and "Ana - Duvida" in text and "interface" in text
+    assert (out / "Lista" / "Ana - Boa.mp3").is_file()
+    assert not list(out.rglob("*Duvida*"))
+    [pending] = review.entries(out)
+    assert pending["track"]["title"] == "Duvida" and pending["playlists"] == ["Lista"]

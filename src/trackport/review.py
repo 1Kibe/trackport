@@ -38,6 +38,7 @@ from trackport.models import Track
 FILE = ".trackport-review.json"
 MAX_PENDING = 5000
 MAX_CHOICES = 20000
+MAX_ROUNDS = 20  # voltas ao pôr a música nas playlists que entraram durante o trabalho
 EMIT_GAP = 0.5  # segundos entre dois avisos de mudança na lista (o progresso não inunda a interface)
 
 PENDING, QUEUED, DOWNLOADING, ERROR = "pending", "queued", "downloading", "error"
@@ -214,6 +215,20 @@ def add(root: Path, t: Track, playlist: str, slot: str, options: list[matcher.Ca
 
 def remove(root: Path, pid: str) -> bool:
     return bool(_update(root, lambda data: data["items"].pop(pid, None) is not None))
+
+
+def remove_if_playlists(root: Path, pid: str, playlists: list[str]) -> bool:
+    """Tira a pendência só se a lista de playlists dela ainda é `playlists` (nenhuma outra entrou
+    enquanto se trabalhava). False se mudou ou se já não existe."""
+
+    def change(data: dict) -> bool:
+        entry = data["items"].get(pid)
+        if entry is None or list(entry["playlists"]) != list(playlists):
+            return False
+        del data["items"][pid]
+        return True
+
+    return bool(_update(root, change))
 
 
 def set_error(root: Path, pid: str, error: str) -> None:
@@ -438,18 +453,7 @@ class ReviewQueue:
         if entry is None:  # desistiu enquanto esperava
             return
         t = replace(track_of(entry), audio_id=video_id)
-        slots = entry.get("slots") or {}
-        folders: list[tuple[str, Path]] = []
-        for name in entry["playlists"]:  # nome da pasta da playlist; apagada: não recria
-            if (
-                not isinstance(name, str)
-                or Path(name).name != name
-                or name in ("", ".", "..", library.ALL_SONGS)
-            ):
-                continue
-            folder = Path(root) / name
-            if folder.is_dir() and not folder.is_symlink():
-                folders.append((name, folder))
+        folders = self._folders(root, entry)
 
         def on_progress(stage: str, fraction: float | None = None, speed: float | None = None) -> None:
             if stage == downloader.DOWNLOADING and fraction is not None:
@@ -469,15 +473,45 @@ class ReviewQueue:
         if status not in (downloader.OK, downloader.SKIPPED) or not source.is_file():
             self._quiet_error(root, pid, MSG_FAILED)
             return
-        for _, folder in folders[1:]:
-            library.place(source, folder)
-        for playlist, folder in folders:
-            library.add_to_playlist(folder, name, slots.get(playlist))
         if status == downloader.OK:  # SKIPPED: ficou um arquivo que já existia, não o áudio escolhido
             set_choice(root, track_of(entry), video_id)
-        remove(root, pid)
+        # as playlists são lidas de novo depois do download: uma lista que reabriu a música enquanto
+        # ela baixava também a recebe. A pendência só sai se ninguém entrou entre a leitura e a retirada;
+        # senão, mais uma rodada para as novas
+        done: set[str] = set()
+        for _ in range(MAX_ROUNDS):
+            current = get(root, pid)
+            if current is None:
+                return
+            slots = current.get("slots") or {}
+            for playlist, folder in self._folders(root, current):
+                if playlist not in done:
+                    library.place(source, folder)
+                    library.add_to_playlist(folder, name, slots.get(playlist))
+                    done.add(playlist)
+            if remove_if_playlists(root, pid, list(current["playlists"])):
+                break
+        else:
+            self._quiet_error(root, pid, MSG_ERROR)
+            return
         if self._on_resolved:
             self._on_resolved(root, pid, name)
+
+    @staticmethod
+    def _folders(root: Path, entry: dict) -> list[tuple[str, Path]]:
+        """Nome e pasta de cada playlist da pendência que ainda existe (apagada: não recria)."""
+        folders: list[tuple[str, Path]] = []
+        for name in entry["playlists"]:
+            if (
+                not isinstance(name, str)
+                or Path(name).name != name
+                or name in ("", ".", "..", library.ALL_SONGS)
+            ):
+                continue
+            folder = Path(root) / name
+            if folder.is_dir() and not folder.is_symlink():
+                folders.append((name, folder))
+        return folders
 
     # avisos
 

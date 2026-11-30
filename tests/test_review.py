@@ -650,3 +650,62 @@ def test_progress_is_a_light_event_without_options(env):
     env.gate.set()
     assert env.queue.wait_idle(5)
     assert all("options" in i for d in full for i in d["items"])
+
+
+# ───────────── playlist acrescentada durante o download ─────────────
+
+
+def test_playlist_added_while_downloading_gets_the_song_too(env):
+    a, b = env.playlist("Lista A"), env.playlist("Lista B")
+    pid = env.pend()
+    t = track()
+    real = env.download
+
+    def download_and_join(*args, **kw):
+        # outra lista, com a mesma música, chega à pendência enquanto o download acontece
+        review.add(env.root, t, "Lista B", "Art - Faixa", [cand("aaaaaaaaaaa")])
+        return real(*args, **kw)
+
+    env.queue._download = download_and_join
+    env.queue.choose(pid, "aaaaaaaaaaa")
+    assert env.queue.wait_idle(5)
+    assert listed_in(a) == ["Art - Faixa.mp3"] and listed_in(b) == ["Art - Faixa.mp3"]
+    assert (b / "Art - Faixa.mp3").is_file()
+    assert review.entries(env.root) == []
+
+
+def test_playlist_added_right_before_the_removal_is_handled_in_another_round(env):
+    a, b = env.playlist("Lista A"), env.playlist("Lista B")
+    pid = env.pend()
+    t = track()
+    real_remove = review.remove_if_playlists
+    calls = []
+
+    def late_join(root, item_id, playlists):
+        calls.append(list(playlists))
+        if len(calls) == 1:  # entre a última leitura e a retirada
+            review.add(root, t, "Lista B", "Art - Faixa", [cand("aaaaaaaaaaa")])
+        return real_remove(root, item_id, playlists)
+
+    review.remove_if_playlists = late_join
+    try:
+        env.queue.choose(pid, "aaaaaaaaaaa")
+        assert env.queue.wait_idle(5)
+    finally:
+        review.remove_if_playlists = real_remove
+    assert calls == [["Lista A"], ["Lista A", "Lista B"]]
+    assert listed_in(b) == ["Art - Faixa.mp3"] and listed_in(a) == ["Art - Faixa.mp3"]
+    assert review.entries(env.root) == []
+
+
+def test_remove_if_playlists_only_removes_an_unchanged_item(tmp_path):
+    t = track()
+    review.add(tmp_path, t, "A", "s", [cand()])
+    pid = review.track_key(t)
+    assert review.remove_if_playlists(tmp_path, pid, ["A", "B"]) is False
+    review.add(tmp_path, t, "B", "s", [cand()])
+    assert review.remove_if_playlists(tmp_path, pid, ["A"]) is False
+    assert review.entries(tmp_path) != []
+    assert review.remove_if_playlists(tmp_path, pid, ["A", "B"]) is True
+    assert review.entries(tmp_path) == []
+    assert review.remove_if_playlists(tmp_path, pid, ["A", "B"]) is False

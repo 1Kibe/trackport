@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
+import requests
+
 from trackport import net
 from trackport.models import Collection
 from trackport.sources import deezer, spotify, youtube
+from trackport.sources.spotify_api import SpotifyError
 
 # Só estes sites são acessados a partir de um link. Validar antes de qualquer requisição
 # impede que um link montado faça o TrackPort acessar endereços internos da rede (SSRF).
@@ -58,6 +61,27 @@ def resolve(link: str, spotify_api=None, youtube_browser: str | None = None) -> 
     return col
 
 
+def _from_spotify(api, kind: str, sid: str) -> Collection:
+    """Pela API, se houver. Se ela recusar a lista (app bloqueado por falta de Premium, playlist de
+    outra pessoa), tenta a página pública, como sem credenciais. Se nem a página pública trouxer as
+    faixas, vale o motivo da API: a lista é privada, e quem já fez login precisa saber o que houve."""
+    if not api:
+        return spotify.from_embed(kind, sid)
+    try:
+        return spotify.from_api(api, kind, sid)
+    except SpotifyError as e:
+        if e.status not in (403, 404):
+            raise
+        refused = e
+    try:
+        col = spotify.from_embed(kind, sid)
+    except (ValueError, RuntimeError, requests.RequestException):
+        raise refused from None
+    if not col.tracks:
+        raise refused
+    return col
+
+
 def _resolve(link: str, spotify_api=None, youtube_browser: str | None = None) -> Collection:
     """spotify_api: instância de SpotifyAPI ou None (usa a página embed pública).
     youtube_browser: navegador de onde ler a sessão do YouTube (curtidas e playlists privadas)."""
@@ -74,9 +98,7 @@ def _resolve(link: str, spotify_api=None, youtube_browser: str | None = None) ->
             )
         return spotify.from_api(spotify_api, "liked")
     if m := spotify.LINK_RE.search(link):
-        if spotify_api:
-            return spotify.from_api(spotify_api, *m.groups())
-        return spotify.from_embed(*m.groups())
+        return _from_spotify(spotify_api, *m.groups())
     if m := deezer.LINK_RE.search(link):
         return deezer.fetch(*m.groups())
     if m := deezer.PROFILE_RE.search(link):

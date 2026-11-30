@@ -9,6 +9,8 @@ Dois modos:
     privadas e "Músicas Curtidas". Precisa só de SPOTIFY_CLIENT_ID.
     O token fica em cache e é renovado sozinho.
 
+Nos dois modos, o Spotify exige Premium na conta dona do app (modo de desenvolvimento).
+
 Crie o app em https://developer.spotify.com/dashboard e cadastre a Redirect URI
 (padrão: http://127.0.0.1:8888/callback — o Spotify não aceita "localhost").
 """
@@ -37,8 +39,21 @@ SCOPES = "playlist-read-private playlist-read-collaborative user-library-read"
 DEFAULT_REDIRECT = "http://127.0.0.1:8888/callback"
 
 
+EXPIRED = "a sessão do Spotify expirou: entre de novo em Configurações"
+BAD_CREDENTIALS = "o Spotify recusou o Client ID ou o Client Secret"
+NEEDS_PREMIUM = (
+    "o Spotify bloqueou o seu app: a conta dona dele no painel de desenvolvedor precisa ter Spotify Premium "
+    "(depois de assinar, a liberação pode levar algumas horas)"
+)
+
+
 class SpotifyError(RuntimeError):
-    pass
+    """Erro com uma mensagem pronta para mostrar: nunca leva o corpo da resposta do Spotify.
+    status: código HTTP quando a Web API recusou a leitura; None nos outros erros."""
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 class _CallbackServer(HTTPServer):
@@ -80,7 +95,7 @@ def check_credentials(client_id: str, client_secret: str, session: requests.Sess
         timeout=20,
     )
     if r.status_code != 200:
-        raise SpotifyError("o Spotify recusou o Client ID ou o Client Secret")
+        raise SpotifyError(BAD_CREDENTIALS)
 
 
 class SpotifyAPI:
@@ -134,7 +149,11 @@ class SpotifyAPI:
             data = {**data, "client_id": self.client_id}
         r = self.http.post(f"{ACCOUNTS}/api/token", data=data, headers=headers, timeout=20)
         if r.status_code != 200:
-            raise SpotifyError(f"falha ao obter token ({r.status_code}): {r.text[:200]}")
+            if "invalid_grant" in r.text:
+                raise SpotifyError(EXPIRED)
+            if "invalid_client" in r.text:
+                raise SpotifyError(BAD_CREDENTIALS)
+            raise SpotifyError(f"o Spotify não liberou o acesso (erro {r.status_code})")
         tok = r.json()
         tok["expires_at"] = time.time() + int(tok.get("expires_in", 3600)) - 60
         return tok
@@ -163,7 +182,7 @@ class SpotifyAPI:
             self._tok = new
             self._save(new)
         elif not self.interactive:
-            raise SpotifyError("a sessão do Spotify expirou: entre de novo em Configurações")
+            raise SpotifyError(EXPIRED)
         else:
             self._tok = self.login()
         return self._tok["access_token"]
@@ -252,6 +271,24 @@ class SpotifyAPI:
 
     # ───────────── requisições ─────────────
 
+    def _refused(self, r: requests.Response) -> SpotifyError:
+        """O motivo da recusa, em português. O corpo só serve para reconhecer a falta de Premium."""
+        status = r.status_code
+        if status == 403 and "premium" in r.text.lower():
+            message = NEEDS_PREMIUM
+        elif status == 401:
+            message = EXPIRED if self.user_auth else BAD_CREDENTIALS
+        elif status == 403:
+            message = (
+                "o Spotify recusou o acesso: confira se a sua conta tem acesso a essa lista e se está em "
+                "User Management, no painel do app"
+            )
+        elif status == 404:
+            message = "o Spotify não encontrou essa lista, ou a sua conta não tem acesso a ela"
+        else:
+            message = f"o Spotify respondeu com erro ({status})"
+        return SpotifyError(message, status)
+
     def get(self, path_or_url: str, params: dict | None = None) -> dict:
         url = path_or_url if path_or_url.startswith("http") else f"{API}{path_or_url}"
         for attempt in range(5):
@@ -265,9 +302,9 @@ class SpotifyAPI:
                 self._tok = None
                 continue
             if r.status_code >= 400:
-                raise SpotifyError(f"{r.status_code} em {url}: {r.text[:200]}")
+                raise self._refused(r)
             return r.json()
-        raise SpotifyError(f"muitas tentativas em {url}")
+        raise SpotifyError("o Spotify pediu para esperar (muitos pedidos): tente de novo daqui a pouco")
 
     def paginate(self, path: str, params: dict | None = None):
         page = self.get(path, params)
@@ -285,7 +322,7 @@ class SpotifyAPI:
         try:  # endpoint novo
             items = list(self.paginate(f"/playlists/{pid}/items", params))
         except SpotifyError as e:
-            if not str(e).startswith(("404", "403")):
+            if e.status not in (403, 404):
                 raise
             items = list(self.paginate(f"/playlists/{pid}/tracks", params))  # endpoint antigo
         tracks = [it.get("item") or it.get("track") for it in items]

@@ -188,7 +188,9 @@ As músicas ficam em `./musicas/`, com `Todas as músicas/` e uma pasta por play
 
 ## Spotify API (opcional)
 
-Sem credenciais, o Spotify é lido pela página pública de incorporação (embed), que traz até 100 faixas e não informa o álbum. Com credenciais, a API oficial passa a ser usada automaticamente.
+Sem credenciais, o Spotify é lido pela página pública de incorporação (embed), que traz até 100 faixas e não informa o álbum. Com credenciais, a API oficial passa a ser usada automaticamente. Se ela recusar uma playlist, um álbum ou uma faixa, o TrackPort tenta a página pública.
+
+> **Precisa de Premium:** o Spotify só libera a API se a conta **dona do app** (a que criou o app no painel) tiver Spotify Premium, como diz a página de [modos de cota](https://developer.spotify.com/documentation/web-api/concepts/quota-modes). Sem Premium, o login até funciona, mas Músicas Curtidas e playlists privadas são recusadas. O que é público continua funcionando pela página pública.
 
 **Pela interface (mais fácil):** abra **Configurações**, siga os três passos da seção Spotify e clique em **Salvar e conectar**. O TrackPort confere as credenciais com o Spotify antes de salvar. Para Músicas Curtidas e playlists privadas, clique em **Entrar com o Spotify** e autorize na aba que abrir.
 
@@ -244,6 +246,7 @@ A fonte do YouTube tem por volta de 130–160 kbps (Opus/AAC). O padrão do Trac
 | Faixa marcada como `não encontrado` | A música não foi achada no YouTube Music com segurança. O TrackPort prefere pular a baixar a música errada. |
 | Erros do YouTube (`Sign in to confirm`, formatos ausentes, 403) | Atualize o yt-dlp: `uv sync --upgrade-package yt-dlp`. Confira também se o Deno (ou Node 20+) está instalado. |
 | Spotify com só 100 faixas ou sem álbum | Limite da página pública. Configure a [Spotify API](#spotify-api-opcional). |
+| `o Spotify bloqueou o seu app` | A conta dona do app no painel do Spotify precisa ter Premium (veja [Spotify API](#spotify-api-opcional)). Depois de assinar, a liberação pode levar algumas horas. |
 | `Interface não compilada` ao abrir | Instale o Node.js 20+ e rode `uv run trackport` de novo, ou compile à mão: `cd web`, `npm ci`, `npm run build`. |
 
 Não achou a resposta? [Abra uma issue](https://github.com/1Kibe/trackport/issues/new/choose).

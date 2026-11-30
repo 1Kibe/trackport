@@ -13,7 +13,9 @@ import urllib.request
 from unittest import mock
 
 import pytest
+import requests
 
+from conftest import next_data_html
 from trackport.sources import resolve
 from trackport.sources import spotify_api as s
 
@@ -247,3 +249,110 @@ def test_login_ignores_callback_without_state(tmp_path):
         == "OK"
     )
     assert codes == [400, 400, 200]
+
+
+# ───────────── recusas do Spotify ─────────────
+
+PREMIUM = {
+    "error": {
+        "status": 403,
+        "message": "Active premium subscription required for the owner of the app. When the subscription "
+        "status changes, it can take a few hours before requests are allowed again.",
+    }
+}
+PLAYLIST = "https://open.spotify.com/playlist/PL"
+EMBED = "https://open.spotify.com/embed/playlist/PL"
+PRIVATE_PAGE = {"props": {"pageProps": {"status": 404, "title": "Spotify"}}}
+
+
+class Refusing(FakeHTTP):
+    """Entrega o token (o login funciona), mas recusa toda leitura da API."""
+
+    def __init__(self, status, body):
+        super().__init__()
+        self.status, self.body = status, body
+
+    def get(self, url, params=None, timeout=None, headers=None):
+        self.calls.append(("GET", url, params, headers))
+        return Resp(self.body, self.status)
+
+
+def logged_in(tmp_path, http, *, expires_in=999):
+    cache = tmp_path / "t.json"
+    saved = {"access_token": "acesso", "refresh_token": "renova", "expires_at": time.time() + expires_in}
+    cache.write_text(json.dumps(saved))
+    return s.SpotifyAPI("cid", None, user_auth=True, session=http, cache_path=cache, interactive=False)
+
+
+def public_page(title="Faixa pública"):
+    entity = {
+        "type": "playlist",
+        "name": "Lista pública",
+        "trackList": [{"title": title, "subtitle": "Artista", "duration": 1000, "uri": "spotify:track:1"}],
+    }
+    return mock.Mock(text=next_data_html({"props": {"pageProps": {"state": {"data": {"entity": entity}}}}}))
+
+
+def test_blocked_app_explains_that_the_owner_needs_premium(tmp_path, no_network):
+    api = logged_in(tmp_path, Refusing(403, PREMIUM))
+    with pytest.raises(s.SpotifyError, match="precisa ter Spotify Premium") as e:
+        resolve("liked", api)
+    assert e.value.status == 403
+    assert "Active premium" not in str(e.value)  # a mensagem é nossa, não o corpo da resposta
+
+
+@pytest.mark.parametrize(("status", "body"), [(403, PREMIUM), (403, {}), (404, {})])
+def test_public_link_uses_the_public_page_when_the_api_refuses(tmp_path, fake_get, status, body):
+    fake_get({EMBED: public_page()})
+    col = resolve(PLAYLIST, logged_in(tmp_path, Refusing(status, body)))
+    assert col.name == "Lista pública" and [t.title for t in col.tracks] == ["Faixa pública"]
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        mock.Mock(text=next_data_html(PRIVATE_PAGE)),  # privada: a página pública responde 404
+        mock.Mock(text="<html></html>"),  # página em outro formato
+        mock.Mock(text=next_data_html({"entity": {"type": "playlist", "name": "Vazia"}})),
+        requests.ConnectionError("sem rede"),
+    ],
+)
+def test_private_playlist_keeps_the_reason_given_by_the_api(tmp_path, fake_get, page):
+    fake_get({EMBED: page})
+    # quem já fez login não pode receber "conecte o Spotify com login"
+    with pytest.raises(s.SpotifyError, match="precisa ter Spotify Premium"):
+        resolve(PLAYLIST, logged_in(tmp_path, Refusing(403, PREMIUM)))
+
+
+def test_other_api_errors_do_not_fall_back(tmp_path, no_network):
+    with pytest.raises(s.SpotifyError, match="500"):
+        resolve(PLAYLIST, logged_in(tmp_path, Refusing(500, {})))
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [(400, "400"), (401, "entre de novo"), (403, "User Management"), (404, "não encontrou"), (500, "500")],
+)
+def test_api_error_never_shows_the_response_body(tmp_path, status, expected):
+    api = logged_in(tmp_path, Refusing(status, {"error": "conteudo-da-resposta"}))
+    with pytest.raises(s.SpotifyError, match=expected) as e:
+        api.get("/me/tracks")
+    assert e.value.status == status and "conteudo-da-resposta" not in str(e.value)
+
+
+@pytest.mark.parametrize(
+    ("status", "error", "expected"),
+    [
+        (400, "invalid_grant", "entre de novo"),
+        (400, "invalid_client", "Client ID ou o Client Secret"),
+        (503, "fora_do_ar", "503"),
+    ],
+)
+def test_token_error_is_readable_and_hides_the_response_body(tmp_path, status, error, expected):
+    http = FakeHTTP()
+    body = {"error": error, "error_description": "conteudo-da-resposta"}
+    http.post = lambda *a, **kw: Resp(body, status)
+    with pytest.raises(s.SpotifyError, match=expected) as e:
+        logged_in(tmp_path, http, expires_in=-1).token()  # vencido: precisa renovar
+    assert "conteudo-da-resposta" not in str(e.value)
+    assert e.value.status is None  # falha de token não é recusa da lista: não cai na página pública

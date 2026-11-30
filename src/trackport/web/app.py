@@ -40,11 +40,8 @@ from trackport.lyrics import LyricsStore
 from trackport.models import Collection
 from trackport.sources import resolve
 from trackport.sources import youtube as yt
-from trackport.sources.spotify_api import SpotifyError
-from trackport.spotify_settings import SpotifySettings
 from trackport.youtube_settings import YouTubeSettings
 
-SPOTIFY_AUTHORIZE = "https://accounts.spotify.com/authorize?"
 FORWARDED_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip")
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -100,11 +97,6 @@ class PlayedIn(BaseModel):
 
 class YouTubeSessionIn(BaseModel):
     browser: str | None = Field(default=None, max_length=32)  # None: desliga
-
-
-class SpotifyCredentialsIn(BaseModel):
-    client_id: str = Field(min_length=1, max_length=64)
-    client_secret: str = Field(default="", max_length=64)
 
 
 def sse(event: str, data: dict) -> str:
@@ -191,7 +183,6 @@ def create_app(
     local: bool = True,
     static_dir: Path | None = STATIC_DIR,
     resolver=resolve,
-    spotify: SpotifySettings | None = None,
     folders: FolderSettings | None = None,
     out_locked: bool = False,
     youtube: YouTubeSettings | None = None,
@@ -249,7 +240,7 @@ def create_app(
         return local and not any(h in request.headers for h in FORWARDED_HEADERS)
 
     def require_local(request: Request) -> None:
-        """Ações que mexem em pastas, abrem janelas ou guardam credenciais só valem com o TrackPort
+        """Ações que mexem em pastas, abrem janelas ou mudam configurações só valem com o TrackPort
         neste computador e sem ninguém de fora no caminho."""
         if not from_here(request):
             raise HTTPException(403, "disponível só quando o TrackPort roda neste computador")
@@ -261,8 +252,7 @@ def create_app(
     durations: dict[str, int] = {}
 
     def settings(session: bool = True) -> dict:
-        """session=False: como um pedido de fora vê (sem as sessões do Spotify e do YouTube)."""
-        api = manager.spotify_for(session)
+        """session=False: como um pedido de fora vê (sem a sessão do YouTube)."""
         here = local and session  # neste computador e sem proxy no caminho
         root = Path(manager.out_root).resolve()
         return {
@@ -275,7 +265,6 @@ def create_app(
             "can_pick_folder": here and folders is not None and not out_locked and fold.can_pick_folder(),
             "bitrate": manager.bitrate,
             "workers": manager.workers,
-            "spotify": {"api": bool(api), "user_login": bool(api and api.user_auth)},
             # sessão do navegador para o YouTube: nunca com a interface exposta à rede ou por proxy
             "youtube": {
                 "browser": (manager.youtube_browser or "") if session else "",
@@ -522,15 +511,13 @@ def create_app(
 
     @app.post("/api/resolve")
     def preview(body: LinkIn, request: Request) -> dict:
-        # as sessões (Curtidas e playlists privadas do Spotify e do YouTube) só valem para quem está
+        # a sessão do YouTube (curtidas e playlists privadas) só vale para quem está
         # neste computador: por um proxy, outra pessoa leria as listas privadas do dono
         opts = manager.source_options(session=from_here(request))
         try:
-            col = resolver(body.link.strip(), manager.spotify_for(from_here(request)), **opts)
+            col = resolver(body.link.strip(), **opts)
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
-        except SpotifyError as e:  # a mensagem já é para a pessoa, sem o corpo da resposta do Spotify
-            raise HTTPException(502, f"não consegui ler o link: {e}") from None
         except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
             raise HTTPException(502, f"não consegui ler o link: {e.__class__.__name__}") from None
         return collection_preview(col)
@@ -625,11 +612,9 @@ def create_app(
             raise HTTPException(400, "informe o link")
         session = from_here(request)
         try:
-            col = resolver(link, manager.spotify_for(session), **manager.source_options(session))
+            col = resolver(link, **manager.source_options(session))
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
-        except SpotifyError as e:  # a mensagem já é para a pessoa, sem o corpo da resposta do Spotify
-            raise HTTPException(502, f"não consegui ler o link: {e}") from None
         except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
             raise HTTPException(502, f"não consegui ler o link: {e.__class__.__name__}") from None
         now = time.monotonic()
@@ -701,69 +686,6 @@ def create_app(
             raise HTTPException(404, "pasta não encontrada")
         _open_folder(folder)
         return {"ok": True}
-
-    # ───────────── Spotify: credenciais e login, configurados pela interface ─────────────
-    # Gravar credenciais e entrar com a conta só vale com o TrackPort neste computador e sem
-    # ninguém de fora no caminho: exposto à rede ou atrás de um proxy (cabeçalhos X-Forwarded-*),
-    # outra pessoa poderia trocar as credenciais ou entrar com a conta dela. Exposto, a sessão
-    # salva também não é usada. O segredo nunca é devolvido.
-
-    def spotify_settings(request: Request | None = None) -> SpotifySettings:
-        if spotify is None:
-            raise HTTPException(503, "configuração do Spotify desligada (--no-spotify-api)")
-        if request is not None:
-            require_local(request)
-        return spotify
-
-    def spotify_changed() -> None:
-        assert spotify is not None
-        manager.spotify_api = spotify.build(user_auth=None if local else False)
-        manager.spotify_public = spotify.build(user_auth=False)
-        manager.publish("spotify", spotify.status())
-
-    @app.get("/api/spotify")
-    def spotify_status() -> dict:
-        return spotify_settings().status()
-
-    @app.put("/api/spotify/credentials")
-    def spotify_save(body: SpotifyCredentialsIn, request: Request) -> dict:
-        s = spotify_settings(request)
-        try:
-            s.save(body.client_id, body.client_secret)
-        except (ValueError, SpotifyError) as e:
-            raise HTTPException(400, str(e)) from None
-        except requests.RequestException:
-            raise HTTPException(502, "sem resposta do Spotify para conferir as credenciais") from None
-        spotify_changed()
-        return s.status()
-
-    @app.delete("/api/spotify/credentials")
-    def spotify_clear(request: Request) -> dict:
-        s = spotify_settings(request)
-        s.clear()
-        spotify_changed()
-        return s.status()
-
-    @app.post("/api/spotify/login")
-    def spotify_login(request: Request) -> dict:
-        s = spotify_settings(request)
-        try:
-            url = s.start_login(on_done=spotify_changed)
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from None
-        except SpotifyError as e:
-            raise HTTPException(502, str(e)) from None
-        if not url.startswith(SPOTIFY_AUTHORIZE):
-            raise HTTPException(502, "endereço de login inesperado")
-        manager.publish("spotify", s.status())
-        return {"url": url}
-
-    @app.delete("/api/spotify/login")
-    def spotify_logout(request: Request) -> dict:
-        s = spotify_settings(request)
-        s.logout()
-        spotify_changed()
-        return s.status()
 
     # ───────────── músicas que esperam a escolha da pessoa ─────────────
 

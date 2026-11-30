@@ -177,8 +177,6 @@ class JobManager:
         *,
         bitrate: str = "0",
         workers: int = 4,
-        spotify_api=None,
-        spotify_public=None,
         youtube_browser: str | None = None,
         resolver: Callable[..., Collection] = resolve,
         download: Callable[..., tuple[str, str]] = downloader.download,
@@ -188,10 +186,6 @@ class JobManager:
         self.out_root = Path(out_root)
         self.bitrate = bitrate
         self.workers = max(1, workers)
-        self.spotify_api = spotify_api
-        # API do Spotify sem a sessão do usuário (só Client Credentials, ou None: página pública),
-        # para pedidos de fora deste computador: eles não podem ler Curtidas nem playlists privadas
-        self.spotify_public = spotify_public
         # navegador de onde ler a sessão do YouTube (curtidas, playlists privadas); None: sem sessão
         self.youtube_browser = youtube_browser
         self._resolve = resolver
@@ -213,18 +207,12 @@ class JobManager:
         self._lock = threading.RLock()
 
     def source_options(self, session: bool = True) -> dict:
-        """Opções extras de resolve() além da API do Spotify (só as ligadas). session=False: sem a
-        sessão do navegador (pedido que veio de fora deste computador)."""
+        """Opções extras de resolve() (só as ligadas). session=False: sem a sessão do navegador
+        (pedido que veio de fora deste computador)."""
         return {"youtube_browser": self.youtube_browser} if session and self.youtube_browser else {}
 
-    def spotify_for(self, session: bool = True):
-        """A API do Spotify para um pedido: com a sessão do usuário só se session=True."""
-        if session or not getattr(self.spotify_api, "user_auth", False):
-            return self.spotify_api
-        return self.spotify_public
-
     def resolve(self, link: str, session: bool = True) -> Collection:
-        return self._resolve(link, self.spotify_for(session), **self.source_options(session))
+        return self._resolve(link, **self.source_options(session))
 
     # ───────────── eventos ─────────────
 
@@ -300,7 +288,7 @@ class JobManager:
         return swap.recover_now(self.out_root)
 
     def publish(self, event: str, data: dict) -> None:
-        """Publica um evento que não é de download (ex.: mudou a configuração do Spotify)."""
+        """Publica um evento que não é de download (ex.: mudou uma configuração)."""
         self._emit(event, data)
 
     def _emit_job(self, job: Job, tracks: bool = False) -> None:

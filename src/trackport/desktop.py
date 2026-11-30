@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 from trackport import folders as fold
-from trackport.sources.spotify_api import default_cache
+from trackport.datadir import data_dir as cache_dir
 
 ACTIVE = ("resolving", "running", "paused")
 ICON = Path(__file__).parent / "assets" / "trackport.ico"
@@ -26,7 +26,7 @@ START_TIMEOUT = 15.0  # segundos esperando o servidor começar a escutar
 def data_dir() -> Path:
     """Pasta de dados do app (perfil da janela e log): %LOCALAPPDATA%\\TrackPort no Windows."""
     local = os.environ.get("LOCALAPPDATA")
-    return Path(local) / "TrackPort" if local else default_cache().parent
+    return Path(local) / "TrackPort" if local else cache_dir()
 
 
 def use_bundled_tools() -> None:

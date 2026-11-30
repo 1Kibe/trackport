@@ -10,7 +10,7 @@ import pytest
 # Antes de importar o pacote: qualquer código que resolva a pasta na importação já vê uma temporária.
 os.environ["TRACKPORT_CACHE"] = tempfile.mkdtemp(prefix="trackport-cache-")
 
-from trackport import net  # noqa: E402
+from trackport import net
 
 
 def next_data_html(data: dict) -> str:

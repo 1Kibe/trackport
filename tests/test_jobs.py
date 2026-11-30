@@ -43,7 +43,7 @@ def blocking_download(gate: threading.Event):
 
 def manager(tmp_path: Path, download, n: int = 3, workers: int = 2):
     events: list[tuple[str, dict]] = []
-    m = JobManager(tmp_path, resolver=lambda link, api: collection(n), download=download, workers=workers)
+    m = JobManager(tmp_path, resolver=lambda link: collection(n), download=download, workers=workers)
     m.subscribe(lambda e, d: events.append((e, d)))
     return m, events
 
@@ -78,7 +78,7 @@ def test_job_runs_to_completion(tmp_path):
 
 
 def test_resolve_error_fails_job(tmp_path):
-    def bad(link, api):
+    def bad(link):
         raise ValueError("Link não reconhecido: x")
 
     m = JobManager(tmp_path, resolver=bad, download=fake_download)
@@ -139,7 +139,7 @@ def test_listener_errors_are_ignored(tmp_path):
 
 
 def test_unsubscribe(tmp_path):
-    m = JobManager(tmp_path, resolver=lambda link, api: collection(1), download=fake_download)
+    m = JobManager(tmp_path, resolver=lambda link: collection(1), download=fake_download)
     seen = []
     unsubscribe = m.subscribe(lambda e, d: seen.append(e))
     unsubscribe()
@@ -150,7 +150,7 @@ def test_unsubscribe(tmp_path):
 def test_job_fails_cleanly_when_folder_cannot_be_created(tmp_path):
     blocker = tmp_path / "arquivo"
     blocker.write_text("não é pasta")
-    m = JobManager(blocker, resolver=lambda link, api: collection(2), download=fake_download)
+    m = JobManager(blocker, resolver=lambda link: collection(2), download=fake_download)
     job = m.create("x")
     assert m.wait(job.id, 5)
     snap = m.snapshot(job.id)
@@ -173,7 +173,7 @@ def test_fills_missing_spotify_covers(tmp_path):
 
     m = JobManager(
         tmp_path,
-        resolver=lambda link, api: Collection("Lista", tracks),
+        resolver=lambda link: Collection("Lista", tracks),
         download=fake_download,
         cover=cover,
     )

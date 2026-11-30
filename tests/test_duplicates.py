@@ -162,7 +162,7 @@ def test_repeated_track_in_one_list_downloads_once(tmp_path, studio):
     col = Collection("Lista", [t, t, track("Outra", sid="s2", dur=90)])
     m = JobManager(
         tmp_path,
-        resolver=lambda link, api: col,
+        resolver=lambda link: col,
         download=downloader.download,
         workers=3,
         cover=lambda sid: "",
@@ -410,7 +410,7 @@ def two_recordings() -> list[Track]:
 def run_list(root: Path, tracks: list[Track]) -> tuple[JobManager, dict]:
     col = Collection("Lista", tracks)
     m = JobManager(
-        root, resolver=lambda link, api: col, download=downloader.download, workers=2, cover=lambda sid: ""
+        root, resolver=lambda link: col, download=downloader.download, workers=2, cover=lambda sid: ""
     )
     job = m.create("x")
     assert m.wait(job.id, WAIT)

@@ -110,7 +110,7 @@ def test_sync_puts_playlist_files_in_all_songs(tmp_path):
 
 
 def test_job_saves_in_all_songs_and_playlist(tmp_path):
-    m = JobManager(tmp_path, resolver=lambda link, api: collection(), download=fake_download)
+    m = JobManager(tmp_path, resolver=lambda link: collection(), download=fake_download)
     job = m.create("x")
     assert m.wait(job.id, 5)
     lib, pl = library.all_songs_dir(tmp_path), tmp_path / "Minha Lista"
@@ -195,7 +195,7 @@ def test_check_output_dir(tmp_path):
 
 
 def client(tmp_path, *, local=True, locked=False):
-    m = JobManager(tmp_path / "musicas", resolver=lambda link, api: collection(), download=fake_download)
+    m = JobManager(tmp_path / "musicas", resolver=lambda link: collection(), download=fake_download)
     app = web.create_app(
         m,
         allowed_hosts=["testserver"],
@@ -255,6 +255,18 @@ def test_api_library(tmp_path, monkeypatch):
     assert c.post("/api/library/open", json={}).status_code == 200
     assert c.post("/api/library/open", json={"playlist": "../.."}).status_code == 404
     assert opened == [(m.out_root / "Minha Lista").resolve(), library.all_songs_dir(m.out_root).resolve()]
+
+
+def test_playlist_from_the_old_liked_source_still_listed(tmp_path):
+    c, m = client(tmp_path)
+    folder = m.out_root / "Curtidas"
+    mp3(folder / "Bach - Air.mp3", "Air", "Bach")
+    library.write_meta(
+        folder, source="liked", name="Spotify · Curtidas", files=["Bach - Air"], failed=[], truncated=False
+    )
+    data = c.get("/api/library").json()
+    assert [p["name"] for p in data["playlists"]] == ["Curtidas"]
+    assert {s["title"] for s in data["songs"]} >= {"Air"}
 
 
 # ───────────── links simbólicos e pastas perigosas ─────────────
@@ -426,7 +438,7 @@ def test_remove_from_playlist_needs_a_real_song_in_the_library(tmp_path, target)
 
 
 def test_job_saves_source_and_failures(tmp_path):
-    m = JobManager(tmp_path, resolver=lambda link, api: collection(), download=fake_download)
+    m = JobManager(tmp_path, resolver=lambda link: collection(), download=fake_download)
     job = m.create("https://open.spotify.com/playlist/abc")
     assert m.wait(job.id, 5)
     meta = library.read_meta(tmp_path / "Minha Lista")
@@ -459,7 +471,7 @@ def test_job_removes_missing_only_when_asked(tmp_path):
     folder = tmp_path / "Minha Lista"
     mp3(library.all_songs_dir(tmp_path) / "Art - Saiu.mp3", "Saiu", "Art")
     library.place(library.all_songs_dir(tmp_path) / "Art - Saiu.mp3", folder)
-    m = JobManager(tmp_path, resolver=lambda link, api: collection(), download=fake_download)
+    m = JobManager(tmp_path, resolver=lambda link: collection(), download=fake_download)
     job = m.create("x")
     assert m.wait(job.id, 5) and (folder / "Art - Saiu.mp3").exists()
     job = m.create("x", remove_missing=True)
@@ -471,7 +483,7 @@ def test_job_removes_missing_only_when_asked(tmp_path):
 def test_api_check_and_reuse(tmp_path):
     calls = []
 
-    def resolver(link, api):
+    def resolver(link):
         calls.append(link)
         return collection()
 
@@ -498,7 +510,7 @@ def test_api_check_and_reuse(tmp_path):
 def yt_client(tmp_path, *, local=True, locked=False):
     seen = []
 
-    def resolver(link, api, **kw):
+    def resolver(link, **kw):
         seen.append(kw)
         return collection()
 
@@ -569,54 +581,6 @@ def test_youtube_session_never_used_through_a_proxy(tmp_path):
     job = c.post("/api/jobs", json=liked, headers=proxy).json()
     assert m.wait(job["id"], 5)
     assert len(seen) == n + 1 and seen[-1] == {}
-
-
-class FakeSpotify:
-    def __init__(self, user_auth: bool):
-        self.user_auth = user_auth
-
-
-def test_spotify_session_never_used_through_a_proxy(tmp_path):
-    seen = []
-
-    def resolver(link, api, **kw):
-        seen.append(api)
-        return collection()
-
-    user, public = FakeSpotify(True), FakeSpotify(False)
-    m = JobManager(
-        tmp_path / "musicas",
-        spotify_api=user,
-        spotify_public=public,
-        resolver=resolver,
-        download=fake_download,
-    )
-    c = TestClient(web.create_app(m, allowed_hosts=["testserver"], static_dir=None, resolver=resolver))
-    proxy = {"x-forwarded-for": "203.0.113.5"}
-    assert c.get("/api/settings").json()["spotify"]["user_login"]
-    assert not c.get("/api/settings", headers=proxy).json()["spotify"]["user_login"]
-    c.post("/api/resolve", json={"link": "liked"}, headers=proxy)
-    c.post("/api/playlists/check", json={"link": "liked"}, headers=proxy)
-    job = c.post("/api/jobs", json={"link": "outra"}, headers=proxy).json()
-    assert m.wait(job["id"], 5)
-    assert seen == [public, public, public]
-    c.post("/api/resolve", json={"link": "liked"})
-    assert seen[-1] is user
-
-
-def test_spotify_without_session_is_shared_as_is(tmp_path):
-    app_only = FakeSpotify(False)  # só Client Credentials: nada privado, vale para todos
-    m = JobManager(tmp_path, spotify_api=app_only)
-    assert m.spotify_for(False) is app_only and m.spotify_for(True) is app_only
-
-
-def test_liked_needs_user_session():
-    from trackport.sources import resolve
-
-    with pytest.raises(ValueError, match="login"):
-        resolve("liked", FakeSpotify(False))
-    with pytest.raises(ValueError, match="login"):
-        resolve("liked", None)
 
 
 def test_proxy_sees_the_network_view(tmp_path):

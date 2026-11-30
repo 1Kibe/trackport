@@ -541,3 +541,81 @@ def test_file_is_only_set_when_the_mp3_is_in_the_jobs_folder(tmp_path):
     track = m.snapshot(job.id)["tracks"][1]
     assert track["file"] == "" and track["status"] == "failed" and track["review_id"] == ""
     assert m.snapshot(job.id)["summary"]["review"] == 0
+
+
+# ───────────── a escolha termina antes de a pendência ser guardada ─────────────
+
+
+def aware_download(calls: list):
+    """Como o downloader de verdade: se o arquivo já existe, é SKIPPED; senão, Faixa 1 pede escolha."""
+
+    def download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
+        name = name or f"Art - {t.title}"
+        calls.append((t.title, t.audio_id, outdir.name))
+        if (outdir / f"{name}.mp3").exists():
+            return downloader.SKIPPED, name
+        if t.title == "Faixa 1" and not t.audio_id:
+            opts = [matcher.Candidate("aaaaaaaaaaa", "Outra", "Canal", 99, False, "review", -1, ["channel"])]
+            raise downloader.NeedsChoice(opts)
+        (outdir / f"{name}.mp3").write_bytes(b"x" * 10)
+        return downloader.OK, name
+
+    return download
+
+
+def test_song_chosen_while_another_job_stores_its_pending_is_not_left_pending(tmp_path, monkeypatch):
+    calls: list = []
+    names = {"lista a": "Lista A", "lista b": "Lista B"}
+    m = JobManager(
+        tmp_path,
+        resolver=lambda link, api: Collection(
+            names[link], [Track("Faixa 1", ["Art"], duration=100, spotify_id="s1")]
+        ),
+        download=aware_download(calls),
+        workers=1,
+    )
+    job_a = m.create("lista a")
+    assert m.wait(job_a.id, 5)
+    [pid] = [e["id"] for e in review.entries(tmp_path)]
+    real_add = review.add
+    state = {"first": True}
+
+    def add_late(root, t, playlist, slot, options):
+        if state["first"] and playlist == "Lista B":
+            state["first"] = False
+            m.review.choose(pid, "aaaaaaaaaaa")  # a fila baixa e tira a pendência antes de ela voltar
+            assert m.review.wait_idle(5)
+            assert review.entries(tmp_path) == []
+        return real_add(root, t, playlist, slot, options)
+
+    monkeypatch.setattr(review, "add", add_late)
+    job_b = m.create("lista b")
+    assert m.wait(job_b.id, 5)
+    snap = m.snapshot(job_b.id)
+    assert statuses(m, job_b.id) == ["skipped"]
+    assert Path(snap["tracks"][0]["file"]) == tmp_path / "Lista B" / "Art - Faixa 1.mp3"
+    assert (tmp_path / "Lista B" / "Art - Faixa 1.mp3").is_file()
+    assert review.entries(tmp_path) == []  # a pendência velha saiu
+    assert "Art - Faixa 1.mp3" in (tmp_path / "Lista B" / "Lista B.m3u8").read_text(encoding="utf-8")
+    assert snap["summary"]["review"] == 0 and snap["tracks"][0]["review_id"] == ""
+
+
+def test_stale_check_runs_once_and_never_loops(tmp_path):
+    seen = []
+
+    def always_asks(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
+        seen.append(1)
+        opts = [matcher.Candidate("aaaaaaaaaaa", "Outra", "Canal", 99, False, "review", -1, ["channel"])]
+        raise downloader.NeedsChoice(opts)
+
+    m, _ = manager(tmp_path, always_asks, n=1)
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    assert statuses(m, job.id) == ["review"] and len(seen) == 1  # sem arquivo, não há o que rever
+    (tmp_path / "Todas as músicas").mkdir(exist_ok=True)
+    (tmp_path / "Todas as músicas" / "Art - Faixa 0.mp3").write_bytes(b"x")  # existe, mas o fake ignora
+    seen.clear()
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    assert len(seen) <= 2 and statuses(m, job.id) == ["review"]
+    assert len(review.entries(tmp_path)) == 1

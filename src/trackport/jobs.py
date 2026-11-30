@@ -19,7 +19,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from trackport import downloader, library, matcher, naming, review
+from trackport import downloader, library, matcher, naming, review, songlock
 from trackport.models import Collection, Track
 from trackport.sources import resolve, spotify
 
@@ -501,6 +501,19 @@ class JobManager:
                 order=planned,
             )
 
+    def _drop_if_downloaded(self, root: Path, outdir: Path, wanted: Track, ctrl: _Control) -> bool:
+        """Com a trava da música: se ela já está na biblioteca, a pendência que acabou de ser guardada é
+        velha (uma escolha terminou no meio) e é retirada. Sob a mesma trava, ninguém baixa nem apaga a
+        música entre a conferência e a retirada."""
+        lib = library.all_songs_dir(root)
+        with songlock.hold(library.lock_key(lib, wanted), ctrl.interrupted):
+            _, exists = naming.choose_name(lib, wanted, outdir)
+            if not exists:
+                return False
+            review.remove(root, review.track_key(wanted))
+        self.review.notify()
+        return True
+
     def _fill_covers(self, job: Job, ctrl: _Control, tracks: list[Track]) -> None:
         """A embed de playlist do Spotify traz só o ID de cada faixa, sem capa. Busca as capas
         (oEmbed) em paralelo, na ordem da lista, para a interface mostrar enquanto baixa; o
@@ -550,6 +563,7 @@ class JobManager:
             last_emit[0] = now
             self._set(job, state, status=stage, progress=fraction or 0.0, speed=speed)
 
+        rechecked = False  # a pendência só é conferida uma vez: nunca fica num ciclo
         while True:
             ctrl.resumed.wait()
             if ctrl.cancelled:
@@ -586,6 +600,12 @@ class JobManager:
                         job, state, status=FAILED, review_id="", error=message, progress=0.0, speed=None
                     )
                     return
+                if not rechecked and self._drop_if_downloaded(root, outdir, wanted, ctrl):
+                    # a música foi baixada (escolha de outra lista) antes de a pendência ser guardada:
+                    # a pendência era velha e saiu; busca de novo para a música entrar também nesta playlist
+                    rechecked = True
+                    self._set(job, state, status=QUEUED, review_id="", progress=0.0, speed=None)
+                    continue
                 self.review.notify()
                 return
             except matcher.SearchError:

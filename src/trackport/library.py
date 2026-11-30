@@ -137,7 +137,7 @@ def fetch(
     cancelado, o próximo tenta. Devolve (status, nome do arquivo sem extensão)."""
     lib = all_songs_dir(root)
     lib.mkdir(parents=True, exist_ok=True)
-    with songlock.hold(_lock_key(lib, t), kw.get("should_cancel")):
+    with songlock.hold(lock_key(lib, t), kw.get("should_cancel")):
         name, exists = naming.choose_name(lib, t, playlist)
         if exists and playlist is not None and not os.path.lexists(lib / f"{name}.mp3"):
             # pasta de antes da biblioteca existir
@@ -152,8 +152,11 @@ def fetch(
     return status, name
 
 
-def _lock_key(lib: Path, t: Track) -> tuple[str, str]:
+def lock_key(lib: Path, t: Track) -> tuple[str, str]:
     return naming.name_key(str(lib.resolve())), naming.name_key(downloader.file_name(t))
+
+
+_lock_key = lock_key  # nome antigo
 
 
 def cleanup_temp(root: Path) -> int:

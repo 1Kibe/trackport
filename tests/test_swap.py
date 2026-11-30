@@ -1052,3 +1052,32 @@ def test_swap_rejects_names_that_are_not_songs_of_the_library(lib):
             swap.run(lib.root, name, VID, lib.fetch(), "0")
         assert e.value.code == "not_found"
     lib.assert_untouched()
+
+
+def test_recover_removes_the_parts_of_a_swap_that_stopped_before_replacing_anything(tmp_path):
+    lib = library.all_songs_dir(tmp_path)
+    lib.mkdir(parents=True)
+    old = lib / "A - B.mp3"
+    old.write_bytes(b"antigo")
+    playlist = tmp_path / "Lista"
+    playlist.mkdir()
+    library.place(old, playlist)
+    ready = tmp_path / "novo.bin"
+    ready.write_bytes(b"novo")
+    stamp = "0a1b2c3d"
+    backup = swap._make_backup(tmp_path, old.name, old, ["Lista", library.ALL_SONGS], ready, stamp)
+    parts = [
+        folder / f"{prefix}{stamp}-0.part"
+        for folder in (playlist, lib)
+        for prefix in (swap.STAGE_PREFIX, swap.UNDO_PREFIX)
+    ]
+    other = playlist / f"{swap.STAGE_PREFIX}ffffffff-0.part"  # de outra troca: não é desta recuperação
+    for part in (*parts, other):
+        part.write_bytes(b"sobra")
+
+    swap.recover(tmp_path)
+
+    assert not any(part.exists() for part in parts)
+    assert other.exists()
+    assert old.read_bytes() == (playlist / old.name).read_bytes() == b"antigo"
+    assert not backup.exists()

@@ -704,6 +704,8 @@ def _recover_one(root: Path, folder: Path) -> list[str]:
             _cleanup(root, folder, "new")  # termina a limpeza que parou no meio, se tudo ainda conferir
             return []
         if state in ("created", "rolled_back"):
+            # nada foi trocado, ou tudo já voltou: os `.part` desta troca são só sobras
+            _remove(_leftovers(manifest, [p.parent for _, p in placed if p is not None]))
             _cleanup(root, folder, "old")
             return []
         if state not in ("swapping", "rollback_failed"):

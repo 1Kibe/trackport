@@ -496,3 +496,48 @@ def test_compare_lists_pending_apart(tmp_path):
     assert [t.title for t in diff["added"]] == ["Faixa 2"] and diff["retry"] == [] and diff["removed"] == []
     diff = library.compare(folder, col, tmp_path)
     assert diff["review"] == [] and [t.title for t in diff["added"]] == ["Faixa 1", "Faixa 2"]
+
+
+# ───────────── a escolha só mexe nos jobs da mesma biblioteca ─────────────
+
+
+def two_libraries(tmp_path):
+    """Dois jobs com a mesma lista, um em cada biblioteca: a mesma faixa dá o mesmo id de pendência."""
+    lib_a, lib_b = tmp_path / "A", tmp_path / "B"
+    m, _ = manager(lib_a, choice_download())
+    job_a = m.create("x")
+    assert m.wait(job_a.id, 5)
+    m.out_root = lib_b
+    job_b = m.create("x")
+    assert m.wait(job_b.id, 5)
+    pid = m.snapshot(job_a.id)["tracks"][1]["review_id"]
+    assert pid == m.snapshot(job_b.id)["tracks"][1]["review_id"]
+    return m, job_a, job_b, pid, lib_a, lib_b
+
+
+def test_choice_in_one_library_does_not_touch_a_job_from_another(tmp_path):
+    m, job_a, job_b, pid, lib_a, lib_b = two_libraries(tmp_path)
+    m.review.choose(pid, "aaaaaaaaaaa")  # a biblioteca atual é a B
+    assert m.review.wait_idle(5)
+    assert statuses(m, job_b.id)[1] == "done"
+    assert statuses(m, job_a.id)[1] == "review"
+    assert m.snapshot(job_a.id)["tracks"][1]["file"] == ""
+    assert not (lib_a / "Minha Lista" / "Art - Faixa 1.mp3").exists()
+
+
+def test_discard_in_one_library_does_not_touch_a_job_from_another(tmp_path):
+    m, job_a, job_b, pid, _, _ = two_libraries(tmp_path)
+    assert m.review.discard(pid)
+    assert statuses(m, job_b.id)[1] == "cancelled"
+    assert statuses(m, job_a.id)[1] == "review"
+
+
+def test_file_is_only_set_when_the_mp3_is_in_the_jobs_folder(tmp_path):
+    m, _ = manager(tmp_path, choice_download())
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    pid = m.snapshot(job.id)["tracks"][1]["review_id"]
+    m._review_resolved(tmp_path, pid, "Art - Faixa 1")  # nunca foi posto na pasta da playlist
+    track = m.snapshot(job.id)["tracks"][1]
+    assert track["file"] == "" and track["status"] == "failed" and track["review_id"] == ""
+    assert m.snapshot(job.id)["summary"]["review"] == 0

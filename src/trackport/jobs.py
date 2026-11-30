@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import concurrent.futures as cf
 import contextlib
+import os
 import threading
 import time
 import uuid
@@ -49,6 +50,7 @@ _RESULT = {
 MSG_SEARCH = "Não consegui buscar no YouTube Music"
 MSG_REVIEW_STORE = "Não consegui guardar essa música para conferir"
 MSG_REVIEW_FULL = "Há músicas demais esperando a sua escolha"
+MSG_REVIEW_PLACE = "A música foi baixada, mas não entrou nessa playlist"
 _EMIT_INTERVAL = 0.25  # segundos entre eventos de progresso da mesma faixa
 _COVER_WORKERS = 6  # capas buscadas ao mesmo tempo quando a lista não traz (embed do Spotify)
 
@@ -240,24 +242,43 @@ class JobManager:
                 listener(event, data)
 
     def _review_resolved(self, root: Path, pid: str, name: str) -> None:
-        """A escolha terminou: as faixas de qualquer job que esperavam essa pendência ficam prontas."""
-        self._review_finish(pid, DONE, name)
+        """A escolha terminou: as faixas dos jobs dessa biblioteca que esperavam essa pendência ficam
+        prontas."""
+        self._review_finish(root, pid, DONE, name)
 
-    def _review_discarded(self, pid: str) -> None:
-        self._review_finish(pid, CANCELLED, None)
+    def _review_discarded(self, root: Path, pid: str) -> None:
+        self._review_finish(root, pid, CANCELLED, None)
 
-    def _review_finish(self, pid: str, status: str, name: str | None) -> None:
+    @staticmethod
+    def _in_root(job: Job, root: Path) -> bool:
+        """A pasta do job está direto na biblioteca `root` (outra biblioteca pode ter a mesma pendência)."""
+        if not job.outdir:
+            return False
+        return naming.name_key(os.path.abspath(Path(job.outdir).parent)) == naming.name_key(
+            os.path.abspath(root)
+        )
+
+    def _review_finish(self, root: Path, pid: str, status: str, name: str | None) -> None:
         touched: list[tuple[Job, TrackState]] = []
         with self._lock:
             for job in self._jobs.values():
+                if not self._in_root(job, root):
+                    continue
                 for state in job.tracks:
-                    if state.review_id == pid and state.status == REVIEW:
-                        state.status = status
-                        state.progress = 1.0 if status == DONE else 0.0
-                        if name:
-                            state.file = str(Path(job.outdir) / f"{name}.mp3")
-                            state.error = ""
-                        touched.append((job, state))
+                    if state.review_id != pid or state.status != REVIEW:
+                        continue
+                    if name:
+                        mp3 = Path(job.outdir) / f"{name}.mp3"
+                        if mp3.is_symlink() or not mp3.is_file():  # não chegou à pasta desse job
+                            state.status, state.review_id = FAILED, ""
+                            state.error = MSG_REVIEW_PLACE
+                            state.progress = 0.0
+                        else:
+                            state.status, state.progress = DONE, 1.0
+                            state.file, state.error = str(mp3), ""
+                    else:
+                        state.status, state.progress = status, 0.0
+                    touched.append((job, state))
         for job, state in touched:
             self._emit_track(job, state)
         for job in {id(j): j for j, _ in touched}.values():

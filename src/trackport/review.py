@@ -270,7 +270,7 @@ class ReviewQueue:
         download: Callable[..., tuple[str, str]],
         publish: Callable[[str, dict], None],
         on_resolved: Callable[[Path, str, str], None] | None = None,
-        on_discarded: Callable[[str], None] | None = None,
+        on_discarded: Callable[[Path, str], None] | None = None,
     ) -> None:
         self._root, self._bitrate, self._download, self._publish = root, bitrate, download, publish
         self._on_resolved, self._on_discarded = on_resolved, on_discarded
@@ -388,7 +388,7 @@ class ReviewQueue:
         removed = remove(root, pid)
         if removed:
             if self._on_discarded:
-                self._on_discarded(pid)
+                self._on_discarded(root, pid)
             self.notify()
         return removed
 

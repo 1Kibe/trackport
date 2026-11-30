@@ -10,7 +10,6 @@ import type {
   ReviewOption,
   Settings,
   SongDetails,
-  SpotifyStatus,
   SwapOptions,
 } from "./types";
 
@@ -97,12 +96,6 @@ export const api = {
   /** "Está certa": guarda que a duração diferente é esperada; nunca troca nada */
   confirmAudio: (id: string) => request<{ ok: boolean }>(`/api/library/song/${id}/audio/confirm`, { method: "POST" }),
   openOldAudios: () => request<{ ok: boolean }>("/api/library/open-old-audios", { method: "POST" }),
-  spotify: () => request<SpotifyStatus>("/api/spotify"),
-  saveSpotify: (client_id: string, client_secret: string) =>
-    request<SpotifyStatus>("/api/spotify/credentials", { method: "PUT", body: JSON.stringify({ client_id, client_secret }) }),
-  clearSpotify: () => request<SpotifyStatus>("/api/spotify/credentials", { method: "DELETE" }),
-  spotifyLogin: () => request<{ url: string }>("/api/spotify/login", { method: "POST" }),
-  spotifyLogout: () => request<SpotifyStatus>("/api/spotify/login", { method: "DELETE" }),
 };
 
 export type Source = { name: string; color: string } | null;

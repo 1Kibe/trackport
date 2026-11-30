@@ -17,13 +17,12 @@ interface Props {
 }
 
 /**
- * Favoritas de cada serviço, que não têm link para copiar: Curtidas do Spotify (API com login),
+ * Favoritas de cada serviço, que não têm link para copiar: Curtidas do Spotify (privadas: o servidor explica),
  * favoritas do Deezer (link do perfil) e curtidas do YouTube Music (sessão do navegador).
  */
 export function Favorites({ settings, onCreated, onConfigure, onFocusLink }: Props) {
   const update = usePlaylistUpdate(onCreated);
   const [deezerHelp, setDeezerHelp] = useState(false);
-  const spotifyReady = !!settings?.spotify.user_login;
   const youtubeReady = !!settings?.youtube.browser;
   const busy = !!update.busy;
 
@@ -32,9 +31,9 @@ export function Favorites({ settings, onCreated, onConfigure, onFocusLink }: Pro
       key: "spotify",
       label: "Curtidas do Spotify",
       color: "#1ED760",
-      ready: spotifyReady,
-      hint: spotifyReady ? "Baixa suas Músicas Curtidas" : "Precisa da API do Spotify com login: abre Configurações",
-      onClick: () => (spotifyReady ? update.run({ link: "liked" }) : onConfigure()),
+      ready: true,
+      hint: "Músicas Curtidas do Spotify",
+      onClick: () => update.run({ link: "liked" }),
     },
     {
       key: "deezer",

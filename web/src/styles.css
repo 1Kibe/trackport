@@ -374,13 +374,6 @@ h2 {
   margin: 0;
   line-height: 1.5;
 }
-.card-mini-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 500;
-}
 .card-mini.warn {
   flex-direction: row;
   align-items: center;
@@ -1444,52 +1437,13 @@ h2 {
   }
 }
 
-/* configuração do Spotify */
-.spotify-head {
+/* cabeçalho dos painéis de configuração */
+.setup-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-}
-.spotify-form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  overflow: hidden;
-}
-.steps {
-  margin: 0;
-  padding-left: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  line-height: 1.55;
-  color: var(--muted);
-}
-.steps strong,
-.steps em {
-  color: var(--text);
-}
-.uri-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 6px;
-}
-.uri-row code {
-  padding: 6px 10px;
-  user-select: all;
-}
-.spotify-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-}
-.spotify-fields > p,
-.spotify-fields > .form-actions {
-  grid-column: 1 / -1;
 }
 .field {
   display: flex;
@@ -1534,35 +1488,11 @@ h2 {
   border-radius: 11px;
   font-size: 13px;
 }
-.card-mini .btn-ghost.small-btn {
-  align-self: flex-start;
-}
-.account {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-  flex-wrap: wrap;
-}
-.account-text {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  flex: 1 1 260px;
-}
 .note {
   display: flex;
   align-items: center;
   gap: 8px;
   color: var(--warn);
-}
-@media (max-width: 600px) {
-  .spotify-fields {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* barra de controle flutuante */
@@ -2176,25 +2106,6 @@ h2 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.card-mini-close {
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  margin-left: 2px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--faint);
-  cursor: pointer;
-}
-.card-mini-close:hover {
-  background: var(--glass-2);
-  color: var(--text);
-}
-.card-mini-close:focus-visible {
-  outline: 2px solid var(--accent);
 }
 
 /* Downloads: faixa pronta toca pelo número */

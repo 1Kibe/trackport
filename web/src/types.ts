@@ -95,7 +95,6 @@ export interface Settings {
   can_pick_folder: boolean;
   bitrate: string;
   workers: number;
-  spotify: { api: boolean; user_login: boolean };
   /** navegador de onde ler a sessão do YouTube (vazio: desligado) */
   youtube: { browser: string; editable: boolean; locked: boolean; browsers: Record<string, string> };
 }
@@ -180,18 +179,6 @@ export interface LoudnessStatus {
   running: boolean;
   done: number;
   total: number;
-}
-
-/** GET /api/spotify. O Client Secret nunca vem; o Client ID vem mascarado. */
-export interface SpotifyStatus {
-  configured: boolean;
-  source: "interface" | "ambiente" | "";
-  client_id: string;
-  has_secret: boolean;
-  logged_in: boolean;
-  login_pending: boolean;
-  login_error: string;
-  redirect_uri: string;
 }
 
 /** Opção de áudio de uma pendência ou de uma troca (GET /api/review, rotas de troca). */

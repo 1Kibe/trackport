@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
@@ -146,25 +147,104 @@ def _without_artists(got: str, artists: list[str], wanted: str) -> str:
     return out or got
 
 
+_VERSION_TOKENS = frozenset(v for v in VERSIONS if " " not in v and any(c.isdigit() for c in v))
+_PART_WORDS = frozenset(["part", "pt", "parte", "vol", "volume", "chapter", "capitulo", "act", "ato"])
+_AFFIXES = frozenset(["official", "oficial", "vevo", "topic", "channel", "canal", "music"])
+_ROMAN_VALUES = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}
+_ROMAN_STEPS = (
+    (100, "c"),
+    (90, "xc"),
+    (50, "l"),
+    (40, "xl"),
+    (10, "x"),
+    (9, "ix"),
+    (5, "v"),
+    (4, "iv"),
+    (1, "i"),
+)
+
+
+def _to_roman(n: int) -> str:
+    out = ""
+    for value, sym in _ROMAN_STEPS:
+        while n >= value:
+            out, n = out + sym, n - value
+    return out
+
+
+def _roman_value(token: str) -> int | None:
+    """O valor de um numeral romano bem formado (i, ii, iv, xii...), ou None se a palavra não é um."""
+    if not token or any(c not in _ROMAN_VALUES for c in token):
+        return None
+    total = 0
+    for i, c in enumerate(token):
+        v = _ROMAN_VALUES[c]
+        total += -v if i + 1 < len(token) and _ROMAN_VALUES[token[i + 1]] > v else v
+    return total if 0 < total < 400 and _to_roman(total) == token else None
+
+
+def _split(text: str) -> tuple[list[str], Counter]:
+    """(palavras sem os números, números) de um texto já normalizado. Números: os soltos, os colados a
+    letras ("pt2", "vol3") e os romanos depois de part/vol/chapter...; os dígitos de "8d" e "432hz" são
+    da versão e não contam."""
+    words: list[str] = []
+    numbers: Counter = Counter()
+    previous = ""
+    for token in text.split():
+        if token in _VERSION_TOKENS:
+            words.append(token)
+        elif previous in _PART_WORDS and _roman_value(token):
+            numbers[_roman_value(token)] += 1
+        elif any(c.isdigit() for c in token):
+            for digits in re.findall(r"\d+", token):
+                numbers[int(digits)] += 1
+            rest = re.sub(r"\d+", "", token)
+            if rest:
+                words.append(rest)
+        else:
+            words.append(token)
+        previous = token
+    return words, numbers
+
+
+def _numbers(text: str) -> Counter:
+    return _split(text)[1]
+
+
 def _compare(want: str, got: str) -> tuple[float, float, bool]:
     """(parte das palavras pedidas que estão no resultado, parte das do resultado que foram pedidas,
-    números iguais). Textos já limpos. Escritas sem espaço comparam o trecho em comum."""
+    números iguais). Textos já limpos. Palavras e números contam como multiconjuntos. Escritas sem
+    espaço comparam o trecho em comum."""
+    (ww, wn), (gw, gn) = _split(want), _split(got)
     if _UNSPACED.search(want) or _UNSPACED.search(got):
         a, b = want.replace(" ", ""), got.replace(" ", "")
         if not a or not b:
             return 0.0, 0.0, True
         size = SequenceMatcher(None, a, b, autojunk=False).find_longest_match(0, len(a), 0, len(b)).size
-        return size / len(a), size / len(b), True
-    wt, gt = want.split(), got.split()
-    wn, gn = [t for t in wt if t.isdigit()], [t for t in gt if t.isdigit()]
-    ww, gw = [t for t in wt if not t.isdigit()], [t for t in gt if not t.isdigit()]
+        return size / len(a), size / len(b), wn == gn
     if not ww:  # título só de números ("1979"): os números são o título
-        ww, gw, wn, gn = wt, gt, [], []
+        ww, gw, wn, gn = want.split(), got.split(), Counter(), Counter()
     if not ww:
         return 0.0, 0.0, True
-    got_in = sum(w in gw for w in ww) / len(ww)
-    asked = sum(w in ww for w in gw) / len(gw) if gw else 1.0
-    return got_in, asked, set(wn) == set(gn)
+    common = sum((Counter(ww) & Counter(gw)).values())
+    return common / len(ww), common / len(gw) if gw else 1.0, wn == gn
+
+
+def _strip_the(name: str) -> str:
+    return name.removeprefix("the ")
+
+
+def _without_affixes(name: str) -> str:
+    """O nome de um canal sem official, oficial, vevo (inclusive colado: "ArtistVEVO"), topic, channel,
+    canal e music; nada mais é tirado. Se não sobrar nada, o nome como estava."""
+    kept = []
+    for token in name.split():
+        if token in _AFFIXES:
+            continue
+        if token.endswith("vevo") and len(token) > 4:
+            token = token[:-4]
+        kept.append(token)
+    return " ".join(kept) or name
 
 
 def _judge(track: Track, result: dict, official: bool) -> Candidate:
@@ -175,29 +255,37 @@ def _judge(track: Track, result: dict, official: bool) -> Candidate:
     diff = secs - track.duration if secs and track.duration else None
 
     wanted_artists = [n for n in (norm(a) for a in track.artists) if n]
+    wanted_set = {_strip_the(a) for a in wanted_artists}
+
+    def is_artist(name: str) -> bool:
+        """O canal É o artista (e não só contém o nome). Resultado oficial: igual; vídeo: igual sem os
+        afixos de canal (vevo, topic, official...)."""
+        n = _strip_the(norm(name))
+        return n in wanted_set or (not official and _strip_the(_without_affixes(n)) in wanted_set)
+
     chan = norm(channel)
-    in_channel = any(has_words(chan, a) for a in wanted_artists)
-
-    want_full = clean_title(track.title)
-    got = _without_artists(clean_title(title), wanted_artists, want_full)
+    in_channel = any(is_artist(a) for a in artists)
     in_title = any(has_words(norm(title), a) for a in wanted_artists)
-    any_artist = in_channel or in_title
+    any_artist = in_channel or in_title or any(has_words(chan, a) for a in wanted_artists)
 
-    extra = [v for v in VERSIONS if has_words(got, v) and not has_words(want_full, v)]
-    missing = [v for v in VERSIONS if has_words(want_full, v) and not has_words(got, v)]
+    want_full, want_raw = clean_title(track.title), norm(track.title)
+    got = _without_artists(clean_title(title), wanted_artists, want_full)
+    got_raw = _without_artists(norm(title), wanted_artists, want_raw)  # versões: antes de tirar o ruído
+    extra = [v for v in VERSIONS if has_words(got_raw, v) and not has_words(want_raw, v)]
+    missing = [v for v in VERSIONS if has_words(want_raw, v) and not has_words(got_raw, v)]
 
     degraded = not want_full  # título só de símbolos: compara o texto cru e nunca dá `sure`
     if degraded:
         raw, other = "".join(track.title.split()).casefold(), "".join(title.split()).casefold()
         found = bool(raw) and raw in other
         sim_want, sim_res, same_numbers = (1.0, len(raw) / len(other), True) if found else (0.0, 0.0, True)
+        reach = sim_want
     else:
-        variants = [want_full]
+        sim_want, sim_res, same_numbers = _compare(want_full, got)
+        reach = sim_want
         base = clean_title(_base_title(track.title))
-        if base and base != want_full:
-            variants.append(base)
-        scored = [(*_compare(v, got), v) for v in variants]
-        sim_want, sim_res, same_numbers, _ = max(scored, key=lambda s: (s[2], min(s[0], s[1]), s[0]))
+        if base and base != want_full:  # o título-base só leva até "conferir", nunca a `sure`
+            reach = max(reach, _compare(base, got)[0])
 
     reasons: list[str] = []
     if degraded or sim_want < SURE_WORDS or sim_res < SURE_WORDS:
@@ -214,11 +302,11 @@ def _judge(track: Track, result: dict, official: bool) -> Candidate:
         reasons.append("duration")
 
     verdict = REJECTED
-    if not extra and sim_want >= REVIEW_WORDS:
+    if not extra and reach >= REVIEW_WORDS:
         if diff is not None:
             near = abs(diff) <= (REVIEW_SECONDS if any_artist else SURE_SECONDS)
         else:  # sem a duração de um dos lados, só com o título quase todo e o artista
-            near = any_artist and sim_want >= SURE_WORDS
+            near = any_artist and reach >= SURE_WORDS
         if near:
             verdict = REVIEW if reasons else SURE
     return Candidate(result.get("videoId") or "", title, channel, secs, official, verdict, diff, reasons)
@@ -240,8 +328,9 @@ def find(track: Track, *, searches: Searches | None = None) -> Result:
     """Procura a faixa no YouTube Music. `sure` é o resultado que pode ser baixado sem perguntar;
     `options` são até 10 (certos e a conferir) para a pessoa escolher. Só levanta SearchError se
     nenhuma busca respondeu."""
-    if track.video_id:  # a origem já é o YouTube, ou a pessoa escolheu: sem comparar
-        picked = Candidate(track.video_id, track.title, "", track.duration, False, SURE, None, [])
+    direct = track.audio_id or track.video_id
+    if direct:  # a origem já é o YouTube, ou a pessoa escolheu o áudio: sem comparar
+        picked = Candidate(direct, track.title, "", track.duration, False, SURE, None, [])
         return Result(picked, [picked])
     run = searches or _search
     artist = track.artists[0] if track.artists else ""
@@ -267,7 +356,7 @@ def find(track: Track, *, searches: Searches | None = None) -> Result:
                     found[vid] = cand
         if any(c.verdict == SURE for c in found.values()):
             break
-    if not answered and failed:
+    if failed and not found:  # uma busca que falhou pode esconder o resultado certo
         raise SearchError("a busca no YouTube Music não respondeu")
     options = sorted(found.values(), key=_rank)[:MAX_OPTIONS]
     return Result(options[0] if options and options[0].verdict == SURE else None, options)
@@ -289,7 +378,7 @@ def search(query: str, track: Track, *, searches: Searches | None = None) -> lis
             vid = item.get("videoId")
             if vid and vid not in found:
                 found[vid] = _judge(track, item, official=flt == "songs")
-    if not answered and failed:
+    if failed and not found:
         raise SearchError("a busca no YouTube Music não respondeu")
     return sorted(found.values(), key=_rank)[:MAX_OPTIONS]
 

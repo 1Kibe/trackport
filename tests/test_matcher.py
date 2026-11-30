@@ -151,7 +151,9 @@ def test_unrelated_results_are_rejected():
         r("c", "Battle Spec (Shirako Takamoto)", "AcePopcorn", 158),
     ]
     assert find(t, searches=Fake(songs=res)).options == []
-    assert find(t, searches=Fake(songs=[r("ok", "Teku-Ising", "TV FM", 174)])).sure.video_id == "ok"
+    # o título-base só leva até "conferir": os títulos de fato diferem, mas não é outra música
+    res = find(t, searches=Fake(songs=[r("ok", "Teku-Ising", "TV FM", 174)]))
+    assert res.sure is None and verdicts(res) == {"ok": "review"} and "title" in res.options[0].reasons
 
 
 def test_accents_and_punctuation_are_ignored():
@@ -365,3 +367,104 @@ def test_candidate_has_the_documented_fields():
         None,
         [],
     )
+
+
+# ───────────── correções da revisão ─────────────
+
+
+def only(track, result, flt="songs"):
+    fake = Fake(songs=[result]) if flt == "songs" else Fake(videos=[result])
+    return find(track, searches=fake)
+
+
+@pytest.mark.parametrize(
+    ("wanted", "got"),
+    [("Song (Part 2)", "Song"), ("Intro - Chapter Two", "Intro"), ("Song [Live Mix]", "Song")],
+)
+def test_base_title_never_gives_sure(wanted, got):
+    res = only(Track(wanted, ["X"], duration=100), r("v", got, "X", 100))
+    assert res.sure is None and verdicts(res) == {"v": "review"}
+
+
+@pytest.mark.parametrize(
+    ("wanted", "got"),
+    [
+        ("Song pt2", "Song pt3"),
+        ("Song Vol.3", "Song Vol.4"),
+        ("Song 2", "Song 22"),
+        ("A Long Name of the Song Part II", "A Long Name of the Song Part I"),
+        ("夜に駆ける 2", "夜に駆ける 3"),
+        ("Song 2 2", "Song 2"),
+    ],
+)
+def test_all_number_groups_are_compared(wanted, got):
+    res = only(Track(wanted, ["X"], duration=100), r("v", got, "X", 100))
+    assert res.sure is None and "number" in res.options[0].reasons
+
+
+def test_roman_numerals_after_part_words_count_as_numbers_and_equal_arabic():
+    t = Track("A Long Name of the Song Part II", ["X"], duration=100)
+    assert only(t, r("v", "A Long Name of the Song Part 2", "X", 100)).sure
+    assert only(t, r("v", "A Long Name of the Song Part II", "X", 100)).sure
+    t = Track("Chapter IV", ["X"], duration=100)
+    assert only(t, r("v", "Chapter III", "X", 100)).sure is None
+
+
+def test_digits_in_version_words_are_not_counted_twice():
+    assert matcher._numbers("song 8d 432hz") == {}
+    assert matcher._numbers("song pt2 vol 3 part ii") == {2: 2, 3: 1}
+
+
+def test_words_are_a_multiset():
+    t = Track("Girls", ["X"], duration=100)
+    res = only(t, r("v", "Girls Girls Girls", "X", 100))
+    assert res.sure is None and verdicts(res) == {"v": "review"}
+    t = Track("Girls Girls Girls", ["X"], duration=100)
+    assert only(t, r("v", "Girls", "X", 100)).sure is None
+
+
+@pytest.mark.parametrize(
+    ("artist", "channel"),
+    [("wifiskeleton", "wifiskeleton fan"), ("Air", "Air Supply"), ("Air", "Air Fans Club")],
+)
+def test_channel_that_only_contains_the_artist_is_review(artist, channel):
+    t = Track("Song", [artist], duration=100)
+    res = only(t, r("v", "Song", channel, 100), flt="videos")
+    assert res.sure is None and verdicts(res) == {"v": "review"} and "channel" in res.options[0].reasons
+
+
+@pytest.mark.parametrize("channel", ["Air", "AirVEVO", "Air - Topic", "Air Official", "Air Music", "The Air"])
+def test_channel_that_is_the_artist_can_be_sure_for_videos(channel):
+    t = Track("Song", ["Air"], duration=100)
+    assert only(t, r("v", "Song", channel, 100), flt="videos").sure
+
+
+def test_official_results_need_the_listed_artist_to_be_equal():
+    t = Track("Song", ["Air"], duration=100)
+    assert only(t, r("v", "Song", "Air Supply", 100)).sure is None
+    assert only(t, r("v", "Song", "Air Official", 100)).sure is None  # afixos só valem para vídeos
+    assert only(t, r("v", "Song", "Air", 100)).sure
+    both = {
+        "videoId": "v",
+        "title": "Song",
+        "artists": [{"name": "Other"}, {"name": "Air"}],
+        "duration_seconds": 100,
+    }
+    assert only(t, both).sure
+    assert only(Track("Song", ["The Beatles"], duration=100), r("v", "Song", "Beatles", 100)).sure
+
+
+@pytest.mark.parametrize(
+    "title", ["Song (with slowed audio)", "Song (feat. X - live)", "Song (prod. X, sped up)"]
+)
+def test_version_inside_noise_groups_is_still_a_version(title):
+    assert only(Track("Song", ["X"], duration=100), r("v", title, "X", 100)).options == []
+
+
+def test_failed_search_without_options_is_an_error_but_with_options_is_not():
+    t = Track("Song", ["X"], duration=100)
+    with pytest.raises(SearchError):
+        find(t, searches=Fake(videos=[], fail={"songs"}))
+    with pytest.raises(SearchError):
+        search("q", t, searches=Fake(songs=[], fail={"videos"}))
+    assert find(t, searches=Fake(videos=[r("v", "Song", "X", 100)], fail={"songs"})).sure

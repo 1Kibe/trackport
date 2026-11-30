@@ -15,6 +15,8 @@ class Track:
     track_no: int | None = None
     isrc: str = ""
     video_id: str = ""  # preenchido quando a origem já é o YouTube
+    # só diz ao matcher qual vídeo baixar (escolha da pessoa); nunca é código de identidade da gravação
+    audio_id: str = ""
     spotify_id: str = ""  # a embed de playlist não traz capa: buscada por faixa no download
 
     @property

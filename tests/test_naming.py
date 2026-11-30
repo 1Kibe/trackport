@@ -172,14 +172,21 @@ def test_plan_names_is_stable_whatever_the_order(tmp_path):
         assert got == dict(zip(("a", "b", "c"), first, strict=True))
 
 
-def test_plan_names_untagged_old_file_goes_to_one_track_and_is_stable(tmp_path):
+def test_plan_names_untagged_old_file_is_shared_and_stable(tmp_path):
     lib = tmp_path / "lib"
-    old_mp3(lib / "A - T.mp3", "T", "A")  # de antes: não diz de qual gravação é
+    old_mp3(lib / "A - T.mp3", "T", "A")  # de antes: não diz de qual gravação é, vale para todas
     r1, r2 = track(sid="a", dur=100), track(sid="b", dur=200)
-    first = naming.plan_names([r1, r2], lib)
-    assert first == ["A - T", "A - T (3m20s)"]
-    tagged(lib / "A - T (3m20s).mp3", r2)  # a segunda foi baixada, com identidade
-    assert naming.plan_names([r2, r1], lib) == ["A - T (3m20s)", "A - T"]  # outra ordem, mesmos nomes
+    assert naming.plan_names([r1, r2], lib) == ["A - T", "A - T"]
+    assert naming.plan_names([r2, r1], lib) == ["A - T", "A - T"]
+    assert [naming.choose_name(lib, t)[0] for t in (r1, r2)] == ["A - T", "A - T"]
+    tagged(lib / "A - T (3m20s).mp3", r2)  # uma gravação nova, com identidade, ganha o seu arquivo
+    assert naming.plan_names([r2, r1], lib) == ["A - T (3m20s)", "A - T"]
+
+
+def test_edited_tags_do_not_make_another_recording(tmp_path):
+    path = old_mp3(tmp_path / "A - T.mp3", "Corrigido", "Outro")
+    assert identity.recording_match(path, track()) == identity.WEAK
+    assert identity.recording_match(path, track(), check_text=True) == identity.NONE
 
 
 def test_plan_names_skips_names_taken_by_symlinks_and_folders(tmp_path):

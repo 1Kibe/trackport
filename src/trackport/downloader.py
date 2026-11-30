@@ -24,7 +24,7 @@ ProgressFn = Callable[[str, "float | None", "float | None"], None]
 
 # Cada download trabalha numa pasta exclusiva dentro da pasta de destino e só publica o MP3 pronto.
 TMP_PREFIX = ".trackport-tmp-"
-_TMP_NAME = re.compile(rf"^{re.escape(TMP_PREFIX)}\w+$")
+_TMP_NAME = re.compile(rf"{re.escape(TMP_PREFIX)}\w+")
 STALE_AFTER = 24 * 3600  # segundos: pastas temporárias mais velhas que isso são de um download morto
 
 
@@ -42,6 +42,11 @@ def outtmpl(outdir: Path, name: str) -> str:
     return str(outdir / name).replace("%", "%%") + ".%(ext)s"
 
 
+def is_tmp_name(name: str) -> bool:
+    """O nome inteiro é o de uma pasta temporária de download (nada antes, nada depois)."""
+    return _TMP_NAME.fullmatch(name) is not None
+
+
 def _real_dir(path: Path) -> bool:
     """Pasta de verdade: nem link simbólico nem junção do Windows."""
     isjunction = getattr(os.path, "isjunction", lambda p: False)
@@ -51,7 +56,7 @@ def _real_dir(path: Path) -> bool:
 def remove_tmp(path: Path) -> None:
     """Apaga uma pasta temporária de download. Só apaga pasta de verdade com o nome exato do
     prefixo: nada que tenha outro nome, nem link, é tocado."""
-    if _TMP_NAME.match(path.name) and _real_dir(path):
+    if is_tmp_name(path.name) and _real_dir(path):
         shutil.rmtree(path, ignore_errors=True)
 
 
@@ -69,7 +74,7 @@ def clean_stale(folder: Path, older_than: float = STALE_AFTER) -> int:
             old = time.time() - entry.stat(follow_symlinks=False).st_mtime > older_than
         except OSError:
             continue
-        if old and _TMP_NAME.match(entry.name) and _real_dir(path):
+        if old and is_tmp_name(entry.name) and _real_dir(path):
             remove_tmp(path)
             removed += 1
     return removed

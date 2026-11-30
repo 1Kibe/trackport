@@ -14,7 +14,7 @@ import pytest
 import yt_dlp
 from mutagen.id3 import ID3, TIT2, TPE1
 
-from trackport import downloader, library, loudness, matcher, tagger
+from trackport import downloader, identity, library, loudness, matcher, naming, tagger
 from trackport.jobs import JobManager
 from trackport.models import Collection, Track
 from trackport.utils import safe_name
@@ -452,3 +452,154 @@ def test_failure_is_recorded_with_the_right_name_and_compare_retries_it(tmp_path
     _, snap = run_list(tmp_path, tracks)
     assert Path(snap["tracks"][1]["file"]).stem == "A - T (5m30s)"
     assert library.compare(pl, Collection("Lista", tracks))["retry"] == []
+
+
+# ───────────── revisão: o que a pessoa já tem nunca é baixado de novo ─────────────
+
+
+def test_old_file_with_edited_tags_is_reused(tmp_path, studio):
+    lib = library.all_songs_dir(tmp_path)
+    old_mp3(lib / "A - T.mp3", "Título corrigido à mão", "Outro Nome")  # tags editadas, nome igual
+    t = track(sid="s1", dur=252)
+    pl = library.playlist_dir(tmp_path, "L")
+    assert fetch(t, tmp_path, pl) == (downloader.SKIPPED, "A - T")
+    assert studio.calls == []
+    diff = library.compare(pl, Collection("L", [t]))
+    assert (len(diff["added"]), diff["removed"], diff["kept"]) == (0, [], 1)
+
+
+def test_old_file_in_playlist_folder_with_edited_tags_is_adopted(tmp_path, studio):
+    pl = library.playlist_dir(tmp_path, "L")
+    old_mp3(pl / "A - T.mp3", "Outro título", "Outro")
+    assert fetch(track(sid="s1", dur=252), tmp_path, pl) == (downloader.SKIPPED, "A - T")
+    assert studio.calls == []
+
+
+def two_same_name() -> tuple[Track, Track]:
+    return track(sid="a", dur=200), track(sid="b", dur=300)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_untagged_old_file_is_shared_by_every_track_with_that_name(tmp_path, studio, reverse):
+    lib = library.all_songs_dir(tmp_path)
+    old_mp3(lib / "A - T.mp3", "T", "A")
+    tracks = list(two_same_name())
+    tracks = tracks[::-1] if reverse else tracks
+    pl = library.playlist_dir(tmp_path, "L")
+    assert [fetch(t, tmp_path, pl) for t in tracks] == [(downloader.SKIPPED, "A - T")] * 2
+    assert studio.calls == []
+    col = Collection("L", tracks)
+    diff = library.compare(pl, col)
+    assert (diff["added"], diff["retry"], diff["removed"], diff["kept"]) == ([], [], [], 1)
+    assert naming.plan_names(tracks, lib, pl) == ["A - T", "A - T"]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_untagged_old_file_with_a_job_changes_nothing_on_rerun(tmp_path, studio, reverse):
+    old_mp3(library.all_songs_dir(tmp_path) / "A - T.mp3", "T", "A")
+    tracks = list(two_same_name())
+    tracks = tracks[::-1] if reverse else tracks
+    for _ in range(2):
+        _, snap = run_list(tmp_path, tracks)
+        assert [Path(t["file"]).stem for t in snap["tracks"]] == ["A - T", "A - T"]
+        assert studio.calls == []
+    diff = library.compare(tmp_path / "Lista", Collection("Lista", tracks))
+    assert (diff["added"], diff["retry"], diff["removed"]) == ([], [], [])
+
+
+def long_pair() -> list[Track]:
+    return [movement("I. Allegro"), movement("II. Adagio")]
+
+
+def _none(lib, pl, tracks):
+    pass
+
+
+def _untagged(lib, pl, tracks):
+    old_mp3(lib / "A - T.mp3", "T", "A")
+
+
+def _tagged(lib, pl, tracks):
+    t = tracks[0]
+    old_mp3(lib / f"{naming.base_name(t)}.mp3", t.title, t.artist)
+    tags = ID3(lib / f"{naming.base_name(t)}.mp3")
+    identity.write_identity(tags, t)
+    tags.save(lib / f"{naming.base_name(t)}.mp3")
+
+
+def _cut_name(lib, pl, tracks):
+    first = tracks[0]
+    old_mp3(lib / f"{naming.legacy_name(first)}.mp3", first.title, first.artist)
+
+
+def _playlist_only(lib, pl, tracks):
+    old_mp3(pl / "A - T.mp3", "T", "A")
+
+
+SCENARIOS = {
+    "nada": (_none, "same"),
+    "antigo sem tags": (_untagged, "same"),
+    "com tags": (_tagged, "same"),
+    "só na playlist": (_playlist_only, "same"),
+    "nome cortado": (_cut_name, "long"),
+}
+
+
+@pytest.mark.parametrize("order", ["ab", "ba", "aba", "abba"])
+@pytest.mark.parametrize("scenario", list(SCENARIOS))
+def test_fetching_every_track_agrees_with_plan_and_compare(tmp_path, studio, scenario, order):
+    make, kind = SCENARIOS[scenario]
+    base = list(two_same_name()) if kind == "same" else long_pair()
+    lib, pl = library.all_songs_dir(tmp_path), library.playlist_dir(tmp_path, "L")
+    make(lib, pl, base)
+    tracks = [base["ab".index(c) if c in "ab" else 0] for c in order]
+    names = [fetch(t, tmp_path, pl)[1] for t in tracks]
+    done = len(studio.calls)
+    col = Collection("L", tracks)
+    diff = library.compare(pl, col)
+    assert (diff["added"], diff["retry"], diff["removed"]) == ([], [], [])
+    assert naming.plan_names(tracks, lib, pl) == names
+    assert [naming.choose_name(lib, t, pl)[0] for t in tracks] == names
+    assert [fetch(t, tmp_path, pl)[0] for t in tracks] == [downloader.SKIPPED] * len(tracks)
+    assert len(studio.calls) == done  # a segunda rodada não baixa nada
+    assert library.compare(pl, col) == diff
+
+
+def test_new_tagged_recordings_still_get_separate_files(tmp_path, studio):
+    a, b = two_same_name()
+    pl = library.playlist_dir(tmp_path, "L")
+    assert [fetch(t, tmp_path, pl)[1] for t in (a, b)] == ["A - T", "A - T (5m00s)"]
+    assert len(studio.calls) == 2
+
+
+def test_compare_reads_each_file_only_once(tmp_path, monkeypatch):
+    lib, pl = library.all_songs_dir(tmp_path), library.playlist_dir(tmp_path, "L")
+    tracks = [track(f"T{i}", sid=f"s{i}", dur=100 + i) for i in range(3)]
+    for t in tracks:
+        tagged_file = old_mp3(lib / f"{naming.base_name(t)}.mp3", t.title, t.artist)
+        tags = ID3(tagged_file)
+        identity.write_identity(tags, t)
+        tags.save(tagged_file)
+    parses: list[Path] = []
+    real = identity._parse
+    monkeypatch.setattr(identity, "_parse", lambda path: parses.append(path) or real(path))
+    col = Collection("L", tracks)
+    library.compare(pl, col)
+    assert len(parses) == 3
+    library.compare(pl, col)
+    assert len(parses) == 3  # biblioteca igual: nada é lido de novo
+    changed = lib / f"{naming.base_name(tracks[0])}.mp3"
+    tags = ID3(changed)
+    tags.add(TIT2(encoding=3, text="Mudou"))
+    tags.save(changed)
+    library.compare(pl, col)
+    assert len(parses) == 4 and parses[-1] == changed
+    for hit in identity._cache.values():  # só texto e números: nenhuma capa guardada
+        assert hit.info is None or not any(isinstance(v, bytes) for v in vars(hit.info).values())
+
+
+def test_temp_name_must_match_whole_name():
+    assert downloader.is_tmp_name(".trackport-tmp-abc_12")
+    assert not downloader.is_tmp_name(".trackport-tmp-abc\n")
+    assert not downloader.is_tmp_name(".trackport-tmp-")
+    assert not downloader.is_tmp_name("x.trackport-tmp-abc")

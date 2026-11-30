@@ -7,7 +7,9 @@ Por isso os códigos só provam quando batem; códigos diferentes sozinhos não 
 
 from __future__ import annotations
 
+import threading
 import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
 
 from trackport.models import Track
@@ -75,48 +77,99 @@ def _text(tags, key: str) -> str:
     return " ".join(str(x) for x in frame.text) if frame is not None else ""
 
 
-def _load(path: Path):
+@dataclass(frozen=True)
+class _Info:
+    """O que interessa de um MP3 para comparar: só texto e números (nunca a capa)."""
+
+    codes: dict[str, str]
+    duration: int  # a da origem, gravada nas tags; 0 se não houver
+    title: str  # normalizados
+    artist: str
+
+
+def _parse(path: Path) -> _Info | None:
+    """Lê as tags do arquivo; None se ilegíveis (tratado como arquivo de antes)."""
     from mutagen.id3 import ID3
 
     try:
-        return ID3(path)
-    except Exception:  # noqa: BLE001 — tag ilegível: trata como arquivo de antes
+        tags = ID3(path)
+    except Exception:  # noqa: BLE001 — tag ilegível
         return None
+    return _Info(
+        _codes(_frame(tags, SPOTIFY_TAG), _frame(tags, ISRC_TAG), _frame(tags, VIDEO_TAG)),
+        _number(_frame(tags, DURATION_TAG)),
+        normalize(_text(tags, "TIT2")),
+        normalize(_text(tags, "TPE1")),
+    )
 
 
-def _text_differs(tags, t: Track) -> bool:
+@dataclass(frozen=True)
+class _Hit:
+    key: tuple[int, int]  # data de modificação (ns) e tamanho
+    info: _Info | None
+
+
+_CACHE_MAX = 20000
+_cache: dict[str, _Hit] = {}
+_cache_lock = threading.Lock()
+
+
+def _info(path: Path) -> _Info | None:
+    """`_parse` com cache por arquivo: o mesmo arquivo, sem mudar de data e tamanho, não é lido de
+    novo (o `compare` e a escolha de nomes olham cada arquivo a cada conferência)."""
+    st = path.stat()
+    key, name = (st.st_mtime_ns, st.st_size), str(path)
+    with _cache_lock:
+        hit = _cache.get(name)
+    if hit is not None and hit.key == key:
+        return hit.info
+    info = _parse(path)
+    with _cache_lock:
+        if len(_cache) >= _CACHE_MAX:
+            for old in list(_cache)[: _CACHE_MAX // 4]:  # as mais antigas entraram primeiro
+                del _cache[old]
+        _cache[name] = _Hit(key, info)
+    return info
+
+
+def _text_differs(info: _Info, t: Track) -> bool:
     """O título ou o artista inteiros gravados nas tags não são os da faixa. Tag vazia não conta."""
-    for key, mine in (("TIT2", t.title), ("TPE1", t.artist)):
-        theirs = normalize(_text(tags, key))
-        if theirs and theirs != normalize(mine):
-            return True
-    return False
+    return any(
+        theirs and theirs != normalize(mine)
+        for theirs, mine in ((info.title, t.title), (info.artist, t.artist))
+    )
 
 
-def recording_match(path: Path, t: Track) -> int:
+def recording_match(path: Path, t: Track, check_text: bool = False) -> int:
     """NONE, WEAK ou STRONG para o arquivo e a faixa. Link simbólico e o que não é arquivo: NONE.
-    Não usa a duração do áudio do arquivo: ela vem do YouTube e pode diferir bastante da da origem."""
+    Não usa a duração do áudio do arquivo: ela vem do YouTube e pode diferir bastante da da origem.
+
+    Por padrão decide só por códigos e pela duração da origem, e o resto é WEAK: quem corrigiu o
+    título ou o artista de um MP3 à mão não pode perdê-lo. Com check_text=True, título ou artista
+    inteiros diferentes dos da faixa são outra gravação; vale só onde o nome é ambíguo (o nome
+    antigo, cortado em 120 caracteres, que serviu a movimentos diferentes de uma mesma obra)."""
     if path.is_symlink() or not path.is_file():
         return NONE
-    tags = _load(path)
-    if tags is None:
-        return WEAK
-    mine = _track_codes(t)
-    theirs = _codes(_frame(tags, SPOTIFY_TAG), _frame(tags, ISRC_TAG), _frame(tags, VIDEO_TAG))
-    if _same_code(theirs, mine):
-        return STRONG
-    if _text_differs(tags, t):
+    try:
+        info = _info(path)
+    except OSError:
         return NONE
-    known = _number(_frame(tags, DURATION_TAG))
-    if known and t.duration > 0:
-        return STRONG if abs(known - t.duration) <= TOLERANCE else NONE
+    if info is None:
+        return WEAK
+    if _same_code(info.codes, _track_codes(t)):
+        return STRONG
+    if check_text and _text_differs(info, t):
+        return NONE
+    if info.duration and t.duration > 0:
+        return STRONG if abs(info.duration - t.duration) <= TOLERANCE else NONE
     return WEAK
 
 
 def same_recording(path: Path, track: Track) -> bool:
-    """O arquivo é a gravação desta faixa? Arquivo de antes (sem as tags novas, ou com tags
-    ilegíveis) com o mesmo artista e título conta como a mesma, como sempre contou."""
-    return recording_match(path, track) > NONE
+    """O arquivo é a gravação desta faixa? Confere também o título e o artista inteiros das tags.
+    Arquivo de antes (sem as tags novas, ou com tags ilegíveis) com o mesmo artista e título conta
+    como a mesma, como sempre contou."""
+    return recording_match(path, track, check_text=True) > NONE
 
 
 def same_track(a: Track, b: Track) -> bool:

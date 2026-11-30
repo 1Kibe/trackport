@@ -99,11 +99,15 @@ class _Planner:
         self._level: dict[tuple[int, str], int] = {}
 
     def level(self, i: int, name: str) -> int:
-        """Quanto o arquivo com esse nome é a gravação da faixa (0 se não existir)."""
+        """Quanto o arquivo com esse nome é a gravação da faixa (0 se não existir). Só o nome antigo
+        (cortado) é ambíguo e confere o título e o artista inteiros; nos demais, o nome já diz."""
         key = (i, name_key(name))
         if key not in self._level:
             path = _find(self.folders, name)
-            self._level[key] = identity.recording_match(path, self.tracks[i]) if path else identity.NONE
+            legacy = self.options[i].legacy
+            text = legacy is not None and name_key(name) == name_key(legacy)
+            found = identity.recording_match(path, self.tracks[i], check_text=text) if path else identity.NONE
+            self._level[key] = found
         return self._level[key]
 
     def free_for(self, i: int, name: str) -> bool:
@@ -124,10 +128,15 @@ class _Planner:
         return [c if c is not None else self.options[i].names[-1] for i, c in enumerate(self.chosen)]
 
     def settle(self, i: int, want: int) -> None:
+        """Arquivo que já existe e é desta faixa: vale para toda faixa que o reconhece, sem olhar quem
+        chegou antes. É o que `choose_name` de uma faixa só também faz, então os dois concordam; e o
+        arquivo de antes, sem tags, é de todas as faixas com aquele nome, como sempre foi. Só um nome
+        livre fica com uma faixa (ou com as iguais a ela): gravações diferentes não o dividem."""
         for name in self.options[i].pool(existing=want > identity.NONE):
-            if not self.free_for(i, name):
-                continue
-            found = self.level(i, name) == want if want > identity.NONE else _find(self.folders, name) is None
+            if want > identity.NONE:
+                found = self.level(i, name) == want
+            else:
+                found = self.free_for(i, name) and _find(self.folders, name) is None
             if found:
                 self.take(i, name)
                 return

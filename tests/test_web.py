@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from test_jobs import collection, fake_download
 from trackport.jobs import JobManager
+from trackport.sources.spotify_api import SpotifyError
 from trackport.web import app as web
 from trackport.web.server import allowed_hosts_for, is_loopback, pick_port
 
@@ -77,6 +78,27 @@ def test_resolve_errors(tmp_path):
     client, _ = make_client(tmp_path, resolver=offline)
     assert client.post("/api/resolve", json={"link": "x"}).status_code == 502
     assert client.post("/api/resolve", json={"link": ""}).status_code == 422
+
+
+@pytest.mark.parametrize("route", ["/api/resolve", "/api/playlists/check"])
+def test_spotify_reason_reaches_the_interface(tmp_path, route):
+    def refused(link, api):
+        raise SpotifyError("a conta dona do app precisa ter Spotify Premium", 403)
+
+    client, _ = make_client(tmp_path, resolver=refused)
+    r = client.post(route, json={"link": "liked"})
+    assert r.status_code == 502
+    assert r.json()["detail"] == "não consegui ler o link: a conta dona do app precisa ter Spotify Premium"
+
+
+@pytest.mark.parametrize("route", ["/api/resolve", "/api/playlists/check"])
+def test_unexpected_error_keeps_its_text_private(tmp_path, route):
+    def broken(link, api):
+        raise RuntimeError("detalhe interno")
+
+    client, _ = make_client(tmp_path, resolver=broken)
+    r = client.post(route, json={"link": "liked"})
+    assert r.status_code == 502 and r.json()["detail"] == "não consegui ler o link: RuntimeError"
 
 
 def test_job_lifecycle(tmp_path):

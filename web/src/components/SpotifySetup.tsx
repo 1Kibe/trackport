@@ -190,7 +190,8 @@ export function SpotifySetup({ local, onChange }: { local: boolean; onChange: ()
                 <a href={DASHBOARD} target="_blank" rel="noreferrer">
                   painel de desenvolvedor do Spotify <Icon name="external" size={12} />
                 </a>
-                , entre com sua conta e crie um app. Em <em>APIs used</em>, marque <strong>Web API</strong>.
+                , entre com sua conta e crie um app. Em <em>APIs used</em>, marque <strong>Web API</strong>. O Spotify só
+                libera a API se a conta dona do app tiver <strong>Premium</strong>.
               </li>
               <li>
                 Em <em>Redirect URIs</em>, cadastre exatamente:

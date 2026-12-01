@@ -15,7 +15,7 @@ import pytest
 from mutagen.id3 import ID3, TIT2, TPE1
 
 from spotify_fakes import Clock, FakeSpotify, http_error, make_reader, sid, track_of
-from trackport import downloader, identity, library, naming
+from trackport import downloader, identity, library, matcher, naming
 from trackport.errors import CodedError
 from trackport.jobs import JobManager
 from trackport.models import Collection, Track
@@ -43,14 +43,15 @@ def until(pred, timeout: float = WAIT) -> bool:
 
 
 def shutdown(manager: JobManager, gates: list[threading.Event]) -> None:
-    """Solta os gates, cancela todos os jobs e confere que terminaram: nenhuma thread fica presa,
-    nem quando um assert falha no meio do teste."""
+    """Solta os gates, cancela todos os jobs, para a fila de escolhas e confere que os jobs terminaram:
+    nenhuma thread fica presa, nem quando um assert falha no meio do teste."""
     for gate in gates:
         gate.set()
     jobs = [j["id"] for j in manager.list_jobs()]
     for job_id in jobs:
         manager.cancel(job_id)
     stuck = [job_id for job_id in jobs if not manager.wait(job_id, WAIT)]
+    manager.close()
     assert not stuck, f"jobs que não terminaram: {stuck}"
 
 
@@ -64,6 +65,7 @@ class Lab:
         self.reader = make_reader(self.cache, self.fake, self.clock)
         self.downloads: list[str] = []  # ids de verdade baixados
         self.not_found: set[str] = set()
+        self.unsure: set[str] = set()  # sem resultado certo: esperam a escolha da pessoa
         self.hold = None  # hold(track): chamado dentro do download, para segurá-lo
         self.link_tracks: list[Track] = []
         self.events: list[tuple[str, dict]] = []
@@ -98,6 +100,9 @@ class Lab:
             self.hold(t, should_cancel)
         if should_cancel and should_cancel():
             raise downloader.Cancelled
+        if t.spotify_id in self.unsure and not t.audio_id:
+            opt = matcher.Candidate("aaaaaaaaaaa", "Outra", "Canal", 99, False, "review", -1, ["channel"])
+            raise downloader.NeedsChoice([opt])
         if t.spotify_id in self.not_found:
             return downloader.NOT_FOUND, name
         final.write_bytes(b"MP3")

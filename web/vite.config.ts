@@ -1,7 +1,18 @@
 import { wgslVitePlugin } from "@vgpu/wgsl/loader-vite";
+import { minimal2023Preset } from "@vite-pwa/assets-generator/presets";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 import { VitePWA } from "vite-plugin-pwa";
+
+// Ícones que o próprio sistema corta: o fundo é o da logo (o padrão do gerador é branco). No
+// "maskable", que pode virar um círculo, a margem deixa o desenho inteiro na área sempre visível
+// (40% da largura a partir do centro; o plugue vai até 46,8%). O iPhone só arredonda os cantos.
+const tile = { fit: "contain", background: "#0c0c12" } as const;
+const icons = {
+  ...minimal2023Preset,
+  maskable: { ...minimal2023Preset.maskable, padding: 0.15, resizeOptions: tile },
+  apple: { ...minimal2023Preset.apple, padding: 0, resizeOptions: tile },
+};
 
 // O build vai direto para dentro do pacote Python: o servidor do TrackPort serve esses arquivos.
 export default defineConfig({
@@ -10,7 +21,7 @@ export default defineConfig({
     wgslVitePlugin(),
     VitePWA({
       registerType: "autoUpdate",
-      pwaAssets: { image: "public/icon.svg", preset: "minimal-2023", overrideManifestIcons: true },
+      pwaAssets: { image: "public/icon.svg", preset: icons, overrideManifestIcons: true },
       manifest: {
         name: "TrackPort",
         short_name: "TrackPort",

@@ -22,6 +22,12 @@ class FakeResponse:
         return self._data
 
 
+@pytest.fixture(autouse=True)
+def isolated_cache(tmp_path_factory, monkeypatch):
+    """Nenhum teste lê ou grava no cache real do usuário (~/.cache/trackport)."""
+    monkeypatch.setenv("TRACKPORT_CACHE", str(tmp_path_factory.mktemp("cache")))
+
+
 @pytest.fixture
 def fake_get(monkeypatch):
     """Troca `net.get` por um dicionário URL -> resposta (ou exceção). Guarda as URLs pedidas."""

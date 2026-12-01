@@ -214,3 +214,32 @@ def test_ensure_built_without_npm_or_on_failure(tmp_path, monkeypatch):
     assert not build.ensure_built(static_dir=tmp_path / "s", web_dir=web_dir, run=lambda *a, **k: Done())
     monkeypatch.setattr(build.shutil, "which", lambda name: "npm")
     assert not build.ensure_built(static_dir=tmp_path / "s", web_dir=web_dir, run=lambda *a, **k: Done(1))
+
+
+def test_library_sync_waits_for_an_interrupted_swap_to_be_undone(tmp_path, monkeypatch):
+    import threading
+    import time
+
+    from trackport import library, swap
+    from trackport.web import build, server
+
+    order: list[str] = []
+    done = threading.Event()
+
+    def recovered(root):
+        time.sleep(0.05)
+        order.append("recuperação")
+
+    def sync(root):
+        order.append("biblioteca")
+        done.set()
+
+    monkeypatch.setattr(build, "ensure_built", lambda: True)
+    monkeypatch.setattr(server, "pick_port", lambda host, port: port)
+    monkeypatch.setattr(swap, "ensure_recovered", recovered)
+    monkeypatch.setattr(library, "sync", sync)
+    prepared = server.prepare(out=tmp_path)
+    try:
+        assert done.wait(5) and order == ["recuperação", "biblioteca"]
+    finally:
+        prepared.manager.close()

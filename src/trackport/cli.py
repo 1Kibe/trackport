@@ -20,7 +20,7 @@ import time
 
 import requests
 
-from trackport import __version__, downloader, library
+from trackport import __version__, downloader, library, matcher, naming, review
 from trackport.downloader import download
 from trackport.folders import FolderSettings, resolve_output
 from trackport.sources import resolve
@@ -204,12 +204,17 @@ def main(argv: list[str] | None = None) -> int:
             continue
         outdir = library.playlist_dir(out, col.name)
         outdir.mkdir(parents=True, exist_ok=True)
+        library.cleanup_temp(out)  # sobras de downloads interrompidos há mais de um dia
         stats: dict[str, int] = {}
+        pending: list[str] = []  # músicas sem resultado certo: a escolha é feita na interface
+        known = review.choices(out)
         saved: dict[int, str] = {}  # índice da faixa → nome do arquivo, para a lista .m3u8 em ordem
         t0 = time.time()
         with cf.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
             futs = {
-                pool.submit(library.fetch, download, t, out, outdir, args.bitrate): i
+                pool.submit(
+                    library.fetch, download, review.with_choice(t, known), out, outdir, args.bitrate
+                ): i
                 for i, t in enumerate(col.tracks)
             }
             for n, f in enumerate(cf.as_completed(futs), 1):
@@ -218,13 +223,31 @@ def main(argv: list[str] | None = None) -> int:
                     status = LABELS.get(result, result)
                     if result in (downloader.OK, downloader.SKIPPED):
                         saved[futs[f]] = name
+                except downloader.NeedsChoice as e:
+                    track = col.tracks[futs[f]]
+                    name = f"{track.artist} - {track.title}"
+                    try:
+                        slot = naming.choose_name(library.all_songs_dir(out), track, outdir)[0]
+                        review.add(out, track, outdir.name, slot, e.options)
+                        status = "para conferir"
+                        pending.append(name)
+                    except Exception:  # noqa: BLE001 — essa faixa falha, o resto da playlist segue
+                        status = "erro: não consegui guardar para conferir"
+                except matcher.SearchError:
+                    status, name = "erro: sem resposta da busca", col.tracks[futs[f]].title
                 except Exception as e:  # noqa: BLE001 — uma faixa com erro não derruba a playlist
                     status, name = f"erro: {e.__class__.__name__}", col.tracks[futs[f]].title
                 key = status.split(":")[0]
                 stats[key] = stats.get(key, 0) + 1
                 print(f"  [{n}/{len(futs)}] {status:14} {name}")
-        library.write_playlist(outdir, [saved[i] for i in sorted(saved)])
+        with library.playlist_lock(outdir):
+            library.write_playlist(outdir, [saved[i] for i in sorted(saved)])
         print(f"  ✔ {stats} em {time.time() - t0:.0f}s → {outdir}")
+        if pending:
+            print(f"  ⚠ {len(pending)} música(s) para conferir, não baixadas.")
+            print("    A escolha é feita na interface (rode trackport sem link):")
+            for name in pending:
+                print(f"      - {name}")
     return rc
 
 

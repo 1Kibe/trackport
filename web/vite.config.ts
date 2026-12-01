@@ -23,6 +23,8 @@ export default defineConfig({
         scope: "/",
       },
       workbox: {
+        // só guarda os arquivos da interface (globPatterns). Nada de /api entra no cache do service worker,
+        // nem o áudio das músicas: trocar o áudio de uma música nunca esbarra num arquivo velho dele.
         navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
       },

@@ -46,6 +46,7 @@ def parse_embed(html: str) -> Collection:
     for i, t in enumerate(items, 1):
         artists = [a.strip() for a in (t.get("subtitle") or "").split(",") if a.strip()]
         uri = t.get("uri") or ""
+        sid = uri.split(":")[-1] if uri.startswith("spotify:track:") else ""
         tracks.append(
             Track(
                 title=t.get("title", ""),
@@ -56,7 +57,9 @@ def parse_embed(html: str) -> Collection:
                 # numa playlist é o mosaico da própria playlist
                 cover_url=cover if album_name else "",
                 track_no=i if album_name else None,
-                spotify_id=uri.split(":")[-1] if uri.startswith("spotify:track:") else "",
+                source="spotify" if sid else "",
+                source_id=sid,
+                spotify_id=sid,
             )
         )
     if not tracks and entity.get("type") == "track":
@@ -67,6 +70,8 @@ def parse_embed(html: str) -> Collection:
                 or ["Desconhecido"],
                 duration=int((entity.get("duration") or 0) / 1000),
                 cover_url=cover,
+                source="spotify" if entity.get("id") else "",
+                source_id=entity.get("id", ""),
                 spotify_id=entity.get("id", ""),
             )
         )
@@ -103,6 +108,9 @@ def _api_track(t: dict, album: dict | None = None) -> Track:
         cover_url=max(imgs, key=lambda i: i.get("width") or 0)["url"] if imgs else "",
         track_no=t.get("track_number"),
         isrc=(t.get("external_ids") or {}).get("isrc", ""),
+        # a identidade segue como era (sem `spotify_id`); o id só diz de onde a música veio
+        source="spotify" if t.get("id") else "",
+        source_id=str(t.get("id") or ""),
     )
 
 

@@ -59,6 +59,7 @@ def write_gain(path: Path, gain_db: float, peak: float) -> None:
     for desc, value in ((GAIN_TAG, f"{gain_db:.2f} dB"), (PEAK_TAG, f"{peak:.6f}")):
         tags.delall(f"TXXX:{desc}")
         tags.add(TXXX(encoding=3, desc=desc, text=value))
+    tags.update_to_v23()  # a leitura converte para v2.4; sem voltar, TDRC/TIPL iriam num cabeçalho v2.3
     tags.save(path, v2_version=3, v23_sep=", ")
 
 

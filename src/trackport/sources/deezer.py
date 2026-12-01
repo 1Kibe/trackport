@@ -28,6 +28,8 @@ def _track(t: dict, album: dict | None = None) -> Track:
         cover_url=alb.get("cover_xl") or alb.get("cover_big") or "",
         track_no=t.get("track_position"),
         isrc=t.get("isrc", ""),
+        source="deezer" if t.get("id") else "",
+        source_id=str(t.get("id") or ""),
     )
 
 

@@ -16,6 +16,8 @@ from trackport.library import _write_atomic
 
 STATS_FILE = ".trackport-stats.json"
 FAVORITES_FILE = ".trackport-favorites.json"
+AUDIO_OK_FILE = ".trackport-audio-ok.json"  # músicas que a pessoa disse estar com o áudio certo
+AUDIO_OK_MAX = 20000
 RECENT_MAX = 200
 LIST_MAX = 50
 
@@ -76,3 +78,24 @@ def set_favorite(root: Path, name: str, on: bool) -> list[str]:
             names.insert(0, name)
         _save(Path(root) / FAVORITES_FILE, names)
     return names
+
+
+def audio_confirmed(root: Path) -> dict[str, str]:
+    """Nome do arquivo -> impressão do áudio (`library.audio_signature`) que a pessoa confirmou."""
+    with _lock:
+        data = _read(Path(root) / AUDIO_OK_FILE)
+    if not isinstance(data, dict):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)}
+
+
+def confirm_audio(root: Path, name: str, signature: str) -> None:
+    """Guarda que o áudio desse arquivo está certo. Só vale enquanto o áudio for o mesmo."""
+    with _lock:
+        data = _read(Path(root) / AUDIO_OK_FILE)
+        data = {k: v for k, v in data.items() if isinstance(v, str)} if isinstance(data, dict) else {}
+        data.pop(name, None)
+        data[name] = signature
+        while len(data) > AUDIO_OK_MAX:
+            del data[next(iter(data))]
+        _save(Path(root) / AUDIO_OK_FILE, data)

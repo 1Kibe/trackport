@@ -3,8 +3,11 @@ import { api } from "../api";
 import { Icon } from "../components/Icon";
 import { LinkForm } from "../components/LinkForm";
 import { ProgressPanel } from "../components/ProgressPanel";
+import { ReviewNotice } from "../components/ReviewNotice";
 import { TrackList } from "../components/TrackList";
 import { plural, totalDuration } from "../format";
+import { useReview } from "../review/context";
+import { jobReviewIds, noticeDetail, orphanPending } from "../review/logic";
 import type { Health, Job, Settings } from "../types";
 
 const STATE_LABEL: Record<Job["status"], string> = {
@@ -26,10 +29,21 @@ interface Props {
 }
 
 export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: Props) {
+  const rev = useReview();
+  // pendências que nenhum download da lista conhece (ficaram de antes de reiniciar): sempre alcançáveis
+  const orphans = orphanPending(rev.waiting, jobs);
+  const orphanNotice = (
+    <ReviewNotice
+      count={orphans.length}
+      detail={`${orphans.length === 1 ? "Ela ficou" : "Elas ficaram"} de um download anterior. Você pode escolher agora ou depois.`}
+      onOpen={(el) => rev.openReview(orphans.map((i) => i.id), el)}
+    />
+  );
   if (!job) {
     return (
       <div className="downloads-empty">
         <LinkForm onCreated={onCreated} />
+        {orphanNotice}
         <div className="empty glass pane">
           <Icon name="download" size={28} className="faint" />
           <p className="muted">Nenhum download nesta sessão. Cole um link acima para começar.</p>
@@ -41,10 +55,13 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
   const tracks = job.tracks ?? [];
   const minutes = tracks.reduce((sum, t) => sum + (t.duration || 0), 0);
   const finished = job.status === "done" || job.status === "failed" || job.status === "cancelled";
+  const reviewIds = jobReviewIds(job);
+  const mine = rev.waiting.filter((i) => reviewIds.includes(i.id));
 
   return (
     <div className="downloads">
       <LinkForm onCreated={onCreated} />
+      {orphanNotice}
 
       {jobs.length > 1 && (
         <div className="job-tabs" role="tablist" aria-label="Downloads desta sessão">
@@ -112,6 +129,7 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
               <Icon name="alert" size={16} /> {job.error}
             </p>
           )}
+          <ReviewNotice count={mine.length} detail={noticeDetail(job.summary)} onOpen={(el) => rev.openReview(mine.map((i) => i.id), el)} />
           {tracks.length > 0 && <TrackList tracks={tracks} />}
         </section>
 

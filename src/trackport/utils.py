@@ -19,14 +19,46 @@ _RESERVED = {
 }
 
 
+def clean_name(s: str) -> str:
+    """O texto como entra num nome de arquivo, ainda sem o corte do tamanho."""
+    return _BAD.sub("_", s).strip()
+
+
 def safe_name(s: str, limit: int = 120) -> str:
     """Nome de arquivo válido em Windows, macOS e Linux."""
-    s = _BAD.sub("_", s).strip()[:limit].rstrip(" .")
+    s = clean_name(s)[:limit].rstrip(" .")
     if not s:
         return "sem_nome"
     if s.split(".")[0].strip().upper() in _RESERVED:
         s = "_" + s
     return s
+
+
+def publish_new(src: Path, dest: Path) -> bool:
+    """Põe o arquivo pronto em `dest` sem nunca sobrescrever: True se criou o nome, False se já
+    havia algo ali (inclusive um link simbólico). Quem olha `dest` vê o arquivo inteiro ou nada.
+
+    O link físico falha com FileExistsError se o nome já existe, de forma atômica, no NTFS e nos
+    sistemas POSIX. Sem link (FAT/exFAT, algumas redes), o Windows renomeia, e o rename dele também
+    recusa um nome existente. No macOS e no Linux sem link, só resta conferir e trocar: ali sobra
+    uma janela mínima, em que outro processo pode criar o nome entre a conferência e a troca."""
+    try:
+        os.link(src, dest)
+        return True
+    except FileExistsError:
+        return False
+    except OSError:
+        pass
+    if os.name == "nt":
+        try:
+            os.rename(src, dest)
+            return True
+        except FileExistsError:
+            return False
+    if os.path.lexists(dest):
+        return False
+    os.replace(src, dest)
+    return True
 
 
 def find_key(obj, key):

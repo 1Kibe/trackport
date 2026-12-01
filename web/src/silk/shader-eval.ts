@@ -10,10 +10,13 @@ type Expr = (env: Env) => Value;
 type Stmt = (env: Env) => Value | undefined;
 
 /** Aplica a conta número a número; um escalar vale para todas as posições do vetor. */
-function each(f: (...xs: number[]) => Scalar, ...args: Value[]): Value {
-  const vector = args.find((a) => Array.isArray(a)) as Scalar[] | undefined;
-  if (!vector) return f(...(args as number[]));
-  return vector.map((_, i) => f(...args.map((a) => Number(Array.isArray(a) ? a[i] : a))));
+function each(f: (x: number, y: number, z: number) => Scalar, x: Value, y: Value = 0, z: Value = 0): Value {
+  const size = Array.isArray(x) ? x.length : Array.isArray(y) ? y.length : Array.isArray(z) ? z.length : 0;
+  if (!size) return f(x as number, y as number, z as number);
+  const out: Scalar[] = [];
+  const at = (v: Value, i: number) => (Array.isArray(v) ? v[i] : v) as number;
+  for (let i = 0; i < size; i++) out.push(f(at(x, i), at(y, i), at(z, i)));
+  return out;
 }
 
 const dot = (a: Value, b: Value) => (Array.isArray(a) ? a : [a]).reduce<number>((sum, x, i) => sum + Number(x) * Number((b as number[])[i]), 0);
@@ -28,8 +31,8 @@ const BUILTINS: Record<string, (...args: Value[]) => Value> = {
   sign: (a) => each(Math.sign, a),
   sqrt: (a) => each(Math.sqrt, a),
   pow: (a, b) => each(Math.pow, a, b),
-  min: (a, b) => each(Math.min, a, b),
-  max: (a, b) => each(Math.max, a, b),
+  min: (a, b) => each((x, y) => Math.min(x, y), a, b),
+  max: (a, b) => each((x, y) => Math.max(x, y), a, b),
   clamp: (x, a, b) => each((v, lo, hi) => Math.min(Math.max(v, lo), hi), x, a, b),
   mix: (a, b, t) => each((x, y, k) => x + (y - x) * k, a, b, t),
   smoothstep: (a, b, x) =>

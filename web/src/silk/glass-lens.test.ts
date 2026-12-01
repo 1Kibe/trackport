@@ -33,13 +33,18 @@ const loaders = {
   WGSL: (pointer: number[]) => loadShader(glass, { size: SIZE, pointer }),
   GLSL: (pointer: number[]) => loadShader(webgl, { S: SIZE, F: pointer }),
 };
-/** Onde o ponto enxerga (xy, sem o desvio) e o desvio da borda (zw). */
+/** Desvio da borda e onde o ponto lê o fundo, já com o corte da leitura que sairia da tela. */
 const lensOf = (shader: keyof typeof loaders, pane: Pane, pointer = STILL) => {
-  const lens = loaders[shader](pointer)("lens");
-  return (p: Point) => toValues(lens(p, pane.rect, pane.r, pane.inner ?? false));
+  const call = loaders[shader](pointer);
+  const [lens, refracted] = [call("lens"), call("refracted")];
+  return (p: Point) => {
+    const o = toValues(lens(p, pane.rect, pane.r, pane.inner ?? false));
+    return [o[2], o[3], ...toValues(refracted(o))];
+  };
 };
 const bevelOf = ({ rect, inner }: Pane) => (inner ? 0.137 : 0.22) * Math.min(rect[2], rect[3]);
-const gap = (a: number[], b: number[]) => Math.hypot(a[2] - b[2], a[3] - b[3]);
+const gap = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]));
+const slope = (a: number[], b: number[], step: number) => a.map((v, i) => (b[i] - v) / step);
 /** Ponteiro perto do canto de cima, empurrando o vidro para fora e para dentro. */
 const pointers = ({ rect }: Pane) => [STILL, [rect[0] + 30, rect[1] + 25, 14, 9], [rect[0] + 30, rect[1] + 25, -12, -15]];
 
@@ -50,8 +55,7 @@ const STEP = 1e-4;
 function crossing(lens: (p: Point) => number[], p: Point, dir: Point) {
   const at = (d: number) => lens([p[0] + dir[0] * d, p[1] + dir[1] * d]);
   const [far, near, next, beyond] = [at(-EPS - STEP), at(-EPS), at(EPS), at(EPS + STEP)];
-  const slope = (a: number[], b: number[]) => [0, 0, (b[2] - a[2]) / STEP, (b[3] - a[3]) / STEP];
-  return { jump: gap(near, next), fold: gap(slope(far, near), slope(next, beyond)) };
+  return { jump: gap(near, next), fold: gap(slope(far, near, STEP), slope(next, beyond, STEP)) };
 }
 
 describe("lente do vidro", () => {
@@ -81,26 +85,23 @@ describe("lente do vidro", () => {
       let worst = 0;
       for (const pointer of pointers(pane)) {
         const lens = lensOf("WGSL", pane, pointer);
-        for (const t of [0.04, 0.3, 0.8]) {
+        for (const t of [0.04, 0.12, 0.3, 0.8]) {
           const lines: [Point, Point, number][] = [
             [[x, y + t * reach], [1, 0], Math.min(w, reach * 2)],
             [[x + t * reach, y], [0, 1], Math.min(pane.rect[3], reach * 2)],
             [[x + w - reach, y + t * reach], [Math.SQRT1_2, Math.SQRT1_2], reach],
           ];
           for (const [from, dir, len] of lines) {
-            const slope = (d: number) => {
-              const at = (k: number) => lens([from[0] + dir[0] * k, from[1] + dir[1] * k]);
-              const [a, b] = [at(d - 5e-6), at(d + 5e-6)];
-              return [0, 0, (b[2] - a[2]) / 1e-5, (b[3] - a[3]) / 1e-5];
-            };
+            const at = (d: number) => lens([from[0] + dir[0] * d, from[1] + dir[1] * d]);
+            const slopeAt = (d: number) => slope(at(d - 1e-7), at(d + 1e-7), 2e-7);
             const step = len / 60;
-            let start = slope(0);
+            let start = slopeAt(0);
             for (let d = 0; d < len; d += step) {
-              const end = slope(d + step);
+              const end = slopeAt(d + step);
               let [lo, hi, sLo, sHi] = [d, d + step, start, end];
-              while (hi - lo > 2e-5 && gap(sLo, sHi) > 0.02) {
+              while (hi - lo > 1e-6 && gap(sLo, sHi) > 0.02) {
                 const mid = (lo + hi) / 2;
-                const sMid = slope(mid);
+                const sMid = slopeAt(mid);
                 if (gap(sLo, sMid) > gap(sMid, sHi)) [hi, sHi] = [mid, sMid];
                 else [lo, sLo] = [mid, sMid];
               }
@@ -131,8 +132,8 @@ describe("lente do vidro", () => {
     for (const t of [0.02, 0.2, 0.5, 0.9]) {
       const d = t * bevelOf(pane);
       const [top, left] = [lens([x + w / 2 + 3, y + d]), lens([x + d, y + h / 2 + 3])];
-      expect([top[2], Math.sign(top[3])]).toEqual([0, -1]);
-      expect([Math.sign(left[2]), left[3]]).toEqual([-1, 0]);
+      expect([top[0], Math.sign(top[1])]).toEqual([0, -1]);
+      expect([Math.sign(left[0]), left[1]]).toEqual([-1, 0]);
     }
   });
 

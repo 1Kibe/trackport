@@ -105,10 +105,11 @@ fn lens(px: vec2f, rect: vec4f, radius: f32, inner: bool) -> vec4f {
 }
 
 // onde ler com o desvio da borda; se a leitura cair fora da tela, volta para a leitura sem
-// desvio (como o liquidGL), em vez de esticar a borda da textura
+// desvio (como o liquidGL), em vez de esticar a borda da textura. Quanto ela saiu é a distância em linha
+// reta: com o maior dos dois lados, quem sai por dois lados de uma vez (canto da tela) teria uma dobra
 fn refracted(o: vec4f) -> vec2f {
   let s = o.xy + o.zw;
-  let oob = max(max(-s.x, s.x - params.size.x), max(-s.y, s.y - params.size.y));
+  let oob = length(max(max(-s, s - params.size), vec2f(0.0)));
   return mix(o.xy, s, 1.0 - smoothstep(0.0, 24.0, oob));
 }
 

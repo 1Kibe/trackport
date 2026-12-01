@@ -129,7 +129,7 @@ vec4 lens(vec2 px, vec4 rect, float radius, bool inner) {
 }
 vec2 refracted(vec4 o) {
   vec2 s = o.xy + o.zw;
-  float oob = max(max(-s.x, s.x - S.x), max(-s.y, s.y - S.y));
+  float oob = length(max(max(-s, s - S), vec2(0.0)));
   return mix(o.xy, s, 1.0 - smoothstep(0.0, 24.0, oob));
 }
 vec3 finish(vec3 c0, vec2 px, vec4 rect, bool inner) {

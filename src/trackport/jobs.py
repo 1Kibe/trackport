@@ -506,18 +506,21 @@ class JobManager:
             job = self._jobs.get(job_id)
             if not job or job.kind != "list" or job.status != DONE or job.snapshot is None:
                 return None
-            outdir, root, names = Path(job.outdir), Path(job.root), list(job.missing)
-            expected = job.snapshot
-        if not names:
-            return 0
+            outdir, root = Path(job.outdir), Path(job.root)
         with library.playlist_lock(outdir):
+            # só agora os dados do job: dois cliques quase juntos passam um de cada vez, e o segundo já
+            # encontra a lista vazia e a foto nova que o primeiro deixou
+            with self._lock:
+                names, expected = list(job.missing), job.snapshot
+            if not names:
+                return 0
             if library.playlist_snapshot(outdir) != expected:
                 raise CodedError(LIST_CHANGED, status=409)
             removed = listjob.remove_names(outdir, root, names)
             snapshot = library.playlist_snapshot(outdir)
-        with self._lock:
-            job.missing, job.snapshot = [], snapshot
-            job.removed += removed
+            with self._lock:
+                job.missing, job.snapshot = [], snapshot
+                job.removed += removed
         self._emit_job(job)
         return removed
 

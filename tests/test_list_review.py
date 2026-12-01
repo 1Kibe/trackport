@@ -513,3 +513,45 @@ def test_an_error_at_the_end_of_the_job_still_sends_the_final_state(lab, monkeyp
     last = [d for e, d in lab.events if e == "job"][-1]
     assert last["status"] == "done" and last["finished_at"] and last["summary"]["done"] == 2
     assert "interno" not in json.dumps(last) and lab.files() == [name_of(1), name_of(2)]
+
+
+# ───────────── dois cliques quase juntos em remover ─────────────
+
+
+def test_two_clicks_almost_together_remove_once_and_none_is_refused(lab, monkeypatch):
+    lab.run([1, 2, 3])
+    job = lab.start([1], update=True)
+    assert lab.manager.wait(job.id, WAIT)
+    # os dois cliques leem os dados do job antes de qualquer um pegar a trava da playlist
+    both = threading.Barrier(2)
+    arrived: set[int] = set()
+    real_lock = library.playlist_lock
+
+    def lock(folder):
+        me = threading.get_ident()
+        if me not in arrived:  # só na primeira vez: a trava é reentrante
+            arrived.add(me)
+            both.wait(WAIT)
+        return real_lock(folder)
+
+    results: list = []
+
+    def click():
+        try:
+            results.append(lab.manager.remove_missing(job.id))
+        except CodedError as e:
+            results.append(e.code)
+
+    clicks = [threading.Thread(target=click, daemon=True) for _ in range(2)]
+    with monkeypatch.context() as m:
+        m.setattr(library, "playlist_lock", lock)
+        for t in clicks:
+            t.start()
+        for t in clicks:
+            t.join(WAIT)
+    assert not any(t.is_alive() for t in clicks)
+    assert sorted(results, key=str) == [0, 2]  # o segundo vê que não há mais nada a tirar
+    snap = lab.manager.snapshot(job.id)
+    assert snap["removed"] == 2 and snap["missing"] == []
+    assert lab.files() == [name_of(1)] == lab.m3u()
+    assert lab.manager.remove_missing(job.id) == 0  # e um clique depois também

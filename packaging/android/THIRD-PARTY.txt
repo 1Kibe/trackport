@@ -19,7 +19,10 @@ FFmpeg 9.0.3 (libffmpeg.so)
   --enable-version3; o script confere isso no config.h.
   Código-fonte exato: https://ffmpeg.org/releases/ffmpeg-9.0.3.tar.xz
   (tag n9.0.3, commit 76c070aa057b590b75343e848f8b98b03c496572, de https://git.ffmpeg.org/ffmpeg.git)
-  O SHA-256 do arquivo está em packaging/android/build-ffmpeg.sh. Não há remendo (patch).
+  SHA-256 do arquivo: ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da
+  (calculado depois de conferir a assinatura PGP do arquivo, feita em 2026-11-28 pela chave
+  FCF9 86EA 15E6 E293 A564  4F10 B432 2F04 D676 58D8 da página https://ffmpeg.org/download.html).
+  Não há remendo (patch).
   Só entram o que o TrackPort usa: leitura de WebM, MP4/M4A, Ogg, MP3, AAC, FLAC e MPEG-TS;
   decodificação de Opus, Vorbis, AAC, MP3, FLAC, MJPEG e PNG; saída MP3 (LAME), MP4 (cópia sem
   recodificar), PCM e "null" (medição de volume); filtros ebur128, aresample, aformat e anull.

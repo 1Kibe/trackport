@@ -23,14 +23,16 @@ readonly LAME_SHA256=ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b
 
 readonly FFMPEG_VERSION=9.0.3
 readonly FFMPEG_URL="https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz"
-# O ffmpeg.org não publica SHA-256, só assinaturas PGP. Preencha depois de conferir a assinatura:
+# O ffmpeg.org não publica SHA-256, só assinaturas PGP. Este valor foi calculado depois de conferir a
+# assinatura do 9.0.3 (assinada em 2026-11-28, "Good signature" pela chave com a impressão digital
+# FCF9 86EA 15E6 E293 A564  4F10 B432 2F04 D676 58D8, a de https://ffmpeg.org/download.html).
+# Ao trocar FFMPEG_VERSION, refaça isto com um chaveiro temporário (gpg --homedir <pasta nova>):
 #   1. baixe $FFMPEG_URL, $FFMPEG_URL.asc e https://ffmpeg.org/ffmpeg-devel.asc
-#   2. gpg --import ffmpeg-devel.asc
-#   3. gpg --verify ffmpeg-<versão>.tar.xz.asc ffmpeg-<versão>.tar.xz
-#      A resposta precisa ser "Good signature", feita pela chave com a impressão digital
-#      FCF9 86EA 15E6 E293 A564  4F10 B432 2F04 D676 58D8 (a de https://ffmpeg.org/download.html)
+#   2. gpg --homedir <pasta> --import ffmpeg-devel.asc, e confira a impressão digital acima
+#   3. gpg --homedir <pasta> --verify ffmpeg-<versão>.tar.xz.asc ffmpeg-<versão>.tar.xz
+#      A resposta precisa ser "Good signature" e o VALIDSIG precisa trazer essa impressão digital
 #   4. sha256sum ffmpeg-<versão>.tar.xz, e copie o resultado para a linha abaixo
-readonly FFMPEG_SHA256=""
+readonly FFMPEG_SHA256=ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da
 
 # ---------------------------------------------------------------------------------------------------
 # Componentes do ffmpeg. Tudo começa desligado (--disable-everything); a lista abaixo é o que o

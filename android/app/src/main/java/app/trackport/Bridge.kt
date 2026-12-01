@@ -11,7 +11,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * A ponte window.TrackPortAndroid entre a interface e o Android; recebe e devolve só texto.
  *
  * Os métodos rodam numa thread do WebView, fora da thread da tela, e não fazem nada (ou devolvem
- * texto vazio) quando a página atual não é a do servidor do próprio app.
+ * texto vazio) quando a página atual não é a interface do app.
+ *
+ * O Android põe o objeto em todos os quadros da página e não diz qual deles chamou. Por isso a ponte
+ * só é ligada quando o servidor manda uma Content-Security-Policy que impede quadros de outra origem
+ * (ver [PageRules.blocksForeignFrames]).
  */
 class Bridge(
     private val onTheme: (light: Boolean) -> Unit,

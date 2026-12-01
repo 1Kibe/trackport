@@ -28,10 +28,13 @@ import java.security.SecureRandom
  */
 class TrackPortService : Service() {
 
-    /** Onde o servidor responde e o token que ele exige nesta abertura. */
-    data class Server(val port: Int, val token: String) {
+    /**
+     * Onde o servidor responde e o token que ele exige nesta abertura. `bridgeAllowed` diz se a
+     * página dele impede quadros de outra origem, condição para ligar a ponte JavaScript.
+     */
+    data class Server(val port: Int, val token: String, val bridgeAllowed: Boolean) {
         // o token nunca vai para log nem para mensagem de erro
-        override fun toString() = "Server(port=$port)"
+        override fun toString() = "Server(port=$port, bridgeAllowed=$bridgeAllowed)"
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -139,7 +142,9 @@ class TrackPortService : Service() {
                 token,
             ).toInt()
             Log.i(TAG, "servidor no ar na porta $port")
-            return Server(port, token)
+            val bridgeAllowed = LocalServer.blocksForeignFrames(port, token)
+            if (!bridgeAllowed) Log.w(TAG, "a página não barra quadros de outra origem: sem ponte JavaScript")
+            return Server(port, token, bridgeAllowed)
         }
 
         /** 32 bytes aleatórios em hexadecimal, novos a cada vez que o servidor sobe. */

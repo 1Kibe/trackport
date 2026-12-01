@@ -178,8 +178,9 @@ class MainActivity : ComponentActivity() {
             // só abre o servidor do app (o resto vai para o navegador): nada a conferir no Google
             safeBrowsingEnabled = false
         }
-        view.webViewClient = Client(home)
-        view.addJavascriptInterface(bridge, "TrackPortAndroid")
+        view.webViewClient = Client(home, server.port)
+        // a ponte aparece em todos os quadros: só existe se a página não carregar quadro de fora
+        if (server.bridgeAllowed) view.addJavascriptInterface(bridge, "TrackPortAndroid")
         // por baixo da tela de espera, que sai quando a interface aparece
         container.addView(view, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         web = view
@@ -212,8 +213,11 @@ class MainActivity : ComponentActivity() {
         showWaiting(getString(R.string.page_failed) + "\n\n" + reason)
     }
 
-    private inner class Client(private val home: String) : WebViewClient() {
+    private inner class Client(private val home: String, private val port: Int) : WebViewClient() {
         private fun isServer(url: String?) = url != null && url.startsWith(home)
+
+        // a ponte só responde na interface do app, não em qualquer endereço do servidor
+        private fun isInterface(url: String?) = PageRules.isHomePage(url, port)
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url
@@ -224,11 +228,11 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-            bridge.setTrusted(isServer(url))
+            bridge.setTrusted(isInterface(url))
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
-            bridge.setTrusted(isServer(url))
+            bridge.setTrusted(isInterface(url))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) back.isEnabled = view.canGoBack()
         }
 

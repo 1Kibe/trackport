@@ -206,10 +206,14 @@ def create_app(
     app.state.manager = manager
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 
+    def coded(status: int, code: str, detail: str, headers: dict | None = None) -> JSONResponse:
+        """O único lugar que monta uma resposta com código: `detail` é texto, `code` é estável. As rotas
+        chamam direto; quem levanta CodedError passa pelo tratador abaixo."""
+        return JSONResponse({"detail": detail, "code": code}, status_code=status, headers=headers)
+
     @app.exception_handler(CodedError)
     async def coded_error(request: Request, exc: CodedError) -> JSONResponse:
-        """O único lugar que monta uma resposta com código: `detail` é texto, `code` é estável."""
-        return JSONResponse({"detail": str(exc), "code": exc.code}, status_code=exc.status)
+        return coded(exc.status, exc.code, str(exc))
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -698,9 +702,6 @@ def create_app(
     # ───────────── músicas que esperam a escolha da pessoa ─────────────
 
     manual = threading.BoundedSemaphore(MANUAL_QUERIES)
-
-    def coded(status: int, code: str, detail: str, headers: dict | None = None) -> JSONResponse:
-        return JSONResponse({"detail": detail, "code": code}, status_code=status, headers=headers)
 
     def pending_track(pid: str):
         """A faixa da pendência (nunca por caminho); None se o id não é de uma pendência."""

@@ -122,7 +122,7 @@ def apply_to_library(path: Path, should_stop: Callable[[], bool] | None = None) 
                 ready = work / name
                 shutil.copyfile(path, ready)
                 write_gain(ready, *found)
-                if not _tags_only_gain_changed(path, ready):
+                if not _only_gain_changed(path, ready):
                     return False
                 swap._sync_file(ready)
                 swap._swap_files(root, lib, name, path, ready, seen)
@@ -133,24 +133,40 @@ def apply_to_library(path: Path, should_stop: Callable[[], bool] | None = None) 
     return True
 
 
-def _tags_only_gain_changed(old: Path, new: Path) -> bool:
-    """A cópia tem o ganho e guarda as mesmas outras tags (capa, letra...) e o mesmo áudio."""
-    from mutagen.id3 import ID3
+def _only_gain_changed(old: Path, new: Path) -> bool:
+    """A cópia tem o ganho, e o resto é o que `write_gain` deve gravar: as mesmas tags, com a capa e a
+    letra inteiras, e o mesmo áudio."""
+    from mutagen.id3 import ID3, ID3NoHeaderError
 
-    a, b = ID3(old), ID3(new)
-    a.update_to_v23()  # a cópia foi gravada em v2.3: compara na mesma versão
+    try:
+        a = ID3(old)
+    except ID3NoHeaderError:
+        a = ID3()
+    start = a.size
+    a.update_to_v23()  # a cópia é gravada em v2.3 (o ano vira TYER/TDAT)...
+    b = ID3(new, translate=False)  # ...e é lida sem voltar para v2.4
     gain = {f"TXXX:{GAIN_TAG}", f"TXXX:{PEAK_TAG}"}
-
-    def norm(frame) -> str:
-        if hasattr(frame, "text") and not hasattr(frame, "data"):  # texto: o separador do v2.3 muda
-            return re.sub(r"[\s,;/\x00]+", "", " ".join(str(t) for t in frame.text))
-        return frame.pprint()
-
-    keep_a = {k: norm(a[k]) for k in a if k not in gain}
-    keep_b = {k: norm(b[k]) for k in b if k not in gain}
-    if keep_a != keep_b or not gain <= set(b):
+    if not gain <= set(b) or _frames(a, gain) != _frames(b, gain):
         return False
-    return old.read_bytes()[a.size :] == new.read_bytes()[b.size :]
+    return _audio(old, start) == _audio(new, b.size)
+
+
+def _frames(tags, skip: set[str]) -> dict[str, dict]:
+    from mutagen.id3 import TextFrame
+
+    found = {}
+    for key in set(tags) - skip:
+        data = {k: v for k, v in vars(tags[key]).items() if k != "encoding"}
+        if isinstance(tags[key], TextFrame):  # o v2.3 junta vários valores com ", "
+            data["text"] = ", ".join(str(t) for t in data["text"])
+        found[key] = data
+    return found
+
+
+def _audio(path: Path, start: int) -> bytes:
+    """O áudio, sem o ID3v1 do fim (128 bytes), que o mutagen atualiza quando já existe."""
+    data = path.read_bytes()[start:]
+    return data[:-128] if data[-128:-125] == b"TAG" else data
 
 
 def has_gain(path: Path) -> bool:

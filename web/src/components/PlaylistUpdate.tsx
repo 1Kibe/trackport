@@ -50,13 +50,16 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm }: DialogProps) 
   const [swapped, setSwapped] = useState<Set<string>>(() => new Set());
   const [confirming, setConfirming] = useState("");
   const [confirmError, setConfirmError] = useState("");
+  // redesenhos (eventos do servidor) mudam o onCancel, mas não devem mover o foco
+  const cancel = useRef(onCancel);
+  cancel.current = onCancel;
   useEffect(() => {
     if (!check) return;
     first.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && cancel.current();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [check, onCancel]);
+  }, [check]);
   useEffect(() => {
     setDismissed(new Set());
     setSwapped(new Set());

@@ -48,6 +48,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Erro de encoding no Windows com a saída redirecionada para arquivo ou pipe.
 - Nomes de arquivo reservados do Windows (`CON`, `NUL`, `COM1`…) e `%` no título não quebram mais o download.
 - Bordas dos painéis de vidro mais regulares, com menos serrilhado nos cantos.
+- Cantos dos painéis de vidro sem a linha na diagonal.
 
 ### Segurança
 

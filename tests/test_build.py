@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -12,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from trackport.web import filelock
+from trackport.web import build, filelock
 from trackport.web import fingerprint as fp
 
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -215,3 +217,369 @@ def test_lock_of_a_killed_process_does_not_stay_stuck(tmp_path):
     finally:
         child.kill()
         child.communicate()
+
+
+# --- compilar ao abrir ---
+
+LOCK = {
+    "lockfileVersion": 3,
+    "packages": {
+        "": {"name": "trackport-web"},
+        "node_modules/react": {"version": "19.0.0", "integrity": "sha512-a"},
+        # binário de outro sistema: o npm não instala, e isso não é instalação incompleta
+        "node_modules/de-outro-sistema": {"version": "1.0.0", "integrity": "sha512-b", "optional": True},
+    },
+}
+OLD = "render('um')\n"
+NEW = "render('dois')\n"
+ANCIENT = "telas antigas\n"
+
+
+class Done:
+    def __init__(self, code: int = 0):
+        self.returncode = code
+
+
+class FakeNpm:
+    """Imita no disco o `npm ci` e o `npm run build`, com falhas a pedido. A "tela" compilada é
+    uma cópia do src/main.tsx, o que mostra de qual versão do código ela saiu."""
+
+    def __init__(self, web: Path):
+        self.web = web
+        self.calls: list[str] = []
+        self.fail: str | None = None  # "ci" ou "build": para no meio e devolve erro
+        self.interrupt: str | None = None  # para no meio como num Ctrl+C
+        self.during_build = None
+        self.outdirs: list[str] = []
+
+    def __call__(self, args, cwd):
+        assert isinstance(args, list)  # lista de argumentos, nunca um texto para o shell
+        assert Path(cwd) == self.web
+        step = "build" if args[1] == "run" else args[1]
+        self.calls.append(step)
+        return self._build(args) if step == "build" else self._install(step)
+
+    def _stops(self, step: str) -> bool:
+        if self.interrupt == step:
+            raise KeyboardInterrupt
+        return self.fail == step
+
+    def _install(self, step: str) -> Done:
+        lock_file = self.web / "package-lock.json"
+        if not lock_file.is_file():
+            write(lock_file, json.dumps(LOCK))
+        modules = self.web / "node_modules"
+        shutil.rmtree(modules, ignore_errors=True)
+        packages = json.loads(lock_file.read_text(encoding="utf-8"))["packages"]
+        installed = {k: v for k, v in packages.items() if k and not v.get("optional")}
+        for name in installed:
+            write(self.web / name / "package.json", "{}")
+        if self._stops(step):
+            return Done(1)
+        write(modules / ".package-lock.json", json.dumps({"packages": installed}))
+        return Done()
+
+    def _build(self, args) -> Done:
+        assert args[1:4] == ["run", "build", "--"]
+        self.outdirs.append(args[args.index("--outDir") + 1])
+        out = Path(os.path.normpath(self.web / self.outdirs[-1]))
+        write(out / "assets" / "app.js", "parcial")
+        if self.during_build:
+            self.during_build()
+        if self._stops("build"):
+            return Done(1)
+        write(out / "index.html", (self.web / "src" / "main.tsx").read_bytes())
+        return Done()
+
+
+class Project:
+    def __init__(self, base: Path):
+        self.web = make_web(base, {**WEB_FILES, "package-lock.json": json.dumps(LOCK)})
+        self.root = self.web.parent
+        self.static = self.root / "src" / "trackport" / "web" / "static"
+        self.static.parent.mkdir(parents=True, exist_ok=True)
+        self.work = self.static.parent / ".static-build"
+        self.npm = FakeNpm(self.web)
+
+    def open(self) -> bool:
+        return build.ensure_built(static_dir=self.static, web_dir=self.web, run=self.npm)
+
+    def screens(self) -> str | None:
+        index = self.static / "index.html"
+        return index.read_text(encoding="utf-8") if index.is_file() else None
+
+    def screens_id(self) -> str:
+        return (self.static / build.ID_FILE).read_text(encoding="utf-8")
+
+    def edit(self, content: str) -> None:
+        write(self.web / "src" / "main.tsx", content)
+
+    def old_screens(self) -> None:
+        """Instalação de antes: telas compiladas sem identificação."""
+        write(self.static / "index.html", ANCIENT)
+
+    def calls(self) -> list[str]:
+        """O que o npm rodou desde a última pergunta."""
+        done, self.npm.calls = self.npm.calls, []
+        return done
+
+    def leftovers(self) -> list[str]:
+        return sorted(p.name for p in self.work.glob("*") if build.OURS.fullmatch(p.name))
+
+
+@pytest.fixture
+def project(tmp_path, monkeypatch):
+    monkeypatch.setattr(build.shutil, "which", lambda name: "npm")
+    monkeypatch.setattr(build, "RENAME_WAIT", 0)
+    return Project(tmp_path)
+
+
+@pytest.fixture
+def built(project):
+    """Projeto já aberto uma vez, com as telas em dia."""
+    assert project.open()
+    project.calls()
+    return project
+
+
+def no_npm(monkeypatch):
+    monkeypatch.setattr(build.shutil, "which", lambda name: None)
+
+
+def test_first_run_compiles_and_records_what_was_compiled(project):
+    assert project.open()
+    assert project.calls() == ["ci", "build"]
+    assert project.screens() == OLD
+    assert project.screens_id() == fp.fingerprint(project.web)
+    assert project.leftovers() == []
+
+
+def test_opening_again_without_changes_needs_no_node(built, monkeypatch, capsys):
+    no_npm(monkeypatch)
+    os.utime(built.web / "src" / "main.tsx", (1, 1))  # a troca de branch muda datas
+    capsys.readouterr()
+    assert built.open()
+    assert built.calls() == []
+    assert capsys.readouterr() == ("", "")
+
+
+def test_changed_code_is_compiled_again(built):
+    built.edit(NEW)
+    assert built.open()
+    assert built.screens() == NEW
+
+
+def test_switching_branches_back_and_forth_follows_the_code(built):
+    for content in (NEW, OLD):
+        built.edit(content)
+        assert built.open()
+        assert "build" in built.calls()
+        assert built.screens() == content
+
+
+def test_old_screens_without_identification_are_compiled_again(project):
+    project.old_screens()
+    assert project.open()
+    assert "build" in project.calls()
+    assert project.screens() == OLD
+
+
+def test_compiles_aside_and_leaves_the_current_screens_alone_until_the_end(built):
+    seen = []
+    built.npm.during_build = lambda: seen.append((built.screens(), built.screens_id()))
+    old_id = built.screens_id()
+    built.edit(NEW)
+    assert built.open()
+    assert seen == [(OLD, old_id)]
+    # caminho relativo: o npm.cmd do Windows não precisa lidar com os espaços e acentos
+    outdir = built.npm.outdirs[-1]
+    assert not Path(outdir).is_absolute() and PROJECT_NAME not in outdir
+    assert Path(os.path.normpath(built.web / outdir)).parent == built.work
+
+
+def test_work_folder_hides_itself_from_git(built):
+    assert (built.work / ".gitignore").read_text(encoding="utf-8") == "*\n"
+
+
+@pytest.mark.parametrize("step", ["ci", "build"])
+def test_failure_keeps_the_old_screens_warns_and_tries_again_next_time(project, capsys, step):
+    project.old_screens()
+    project.npm.fail = step
+    assert project.open()
+    assert project.screens() == ANCIENT
+    assert not (project.static / build.ID_FILE).exists()
+    assert project.leftovers() == []
+    assert "telas anteriores" in capsys.readouterr().err
+
+    project.npm.fail = None
+    assert project.open()
+    assert project.screens() == OLD
+
+
+def test_failure_without_old_screens_returns_false(project):
+    project.npm.fail = "build"
+    assert not project.open()
+    assert project.screens() is None
+
+
+def test_build_that_produces_no_page_is_a_failure(built):
+    built.edit(NEW)
+    assert build.ensure_built(static_dir=built.static, web_dir=built.web, run=lambda args, cwd: Done())
+    assert built.screens() == OLD
+
+
+def test_npm_that_cannot_even_start_is_a_failure(built, capsys):
+    built.edit(NEW)
+
+    def broken(args, cwd):
+        raise OSError("npm não abriu")
+
+    assert build.ensure_built(static_dir=built.static, web_dir=built.web, run=broken)
+    assert built.screens() == OLD
+    assert "telas anteriores" in capsys.readouterr().err
+
+
+def test_without_npm_keeps_the_old_screens_and_says_why(built, monkeypatch, capsys):
+    built.edit(NEW)
+    no_npm(monkeypatch)
+    assert built.open()
+    assert built.screens() == OLD
+    err = capsys.readouterr().err
+    assert "Node.js" in err and "telas anteriores" in err
+
+
+def test_without_npm_and_without_screens_returns_false(project, monkeypatch):
+    no_npm(monkeypatch)
+    assert not project.open()
+    assert project.calls() == []
+
+
+@pytest.mark.parametrize("compiled", [True, False])
+def test_without_the_web_folder_nothing_needs_node(tmp_path, monkeypatch, compiled):
+    """Pacote instalado, app do Windows, Docker e Android não levam a pasta web/."""
+    monkeypatch.setattr(build.shutil, "which", lambda name: pytest.fail("procurou o Node"))
+    static = tmp_path / "pacote" / "static"
+    static.mkdir(parents=True)
+    if compiled:
+        write(static / "index.html", "ok")
+    assert build.ensure_built(static_dir=static, web_dir=tmp_path / "web") is compiled
+    assert [p.name for p in static.parent.iterdir()] == ["static"]
+
+
+def test_ctrl_c_during_the_build_keeps_the_old_screens(built):
+    built.edit(NEW)
+    built.npm.interrupt = "build"
+    with pytest.raises(KeyboardInterrupt):
+        built.open()
+    assert built.screens() == OLD
+    built.npm.interrupt = None
+    assert built.open()
+    assert built.screens() == NEW
+    assert built.leftovers() == []
+
+
+def failing_rename(monkeypatch, fails):
+    """Faz o os.rename falhar quando fails(origem, destino), como com um arquivo em uso."""
+    real = os.rename
+
+    def rename(src, dst):
+        if fails(Path(src), Path(dst)):
+            raise PermissionError(13, "em uso", str(src))
+        real(src, dst)
+
+    monkeypatch.setattr(build.os, "rename", rename)
+
+
+@pytest.mark.parametrize("moment", ["saída das antigas", "entrada das novas"])
+def test_swap_that_fails_keeps_the_old_screens(built, monkeypatch, capsys, moment):
+    built.edit(NEW)
+    old_id = built.screens_id()
+    if moment == "saída das antigas":
+        failing_rename(monkeypatch, lambda src, dst: src == built.static)
+    else:
+        failing_rename(monkeypatch, lambda src, dst: dst == built.static and src.name.startswith("nova-"))
+    assert built.open()
+    assert built.screens() == OLD
+    assert built.screens_id() == old_id
+    assert "em uso" in capsys.readouterr().err
+
+
+def test_swap_waits_out_a_brief_lock(built, monkeypatch):
+    """No Windows, o antivírus costuma segurar por um instante o que acabou de ser gravado."""
+    built.edit(NEW)
+    busy = [True, True]
+    failing_rename(monkeypatch, lambda src, dst: bool(busy and busy.pop()))
+    assert built.open()
+    assert built.screens() == NEW
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="só o Windows impede mover arquivo aberto")
+def test_a_really_open_file_does_not_break_the_screens(built):
+    built.edit(NEW)
+    with open(built.static / "index.html", "rb"):
+        assert built.open()
+        assert built.screens() == OLD
+    assert built.open()
+    assert built.screens() == NEW
+
+
+def test_old_screens_come_back_after_closing_in_the_middle_of_the_swap(built, monkeypatch):
+    built.edit(NEW)
+    child = start_python(
+        """
+        import os, sys
+        from pathlib import Path
+        import test_build
+        from trackport.web import build
+
+        static, web = Path(sys.argv[1]), Path(sys.argv[2])
+        build.shutil.which = lambda name: "npm"
+        real = os.rename
+
+        def rename(src, dst):
+            if Path(dst) == static:
+                os._exit(9)  # o programa fecha entre a saída das antigas e a entrada das novas
+            real(src, dst)
+
+        build.os.rename = rename
+        build.ensure_built(static_dir=static, web_dir=web, run=test_build.FakeNpm(web))
+        """,
+        built.static,
+        built.web,
+    )
+    _, err = child.communicate(timeout=60)
+    assert child.returncode == 9, err
+    assert built.screens() is None
+
+    no_npm(monkeypatch)  # mesmo sem como compilar, as antigas voltam
+    assert built.open()
+    assert built.screens() == OLD
+
+
+def test_cleanup_only_removes_folders_it_created(built, tmp_path):
+    mine = [built.work / "anotacoes" / "a.txt", built.static.parent / "nova-do-usuario" / "b.txt"]
+    outside = tmp_path / "fora" / "c.txt"
+    for path in [*mine, outside]:
+        write(path, "fica")
+    # mesmo com o nome de uma pasta daqui, um link não é seguido
+    link_dir(outside.parent, built.work / "nova-1-1")
+    built.edit(NEW)
+    assert built.open()
+    assert all(path.is_file() for path in [*mine, outside])
+
+
+def test_work_folder_that_cannot_be_created_keeps_the_screens(project, capsys):
+    project.old_screens()
+    write(project.work, "no lugar da pasta")
+    assert project.open()
+    assert project.calls() == []
+    assert project.screens() == ANCIENT
+    assert "Aviso" in capsys.readouterr().err
+
+
+def test_without_a_lock_file_npm_install_runs_once(project):
+    (project.web / "package-lock.json").unlink()
+    assert project.open()
+    assert project.calls() == ["install", "build"]
+    assert project.open()
+    assert project.calls() == []

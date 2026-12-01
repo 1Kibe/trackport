@@ -189,6 +189,7 @@ class _Control:
     def __init__(self) -> None:
         self.cancelled = False
         self.paused = False
+        self.failed = False  # o job parou num erro: o que roda à parte (as capas) também para
         self.resumed = threading.Event()
         self.resumed.set()
         self.thread: threading.Thread | None = None
@@ -394,14 +395,7 @@ class JobManager:
         with self._lock:
             self._jobs[job.id] = job
             self._controls[job.id] = ctrl
-        ctrl.thread = threading.Thread(
-            target=self._run,
-            args=(job, ctrl, collection, remove_missing, session),
-            name=f"job-{job.id}",
-            daemon=True,
-        )
-        self._emit_job(job)
-        ctrl.thread.start()
+        self._start(job, ctrl, self._run, collection, remove_missing, session)
         return job
 
     def pause(self, job_id: str) -> bool:
@@ -480,11 +474,7 @@ class JobManager:
             job.outdir = str(folder)
             self._jobs[job.id] = job
             self._controls[job.id] = ctrl
-        ctrl.thread = threading.Thread(
-            target=self._run_list, args=(job, ctrl), name=f"job-{job.id}", daemon=True
-        )
-        self._emit_job(job)
-        ctrl.thread.start()
+        self._start(job, ctrl, self._run_list)
         return job
 
     def retry(self, job_id: str) -> Job | None:
@@ -534,6 +524,42 @@ class JobManager:
 
     # ───────────── execução ─────────────
 
+    def _start(self, job: Job, ctrl: _Control, run: Callable[..., None], *args) -> None:
+        """Roda `run(job, ctrl, *args)` na thread do job. Um erro inesperado, em qualquer ponto (até ao
+        começar a thread), também termina o job."""
+
+        def work() -> None:
+            try:
+                run(job, ctrl, *args)
+            except Exception as e:  # noqa: BLE001 — a tela precisa saber que o job acabou
+                self._fail(job, ctrl, e)
+
+        thread = threading.Thread(target=work, name=f"job-{job.id}", daemon=True)
+        ctrl.thread = thread
+        self._emit_job(job)
+        try:
+            thread.start()
+        except RuntimeError as e:  # o sistema não deu outra thread
+            ctrl.thread = None
+            self._fail(job, ctrl, e)
+
+    def _fail(
+        self, job: Job, ctrl: _Control, error: Exception, message: str = "Não consegui terminar"
+    ) -> None:
+        """O estado final depois de um erro inesperado: do erro, só o tipo aparece (o texto pode ter
+        caminhos). O que já foi baixado fica onde está, e a playlist não é gravada."""
+        ctrl.failed = True
+        with self._lock:
+            if job.status not in JOB_FINISHED:
+                job.status, job.finished_at = CANCELLED if ctrl.cancelled else FAILED, time.time()
+                if job.status == FAILED:
+                    job.error = f"{message}: {error.__class__.__name__}"
+            job.reading = None
+            for state in job.tracks:
+                if state.status not in FINISHED:
+                    state.status, state.progress, state.speed = job.status, 0.0, None
+        self._emit_job(job, tracks=True)
+
     def _list_reader(self) -> ListReader:
         with self._lock:
             if self._reader is None:
@@ -561,10 +587,7 @@ class JobManager:
         try:
             result = self._list_reader().read(job.ids, ctrl, progress)
         except Exception as e:  # noqa: BLE001 — erro inesperado: o texto não sai, só o tipo
-            with self._lock:
-                job.reading, job.status, job.finished_at = None, FAILED, time.time()
-                job.error = f"Não consegui ler a lista: {e.__class__.__name__}"
-            self._emit_job(job)
+            self._fail(job, ctrl, e, "Não consegui ler a lista")
             return
         unread = [{"id": i, "link": spotify_list.track_url(i)} for i in result.unread]
         tracks = result.ordered(job.ids)
@@ -645,12 +668,24 @@ class JobManager:
                 self._emit_job(job)
             choices = review.choices(root)
             slots = _Slots(col.tracks, library.all_songs_dir(root), outdir)
-            with cf.ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix=f"dl-{job.id}") as pool:
+            pool = cf.ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix=f"dl-{job.id}")
+            try:
                 futures = [
                     pool.submit(self._run_track, job, ctrl, t, i, outdir, root, choices, slots)
                     for i, t in enumerate(col.tracks)
                 ]
                 cf.wait(futures)
+            finally:
+                # num erro, os que nem começaram são descartados e os que já baixam terminam como sempre
+                # (pausar e cancelar ainda valem): nenhuma thread fica para trás
+                pool.shutdown(wait=True, cancel_futures=True)
+            with self._lock:
+                for state, future in zip(job.tracks, futures, strict=True):
+                    error = future.exception()
+                    if error is not None and state.status not in FINISHED:
+                        # só essa faixa falha, e não vira cancelada
+                        state.status, state.error = FAILED, error.__class__.__name__
+                        state.progress, state.speed = 0.0, None
         with self._lock:
             for state in job.tracks:
                 if state.status not in FINISHED:
@@ -762,15 +797,18 @@ class JobManager:
                 pass
 
         def fetch(i: int) -> None:
-            if ctrl.cancelled:
+            if ctrl.cancelled or ctrl.failed:
                 return
             url = self._cover(tracks[i].spotify_id)
-            if url and not ctrl.cancelled:
+            if url and not (ctrl.cancelled or ctrl.failed):
                 tracks[i].cover_url = url
                 self._set(job, job.tracks[i], cover_url=url)
 
         if missing:
-            with cf.ThreadPoolExecutor(_COVER_WORKERS, thread_name_prefix=f"cover-{job.id}") as pool:
+            with (
+                contextlib.suppress(Exception),  # as capas são um extra
+                cf.ThreadPoolExecutor(_COVER_WORKERS, thread_name_prefix=f"cover-{job.id}") as pool,
+            ):
                 list(pool.map(fetch, missing))
 
     def _set(self, job: Job, state: TrackState, **changes) -> None:

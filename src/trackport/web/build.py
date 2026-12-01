@@ -50,7 +50,7 @@ def ensure_built(static_dir: Path = STATIC_DIR, web_dir: Path = WEB_DIR, run: Ru
     if (web_dir / "package.json").is_file():
         try:
             _update_one_at_a_time(static_dir, web_dir, run)
-        except OSError as e:
+        except Exception as e:  # noqa: BLE001 — falhar ao atualizar nunca impede o TrackPort de abrir
             _warn(f"não consegui atualizar a interface ({e}).", static_dir)
     return _has_screens(static_dir)
 
@@ -321,7 +321,10 @@ def _rebuild(static_dir: Path, web_dir: Path, work: Path, run: Run) -> None:
     try:
         args = [npm, "run", "build", "--", "--outDir", _relative(new, web_dir), "--emptyOutDir"]
         if not _npm(run, web_dir, args, "npm run build", static_dir):
-            print("  Se o erro continuar, apague a pasta web/node_modules e abra de novo.", file=sys.stderr)
+            print(
+                "  Se o erro for das dependências, apague a pasta web/node_modules e abra de novo.",
+                file=sys.stderr,
+            )
             return
         if not _has_screens(new):
             _warn("a compilação terminou sem gerar a página da interface.", static_dir)

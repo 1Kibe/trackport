@@ -449,6 +449,18 @@ def test_npm_that_cannot_even_start_is_a_failure(built, capsys):
     assert "telas anteriores" in capsys.readouterr().err
 
 
+def test_unexpected_error_never_prevents_opening(built, capsys):
+    built.edit(NEW)
+
+    def broken(args, cwd):
+        raise RuntimeError("inesperado")
+
+    assert build.ensure_built(static_dir=built.static, web_dir=built.web, run=broken)
+    assert built.screens() == OLD
+    err = capsys.readouterr().err
+    assert "inesperado" in err and "telas anteriores" in err
+
+
 def test_without_npm_keeps_the_old_screens_and_says_why(built, monkeypatch, capsys):
     built.edit(NEW)
     no_npm(monkeypatch)
@@ -674,7 +686,8 @@ def test_failed_build_does_not_reinstall_next_time(built, capsys):
     built.edit(NEW)
     built.npm.fail = "build"
     assert built.open()
-    assert "web/node_modules" in capsys.readouterr().err  # a saída se o erro for das dependências
+    err = capsys.readouterr().err
+    assert "dependências" in err and "web/node_modules" in err  # a saída se o erro for delas
     built.calls()
     built.npm.fail = None
     assert built.open()

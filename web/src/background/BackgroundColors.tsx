@@ -5,7 +5,7 @@ import { Icon } from "../components/Icon";
 import type { Theme } from "../theme";
 import { hexDraftError, normalizeHex } from "./color";
 import { type ChoiceId, type Four, PRESETS, resolve, ROLES } from "./palette";
-import { type ReadingRisk, readingRisks } from "./readability";
+import { type ReadingRisk, readingRisk } from "./readability";
 import { background } from "./store";
 
 const THEME_NAME: Record<Theme, string> = { dark: "escuro", light: "claro" };
@@ -133,27 +133,21 @@ function ColorRow({ theme, index, code }: { theme: Theme; index: number; code: s
 const ratio = (v: number) => `${v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}:1`;
 
 /** Aviso de leitura: informa, mas não impede a escolha. */
-function Warning({ risks }: { risks: ReadingRisk[] }) {
-  const names = risks.map((r) => ROLES[r.index]).join(", ");
+function Warning({ risk }: { risk: ReadingRisk | null }) {
+  const between = risk ? `${ROLES[risk.colors[0]]} e ${ROLES[risk.colors[1]]}` : "";
   return (
     <>
-      {/* o leitor de tela ouve só os nomes: os números mudariam a cada movimento do seletor */}
+      {/* o leitor de tela ouve só as cores: os números mudariam a cada movimento do seletor */}
       <p className="sr-only" role="status">
-        {risks.length ? `Atenção à leitura nas cores: ${names}. Dá para usar assim mesmo.` : ""}
+        {risk ? `Atenção à leitura entre ${between}. Dá para usar assim mesmo.` : ""}
       </p>
-      {risks.length > 0 && (
+      {risk && (
         <div className="note bg-warning small">
           <Icon name="alert" size={16} />
-          <div>
-            <p>Onde o fundo usa estas cores, o texto mais apagado pode ficar difícil de ler. Dá para usar assim mesmo.</p>
-            <ul>
-              {risks.map((r) => (
-                <li key={r.index}>
-                  {ROLES[r.index]}: contraste {ratio(r.contrast)} (na Original, {ratio(r.original)})
-                </li>
-              ))}
-            </ul>
-          </div>
+          <p>
+            Atenção à leitura: na parte do fundo entre {between}, o texto mais apagado pode ficar difícil de ler (contraste{" "}
+            {ratio(risk.contrast)} no ponto mais difícil; na Original, {ratio(risk.original)} ali). Dá para usar assim mesmo.
+          </p>
         </div>
       )}
     </>
@@ -198,7 +192,7 @@ export function BackgroundColors({ theme }: { theme: Theme }) {
           ))}
         </div>
       )}
-      <Warning risks={readingRisks(current, theme)} />
+      <Warning risk={readingRisk(current, theme)} />
       <div className="form-actions">
         {/* aria-disabled em vez de disabled: o foco continua no botão depois de restaurar */}
         <button type="button" className="btn-ghost bg-restore" aria-disabled={original} onClick={() => background.restore(theme)}>

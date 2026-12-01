@@ -179,10 +179,6 @@
   flex: none;
   margin-top: 2px;
 }
-.bg-warning ul {
-  margin: 6px 0 0;
-  padding-left: 18px;
-}
 .bg-restore[aria-disabled="true"] {
   opacity: 0.55;
   cursor: default;

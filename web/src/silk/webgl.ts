@@ -77,6 +77,10 @@ uniform vec4 P[MAX];
 uniform vec4 M[MAX];
 uniform sampler2D B;
 
+// Meia largura da rampa de antialias da borda, em px de CSS: o mesmo valor e o mesmo motivo de EDGE em
+// glass.wgsl (a rampa, o corte do vidro em outerGlass e a seleção do painel precisam concordar).
+const float EDGE = 1.0;
+
 vec3 back(vec2 px) {
   return texture2D(B, vec2(px.x / S.x, 1.0 - px.y / S.y)).rgb;
 }float roundedSd(vec2 p, vec2 b, float r) {
@@ -136,7 +140,7 @@ vec3 finish(vec3 c0, vec2 px, vec4 rect, bool inner) {
   return c + vec3(h);
 }
 vec3 outerGlass(vec2 px, vec4 rect, vec4 style, bool aberration) {
-  if (paneSd(px, rect, style.x) > 0.0) return back(px);
+  if (paneSd(px, rect, style.x) > EDGE) return back(px);
   vec4 o = lens(px, rect, style.x, false);
   vec2 s = refracted(o);
   vec3 c;
@@ -175,7 +179,7 @@ void main() {
     vec4 r = P[i];
     vec4 m = M[i];
     float di = paneSd(px, r, m.x);
-    if (di < 1.0 && (m.w > level || (m.w == level && di < dIn))) {
+    if (di < EDGE && (m.w > level || (m.w == level && di < dIn))) {
       inner = float(i); dIn = di; level = m.w; rect = r; style = m;
     }
     if (m.w < 0.5) shadeTop = max(shadeTop, m.y * exp(-max(paneSd(px - vec2(0.0, 8.0), r, m.x), 0.0) / 16.0));
@@ -196,7 +200,7 @@ void main() {
   vec3 glass = nested ? innerGlass(px, rect, style, prect, pstyle) : outerGlass(px, rect, style, true);
   glass *= 1.0 - shadeKids * shadowK;
 
-  float coverage = (1.0 - smoothstep(-1.0, 1.0, dIn)) * style.y;
+  float coverage = clamp(0.5 - dIn / (2.0 * EDGE), 0.0, 1.0) * style.y;
   if (coverage >= 0.999) { gl_FragColor = vec4(glass, 1.0); return; }
   vec3 base;
   if (nested) {

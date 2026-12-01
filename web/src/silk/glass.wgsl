@@ -20,6 +20,12 @@ struct Params {
 @group(0) @binding(1) var bg: texture_2d<f32>;
 @group(0) @binding(2) var bg_sampler: sampler;
 
+// Meia largura da rampa de antialias da borda, em px de CSS. O canvas tem 2 px de CSS por pixel, então
+// a rampa vai de -EDGE a +EDGE em volta da borda do painel: cobertura do pixel por área, que o navegador
+// reconstrói com pouca variação ao esticar o canvas. O painel que contém o pixel (d < EDGE), o corte do vidro em
+// outer_glass (d > EDGE) e a rampa precisam usar o mesmo valor, senão a borda salta de pixel em pixel.
+const EDGE: f32 = 1.0;
+
 // a seda no ponto px (px de CSS, origem no topo); fora da tela, repete a borda
 fn back(px: vec2f) -> vec3f {
   return textureSampleLevel(bg, bg_sampler, px / params.size, 0.0).rgb;
@@ -116,9 +122,10 @@ fn finish(c0: vec3f, px: vec2f, rect: vec4f, inner: bool) -> vec3f {
   return c + vec3f(h);
 }
 
-// vidro de um painel de primeiro nível; fora dele, a seda pura
+// vidro de um painel de primeiro nível; fora dele, a seda pura (o vidro vai até EDGE além da borda,
+// onde a rampa de antialias termina)
 fn outer_glass(px: vec2f, rect: vec4f, style: vec4f, aberration: bool) -> vec3f {
-  if (pane_sd(px, rect, style.x) > 0.0) {
+  if (pane_sd(px, rect, style.x) > EDGE) {
     return back(px);
   }
   let o = lens(px, rect, style.x, false);
@@ -159,7 +166,7 @@ fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f
   let n = i32(params.count);
   let shadow_k = mix(0.24, 0.09, l);
 
-  // painel mais interno que contém o pixel (com 1 px de folga para o antisserrilhado da borda)
+  // painel mais interno que contém o pixel (com EDGE de folga para o antisserrilhado da borda)
   // e a sombra dos painéis de primeiro nível sobre a seda
   var inner = -1;
   var d_in = 1e6;
@@ -174,7 +181,7 @@ fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f
     let r = params.panes[i];
     let m = params.style[i];
     let di = pane_sd(px, r, m.x);
-    if (di < 1.0 && (m.w > level || (m.w == level && di < d_in))) {
+    if (di < EDGE && (m.w > level || (m.w == level && di < d_in))) {
       inner = i;
       d_in = di;
       level = m.w;
@@ -217,7 +224,7 @@ fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f
   }
   glass *= 1.0 - shade_kids * shadow_k;
 
-  let coverage = (1.0 - smoothstep(-1.0, 1.0, d_in)) * style.y;
+  let coverage = clamp(0.5 - d_in / (2.0 * EDGE), 0.0, 1.0) * style.y;
   if (coverage >= 0.999) {
     return vec4f(glass, 1.0);
   }

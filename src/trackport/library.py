@@ -192,11 +192,21 @@ def write_playlist(playlist: Path, names: list[str]) -> Path | None:
 
 
 def _write_atomic(path: Path, text: str) -> None:
-    """Grava num temporário e troca o nome: um symlink no lugar do arquivo é substituído, não seguido."""
+    """Grava num temporário e troca o nome: um symlink no lugar do arquivo é substituído, não seguido. Se
+    algo falhar, o arquivo fica como estava, e só o temporário desta chamada é apagado."""
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".trackport-", suffix=".tmp")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, path)
+    try:
+        try:
+            # closefd=False: o descritor é fechado uma vez só, aqui, também se o fdopen falhar
+            with os.fdopen(fd, "w", encoding="utf-8", closefd=False) as f:
+                f.write(text)
+        finally:
+            os.close(fd)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
 
 
 # ───────────── de onde veio a playlist e o que mudou ─────────────

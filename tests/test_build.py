@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import os
+import signal
+import subprocess
 import sys
+import textwrap
+import time
 from pathlib import Path
 
 import pytest
 
+from trackport.web import filelock
 from trackport.web import fingerprint as fp
+
+SRC = Path(__file__).resolve().parents[1] / "src"
 
 # caminho com espaços e acentos: é onde o Windows e o npm costumam tropeçar
 PROJECT_NAME = "meu projeto de música (ção)"
@@ -45,6 +52,29 @@ def link_dir(target: Path, link: Path) -> None:
         _winapi.CreateJunction(str(target), str(link))
     else:
         os.symlink(target, link, target_is_directory=True)
+
+
+def start_python(code: str, *args: object) -> subprocess.Popen:
+    """Outro processo de verdade, para o que só se prova entre processos."""
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(SRC), str(Path(__file__).parent)])}
+    env["PYTHONIOENCODING"] = "utf-8"
+    return subprocess.Popen(
+        [sys.executable, "-c", textwrap.dedent(code), *map(str, args)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        env=env,
+    )
+
+
+def wait_until(condition, seconds: float = 10.0) -> bool:
+    deadline = time.monotonic() + seconds
+    while not condition():
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.02)
+    return True
 
 
 # --- identificação do que entra na compilação ---
@@ -147,3 +177,41 @@ def test_fingerprint_survives_a_link_loop(tmp_path):
     web = make_web(tmp_path)
     link_dir(web, web / "src" / "volta")
     assert fp.fingerprint(web) == fp.fingerprint(web)
+
+
+# --- trava entre processos ---
+
+
+def test_lock_is_exclusive_until_released(tmp_path):
+    path = tmp_path / "trava"
+    first, second = filelock.open_lock(path), filelock.open_lock(path)
+    assert filelock.try_lock(first)
+    assert not filelock.try_lock(second)
+    filelock.release(first)
+    assert filelock.try_lock(second)
+    filelock.release(second)
+
+
+def test_lock_of_a_killed_process_does_not_stay_stuck(tmp_path):
+    path = tmp_path / "trava"
+    child = start_python(
+        """
+        import os, sys, time
+        from trackport.web import filelock
+        assert filelock.try_lock(filelock.open_lock(sys.argv[1]))
+        print(os.getpid(), flush=True)
+        time.sleep(60)
+        """,
+        path,
+    )
+    try:
+        # o PID vem de dentro: no Windows, o python do venv é um lançador de outro processo
+        pid = int(child.stdout.readline())
+        fd = filelock.open_lock(path)
+        assert not filelock.try_lock(fd)
+        os.kill(pid, signal.SIGTERM)  # morre sem soltar nada, como num fechamento à força
+        assert wait_until(lambda: filelock.try_lock(fd))
+        filelock.release(fd)
+    finally:
+        child.kill()
+        child.communicate()

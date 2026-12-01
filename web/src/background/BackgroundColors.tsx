@@ -145,8 +145,8 @@ function Warning({ risk }: { risk: ReadingRisk | null }) {
         <div className="note bg-warning small">
           <Icon name="alert" size={16} />
           <p>
-            Atenção à leitura: na parte do fundo entre {between}, o texto mais apagado pode ficar difícil de ler (contraste{" "}
-            {ratio(risk.contrast)} no ponto mais difícil; na Original, {ratio(risk.original)} ali). Dá para usar assim mesmo.
+            Atenção à leitura: na parte do fundo entre {between}, o texto mais apagado pode ficar difícil de ler. Onde mais cai, o
+            contraste é {ratio(risk.contrast)} (na Original, {ratio(risk.original)} no mesmo ponto). Dá para usar assim mesmo.
           </p>
         </div>
       )}

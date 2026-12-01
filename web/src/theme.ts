@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 export type Theme = "dark" | "light";
 const KEY = "trackport-theme";
 
-function initialTheme(): Theme {
+export function initialTheme(): Theme {
   try {
     const saved = localStorage.getItem(KEY);
     if (saved === "dark" || saved === "light") return saved;

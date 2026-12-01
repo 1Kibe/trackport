@@ -1,0 +1,12 @@
+/* Cores do fundo fora da Original. Sem WebGPU nem WebGL, vale o degradê de styles.css; aqui ele
+   passa a usar as cores escolhidas (variáveis gravadas no <html> por store.ts), nas mesmas
+   paradas de sempre. --bg também muda: é o que aparece enquanto a interface carrega. Na
+   Original o <html> não ganha atributo nenhum e nada daqui vale. */
+:root[data-theme="dark"][data-bg-dark] {
+  --bg: var(--bg-dark-0);
+  --fallback: linear-gradient(160deg, var(--bg-dark-0) 0%, var(--bg-dark-1) 45%, var(--bg-dark-2) 72%, var(--bg-dark-3) 100%);
+}
+:root[data-theme="light"][data-bg-light] {
+  --bg: var(--bg-light-1);
+  --fallback: linear-gradient(160deg, var(--bg-light-0) 0%, var(--bg-light-1) 40%, var(--bg-light-2) 70%, var(--bg-light-3) 100%);
+}

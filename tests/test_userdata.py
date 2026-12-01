@@ -210,4 +210,26 @@ def test_symlink_is_not_followed_when_reading(tmp_path):
     except OSError:
         pytest.skip("sem permissão para criar link simbólico")
     assert userdata.favorites(root) == []
+    with pytest.raises(userdata.UserDataError):
+        userdata.set_favorite(root, "y.mp3", True)
+    assert (root / userdata.FAVORITES_FILE).is_symlink()  # o link não é trocado por um arquivo novo
     assert target.read_text(encoding="utf-8") == '["x.mp3"]'
+
+
+@pytest.mark.parametrize(
+    ("file", "before", "write"),
+    [
+        (userdata.FAVORITES_FILE, b'["x.mp3"]', lambda r: userdata.set_favorite(r, "y.mp3", True)),
+        (userdata.STATS_FILE, b'{"recent": ["x.mp3"]}', lambda r: userdata.record_play(r, "y.mp3")),
+        (userdata.AUDIO_OK_FILE, b'{"x.mp3": "a"}', lambda r: userdata.confirm_audio(r, "y.mp3", "b")),
+    ],
+)
+def test_a_link_is_never_replaced_by_a_write(tmp_path, monkeypatch, file, before, write):
+    """O mesmo caso sem criar um link de verdade, que no Windows pede privilégio."""
+    path = tmp_path / file
+    path.write_bytes(before)
+    real = pathlib.Path.is_symlink
+    monkeypatch.setattr(pathlib.Path, "is_symlink", lambda self: self == path or real(self))
+    with pytest.raises(userdata.UserDataError):
+        write(tmp_path)
+    assert path.read_bytes() == before

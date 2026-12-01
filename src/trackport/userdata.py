@@ -34,16 +34,16 @@ _LABELS = {STATS_FILE: "reproduções", FAVORITES_FILE: "favoritas", AUDIO_OK_FI
 def _refuse(path: Path, action: str) -> UserDataError:
     label = _LABELS.get(path.name, "dados")
     return UserDataError(
-        f"Não foi possível {action} o arquivo de {label}. Ele foi mantido como está e nada foi perdido. "
-        "Veja se está aberto em outro programa ou sem permissão e tente de novo."
+        f"Não foi possível {action} o arquivo de {label}. Ele foi mantido como está, e esta mudança não foi "
+        "salva. Veja se ele está em uso, sem permissão ou corrompido (um link também não é aceito)."
     )
 
 
 def _read(path: Path, kinds: type | tuple[type, ...]):
-    """Conteúdo do arquivo; None só se ele não existe (ou é um link, que não é seguido).
-    Se existe mas não dá para ler ou entender, levanta UserDataError: nunca vira "vazio"."""
+    """Conteúdo do arquivo; None só se ele não existe. Se existe mas não dá para ler ou entender, ou
+    se é um link (que não é seguido nem trocado), levanta UserDataError: nunca vira "vazio"."""
     if path.is_symlink():
-        return None
+        raise _refuse(path, "ler")
     try:
         raw = path.read_bytes()
     except FileNotFoundError:

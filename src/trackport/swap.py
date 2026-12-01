@@ -196,7 +196,9 @@ def track_from_file(path: Path) -> Track:
         return " ".join(str(x) for x in frame.text).strip() if frame is not None else ""
 
     title = text("TIT2") or path.stem
-    artists = [str(a).strip() for a in tags["TPE1"].text if str(a).strip()] if "TPE1" in tags else []
+    # o ID3v2.3 guarda vários artistas num texto só, com ", "; separados, a comparação acha o canal de cada um
+    names = [n for value in tags["TPE1"].text for n in str(value).split(", ")] if "TPE1" in tags else []
+    artists = [n.strip() for n in names if n.strip()]
     if not artists and " - " in title:
         artist, title = title.split(" - ", 1)
         artists = [artist.strip()]

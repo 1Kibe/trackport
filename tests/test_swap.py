@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1, TXXX, USLT
 
-from trackport import downloader, identity, library, loudness, origin, songlock, swap
+from trackport import downloader, identity, library, loudness, matcher, origin, songlock, swap
 
 NAME = "Art - Song.mp3"
 OLD_AUDIO = b"OLD-AUDIO-" * 50
@@ -1044,6 +1044,22 @@ def test_track_comes_from_the_tags_with_the_source_duration_or_zero(tmp_path):
     bare.write_bytes(b"x")
     t = swap.track_from_file(bare)
     assert (t.artists, t.title, t.duration) == (["Fulano"], "Sem tags", 0)
+
+
+def test_track_from_tags_keeps_each_artist_apart(tmp_path):
+    """O ID3v2.3 guarda vários artistas num texto só ("A, B"): na volta, cada um vale sozinho."""
+    path = write_song(tmp_path / NAME)
+    for saved, channels in (
+        (["Ana Rocha", "Luma"], ["Ana Rocha", "Luma", "Ana Rocha & Luma"]),
+        (["Ana, a Grande"], ["Ana, a Grande"]),  # nome com vírgula: o nome inteiro continua valendo
+    ):
+        tags = ID3(path)
+        tags.setall("TPE1", [TPE1(encoding=3, text=saved)])
+        tags.save(path, v2_version=3, v23_sep=", ")
+        t = swap.track_from_file(path)
+        assert t.artist == ", ".join(saved)  # o nome do arquivo, as travas e as chaves não mudam
+        assert all(matcher.channel_is_artist(t, c) for c in channels)
+        assert not matcher.channel_is_artist(t, "Outro Canal")
 
 
 def test_swap_rejects_names_that_are_not_songs_of_the_library(lib):

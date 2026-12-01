@@ -680,7 +680,7 @@ class JobManager:
                 and not os.path.lexists(outdir / f"{n}.mp3")
             ]
         missing, snapshot = listjob.write_result(
-            outdir, root, col, names, failed, name=job.name, complete=complete
+            outdir, root, col, names, failed, planned, name=job.name, complete=complete
         )
         with self._lock:
             job.missing, job.snapshot = missing, snapshot

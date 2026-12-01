@@ -280,9 +280,9 @@ def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
             _write_atomic(folder / META, json.dumps(meta, ensure_ascii=False, indent=2))
 
 
-def playlist_order(folder: Path) -> list[str]:
-    """Os nomes (sem .mp3) da playlist na ordem em que a pessoa a vê: primeiro os da lista .m3u8
-    (repetidos incluídos, se a playlist repete a música), depois os arquivos que ela não cita."""
+def playlist_files(folder: Path) -> tuple[list[str], list[str]]:
+    """Os nomes (sem .mp3) dos arquivos da playlist: (os que a lista .m3u8 cita, na ordem dela e com as
+    repetidas; os outros, que a pessoa vê depois desses, por nome)."""
     files = {naming.name_key(p.name): p.stem for p in _mp3s(folder)} if folder.is_dir() else {}
     try:
         lines = (folder / f"{folder.name}.m3u8").read_text(encoding="utf-8").splitlines()
@@ -294,8 +294,8 @@ def playlist_order(folder: Path) -> list[str]:
         if line.strip() and not line.startswith("#") and key in files:
             ordered.append(files[key])
             listed.add(key)
-    rest = sorted((k for k in files if k not in listed), key=lambda k: files[k].casefold())
-    return ordered + [files[k] for k in rest]
+    others = sorted((n for k, n in files.items() if k not in listed), key=str.casefold)
+    return ordered, others
 
 
 def _digest(path: Path) -> str | None:

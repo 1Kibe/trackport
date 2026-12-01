@@ -39,24 +39,60 @@ def merge_order(old: list[str], new: list[str]) -> list[str]:
     return merged
 
 
+def saved_order(meta: dict) -> list[str]:
+    """A ordem planejada que a playlist guarda (`order`), inclusive de quem ainda não tem arquivo. Vazia
+    nas pastas antigas ou se o valor não for uma lista."""
+    order = meta.get("order")
+    return [n for n in order if isinstance(n, str)] if isinstance(order, list) else []
+
+
+def folder_order(outdir: Path, saved: list[str]) -> list[str]:
+    """As músicas que estão na pasta, na ordem em que a pessoa a vê: as que o .m3u8 cita e depois as
+    outras. Uma que ele ainda não cita, mas que está em `saved`, fica no lugar dela: a escolha põe o MP3
+    na pasta um instante antes de pôr a música na lista."""
+    listed, others = library.playlist_files(outdir)
+    files = {naming.name_key(n): n for n in [*listed, *others]}
+    order = merge_order([files[k] for k in map(naming.name_key, saved) if k in files], listed)
+    placed = {naming.name_key(n) for n in order}
+    return order + [n for n in others if naming.name_key(n) not in placed]
+
+
+def planned_order(saved: list[str], folder: list[str], planned: list[str]) -> list[str]:
+    """A nova ordem planejada (`planned`, inclusive quem espera a escolha) com tudo que já tinha um lugar e
+    ela não cobre, mesmo sem arquivo: só sai daqui a música que a pessoa confirmar tirar."""
+    return merge_order(merge_order(saved, folder), planned)
+
+
 def write_result(
     outdir: Path,
     root: Path,
     col: Collection,
     names: list[str],
     failed: list[dict],
+    planned: list[str],
     *,
     name: str,
     complete: bool,
 ) -> tuple[list[str], tuple]:
     """Grava a ordem (.m3u8) e os metadados, e devolve (as músicas que estão na playlist e não na
-    lista, a foto da playlist). `names`: as músicas da lista que estão na pasta, na ordem da lista.
+    lista, a foto da playlist). `names`: as músicas da lista que estão na pasta, na ordem da lista;
+    `planned`: os nomes de todas, inclusive das que ainda não têm arquivo.
     `complete`: todas as músicas foram lidas e o job não foi cancelado; só então algo "saiu da lista"."""
-    order = merge_order(library.playlist_order(outdir), names)
+    saved = saved_order(library.read_meta(outdir))
+    current = folder_order(outdir, saved)
+    files = merge_order(current, names)
     with contextlib.suppress(OSError):
-        library.write_playlist(outdir, order)
+        library.write_playlist(outdir, files)
     with contextlib.suppress(OSError):
-        library.write_meta(outdir, source=LIST_SOURCE, name=name, files=order, failed=failed, truncated=False)
+        library.write_meta(
+            outdir,
+            source=LIST_SOURCE,
+            name=name,
+            files=files,
+            failed=failed,
+            truncated=False,
+            order=planned_order(saved, current, planned),
+        )
     missing = library.compare(outdir, col, root)["removed"] if complete else []
     return missing, library.playlist_snapshot(outdir)
 
@@ -66,7 +102,9 @@ def remove_names(outdir: Path, root: Path, names: list[str]) -> int:
     os metadados. Devolve quantas saíram."""
     removed = library.remove_from_playlist(outdir, root, names)
     gone = {naming.name_key(n) for n in names if not (outdir / f"{n}.mp3").exists()}
-    order = library.playlist_order(outdir)
+    meta = library.read_meta(outdir)
+    saved = saved_order(meta)
+    order = folder_order(outdir, saved)
     m3u = outdir / f"{outdir.name}.m3u8"
     if order:
         with contextlib.suppress(OSError):
@@ -74,7 +112,6 @@ def remove_names(outdir: Path, root: Path, names: list[str]) -> int:
     else:
         with contextlib.suppress(OSError):
             m3u.unlink()
-    meta = library.read_meta(outdir)
     if meta:
         files = [n for n in meta.get("files", []) if isinstance(n, str) and naming.name_key(n) not in gone]
         failed = [f for f in meta.get("failed", []) if isinstance(f, dict)]
@@ -86,5 +123,6 @@ def remove_names(outdir: Path, root: Path, names: list[str]) -> int:
                 files=files,
                 failed=failed,
                 truncated=bool(meta.get("truncated")),
+                order=[n for n in saved if naming.name_key(n) not in gone] if "order" in meta else None,
             )
     return removed

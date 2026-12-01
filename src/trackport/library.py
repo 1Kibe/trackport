@@ -183,13 +183,15 @@ def cleanup_temp(root: Path) -> int:
 
 
 def write_playlist(playlist: Path, names: list[str]) -> Path | None:
-    """Lista .m3u8 na ordem da playlist, com caminhos relativos (abre em qualquer player). OSError se a
-    que já existe não pôde ser lida: nada é gravado por cima dela."""
+    """Lista .m3u8 na ordem da playlist, com caminhos relativos (abre em qualquer player). None sem músicas.
+    OSError, sem mudar nada, se a que já existe não pôde ser lida ou é um link simbólico (KeptLink)."""
     files = [f"{n}.mp3" for n in names if (playlist / f"{n}.mp3").exists()]
     if not files:
         return None
     m3u = playlist / f"{playlist.name}.m3u8"
     with playlist_lock(playlist):
+        if m3u.is_symlink():
+            raise KeptLink(m3u.name)
         _load_m3u(playlist)
         _write_atomic(m3u, "#EXTM3U\n" + "\n".join(files) + "\n")
     return m3u
@@ -213,6 +215,10 @@ def _write_atomic(path: Path, text: str) -> None:
         raise
 
 
+class KeptLink(OSError):
+    """Há um link simbólico no lugar do arquivo: ele não é seguido, trocado nem apagado. Nada foi gravado."""
+
+
 # ───────────── de onde veio a playlist e o que mudou ─────────────
 
 META = ".trackport.json"  # link de origem, ordem das faixas e as que falharam
@@ -224,10 +230,6 @@ _META_LISTS = {
     "order": lambda v: isinstance(v, str),
     "failed": lambda v: isinstance(v, dict) and isinstance(v.get("file", ""), str),
 }
-
-
-class KeptLink(OSError):
-    """Há um link simbólico no lugar do arquivo: ele não é seguido, trocado nem apagado. Nada foi gravado."""
 
 
 @dataclass(frozen=True)

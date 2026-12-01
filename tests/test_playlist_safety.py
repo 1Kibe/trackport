@@ -435,3 +435,30 @@ def test_a_broken_link_in_place_of_the_data_stays_as_it_is(lab, tmp_path):
     for kind in ("link", "list"):
         assert update(lab, kind, 1, 2)["status"] == "done"
         assert meta_path(lab).is_symlink() and not missing.exists()
+
+
+@pytest.mark.parametrize("real", [True, False])
+def test_a_m3u_that_is_a_link_is_never_read_nor_replaced_by_a_link_job(lab, monkeypatch, tmp_path, real):
+    run_link(lab, 1, 2)
+    target = tmp_path / "fora.txt"
+    target.write_bytes(b"de fora")
+    m3u = lab.folder / "Lista.m3u8"
+    as_link(monkeypatch, m3u, target, real)
+    assert run_link(lab, 2, 3, remove_missing=True)["status"] == "done"
+    assert lab.files() == [name_of(2), name_of(3)]
+    assert lab.meta()["files"] == [name_of(2), name_of(3)]
+    assert still_a_link(m3u, target, real, b"de fora")
+
+
+@pytest.mark.parametrize("real", [True, False])
+def test_the_command_line_never_replaces_links(monkeypatch, tmp_path, capsys, real):
+    out = tmp_path / "musicas"
+    folder = out / "Lista"
+    folder.mkdir(parents=True)
+    target = tmp_path / "fora.txt"
+    target.write_bytes(b"de fora")
+    with monkeypatch.context() as patch:
+        as_link(patch, folder / "Lista.m3u8", target, real)
+        assert run_cli(patch, tmp_path, out, "Lista", "Outra") == 0
+        assert still_a_link(folder / "Lista.m3u8", target, real, b"de fora")
+    assert len(list(folder.glob("*.mp3"))) == 2 and (out / "Outra" / "Outra.m3u8").is_file()

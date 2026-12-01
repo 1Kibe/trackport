@@ -330,11 +330,18 @@ class Project:
         return sorted(p.name for p in self.work.glob("*") if build.OURS.fullmatch(p.name))
 
 
+def close_trackport() -> None:
+    """Faz o que fechar o programa faria: solta o registro de "telas em uso" deste processo."""
+    while build._in_use:
+        filelock.release(build._in_use.popitem()[1][1])
+
+
 @pytest.fixture
 def project(tmp_path, monkeypatch):
     monkeypatch.setattr(build.shutil, "which", lambda name: "npm")
     monkeypatch.setattr(build, "RENAME_WAIT", 0)
-    return Project(tmp_path)
+    yield Project(tmp_path)
+    close_trackport()
 
 
 @pytest.fixture
@@ -527,6 +534,7 @@ def test_a_really_open_file_does_not_break_the_screens(built):
 
 
 def test_old_screens_come_back_after_closing_in_the_middle_of_the_swap(built, monkeypatch):
+    close_trackport()
     built.edit(NEW)
     child = start_python(
         """
@@ -578,6 +586,16 @@ def test_work_folder_that_cannot_be_created_keeps_the_screens(project, capsys):
     assert project.calls() == []
     assert project.screens() == ANCIENT
     assert "Aviso" in capsys.readouterr().err
+
+
+def test_work_folder_that_cannot_be_created_is_quiet_when_the_screens_are_current(project, capsys):
+    """Código-fonte em pasta só de leitura, com as telas em dia: nada a avisar."""
+    project.old_screens()
+    write(project.static / build.ID_FILE, fp.fingerprint(project.web))
+    write(project.work, "no lugar da pasta")
+    assert project.open()
+    assert project.calls() == []
+    assert capsys.readouterr() == ("", "")
 
 
 def test_without_a_lock_file_npm_install_runs_once(project):
@@ -677,3 +695,156 @@ def test_interrupted_install_is_never_taken_as_ready(built, moment):
     built.calls()
     assert built.open()
     assert built.calls() == ["ci", "build"]
+
+
+# --- duas aberturas ---
+
+# outro TrackPort de verdade: compila (ou não), diz o resultado e continua aberto, como um servidor.
+# Com "segura", a compilação dele só termina quando o teste mandar: nada depende de tempo
+OTHER_TRACKPORT = """
+import os, sys, time
+from pathlib import Path
+import test_build
+from trackport.web import build
+
+static, web, log = (Path(arg) for arg in sys.argv[1:4])
+holds, stays = sys.argv[4] == "True", float(sys.argv[5])
+build.shutil.which = lambda name: "npm"
+npm = test_build.FakeNpm(web)
+
+def slow_build():
+    with log.open("a") as file:
+        print(os.getpid(), file=file)
+    if holds:
+        test_build.wait_until(log.with_suffix(".solta").exists, 60)
+
+npm.during_build = slow_build
+print("pronto", build.ensure_built(static_dir=static, web_dir=web, run=npm), os.getpid(), flush=True)
+time.sleep(stays)
+"""
+
+
+class Other:
+    def __init__(self, project: Project, log: Path, holds: bool = False, stays: float = 0):
+        self.log = log
+        self.process = start_python(OTHER_TRACKPORT, project.static, project.web, log, holds, stays)
+
+    def builds(self) -> list[int]:
+        """PIDs de quem compilou, na ordem."""
+        return [int(line) for line in self.log.read_text().split()] if self.log.exists() else []
+
+    def release(self) -> None:
+        self.log.with_suffix(".solta").touch()
+
+    def line_with(self, text: str) -> str:
+        """Lê a saída dele até a linha esperada."""
+        for line in self.process.stdout:
+            if text in line:
+                return line
+        raise AssertionError(self.process.stderr.read())
+
+    def ready(self) -> int:
+        """Espera o ensure_built() dele terminar com sucesso e devolve o PID."""
+        _, result, pid = self.line_with("pronto").split()
+        assert result == "True"
+        return int(pid)
+
+    def close(self) -> None:
+        self.process.kill()
+        self.process.communicate()
+
+
+def hold_lock(path: Path) -> int:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = filelock.open_lock(path)
+    assert filelock.try_lock(fd)
+    return fd
+
+
+def test_two_openings_at_once_compile_only_once(project, tmp_path):
+    project.old_screens()
+    log = tmp_path / "compilacoes.txt"
+    others = [Other(project, log, holds=True)]
+    try:
+        assert wait_until(others[0].builds, 30)
+        others.append(Other(project, log, holds=True))
+        others[1].line_with("aguardando")  # a segunda está parada enquanto a primeira compila
+        others[0].release()
+        for other in others:
+            other.ready()
+    finally:
+        for other in others:
+            other.close()
+    assert len(others[0].builds()) == 1
+    assert project.screens() == OLD
+
+
+def test_closing_by_force_while_compiling_does_not_block_the_next_opening(project, tmp_path, monkeypatch):
+    monkeypatch.setattr(build, "LOCK_WAIT", 20)
+    project.old_screens()
+    other = Other(project, tmp_path / "compilacoes.txt", holds=True)
+    try:
+        assert wait_until(other.builds, 30)
+        os.kill(other.builds()[0], signal.SIGTERM)
+        assert project.open()
+    finally:
+        other.close()
+    assert "build" in project.calls()
+    assert project.screens() == OLD
+    assert project.leftovers() == []
+
+
+def test_screens_used_by_another_open_trackport_are_not_replaced(built, tmp_path, capsys):
+    other = Other(built, tmp_path / "compilacoes.txt", stays=60)
+    try:
+        pid = other.ready()
+        built.edit(NEW)
+        assert built.open()
+        assert built.calls() == []
+        assert built.screens() == OLD
+        assert "outro TrackPort" in capsys.readouterr().err
+        os.kill(pid, signal.SIGTERM)  # mesmo fechado à força, ele deixa de contar
+    finally:
+        other.close()
+    assert wait_until(lambda: built.open() and built.screens() == NEW)
+    assert list((built.work / "em-uso").iterdir()) != []  # sobra só o registro desta abertura
+    assert len(list((built.work / "em-uso").iterdir())) == 1
+
+
+def test_screens_that_came_into_use_during_the_build_are_not_replaced(built, capsys):
+    held = []
+    built.npm.during_build = lambda: held.append(hold_lock(built.work / "em-uso" / "outro"))
+    built.edit(NEW)
+    try:
+        assert built.open()
+        assert built.screens() == OLD
+        assert "outro TrackPort" in capsys.readouterr().err
+        assert built.leftovers() == []
+    finally:
+        filelock.release(held[0])
+
+
+def test_with_no_screens_to_protect_another_opening_does_not_stop_the_build(project):
+    fd = hold_lock(project.work / "em-uso" / "outro")
+    try:
+        assert project.open()
+    finally:
+        filelock.release(fd)
+    assert project.screens() == OLD
+
+
+def test_waiting_for_another_build_has_a_limit(built, monkeypatch, capsys):
+    monkeypatch.setattr(build, "LOCK_WAIT", 0.3)
+    monkeypatch.setattr(build, "LOCK_POLL", 0.05)
+    built.edit(NEW)
+    fd = hold_lock(built.work / "trava")
+    try:
+        started = time.monotonic()
+        assert built.open()
+        assert time.monotonic() - started < 10
+    finally:
+        filelock.release(fd)
+    assert built.calls() == []
+    assert built.screens() == OLD
+    captured = capsys.readouterr()
+    assert "aguardando" in captured.out and "Aviso" in captured.err

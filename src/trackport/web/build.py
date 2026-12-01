@@ -5,12 +5,15 @@ bate com o `web/` atual (git pull, troca de branch), as novas são compiladas co
 numa pasta à parte, no mesmo disco, e só tomam o lugar das atuais se tudo der certo. Se algo
 falhar, ficam as que já estavam. Sem telas nem npm, o servidor mostra uma página explicando.
 
+Uma abertura compila por vez, e telas usadas por outro TrackPort aberto não são trocadas.
+
 Pacotes publicados, o app do Windows e o Docker trazem `static/` pronto e não levam `web/`: ali
 nada disto roda, e o Node não é necessário.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -18,9 +21,10 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
+from trackport.web import filelock
 from trackport.web.fingerprint import fingerprint
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -30,6 +34,12 @@ OURS = re.compile(r"(nova|velha)-\d+-\d+")  # as únicas pastas que este módulo
 INSTALLING = "npm-em-andamento"  # na pasta de trabalho enquanto o npm instala
 RENAME_TRIES = 15
 RENAME_WAIT = 0.2  # segundos entre as tentativas
+LOCK_WAIT = 600.0  # segundos esperando a compilação de outra abertura
+LOCK_POLL = 0.2
+
+# pasta de trabalho -> (arquivo, descritor) que diz "este TrackPort está usando as telas". Fica
+# travado até o programa fechar; se ele cair, o sistema solta
+_in_use: dict[Path, tuple[Path, int]] = {}
 
 Run = Callable[..., subprocess.CompletedProcess]
 
@@ -39,7 +49,7 @@ def ensure_built(static_dir: Path = STATIC_DIR, web_dir: Path = WEB_DIR, run: Ru
     estavam. Devolve False só se não houver tela nenhuma (o servidor segue sem ela)."""
     if (web_dir / "package.json").is_file():
         try:
-            _update(static_dir, web_dir, _work_dir(static_dir), run)
+            _update_one_at_a_time(static_dir, web_dir, run)
         except OSError as e:
             _warn(f"não consegui atualizar a interface ({e}).", static_dir)
     return _has_screens(static_dir)
@@ -143,7 +153,91 @@ def _update(static_dir: Path, web_dir: Path, work: Path, run: Run) -> None:
         _clean(work, "velha")
         if _saved_id(static_dir) == fingerprint(web_dir):
             return
-    _rebuild(static_dir, web_dir, work, run)
+    if not _must_keep(static_dir, work):
+        _rebuild(static_dir, web_dir, work, run)
+
+
+@contextlib.contextmanager
+def _build_turn(work: Path) -> Iterator[bool]:
+    """A vez de preparar as telas, uma abertura de cada vez. Entrega False se outra demorar mais
+    que LOCK_WAIT."""
+    fd = filelock.open_lock(work / "trava")
+    try:
+        mine = filelock.try_lock(fd)
+        if not mine:
+            print("  Outro TrackPort está preparando a interface; aguardando terminar...", flush=True)
+            deadline = time.monotonic() + LOCK_WAIT
+            while not mine and time.monotonic() < deadline:
+                time.sleep(LOCK_POLL)
+                mine = filelock.try_lock(fd)
+        yield mine
+    finally:
+        filelock.release(fd)
+
+
+def _mark_in_use(work: Path) -> None:
+    if work in _in_use:
+        return
+    with contextlib.suppress(OSError):
+        folder = work / "em-uso"
+        folder.mkdir(exist_ok=True)
+        path = folder / f"{os.getpid()}-{time.time_ns()}"
+        fd = filelock.open_lock(path)
+        filelock.try_lock(fd)
+        _in_use[work] = (path, fd)
+
+
+def _used_by_another(work: Path) -> bool:
+    """True se outro TrackPort aberto estiver servindo estas telas. Apaga os registros dos que
+    já fecharam."""
+    mine = _in_use.get(work, (None, None))[0]
+    found = False
+    for path in (work / "em-uso").glob("*"):
+        if path == mine:
+            continue
+        try:
+            fd = filelock.open_lock(path)
+        except OSError:
+            continue
+        closed = filelock.try_lock(fd)
+        filelock.release(fd)
+        if closed:
+            with contextlib.suppress(OSError):
+                path.unlink()
+        else:
+            found = True
+    return found
+
+
+def _must_keep(static_dir: Path, work: Path) -> bool:
+    """Trocar telas em uso quebraria o outro TrackPort: ele segue com o código antigo do servidor."""
+    if not _has_screens(static_dir) or not _used_by_another(work):
+        return False
+    _warn(
+        "a interface mudou, mas há outro TrackPort aberto usando as telas. Feche-o e abra de novo.",
+        static_dir,
+    )
+    return True
+
+
+def _update_one_at_a_time(static_dir: Path, web_dir: Path, run: Run) -> None:
+    try:
+        work = _work_dir(static_dir)
+    except OSError:
+        # sem poder escrever aqui (código-fonte em pasta só de leitura), só há o que avisar se as
+        # telas estiverem desatualizadas
+        if _has_screens(static_dir) and _saved_id(static_dir) == fingerprint(web_dir):
+            return
+        raise
+    with _build_turn(work) as mine:
+        try:
+            if mine:
+                _update(static_dir, web_dir, work, run)
+            else:
+                _warn("outro TrackPort ainda prepara a interface e a espera passou do limite.", static_dir)
+        finally:
+            if _has_screens(static_dir):
+                _mark_in_use(work)
 
 
 def _npm(run: Run, web_dir: Path, args: list[str], label: str, static_dir: Path) -> bool:
@@ -231,6 +325,8 @@ def _rebuild(static_dir: Path, web_dir: Path, work: Path, run: Run) -> None:
             return
         if not _has_screens(new):
             _warn("a compilação terminou sem gerar a página da interface.", static_dir)
+        elif _must_keep(static_dir, work):  # alguém abriu enquanto compilava
+            return
         elif _swap(static_dir, new, work):
             (static_dir / ID_FILE).write_text(built_from, encoding="utf-8")
             _clean(work, "velha")

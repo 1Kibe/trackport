@@ -38,7 +38,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - A interface aparece de uma vez quando o fundo com o vidro está pronto.
 - API local (FastAPI) com eventos em tempo real (SSE), usada pela interface.
 - Opções `--host`, `--port`, `--no-open` e `--allow-host` para a interface.
-- A interface é compilada sozinha na primeira execução a partir do código-fonte, se o Node.js estiver instalado; a imagem Docker e o pacote já vêm com ela pronta.
+- A interface é compilada sozinha a partir do código-fonte na primeira execução e quando o código dela muda (num `git pull`, por exemplo). As telas anteriores só saem quando as novas estão prontas. Isso acontece se o Node.js estiver instalado; a imagem Docker e o pacote já vêm com ela pronta.
 
 ### Corrigido
 

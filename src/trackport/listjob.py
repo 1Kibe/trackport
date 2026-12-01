@@ -40,13 +40,6 @@ def merge_order(old: list[str], new: list[str]) -> list[str]:
     return merged
 
 
-def saved_order(meta: dict) -> list[str]:
-    """A ordem planejada que a playlist guarda (`order`), inclusive de quem ainda não tem arquivo. Vazia
-    nas pastas antigas ou se o valor não for uma lista."""
-    order = meta.get("order")
-    return [n for n in order if isinstance(n, str)] if isinstance(order, list) else []
-
-
 def folder_order(outdir: Path, saved: list[str]) -> list[str]:
     """As músicas que estão na pasta, na ordem em que a pessoa a vê: as que o .m3u8 cita e depois as
     outras. Uma que ele ainda não cita, mas que está em `saved`, fica no lugar dela: a escolha põe o MP3
@@ -76,15 +69,17 @@ def write_result(
     names: list[str],
     failed: list[dict],
     planned: list[str],
+    meta: library.SavedMeta,
     *,
     name: str,
     complete: bool,
 ) -> tuple[list[str], tuple]:
     """Grava a ordem (.m3u8) e os metadados, e devolve (as músicas que estão na playlist e não na
     lista, a foto da playlist). `names`: as músicas da lista que estão na pasta, na ordem da lista;
-    `planned`: os nomes de todas, inclusive das que ainda não têm arquivo.
+    `planned`: os nomes de todas, inclusive das que ainda não têm arquivo; `meta`: a leitura dos
+    metadados que deu as falhas, feita com esta mesma trava.
     `complete`: todas as músicas foram lidas e o job não foi cancelado; só então algo "saiu da lista"."""
-    saved = saved_order(library.load_meta(outdir))
+    saved = meta.data.get("order", [])
     current = folder_order(outdir, saved)
     files = merge_order(current, names)
     if not _m3u_is_link(outdir):
@@ -99,6 +94,7 @@ def write_result(
             failed=failed,
             truncated=False,
             order=planned_order(saved, current, planned),
+            current=meta,
         )
     missing = library.compare(outdir, col, root)["removed"] if complete else []
     return missing, library.playlist_snapshot(outdir)
@@ -107,8 +103,9 @@ def write_result(
 def remove_names(outdir: Path, root: Path, names: list[str]) -> int:
     """Tira da playlist só estes nomes (a música continua em "Todas as músicas"), e acerta o .m3u8 e
     os metadados. Devolve quantas saíram."""
-    meta = library.load_meta(outdir)
-    saved = saved_order(meta)
+    read = library.load_meta(outdir)
+    meta = read.data
+    saved = meta.get("order", [])
     current = folder_order(outdir, saved)
     removed = library.remove_from_playlist(outdir, root, names)
     gone = {naming.name_key(n) for n in names if not (outdir / f"{n}.mp3").exists()}
@@ -120,16 +117,15 @@ def remove_names(outdir: Path, root: Path, names: list[str]) -> int:
             else:
                 (outdir / f"{outdir.name}.m3u8").unlink()
     if meta:
-        files = [n for n in meta.get("files", []) if isinstance(n, str) and naming.name_key(n) not in gone]
-        failed = [f for f in meta.get("failed", []) if isinstance(f, dict)]
         with contextlib.suppress(OSError):
             library.write_meta(
                 outdir,
-                source=str(meta.get("source", "")),
-                name=str(meta.get("name", "")),
-                files=files,
-                failed=failed,
+                source=meta.get("source", ""),
+                name=meta.get("name", ""),
+                files=[n for n in meta.get("files", []) if naming.name_key(n) not in gone],
+                failed=meta.get("failed", []),
                 truncated=bool(meta.get("truncated")),
                 order=[n for n in saved if naming.name_key(n) not in gone] if "order" in meta else None,
+                current=read,
             )
     return removed

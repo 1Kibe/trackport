@@ -17,6 +17,7 @@ import contextlib
 import hashlib
 import json
 import os
+import secrets
 import shutil
 import tempfile
 import threading
@@ -182,12 +183,15 @@ def cleanup_temp(root: Path) -> int:
 
 
 def write_playlist(playlist: Path, names: list[str]) -> Path | None:
-    """Lista .m3u8 na ordem da playlist, com caminhos relativos (abre em qualquer player)."""
+    """Lista .m3u8 na ordem da playlist, com caminhos relativos (abre em qualquer player). OSError se a
+    que já existe não pôde ser lida: nada é gravado por cima dela."""
     files = [f"{n}.mp3" for n in names if (playlist / f"{n}.mp3").exists()]
     if not files:
         return None
     m3u = playlist / f"{playlist.name}.m3u8"
-    _write_atomic(m3u, "#EXTM3U\n" + "\n".join(files) + "\n")
+    with playlist_lock(playlist):
+        _load_m3u(playlist)
+        _write_atomic(m3u, "#EXTM3U\n" + "\n".join(files) + "\n")
     return m3u
 
 
@@ -212,27 +216,115 @@ def _write_atomic(path: Path, text: str) -> None:
 # ───────────── de onde veio a playlist e o que mudou ─────────────
 
 META = ".trackport.json"  # link de origem, ordem das faixas e as que falharam
+DAMAGED = ".trackport.danificado-"  # começo do nome da cópia dos dados que não deu para entender
+
+_META_TEXTS = ("source", "name")
+_META_LISTS = {
+    "files": lambda v: isinstance(v, str),
+    "order": lambda v: isinstance(v, str),
+    "failed": lambda v: isinstance(v, dict) and isinstance(v.get("file", ""), str),
+}
 
 
-def load_meta(folder: Path) -> dict:
-    """Os dados da playlist, para quem vai gravá-los de novo: só "não existe" (ou um link simbólico, nunca
+@dataclass(frozen=True)
+class SavedMeta:
+    """Uma leitura do `.trackport.json`. Quem decide o que gravar com ela também grava com ela
+    (`write_meta(current=...)`), sem soltar a trava da playlist no meio."""
+
+    data: dict  # o que deu para entender
+    damaged: bytes | None = None  # o arquivo inteiro, se algo nele não deu para entender
+
+
+def _understand(raw: bytes) -> tuple[dict, bool]:
+    """(o que dá para usar, se deu para entender tudo). Nada aqui levanta erro por causa do conteúdo, e o
+    que volta sempre pode ser mostrado e gravado de novo."""
+    try:
+        data = json.loads(raw.decode("utf-8"))
+        json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except (ValueError, RecursionError):  # inclui texto fora de UTF-8 e JSON aninhado demais
+        return {}, False
+    if not isinstance(data, dict):
+        return {}, False
+    good = {k: v for k, v in data.items() if k not in _META_TEXTS or isinstance(v, str)}
+    for key, valid in _META_LISTS.items():
+        if isinstance(good.get(key), list):
+            good[key] = [v for v in good[key] if valid(v)]
+        else:
+            good.pop(key, None)
+    return good, good == data
+
+
+def load_meta(folder: Path) -> SavedMeta:
+    """Os dados da playlist, para quem vai gravá-los de novo. Só "não existe" (ou um link simbólico, nunca
     seguido) vale como vazio. Outro erro de leitura é OSError: ninguém grava por cima do que não leu."""
     path = folder / META
     if path.is_symlink():
-        return {}
+        return SavedMeta({})
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (FileNotFoundError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return SavedMeta({})
+    data, whole = _understand(raw)
+    return SavedMeta(data, None if whole else raw)
 
 
 def read_meta(folder: Path) -> dict:
     """Os mesmos dados, só para mostrar: vazio se não deu para ler."""
     try:
-        return load_meta(folder)
+        return load_meta(folder).data
     except OSError:
         return {}
+
+
+def _write_new(path: Path, raw: bytes) -> None:
+    """Cria `path` com esses bytes, já gravados no disco (o conteúdo e o nome). FileExistsError se já há
+    algo com esse nome. Se falhar no meio, não deixa um pedaço."""
+    from trackport import swap  # aqui, e não no começo: swap importa este módulo
+
+    created = False
+    try:
+        with open(path, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)) as f:
+            created = True
+            f.write(raw)
+            f.flush()
+            swap._sync_fd(f.fileno())
+        swap._sync_dir(path.parent)
+    except BaseException:
+        if created:
+            with contextlib.suppress(OSError):
+                path.unlink()
+        raise
+
+
+def _keep_damaged(folder: Path, raw: bytes) -> None:
+    """Guarda na pasta da playlist uma cópia dos dados que não deu para entender e vão ser trocados. OSError
+    se não deu: nada pode ser trocado. Uma cópia igual que já esteja lá basta: gravações que falham várias
+    vezes não as acumulam."""
+    from trackport import swap
+
+    for kept in sorted(folder.glob(f"{DAMAGED}*.json")):
+        with contextlib.suppress(OSError):
+            if not kept.is_symlink() and kept.is_file() and kept.read_bytes() == raw:
+                swap._sync_file(kept)
+                swap._sync_dir(folder)
+                return
+    for attempt in range(10):
+        name = f"{DAMAGED}{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(4)}.json"
+        try:
+            _write_new(folder / name, raw)
+            return
+        except FileExistsError:
+            if attempt == 9:
+                raise
+
+
+def _save_meta(folder: Path, current: SavedMeta, data: dict) -> None:
+    """Grava `data` no lugar de `current`, a leitura em que ele se baseou. Chamado com a trava da playlist."""
+    text = json.dumps(data, ensure_ascii=False, indent=2)
+    if current.damaged is not None:
+        text.encode("utf-8")  # um texto que não dá para gravar falha antes de qualquer cópia
+        _keep_damaged(folder, current.damaged)
+    _write_atomic(folder / META, text)
 
 
 def write_meta(
@@ -244,8 +336,11 @@ def write_meta(
     failed: list[dict],
     truncated: bool,
     order: list[str] | None = None,
+    current: SavedMeta | None = None,
 ) -> None:
-    """`order`: todos os nomes planejados, na ordem da lista, inclusive os que ainda esperam escolha."""
+    """`order`: todos os nomes planejados, na ordem da lista, inclusive os que ainda esperam escolha.
+    `current`: a leitura em que estes dados se basearam (sem ela, o arquivo é lido agora). OSError, sem
+    mudar nada, se o que existe não pôde ser lido, ou se não deu para copiar antes o que está danificado."""
     data = {
         "source": source,
         "name": name,
@@ -256,7 +351,8 @@ def write_meta(
     }
     if order is not None:
         data["order"] = order
-    _write_atomic(folder / META, json.dumps(data, ensure_ascii=False, indent=2))
+    with playlist_lock(folder):
+        _save_meta(folder, load_meta(folder) if current is None else current, data)
 
 
 def _insert_after_neighbor(items: list[str], item: str, order: list[str] | None, key: str) -> None:
@@ -280,9 +376,9 @@ def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
     planejado para a faixa em `order`, se for diferente de `name`. Nada é recriado: só entra o que
     foi pedido, e o resto da ordem fica como está. OSError, sem mudar nada, se não deu para ler os dois."""
     with playlist_lock(folder):
-        meta = load_meta(folder)
+        current = load_meta(folder)
+        meta = dict(current.data)
         order = meta.get("order")
-        order = [str(n) for n in order] if isinstance(order, list) else None
         key = slot or name
         m3u = folder / f"{folder.name}.m3u8"
         if not m3u.is_symlink():  # um link fica como está
@@ -291,13 +387,11 @@ def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
             _insert_after_neighbor(files, f"{name}.mp3", names, f"{key}.mp3")
             _write_atomic(m3u, "#EXTM3U\n" + "\n".join(files) + "\n")
         if meta:
-            listed = [str(n) for n in meta.get("files", [])] if isinstance(meta.get("files"), list) else []
+            listed = list(meta.get("files", []))
             _insert_after_neighbor(listed, name, order, key)
             meta["files"] = listed
-            meta["failed"] = [
-                f for f in meta.get("failed", []) if not (isinstance(f, dict) and f.get("file") == name)
-            ]
-            _write_atomic(folder / META, json.dumps(meta, ensure_ascii=False, indent=2))
+            meta["failed"] = [f for f in meta.get("failed", []) if f.get("file") != name]
+            _save_meta(folder, current, meta)
 
 
 def playlist_files(folder: Path) -> tuple[list[str], list[str]]:

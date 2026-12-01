@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures as cf
+import contextlib
 import shutil
 import sys
 import time
@@ -193,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
                 key = status.split(":")[0]
                 stats[key] = stats.get(key, 0) + 1
                 print(f"  [{n}/{len(futs)}] {status:14} {name}")
-        with library.playlist_lock(outdir):
+        with contextlib.suppress(OSError):  # a lista é um extra: os MP3 e os próximos links seguem
             library.write_playlist(outdir, [saved[i] for i in sorted(saved)])
         print(f"  ✔ {stats} em {time.time() - t0:.0f}s → {outdir}")
         if pending:

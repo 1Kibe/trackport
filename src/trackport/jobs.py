@@ -628,9 +628,10 @@ class JobManager:
                 return
             library.cleanup_temp(root)  # sobras de downloads interrompidos há mais de um dia
             if remove_missing:
-                gone = library.compare(outdir, col)["removed"]
-                # pega a trava da playlist: nunca com a dos jobs (a ordem é playlist, depois jobs)
-                removed = library.remove_from_playlist(outdir, root, gone)
+                # conferir e tirar com a trava da playlist, e nunca com a dos jobs (playlist, depois jobs)
+                with library.playlist_lock(outdir):
+                    gone = library.compare(outdir, col)["removed"]
+                    removed = library.remove_from_playlist(outdir, root, gone)
                 with self._lock:
                     job.removed = removed
                 self._emit_job(job)
@@ -661,18 +662,24 @@ class JobManager:
         """Grava a lista .m3u8 e o .trackport.json da playlist. Chamado com a trava da pasta."""
         with self._lock:
             states = [(t, s.status, s.file) for t, s in zip(col.tracks, job.tracks, strict=False)]
-        # a lista colada junta o que já estava na playlist: se não deu para ler, não grava por cima
-        meta = library.load_meta(outdir) if job.kind == "list" else library.read_meta(outdir)
+        try:
+            meta = library.load_meta(outdir)
+        except OSError:
+            if job.kind == "list":  # ela junta o que já estava na playlist: sem ler, não grava nada
+                raise
+            meta = None  # o link traz a ordem inteira: só os dados que não deu para ler ficam como estão
         # cancelado no meio: as faixas que nem foram vistas continuam na lista se já estão na
         # pasta, e as que tinham falhado antes continuam marcadas para "tentar de novo"
-        before = {f.get("file"): f for f in meta.get("failed", []) if isinstance(f, dict)}
+        before = {f.get("file"): f for f in meta.data.get("failed", [])} if meta else {}
         names, failed, planned = _outcomes(col.tracks, states, outdir, root, before)
         if job.kind == "list":
-            self._finish_list(job, col, outdir, root, names, failed, before, planned)
+            self._finish_list(job, col, outdir, root, names, failed, before, planned, meta)
             return
         # a lista em ordem e o link de origem são um extra: sem eles, os MP3 continuam lá
         with contextlib.suppress(OSError):
             library.write_playlist(outdir, names)
+        if meta is None:
+            return
         with contextlib.suppress(OSError):
             library.write_meta(
                 outdir,
@@ -682,6 +689,7 @@ class JobManager:
                 failed=failed,
                 truncated=col.truncated,
                 order=planned,
+                current=meta,
             )
 
     def _finish_list(
@@ -694,6 +702,7 @@ class JobManager:
         failed: list[dict],
         before: dict,
         planned: list[str],
+        meta: library.SavedMeta,
     ) -> None:
         """A escrita final de um job de lista colada: ordem, metadados, o que saiu da lista e a foto da
         playlist. Só há "saiu da lista" quando todas as músicas foram lidas e o job não foi cancelado.
@@ -710,7 +719,7 @@ class JobManager:
                 and not os.path.lexists(outdir / f"{n}.mp3")
             ]
         missing, snapshot = listjob.write_result(
-            outdir, root, col, names, failed, planned, name=job.name, complete=complete
+            outdir, root, col, names, failed, planned, meta, name=job.name, complete=complete
         )
         with self._lock:
             job.missing, job.snapshot = missing, snapshot

@@ -35,6 +35,8 @@ function Listen({ option }: { option: ReviewOption }) {
 
 interface OptionListProps {
   options: ReviewOption[];
+  /** ids do que a pessoa buscou ou colou: aparecem sempre */
+  manual: ReadonlySet<string>;
   selected: string;
   onSelect: (videoId: string) => void;
   expanded: boolean;
@@ -45,8 +47,8 @@ interface OptionListProps {
 }
 
 /** Opções como grupo de botões de opção: nada vem marcado; mostra 5 e libera até 10. */
-export function OptionList({ options, selected, onSelect, expanded, onExpand, name, labelledBy }: OptionListProps) {
-  const { shown, canExpand } = visibleOptions(options, expanded);
+export function OptionList({ options, manual, selected, onSelect, expanded, onExpand, name, labelledBy }: OptionListProps) {
+  const { shown, canExpand } = visibleOptions(options, expanded, manual);
   return (
     <div className="ac-options" role="radiogroup" aria-labelledby={labelledBy}>
       {shown.map((o) => {

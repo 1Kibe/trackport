@@ -138,8 +138,8 @@ export interface PlaylistCheck {
   removed: string[];
   kept: number;
   truncated: boolean;
-  /** faixas que esperam a escolha do áudio (não são "novas") */
-  review?: { title: string; artist: string }[];
+  /** faixas que esperam a escolha do áudio (não são "novas"); `id` é o da pendência */
+  review?: { id: string; title: string; artist: string }[];
   /** já baixadas, com duração diferente da origem em mais de 3 s */
   suspects?: Suspect[];
 }

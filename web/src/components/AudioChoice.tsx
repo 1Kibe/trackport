@@ -7,11 +7,11 @@ import { api } from "../api";
 import { clock } from "../format";
 import { usePlayer } from "../player";
 import { type SwapTarget, useReview } from "../review/context";
-import { mergeOptions, nextToReview, sessionOrder, waitingItems } from "../review/logic";
+import { composeOptions, nextToReview, sessionOrder, stillOffered, waitingItems } from "../review/logic";
 import type { ReviewOption, SwapOptions } from "../types";
 import { ManualFinder, OptionList, apiMessage } from "./AudioOptions";
 import { Icon } from "./Icon";
-import { useDialog } from "./useDialog";
+import { useDialog, useRefocus } from "./useDialog";
 
 const NEED_CHOICE = "Escolha um áudio antes.";
 const SWAP_WARNING = "O áudio atual será apagado quando o novo estiver pronto. Não será possível recuperá-lo.";
@@ -77,7 +77,8 @@ interface Draft {
 }
 const EMPTY: Draft = { selected: "", searched: [], linked: [], expanded: false, error: "" };
 
-const STATE_TEXT: Record<string, string> = { queued: "Na fila", downloading: "Baixando", error: "Não deu certo" };
+// "pending": a escolha acabou de ser enviada e a lista nova do servidor ainda não chegou
+const STATE_TEXT: Record<string, string> = { pending: "Na fila", queued: "Na fila", downloading: "Baixando" };
 
 function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => void; say: (t: string) => void }) {
   const { items, reload } = useReview();
@@ -133,15 +134,16 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.id]);
 
-  const options = useMemo(() => {
-    if (!item) return [];
-    const d = drafts[item.id] ?? EMPTY;
-    return mergeOptions(mergeOptions(item.options, d.searched), d.linked, { pin: true });
+  const { options, manual } = useMemo(() => {
+    const d = (item && drafts[item.id]) ?? EMPTY;
+    return composeOptions(item?.options ?? [], d.searched, d.linked);
   }, [item, drafts]);
+  useRefocus(activeId ?? "fim");
 
   const send = useCallback(
     async (id: string, video: string, title: string) => {
       setBusy(id);
+      setDrafts((d) => ({ ...d, [id]: { ...(d[id] ?? EMPTY), error: "" } }));
       try {
         await api.reviewChoose(id, video);
         setChosen((c) => ({ ...c, [id]: { title, video } }));
@@ -162,8 +164,7 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
   const confirm = async () => {
     if (!item) return;
     const d = draft(item.id);
-    if (!d.selected) return patch(item.id, { error: NEED_CHOICE });
-    patch(item.id, { error: "" });
+    if (!stillOffered(options, d.selected)) return patch(item.id, { error: NEED_CHOICE });
     await send(item.id, d.selected, item.title);
   };
 
@@ -175,7 +176,8 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
 
   // estado de cada escolha feita nesta sessão
   const progress = Object.entries(chosen).map(([id, c]) => ({ id, ...c, it: byId.get(id) }));
-  const stillWaiting = waitingItems(items).filter((i) => deferred.has(i.id) && (!scope || scope.includes(i.id)));
+  const failed = progress.filter((p) => p.it?.state === "error").length;
+  const postponed = waitingItems(items).filter((i) => deferred.has(i.id) && (!scope || scope.includes(i.id)));
 
   const strip = progress.length > 0 && (
     <section className="ac-progress" aria-label="Escolhas enviadas">
@@ -189,7 +191,7 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
             ) : it.state === "error" ? (
               <span className="small">
                 <span className="tone-danger">
-                  <Icon name="alert" size={14} /> {title}: {it.error || "não deu certo"}
+                  <Icon name="alert" size={14} /> {title}: {drafts[id]?.error || it.error || "não deu certo"}
                 </span>{" "}
                 <button type="button" className="link-btn" onClick={() => send(id, video, title)} disabled={busy === id}>
                   Tentar de novo
@@ -224,14 +226,21 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
   if (!item) {
     return (
       <div className="ac-body">
-        {stillWaiting.length > 0 ? (
+        {postponed.length > 0 ? (
           <>
             <p className="ac-done">
-              <Icon name="alert" size={18} className="tone-warn" /> Ficou{stillWaiting.length === 1 ? "" : "m"} {stillWaiting.length}{" "}
-              {stillWaiting.length === 1 ? "música" : "músicas"} para depois.
+              <Icon name="alert" size={18} className="tone-warn" />{" "}
+              {postponed.length === 1 ? "Ficou 1 música para depois." : `Ficaram ${postponed.length} músicas para depois.`}
             </p>
-            <p className="muted small">Elas continuam esperando a sua escolha em Downloads. {LATER_HINT}</p>
+            <p className="muted small">
+              {postponed.length === 1 ? "Ela continua esperando" : "Elas continuam esperando"} a sua escolha em Downloads.
+            </p>
           </>
+        ) : failed > 0 ? (
+          <p className="ac-done">
+            <Icon name="alert" size={18} className="tone-danger" />{" "}
+            {failed === 1 ? "1 escolha não deu certo" : `${failed} escolhas não deram certo`}
+          </p>
         ) : (
           <>
             <p className="ac-done">
@@ -242,7 +251,7 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
         )}
         {strip}
         <div className="modal-actions">
-          {stillWaiting.length > 0 && (
+          {postponed.length > 0 && (
             <button type="button" className="btn-ghost" onClick={() => setDeferred(new Set())}>
               Conferir agora
             </button>
@@ -275,6 +284,7 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
       {!noOptions && (
         <OptionList
           options={options}
+          manual={manual}
           selected={d.selected}
           onSelect={(v) => patch(item.id, { selected: v, error: "" })}
           expanded={d.expanded}
@@ -292,7 +302,7 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
         onAdd={(found, pin) =>
           setDrafts((all) => {
             const cur = all[item.id] ?? EMPTY;
-            return { ...all, [item.id]: pin ? { ...cur, linked: [...found, ...cur.linked], expanded: true } : { ...cur, searched: [...cur.searched, ...found], expanded: true } };
+            return { ...all, [item.id]: pin ? { ...cur, linked: [...found, ...cur.linked], expanded: true } : { ...cur, searched: [...found, ...cur.searched], expanded: true } };
           })
         }
         announce={say}
@@ -359,10 +369,12 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finished, item?.state]);
 
-  const options = useMemo(() => {
-    const base = load.data?.options ?? [];
-    return mergeOptions(mergeOptions(base, draft.searched), draft.linked, { pin: true });
-  }, [load.data, draft]);
+  useRefocus(showingResult ? `troca-${finished}` : load.state);
+
+  const { options, manual } = useMemo(
+    () => composeOptions(load.data?.options ?? [], draft.searched, draft.linked, load.data?.current?.video_id),
+    [load.data, draft],
+  );
 
   const start = async (video: string) => {
     setBusy(true);
@@ -380,7 +392,7 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
   };
 
   const confirm = () => {
-    if (!draft.selected) return setDraft((d) => ({ ...d, error: NEED_CHOICE }));
+    if (!stillOffered(options, draft.selected)) return setDraft((d) => ({ ...d, error: NEED_CHOICE }));
     void start(draft.selected);
   };
 
@@ -468,6 +480,11 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
           </div>
         )}
         <div className="modal-actions">
+          {draft.error && (
+            <p className="ac-foot tone-danger small" role="alert">
+              <Icon name="alert" size={14} /> {draft.error}
+            </p>
+          )}
           {!ok && (
             <>
               <button
@@ -491,11 +508,6 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
             Fechar
           </button>
         </div>
-        {draft.error && (
-          <p className="tone-danger small" role="alert">
-            {draft.error}
-          </p>
-        )}
       </div>
     );
   }
@@ -546,6 +558,7 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
       {!noOptions && (
         <OptionList
           options={options}
+          manual={manual}
           selected={draft.selected}
           onSelect={(v) => setDraft((d) => ({ ...d, selected: v, error: "" }))}
           expanded={draft.expanded}
@@ -560,7 +573,7 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
         onSearch={async (q) => (await api.swapSearch(song.id, q)).candidates}
         onLink={async (l) => (await api.swapLink(song.id, l)).candidate}
         onAdd={(found, pin) =>
-          setDraft((cur) => (pin ? { ...cur, linked: [...found, ...cur.linked], expanded: true } : { ...cur, searched: [...cur.searched, ...found], expanded: true }))
+          setDraft((cur) => (pin ? { ...cur, linked: [...found, ...cur.linked], expanded: true } : { ...cur, searched: [...found, ...cur.searched], expanded: true }))
         }
         announce={say}
       />

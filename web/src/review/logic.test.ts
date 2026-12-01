@@ -3,14 +3,13 @@ import type { Job, ReviewItem, ReviewOption } from "../types";
 import {
   applyProgress,
   audioLine,
+  composeOptions,
   countWaiting,
   countsByPlaylist,
   detailsAudioLabel,
   diffLabel,
   errorText,
   isVideoId,
-  matchPending,
-  mergeOptions,
   mergeReviewList,
   nextToReview,
   noticeDetail,
@@ -19,6 +18,8 @@ import {
   reasonLabels,
   safeExternalUrl,
   sessionOrder,
+  stillOffered,
+  stillWaiting,
   videoUrl,
   visibleOptions,
   waitingItems,
@@ -99,17 +100,44 @@ describe("rótulos", () => {
 });
 
 describe("opções", () => {
-  it("junta sem repetir o vídeo e deixa as recusadas por último", () => {
-    const base = [opt("a"), opt("b", { verdict: "sure" })];
-    const extra = [opt("a", { verdict: "rejected" }), opt("c", { verdict: "rejected" }), opt("d")];
-    const out = mergeOptions(base, extra);
-    expect(out.map((o) => o.title)).toEqual(["b", "a", "d", "c"]);
-    expect(out.find((o) => o.title === "a")?.verdict).toBe("review");
+  const titles = (list: { title: string }[]) => list.map((o) => o.title);
+
+  it("junta sem repetir o vídeo: em cada veredito, a busca da pessoa vem antes; as recusadas ficam por último", () => {
+    const base = [opt("a"), opt("b", { verdict: "sure" }), opt("e")];
+    const searched = [opt("a", { verdict: "rejected" }), opt("c", { verdict: "rejected" }), opt("d")];
+    const { options, manual } = composeOptions(base, searched, []);
+    expect(titles(options)).toEqual(["b", "a", "d", "e", "c"]);
+    expect(options.find((o) => o.title === "a")?.verdict).toBe("review"); // vale o que o servidor já tinha dito
+    expect([...manual].sort()).toEqual([opt("a"), opt("c"), opt("d")].map((o) => o.video_id).sort());
   });
 
-  it("o link colado vai para o topo", () => {
-    const out = mergeOptions([opt("a"), opt("b")], [opt("z", { verdict: "rejected" })], { pin: true });
-    expect(out[0].title).toBe("z");
+  it("o link colado vai para o topo, mesmo se já estava na lista", () => {
+    expect(titles(composeOptions([opt("a"), opt("b")], [], [opt("z", { verdict: "rejected" })]).options)).toEqual(["z", "a", "b"]);
+    expect(titles(composeOptions([opt("a"), opt("b")], [opt("c")], [opt("b")]).options)).toEqual(["b", "c", "a"]);
+  });
+
+  it("o que a pessoa buscou ou colou aparece mesmo com 10 opções, e não esconde as outras", () => {
+    const base = Array.from({ length: 10 }, (_, i) => opt(`o${i}`));
+    const found = [opt("s1"), opt("s2", { verdict: "rejected" })];
+    const { options, manual } = composeOptions(base, found, [opt("l1"), opt("l2"), opt("l3")]);
+    const shown = titles(visibleOptions(options, true, manual).shown);
+    expect(shown).toEqual(["l1", "l2", "l3", "s1", ...titles(base), "s2"]);
+    expect(titles(visibleOptions(options, false, manual).shown)).toEqual(["l1", "l2", "l3", "s1", "o0", "o1", "o2", "o3", "o4", "s2"]);
+  });
+
+  it("marca o áudio atual também no que veio da busca ou do link", () => {
+    const atual = opt("x");
+    const { options } = composeOptions([opt("a")], [atual], [], atual.video_id);
+    expect(options.find((o) => o.title === "x")?.current).toBe(true);
+    expect(options.find((o) => o.title === "a")?.current).toBeFalsy();
+  });
+
+  it("só vale a escolha que ainda está na tela e não é o áudio atual", () => {
+    const list = [opt("a"), opt("b", { current: true })];
+    expect(stillOffered(list, opt("a").video_id)).toBe(true);
+    expect(stillOffered(list, opt("b").video_id)).toBe(false);
+    expect(stillOffered(list, opt("c").video_id)).toBe(false);
+    expect(stillOffered(list, "")).toBe(false);
   });
 
   it("mostra 5 e libera até 10", () => {
@@ -198,10 +226,11 @@ describe("textos do áudio", () => {
 });
 
 describe("pendências e jobs", () => {
-  it("acha as pendências de uma conferência pelo título e artista", () => {
-    const items = [item("a", { title: "Olá!", artist: "Ana" }), item("b", { title: "Outra" })];
-    expect(matchPending(items, [{ title: "olá", artist: "ANA" }]).map((i) => i.id)).toEqual(["a"]);
-    expect(matchPending(items, [])).toEqual([]);
+  it("da conferência da playlist, ficam só as pendências que ainda esperam", () => {
+    const items = [item("a"), item("b", { state: "downloading" })];
+    const wanted = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    expect(stillWaiting(items, wanted).map((w) => w.id)).toEqual(["a"]);
+    expect(stillWaiting(items, [])).toEqual([]);
   });
 
   it("pendência fora de qualquer job é órfã (sobrou de antes de reiniciar)", () => {

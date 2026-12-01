@@ -38,6 +38,7 @@ export function useDialog(ref: RefObject<HTMLElement | null>, onClose: () => voi
       if (stack[stack.length - 1] !== me) return;
       if (e.key === "Escape") {
         e.preventDefault();
+        e.stopPropagation(); // ouvido na captura: o que está por baixo não recebe este Esc
         close.current();
       } else if (e.key === "Tab") {
         const list = focusables(root);
@@ -63,11 +64,11 @@ export function useDialog(ref: RefObject<HTMLElement | null>, onClose: () => voi
     const onFocusIn = (e: FocusEvent) => {
       if (stack[stack.length - 1] === me && e.target instanceof Node && !root.contains(e.target)) (focusables(root)[0] ?? root).focus();
     };
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     document.addEventListener("focusin", onFocusIn);
 
     return () => {
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       document.removeEventListener("focusin", onFocusIn);
       const at = stack.indexOf(me);
       if (at >= 0) stack.splice(at, 1);
@@ -80,5 +81,16 @@ export function useDialog(ref: RefObject<HTMLElement | null>, onClose: () => voi
   }, []);
 }
 
-/** Há alguma janela de escolha de áudio aberta? (as outras janelas deixam o Esc para ela) */
-export const hasAudioDialog = () => !!document.querySelector("[data-audio-dialog]");
+/**
+ * Quando a tela dentro da janela muda (`screen`) e o botão em foco some, o foco vai para o elemento
+ * principal da tela nova. Se o foco ainda está em algum lugar, fica como está.
+ */
+export function useRefocus(screen: string) {
+  const shown = useRef(screen);
+  useEffect(() => {
+    if (shown.current === screen) return;
+    shown.current = screen;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    document.querySelector<HTMLElement>("[data-audio-dialog] [data-autofocus]")?.focus({ preventScroll: true });
+  }, [screen]);
+}

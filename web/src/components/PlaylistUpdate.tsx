@@ -4,11 +4,10 @@ import { createPortal } from "react-dom";
 import { ApiError, api } from "../api";
 import { clock, plural } from "../format";
 import { useReview } from "../review/context";
-import { matchPending, noticeHeadline } from "../review/logic";
+import { noticeHeadline, stillWaiting } from "../review/logic";
 import type { Job, PlaylistCheck } from "../types";
 import { apiMessage } from "./AudioOptions";
 import { Icon } from "./Icon";
-import { hasAudioDialog } from "./useDialog";
 
 const SHOW = 6; // faixas listadas em cada grupo antes do "e mais N"
 
@@ -47,32 +46,36 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm }: DialogProps) 
   const box = useRef<HTMLDivElement>(null);
   const rev = useReview();
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
+  // trocas que terminaram, mesmo que o resultado já tenha sido dispensado
+  const [swapped, setSwapped] = useState<Set<string>>(() => new Set());
   const [confirming, setConfirming] = useState("");
   const [confirmError, setConfirmError] = useState("");
   useEffect(() => {
     if (!check) return;
     first.current?.focus();
-    // com a janela de escolha de áudio aberta por cima, o Esc é dela
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !hasAudioDialog() && onCancel();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [check, onCancel]);
   useEffect(() => {
     setDismissed(new Set());
+    setSwapped(new Set());
     setConfirmError("");
   }, [check]);
+  const { swapOf } = rev;
+  useEffect(() => {
+    const done = (check?.suspects ?? []).map((s) => s.song_id).filter((id) => swapOf(id)?.state === "done");
+    if (done.length) setSwapped((cur) => (done.every((id) => cur.has(id)) ? cur : new Set([...cur, ...done])));
+  }, [check, swapOf]);
 
   const download = check ? check.added.length + check.retry.length : 0;
   const removed = check?.removed.length ?? 0;
-  const pending = check?.review ?? [];
+  // a conferência é uma foto: some da lista a música que já foi escolhida
+  const pending = rev.loaded ? stillWaiting(rev.items, check?.review ?? []) : (check?.review ?? []);
   const suspects = (check?.suspects ?? []).filter((s) => !dismissed.has(s.song_id));
   const attention = pending.length > 0 || suspects.length > 0;
   const unchanged = !!check && download === 0 && removed === 0 && !attention;
   const onlyAttention = !!check && download === 0 && removed === 0 && attention;
-  const pendingIds = (() => {
-    const mine = matchPending(rev.items, pending).map((i) => i.id);
-    return mine.length ? mine : rev.waiting.map((i) => i.id);
-  })();
 
   const confirmRight = async (id: string) => {
     setConfirming(id);
@@ -159,7 +162,7 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm }: DialogProps) 
                 </strong>
                 <List items={pending.map(label)} />
                 <div>
-                  <button type="button" className="btn-ghost small-btn" onClick={(e) => rev.openReview(pendingIds, e.currentTarget)}>
+                  <button type="button" className="btn-ghost small-btn" onClick={(e) => rev.openReview(pending.map((p) => p.id), e.currentTarget)}>
                     Conferir
                   </button>
                 </div>
@@ -176,7 +179,8 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm }: DialogProps) 
                 </p>
                 <ul className="suspect-list">
                   {suspects.map((s) => {
-                    const swap = rev.swapOf(s.song_id);
+                    const swap = swapOf(s.song_id);
+                    const done = swapped.has(s.song_id);
                     return (
                       <li key={s.song_id} className="suspect">
                         <span className="suspect-text">
@@ -184,24 +188,26 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm }: DialogProps) 
                           <span className="small muted">
                             Na origem: {clock(s.source_duration)} · No arquivo: {clock(s.file_duration)}
                           </span>
-                          {swap && (
+                          {(done || swap) && (
                             <span className="small tone-accent">
-                              {swap.state === "done" ? "Áudio trocado" : swap.state === "error" ? "A troca não deu certo" : "Trocando o áudio…"}
+                              {done ? "Áudio trocado" : swap?.state === "error" ? "A troca não deu certo" : "Trocando o áudio…"}
                             </span>
                           )}
                         </span>
-                        <span className="suspect-actions">
-                          <button
-                            type="button"
-                            className="btn-ghost small-btn"
-                            onClick={(e) => rev.openSwap({ id: s.song_id, title: s.title, artist: s.artist }, e.currentTarget)}
-                          >
-                            Conferir
-                          </button>
-                          <button type="button" className="btn-ghost small-btn" disabled={confirming === s.song_id} onClick={() => confirmRight(s.song_id)}>
-                            Está certa
-                          </button>
-                        </span>
+                        {!done && (
+                          <span className="suspect-actions">
+                            <button
+                              type="button"
+                              className="btn-ghost small-btn"
+                              onClick={(e) => rev.openSwap({ id: s.song_id, title: s.title, artist: s.artist }, e.currentTarget)}
+                            >
+                              Conferir
+                            </button>
+                            <button type="button" className="btn-ghost small-btn" disabled={confirming === s.song_id} onClick={() => confirmRight(s.song_id)}>
+                              Está certa
+                            </button>
+                          </span>
+                        )}
                       </li>
                     );
                   })}

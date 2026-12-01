@@ -342,7 +342,8 @@ def test_check_lists_pending_apart_and_a_pending_only_update_has_nothing_new(tmp
     assert m.wait(job["id"], 5)
     check = client.post("/api/playlists/check", json={"link": "x"}, headers=SAME_ORIGIN).json()
     assert check["added"] == [] and check["retry"] == [] and check["removed"] == []
-    assert check["review"] == [{"title": "Faixa", "artist": "Art"}]
+    pid = client.get("/api/review").json()["items"][0]["id"]
+    assert check["review"] == [{"id": pid, "title": "Faixa", "artist": "Art"}] and check["kept"] == 0
     cols[0] = Collection("Lista", [*cols[0].tracks, Track("Nova", ["Art"], duration=50)])
     check = client.post("/api/playlists/check", json={"link": "x"}, headers=SAME_ORIGIN).json()
     assert [t["title"] for t in check["added"]] == ["Nova"] and len(check["review"]) == 1

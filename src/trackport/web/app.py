@@ -651,7 +651,9 @@ def create_app(
             "retry": [{"title": t.title, "artist": t.artist} for t in diff["retry"]],
             "removed": diff["removed"],
             # esperam a escolha da pessoa: não são novas, nem falhas, nem removidas
-            "review": [{"title": t.title, "artist": t.artist} for t in diff["review"]],
+            "review": [
+                {"id": review.track_key(t), "title": t.title, "artist": t.artist} for t in diff["review"]
+            ],
             "kept": diff["kept"],
             "truncated": diff["truncated"],
             # já baixadas, mas com a duração do áudio diferente da da origem (a pessoa decide)

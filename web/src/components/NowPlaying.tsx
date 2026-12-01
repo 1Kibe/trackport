@@ -7,7 +7,6 @@ import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { useReview } from "../review/context";
 import type { LibrarySong } from "../types";
 import { Icon } from "./Icon";
-import { hasAudioDialog } from "./useDialog";
 import { LyricsView } from "./LyricsView";
 import { Progress } from "./PlayerBar";
 import { QueuePanel } from "./QueuePanel";
@@ -209,8 +208,7 @@ export function NowPlaying({ open, onClose, onMini, lyricsFirst = false }: { ope
     if (!show) return;
     const root = document.documentElement;
     root.dataset.nowplaying = "on";
-    // com a janela de Detalhes aberta por cima, o Esc é dela
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !hasAudioDialog() && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => {
       delete root.dataset.nowplaying;

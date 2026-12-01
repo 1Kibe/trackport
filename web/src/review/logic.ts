@@ -27,19 +27,10 @@ export function waitingIn(items: ReviewItem[], playlist: string): ReviewItem[] {
   return waitingItems(items).filter((i) => i.playlists.includes(playlist));
 }
 
-const fold = (s: string) =>
-  s
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLocaleLowerCase("pt-BR")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-
-/** Pendências que a conferência de uma playlist citou (por título e artista). */
-export function matchPending(items: ReviewItem[], wanted: { title: string; artist: string }[]): ReviewItem[] {
-  if (!wanted.length) return [];
-  const keys = new Set(wanted.map((w) => `${fold(w.title)}|${fold(w.artist)}`));
-  return waitingItems(items).filter((i) => keys.has(`${fold(i.title)}|${fold(i.artist)}`));
+/** Das pendências que a conferência de uma playlist citou, as que ainda esperam a escolha. */
+export function stillWaiting<T extends { id: string }>(items: ReviewItem[], wanted: T[]): T[] {
+  const ids = new Set(waitingItems(items).map((i) => i.id));
+  return wanted.filter((w) => ids.has(w.id));
 }
 
 /** Os ids das pendências que as faixas de um job esperam. */
@@ -113,23 +104,53 @@ export const SHOW_FIRST = 5;
 export const SHOW_MAX = 10;
 
 /**
- * Junta opções sem repetir o vídeo (a primeira vista vale), mantendo a ordem do servidor dentro
- * de cada veredito e deixando as recusadas por último. `pin`: o resultado vem do link colado e
- * fica no topo.
+ * As opções da tela, sem repetir o vídeo: os links colados no topo; depois, em cada veredito, o que
+ * a pessoa buscou e então o que o TrackPort achou (na ordem do servidor), com as recusadas por
+ * último. Se o vídeo já estava na lista do TrackPort, valem os dados de lá. `currentId`: o vídeo do
+ * áudio de hoje (troca), que fica marcado venha de onde vier. `manual`: os ids do que a pessoa
+ * buscou ou colou.
  */
-export function mergeOptions(base: ReviewOption[], extra: ReviewOption[], opts: { pin?: boolean } = {}): ReviewOption[] {
-  const seen = new Set(base.map((o) => o.video_id));
-  const fresh = extra.filter((o) => !seen.has(o.video_id) && seen.add(o.video_id));
-  const ranked = (list: ReviewOption[]) => list.map((o, i) => ({ o, i })).sort((a, b) => RANK[a.o.verdict] - RANK[b.o.verdict] || a.i - b.i).map((x) => x.o);
-  if (opts.pin) return [...fresh, ...ranked(base)];
-  return ranked([...base, ...fresh]);
+export function composeOptions(
+  base: ReviewOption[],
+  searched: ReviewOption[],
+  linked: ReviewOption[],
+  currentId = "",
+): { options: ReviewOption[]; manual: Set<string> } {
+  const known = new Map(base.map((o) => [o.video_id, o]));
+  const seen = new Set<string>();
+  const unique = (list: ReviewOption[]) =>
+    list
+      .filter((o) => !seen.has(o.video_id) && seen.add(o.video_id))
+      .map((o) => known.get(o.video_id) ?? o)
+      .map((o) => (currentId && o.video_id === currentId && !o.current ? { ...o, current: true } : o));
+  const pinned = unique(linked);
+  const found = unique(searched);
+  const manual = new Set(seen);
+  const rest = [...found, ...unique(base)]
+    .map((o, i) => ({ o, i }))
+    .sort((a, b) => RANK[a.o.verdict] - RANK[b.o.verdict] || a.i - b.i)
+    .map((x) => x.o);
+  return { options: [...pinned, ...rest], manual };
 }
 
-export function visibleOptions(options: ReviewOption[], expanded: boolean): { shown: ReviewOption[]; canExpand: boolean } {
-  const capped = options.slice(0, SHOW_MAX);
-  if (expanded) return { shown: capped, canExpand: false };
-  return { shown: capped.slice(0, SHOW_FIRST), canExpand: capped.length > SHOW_FIRST };
+/**
+ * Das opções que o TrackPort achou, mostra 5 e libera até 10. O que a pessoa buscou ou colou
+ * (`manual`) aparece sempre e não tira o lugar das outras: a opção marcada nunca some da tela.
+ */
+export function visibleOptions(
+  options: ReviewOption[],
+  expanded: boolean,
+  manual: ReadonlySet<string> = new Set(),
+): { shown: ReviewOption[]; canExpand: boolean } {
+  const limit = expanded ? SHOW_MAX : SHOW_FIRST;
+  let found = 0;
+  const shown = options.filter((o) => manual.has(o.video_id) || found++ < limit);
+  return { shown, canExpand: !expanded && found > SHOW_FIRST };
 }
+
+/** A escolha só vale se a opção ainda está na lista e não é o áudio que a música já tem. */
+export const stillOffered = (options: ReviewOption[], videoId: string) =>
+  options.some((o) => o.video_id === videoId && !o.current);
 
 // ───────────── navegação entre músicas ─────────────
 

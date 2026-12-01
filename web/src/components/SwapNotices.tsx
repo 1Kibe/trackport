@@ -18,7 +18,7 @@ export function SwapNotices() {
             <span className={`small ${running ? "muted" : ok ? "tone-ok" : "tone-danger"}`}>
               <Icon name={running ? "loader" : ok ? "check" : "alert"} size={14} className={running ? "spin" : ""} />{" "}
               {running ? "Trocando o áudio de" : ok ? "Áudio trocado:" : "Não consegui trocar o áudio de"} {s.title}
-              {running && s.progress > 0 ? ` (${Math.round(s.progress * 100)}%)` : ""}
+              {running && s.progress > 0 && <span aria-hidden="true"> ({Math.round(s.progress * 100)}%)</span>}
             </span>
             <span className="swap-notice-actions">
               <button

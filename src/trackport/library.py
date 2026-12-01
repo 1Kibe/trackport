@@ -298,7 +298,7 @@ def compare(
         if col.truncated
         else sorted((n for k, n in local.items() if k not in expected), key=str.casefold),
         "present": present,  # (faixa, nome do arquivo sem extensão) das que já estão na pasta
-        "kept": len(expected) - len(missing),
+        "kept": len(present),
         "truncated": col.truncated,
     }
 

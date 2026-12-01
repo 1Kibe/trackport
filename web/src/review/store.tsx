@@ -89,10 +89,11 @@ export function ReviewProvider({ data, local, children }: { data: ReviewData; lo
     for (const id of blocked) {
       if (requesting.current.has(id)) continue;
       const it = items.find((i) => isSwap(i) && i.id === id);
-      if (it?.state === "done") {
+      if (!it || it.state === "done") {
+        // sem registro: outra aba pode ter dispensado o resultado, e o arquivo pode já ser o novo
         finishSwap(id, true);
         void reloadLibrary();
-      } else if (!it || it.state === "error") {
+      } else if (it.state === "error") {
         finishSwap(id, false);
       }
     }

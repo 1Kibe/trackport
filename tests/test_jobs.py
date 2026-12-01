@@ -494,6 +494,7 @@ def test_compare_lists_pending_apart(tmp_path):
     diff = library.compare(folder, col, tmp_path, pending=lambda t: t.title == "Faixa 1")
     assert [t.title for t in diff["review"]] == ["Faixa 1"]
     assert [t.title for t in diff["added"]] == ["Faixa 2"] and diff["retry"] == [] and diff["removed"] == []
+    assert diff["kept"] == 1  # a que espera a escolha ainda não está na pasta
     diff = library.compare(folder, col, tmp_path)
     assert diff["review"] == [] and [t.title for t in diff["added"]] == ["Faixa 1", "Faixa 2"]
 

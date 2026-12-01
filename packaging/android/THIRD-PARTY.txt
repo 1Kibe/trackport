@@ -1,0 +1,148 @@
+TrackPort para Android: componentes de terceiros
+================================================
+
+O TrackPort é distribuído sob a licença MIT (LICENSE.txt). O APK traz junto os componentes abaixo,
+cada um com a sua licença. Versões e endereços foram conferidos em 2026-12-01. Este texto é
+informativo e não é aconselhamento jurídico.
+
+Como o mutagen (GPL 2.0 ou posterior) vai dentro do app, o aplicativo como um todo é distribuído
+também nos termos da GNU GPL. Como o app tem componentes Apache 2.0, que a GPL 2.0 sozinha não
+aceita, a versão a usar é a 3 ou posterior, que o "ou posterior" do mutagen permite. O código do
+TrackPort continua MIT, e o código-fonte completo está em https://github.com/1Kibe/trackport
+
+
+1. Programas nativos (executáveis do app)
+-----------------------------------------
+
+FFmpeg 9.0.3 (libffmpeg.so)
+  Licença: GNU LGPL 2.1 ou posterior. Compilado sem --enable-gpl, --enable-nonfree nem
+  --enable-version3; o script confere isso no config.h.
+  Código-fonte exato: https://ffmpeg.org/releases/ffmpeg-9.0.3.tar.xz
+  (tag n9.0.3, commit 76c070aa057b590b75343e848f8b98b03c496572, de https://git.ffmpeg.org/ffmpeg.git)
+  SHA-256 do arquivo: ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da
+  (calculado depois de conferir a assinatura PGP do arquivo, feita em 2026-11-28 pela chave
+  FCF9 86EA 15E6 E293 A564  4F10 B432 2F04 D676 58D8 da página https://ffmpeg.org/download.html).
+  Não há remendo (patch).
+  Só entram o que o TrackPort usa: leitura de WebM, MP4/M4A, Ogg, MP3, AAC, FLAC e MPEG-TS;
+  decodificação de Opus, Vorbis, AAC, MP3, FLAC, MJPEG e PNG; saída MP3 (LAME), MP4 (cópia sem
+  recodificar), PCM e "null" (medição de volume); filtros ebur128, aresample, aformat e anull.
+  Ligado estaticamente com o LAME e a zlib da NDK, e dinamicamente só com a libc, a libm e a
+  libdl do Android. A configuração exata está em packaging/android/build-ffmpeg.sh.
+
+LAME 3.100 (dentro do libffmpeg.so)
+  Licença: GNU LGPL. Compilado com --disable-decoder, sem o decodificador mpglib, que é GPL.
+  Código-fonte exato: https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz
+  SHA-256: ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
+  (o mesmo que o SourceForge publica em https://sourceforge.net/projects/lame/files/lame/3.100/)
+
+zlib, da NDK r30 (dentro do libffmpeg.so, para ler capas PNG)
+  Licença: zlib. Vem do Android NDK r30 (30.0.16248370), https://developer.android.com/ndk
+
+QuickJS-ng v0.18.0 (libqjs.so), usado pelo yt-dlp para o JavaScript do YouTube
+  Licença: MIT. https://github.com/quickjs-ng/quickjs/tree/v0.18.0
+  Binário oficial qjs-linux-aarch64, SHA-256:
+  2c005c7171424a598d31c53c8dc4a0ae2e4958eb6fbb37908c885a307c78187c
+  (conferido por packaging/android/fetch-qjs.sh; igual ao que o GitHub publica para o arquivo)
+
+
+2. Python no app
+----------------
+
+Chaquopy 17.2.0 (Python dentro do Android)
+  Licença: MIT. https://github.com/chaquo/chaquopy/tree/17.2.0
+
+CPython 3.13.16
+  Licença: PSF License 2.0. https://github.com/python/cpython/tree/v3.13.16
+  Bibliotecas que o CPython para Android traz (versões do Android/android.py dessa tag):
+  OpenSSL 3.5.9 (Apache 2.0), SQLite 3.53.4 (domínio público), bzip2 1.0.8, libffi 3.4.4,
+  xz 5.4.6. Código: https://github.com/beeware/cpython-android-source-deps
+
+Bibliotecas Python (versões do APK montado em 2026-12-01; o código de cada uma está em
+https://pypi.org/project/<nome>/<versão>/ e nos repositórios indicados):
+  yt-dlp 2026.11.23              Unlicense           https://github.com/yt-dlp/yt-dlp
+  yt-dlp-ejs 0.8.0               Unlicense, MIT, ISC https://github.com/yt-dlp/ejs
+  ytmusicapi 1.12.4              MIT                 https://github.com/sigma67/ytmusicapi
+  mutagen 1.48.1                 GPL 2.0 ou posterior https://github.com/quodlibet/mutagen
+  requests 2.34.2                Apache 2.0          https://github.com/psf/requests
+  urllib3 2.8.0                  MIT                 https://github.com/urllib3/urllib3
+  idna 3.20                      BSD-3-Clause        https://github.com/kjd/idna
+  charset-normalizer 3.5.3       MIT                 https://github.com/jawah/charset_normalizer
+  certifi 2026.11.20             MPL 2.0             https://github.com/certifi/python-certifi
+  fastapi 0.125.0                MIT                 https://github.com/fastapi/fastapi
+  starlette 0.50.0               BSD-3-Clause        https://github.com/Kludex/starlette
+  pydantic 1.10.27               MIT                 https://github.com/pydantic/pydantic
+  typing-extensions 4.16.0       PSF 2.0             https://github.com/python/typing_extensions
+  annotated-doc 0.0.7            MIT                 https://github.com/fastapi/annotated-doc
+  anyio 4.16.0                   MIT                 https://github.com/agronholm/anyio
+  uvicorn 0.55.0                 BSD-3-Clause        https://github.com/Kludex/uvicorn
+  click 8.5.1                    BSD-3-Clause        https://github.com/pallets/click
+  h11 0.16.0                     MIT                 https://github.com/python-hyper/h11
+  websockets 17.4                BSD-3-Clause        https://github.com/python-websockets/websockets
+  brotli 1.1.0                   MIT                 https://github.com/google/brotli
+  pycryptodomex 3.21.0           BSD e domínio público https://www.pycryptodome.org
+  Os textos de licença dessas bibliotecas ficam dentro do APK, em
+  assets/chaquopy/requirements-common.imy (pasta *.dist-info/licenses de cada uma).
+
+
+3. Bibliotecas do Android (Kotlin)
+----------------------------------
+
+Todas sob a Apache License 2.0 (conferido nos arquivos .pom, exceto onde indicado na seção 6):
+  Kotlin stdlib 2.2.21                    https://github.com/JetBrains/kotlin/tree/v2.2.21
+  kotlinx-coroutines 1.10.2               https://github.com/Kotlin/kotlinx.coroutines/tree/1.10.2
+  AndroidX: activity-ktx 1.10.1, core-ktx 1.16.0, lifecycle-runtime-ktx 2.8.7, browser 1.8.0 e as
+  dependências delas (annotation, collection, concurrent-futures, lifecycle, savedstate, startup,
+  tracing, versionedparcelable e outras)   https://developer.android.com/jetpack/androidx/versions
+  JetBrains annotations 23.0.0, JSpecify 1.0.0, Guava listenablefuture 1.0
+
+
+4. Interface (JavaScript, dentro do APK)
+----------------------------------------
+
+  React 19.3.1, react-dom 19.3.1, scheduler 0.28.0    MIT   https://github.com/react/react
+  motion / framer-motion / motion-dom 14.14.0,
+  motion-utils 14.7.0                                 MIT   https://github.com/motiondivision/motion
+  vgpu 0.6.0, @vgpu/core 0.6.0, @vgpu/wgsl 0.6.0      MIT   https://github.com/vercel-labs/vgpu
+  Workbox (core, precaching, routing, strategies,
+  window) 7.4.1                                       MIT   https://github.com/GoogleChrome/workbox
+  Geist e Geist Mono (fontes, pacotes @fontsource-variable 5.3.0)
+    Licença: SIL Open Font License 1.1. Copyright 2024 The Geist Project Authors
+    https://github.com/vercel/geist-font
+
+
+5. Como obter o código e refazer o ffmpeg e o LAME (LGPL)
+---------------------------------------------------------
+
+Os fontes exatos do FFmpeg e do LAME estão nos endereços da seção 1, com os SHA-256. O script
+compila o código como foi publicado, sem remendos. Para refazer o libffmpeg.so:
+
+  1. Instale o Android NDK r30 (30.0.16248370), pelo Android Studio ou pelo sdkmanager.
+  2. Baixe o código do TrackPort da versão do app: https://github.com/1Kibe/trackport (use a tag
+     da versão instalada; ela aparece em Configurações do Android > Apps > TrackPort).
+  3. Num Linux x86_64, rode packaging/android/build-ffmpeg.sh <pasta do NDK>. O script baixa os
+     dois fontes, confere os SHA-256, compila e grava
+     android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so.
+  4. Monte o APK com o Gradle (android/gradlew assembleRelease) e assine com a sua chave.
+
+Para usar um FFmpeg ou um LAME modificado, troque o endereço e o SHA-256 no topo do script. Um APK
+assinado com outra chave não atualiza o instalado: é preciso desinstalar o app antes.
+
+
+6. A confirmar (para quem mantém o projeto; apague este bloco quando estiver conferido)
+---------------------------------------------------------------------------------------
+
+  - Textos completos das licenças: o APK ainda leva só os das bibliotecas Python. Faltam os da
+    LGPL e da GPL, os avisos de copyright do MIT e do BSD das demais, e a OFL das fontes.
+  - Versão exata da LGPL do LAME (o COPYING do código-fonte não foi aberto).
+  - Versão da zlib da NDK r30, e a licença das bibliotecas de runtime do compilador ligadas ao
+    ffmpeg (esperada: Apache 2.0 com exceção LLVM).
+  - QuickJS: o binário oficial é feito no Alpine "edge", com musl e mimalloc; as versões e as
+    licenças (esperadas: MIT) não foram conferidas.
+  - bzip2, libffi e xz do CPython para Android: as versões vêm do Android/android.py do CPython;
+    as licenças não foram conferidas nos fontes.
+  - Outros componentes dentro do CPython (expat, libmpdec, HACL* etc.): ver o LICENSE do CPython.
+  - Guava listenablefuture 1.0: o .pom não declara licença (o Guava é Apache 2.0).
+  - cacert.pem que o Chaquopy leva em assets/chaquopy.
+  - As versões das bibliotecas Python mudam a cada montagem (o app pede ">=", sem fixar). O
+    workflow avisa quando o APK leva uma versão diferente das listadas na seção 2.
+  - A frase sobre a GPL 3 no começo é a leitura do projeto, não foi revisada por quem entende de lei.

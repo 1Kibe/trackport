@@ -543,6 +543,7 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
   const data = load.data!;
   const playingThis = player.current?.id === song.id;
   const noOptions = options.length === 0;
+  const nothingNew = !options.some((o) => !o.current); // só o áudio atual, que não pode ser escolhido
   return (
     <div className="ac-body">
       <SongBox title={data.song.title || song.title} artist={data.song.artist || song.artist} duration={data.song.source_duration || data.song.duration} />
@@ -553,8 +554,9 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
         </p>
       )}
       <h3 className="ac-sub" id={groupLabel}>
-        {noOptions ? "Não achei opções para escolher" : "Escolha o novo áudio"}
+        {noOptions ? "Não achei opções para escolher" : nothingNew ? "Só achei o áudio atual" : "Escolha o novo áudio"}
       </h3>
+      {nothingNew && <p className="small muted">Tente buscar com outras palavras ou cole o link de um vídeo.</p>}
       {!noOptions && (
         <OptionList
           options={options}
@@ -569,7 +571,7 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
       )}
       <ManualFinder
         initialQuery={`${data.song.artist || song.artist} ${data.song.title || song.title}`.trim()}
-        defaultOpen={noOptions}
+        defaultOpen={nothingNew}
         onSearch={async (q) => (await api.swapSearch(song.id, q)).candidates}
         onLink={async (l) => (await api.swapLink(song.id, l)).candidate}
         onAdd={(found, pin) =>

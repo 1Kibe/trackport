@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import threading
 import time
+from collections import deque
 from datetime import datetime, timezone
 from email.utils import format_datetime
 
@@ -11,6 +13,7 @@ import pytest
 import requests
 
 from spotify_fakes import Clock, Ctl, FakeSpotify, http_error, make_reader, sid, track_of
+from trackport.sources import spotify
 from trackport.sources import spotify_reader as sr
 from trackport.sources.spotify_cache import FILE_NAME, TrackCache
 
@@ -562,3 +565,184 @@ def test_progress_never_goes_backwards_even_when_threads_swap_places(cache, fake
     result = make_reader(cache, fake, clock).read(ids(2), Ctl(), progress)
     assert len(result.tracks) == 2
     assert seen[-1] == 2 and seen == sorted(seen)
+
+
+# ───────────── respostas que indicam bloqueio, sem pedir espera ─────────────
+
+UNKNOWN = {  # não dizem se a música existe
+    "403": lambda: http_error(403),
+    "401": lambda: http_error(401),
+    "451": lambda: http_error(451),
+    "página sem dados": lambda: RuntimeError("sem __NEXT_DATA__"),
+    "dados que não são JSON": lambda: ValueError("JSON inválido"),
+    "formato desconhecido": lambda: AttributeError("x"),
+}
+KNOWN = {  # dizem que a música não está lá
+    "404": lambda: http_error(404),
+    "410": lambda: http_error(410),
+    "página que diz 404": lambda: spotify.MissingPage("x"),
+    "página válida sem música": lambda: "no_track",
+}
+
+
+def script(fake, numbers, step) -> None:
+    for n in numbers:
+        fake.script[sid(n)] = [step()]
+
+
+@pytest.mark.parametrize("step", UNKNOWN.values(), ids=UNKNOWN)
+def test_ten_blocks_in_a_row_stop_the_reading(step, cache, fake, clock):
+    script(fake, range(1, 501), step)
+    result = make_reader(cache, fake, clock).read(ids(500), Ctl())
+    assert 10 <= len(fake.calls) <= 11  # os 10 e, no máximo, o outro que já estava em andamento
+    assert result.stalled and not result.cancelled and result.tracks == {}
+    assert result.unread == ids(500) and clock.sleeps == [] and len(cache) == 0
+
+
+@pytest.mark.parametrize("step", KNOWN.values(), ids=KNOWN)
+def test_answers_that_say_the_song_is_gone_never_count_as_blocks(step, cache, fake, clock):
+    script(fake, range(1, 101), step)
+    result = make_reader(cache, fake, clock).read(ids(100), Ctl())
+    assert len(fake.calls) == 100 and not result.stalled and result.unread == ids(100)
+
+
+def test_only_a_song_that_was_read_restarts_the_count(cache, fake, clock):
+    gone = list(KNOWN.values())
+    script(fake, range(1, 10), UNKNOWN["403"])  # 9 bloqueios e uma leitura que deu certo (10)
+    script(fake, range(11, 20), UNKNOWN["página sem dados"])  # mais 9
+    for n, step in zip(range(20, 24), gone, strict=True):  # não contam nem zeram
+        script(fake, [n], step)
+    fake.script[sid(24)] = [http_error(503)]  # esgota as tentativas: é outra regra, e também não zera
+    script(fake, [25], UNKNOWN["401"])  # o décimo
+    result = make_reader(cache, fake, clock, workers=1).read(ids(40), Ctl())
+    assert list(result.tracks) == [sid(10)] and result.stalled
+    assert fake.calls == [*ids(24), *[sid(24)] * 4, sid(25)]
+    assert result.unread == [s for s in ids(40) if s != sid(10)]
+
+
+def test_blocks_do_not_count_as_given_up_songs_and_vice_versa(cache, fake, clock):
+    for n in range(1, 9):
+        fake.script[sid(n)] = [http_error(503)] if n % 4 == 0 else [http_error(403)]
+    result = make_reader(cache, fake, clock, workers=1).read(ids(8), Ctl())
+    assert not result.stalled and len(fake.calls) == 6 + 2 * 5  # 6 bloqueios e 2 que esgotaram as 5 vezes
+
+
+def test_after_the_limit_only_the_requests_already_out_finish(cache, fake, clock):
+    script(fake, range(2, 40), UNKNOWN["403"])
+    reader = make_reader(cache, fake, clock)
+    limit = threading.Event()
+
+    def on_call(s):
+        if s == sid(1):  # está em andamento quando a outra leitura chega ao limite
+            assert limit.wait(WAIT)
+
+    fake.on_call = on_call
+    th, box = spawn(lambda: reader.read(ids(40), Ctl()))
+    assert until(lambda: len(fake.calls) == 11)
+    time.sleep(0.05)
+    assert len(fake.calls) == 11  # a que chegou ao limite não pediu mais nada
+    limit.set()
+    finish(th)
+    result = box["result"]
+    assert len(fake.calls) == 11 and list(result.tracks) == [sid(1)] and result.stalled
+    assert result.unread == ids(40)[1:] and cache.get(sid(1)) is not None
+
+
+def test_a_refused_request_is_not_repeated_after_the_limit(cache, fake, clock):
+    script(fake, range(2, 40), UNKNOWN["403"])
+    fake.script[sid(1)] = [http_error(429, "3"), "ok"]
+    limit = threading.Event()
+    fake.on_call = lambda s: limit.wait(WAIT) if s == sid(1) else None
+    reader = make_reader(cache, fake, clock)
+    th, box = spawn(lambda: reader.read(ids(40), Ctl()))
+    assert until(lambda: len(fake.calls) == 11)
+    limit.set()
+    finish(th)
+    assert fake.calls.count(sid(1)) == 1 and len(fake.calls) == 11
+    assert box["result"].unread == ids(40)
+
+
+def test_the_count_is_shared_by_the_two_readings_at_the_same_time(cache, fake, clock):
+    """As duas leituras recebem cada bloqueio juntas, e nenhum se perde na contagem."""
+    script(fake, range(1, 41), UNKNOWN["403"])
+    both = threading.Barrier(2)
+
+    def on_call(s):
+        with contextlib.suppress(threading.BrokenBarrierError):
+            both.wait(1)
+
+    fake.on_call = on_call
+    result = make_reader(cache, fake, clock).read(ids(40), Ctl())
+    assert len(fake.calls) == 10 or (len(fake.calls) == 11 and both.broken)
+    assert result.stalled and result.unread == ids(40)
+
+
+def test_pausing_keeps_the_count_and_trying_again_restarts_it(cache, fake, clock):
+    script(fake, range(1, 41), UNKNOWN["403"])
+    ctl = Ctl()
+    reader = make_reader(cache, fake, clock, workers=1)
+
+    def on_call(s):
+        if len(fake.calls) == 6:
+            ctl.pause()
+
+    fake.on_call = on_call
+    th, box = spawn(lambda: reader.read(ids(40), ctl))
+    assert until(lambda: len(fake.calls) == 6)
+    time.sleep(0.05)
+    assert len(fake.calls) == 6 and th.is_alive()
+    fake.on_call = None
+    ctl.resume()
+    finish(th)
+    assert len(fake.calls) == 10 and box["result"].stalled
+    fake.calls.clear()
+    again = reader.read(ids(40), Ctl())  # a pessoa tentou de novo: a contagem começa do zero
+    assert len(fake.calls) == 10 and again.stalled and again.unread == ids(40)
+
+
+@pytest.mark.parametrize(
+    ("data", "missing"),
+    [
+        ({"props": {"pageProps": {"status": 404}}}, True),
+        ({"props": {"pageProps": {"status": 403}}}, False),
+        ({"props": {"pageProps": {}}}, False),
+    ],
+)
+def test_a_page_without_any_content_only_says_the_song_is_gone_with_a_404(fake_get, data, missing):
+    from conftest import FakeResponse, next_data_html
+
+    one = sid(9)
+    response = FakeResponse()
+    response.text = next_data_html(data)
+    fake_get({f"https://open.spotify.com/embed/track/{one}": response})
+    with pytest.raises(spotify.MissingPage if missing else RuntimeError):
+        sr.read_track(one)
+    if not missing:  # um link comum continua como antes: sem faixas
+        assert spotify.from_embed("track", one).tracks == []
+
+
+def test_a_reading_waiting_for_a_refusal_ends_soon_after_the_limit(cache, tmp_path):
+    """Relógio de verdade: quem espera uma pausa de 60 s não a cumpre se as respostas já são bloqueios."""
+    fake = FakeSpotify()
+    script(fake, range(2, 40), UNKNOWN["403"])
+    fake.script[sid(1)] = [http_error(429, "60"), "ok"]
+    limits = sr.ReadLimits(poll=0.05)
+    reader = sr.ListReader(cache, fake, limits=limits)
+    ready = threading.Event()
+
+    def on_call(s):
+        if s == sid(1):  # a recusa só chega com o outro pedido já em andamento
+            assert until(lambda: sid(2) in fake.calls)
+        else:  # e ele só termina quando a primeira leitura já espera a pausa
+            assert until(lambda: limits.backoff.epoch == 1)
+            ready.set()
+
+    fake.on_call = on_call
+    state = sr._Round()
+    state.blocks = sr.BLOCK_LIMIT - 1  # falta um bloqueio para o limite
+    result = sr.ReadResult()
+    pending = deque(ids(39))
+    start = time.monotonic()
+    reader._round(pending, result, state, Ctl(), lambda waiting: None)
+    assert ready.is_set() and time.monotonic() - start < WAIT * 2
+    assert state.blocked and fake.calls.count(sid(1)) == 1 and len(fake.calls) == 2

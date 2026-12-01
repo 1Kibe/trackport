@@ -557,3 +557,28 @@ def test_two_clicks_almost_together_remove_once_and_none_is_refused(lab, monkeyp
     assert snap["removed"] == 2 and snap["missing"] == []
     assert lab.files() == [name_of(1)] == lab.m3u()
     assert lab.manager.remove_missing(job.id) == 0  # e um clique depois também
+
+
+# ───────────── o Spotify bloqueia a leitura no meio ─────────────
+
+
+def test_a_blocked_reading_never_becomes_a_removal_and_can_be_tried_again(lab):
+    lab.run([1, 2, 3])
+    new = range(10, 40)
+    for n in new:
+        lab.fake.script[sid(n)] = [http_error(403)]
+    lab.forget(2)
+    lab.fake.script[sid(2)] = [http_error(403)]
+    lab.fake.calls.clear()
+    job = lab.start([1, *new, 2], update=True)
+    assert lab.manager.wait(job.id, WAIT)
+    snap = lab.manager.snapshot(job.id)
+    assert 10 <= len(lab.fake.calls) <= 11
+    assert snap["status"] == "done" and snap["missing"] == [] and len(snap["unread"]) == 31
+    assert lab.m3u() == [name_of(n) for n in (1, 2, 3)] and lab.files() == lab.m3u()
+    for n in (*new, 2):
+        lab.fake.script[sid(n)] = ["ok"]
+    again = lab.manager.retry(job.id)
+    assert lab.manager.wait(again.id, WAIT)
+    snap = lab.manager.snapshot(again.id)
+    assert snap["unread"] == [] and snap["missing"] == [name_of(3)] and len(lab.files()) == 33

@@ -22,9 +22,14 @@ NOT_FOUND_TEXT = {
 }
 
 
-def parse_embed(html: str, kind: str = "playlist") -> Collection:
+class MissingPage(ValueError):
+    """A própria página diz que esse álbum ou essa música não existe (ou saiu do ar)."""
+
+
+def parse_embed(html: str, kind: str = "playlist", strict: bool = False) -> Collection:
     """A página embed do Spotify é pública e traz a lista em __NEXT_DATA__.
-    Não precisa de chave de API. Limite: a embed traz até ~100 faixas."""
+    Não precisa de chave de API. Limite: a embed traz até ~100 faixas.
+    strict: RuntimeError se a página não traz conteúdo nem diz que ele não existe (um bloqueio, talvez)."""
     m = _NEXT_DATA.search(html)
     if not m:
         raise RuntimeError("Spotify: não achei __NEXT_DATA__ na página embed")
@@ -36,7 +41,9 @@ def parse_embed(html: str, kind: str = "playlist") -> Collection:
     if not entity and str(find_key(data, "status") or "") == "404":
         if kind == "playlist":
             raise CodedError(PRIVATE_PLAYLIST)
-        raise ValueError(NOT_FOUND_TEXT.get(kind, NOT_FOUND_TEXT["track"]))
+        raise MissingPage(NOT_FOUND_TEXT.get(kind, NOT_FOUND_TEXT["track"]))
+    if strict and not entity:
+        raise RuntimeError("Spotify: a página não diz se o conteúdo existe")
     name = entity.get("name") or entity.get("title") or "Spotify"
     cover = ""
     sources = (entity.get("coverArt") or {}).get("sources") or []
@@ -81,8 +88,8 @@ def parse_embed(html: str, kind: str = "playlist") -> Collection:
     return Collection(name, tracks, truncated=truncated, page_limit=EMBED_LIMIT if truncated else 0)
 
 
-def from_embed(kind: str, sid: str) -> Collection:
-    return parse_embed(net.get(f"https://open.spotify.com/embed/{kind}/{sid}").text, kind)
+def from_embed(kind: str, sid: str, strict: bool = False) -> Collection:
+    return parse_embed(net.get(f"https://open.spotify.com/embed/{kind}/{sid}").text, kind, strict)
 
 
 def cover(track_id: str) -> str:

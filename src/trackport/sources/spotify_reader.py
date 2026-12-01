@@ -6,7 +6,11 @@ sobrecarregar o Spotify nem ser barrado:
 * 2 leituras por vez, e uma lista por vez no processo: as outras esperam a vez, em fila;
 * recusa (429, 5xx ou falha de rede): uma pausa **compartilhada** entre as duas leituras, que
   respeita o `Retry-After` (até 60 s) e dobra a cada recusa; até 5 tentativas por música;
-* 404 ou página sem música: não lida, sem repetir;
+* 404 ou página válida sem música: não lida, sem repetir;
+* bloqueio sem pedido de espera (403, página sem os dados ou outra resposta que não diz se a música
+  existe): não lida, sem repetir. Depois de 10 seguidos, contados pelas duas leituras juntas, nenhum
+  pedido novo sai, e o resto fica como não lido. Só uma música lida zera a contagem: 404, página sem
+  música e recusas não contam nem zeram;
 * se 3 músicas seguidas esgotam as tentativas, o Spotify está recusando de verdade: para e deixa o
   resto como não lido (a pessoa tenta de novo depois), em vez de esperar horas.
 
@@ -38,6 +42,8 @@ MAX_ATTEMPTS = 5  # por música, contando a primeira
 RETRY_CAP = 60.0  # segundos: o teto de qualquer pausa
 INITIAL_DELAY = 1.0
 GIVE_UP_AFTER = 3  # músicas seguidas que esgotaram as tentativas
+BLOCK_LIMIT = 10  # respostas seguidas de bloqueio, sem pedido de espera
+MISSING_STATUS = (404, 410)  # dizem que a música não existe; os outros 4xx não dizem nada sobre ela
 POLL = 0.2  # segundos entre uma olhada e outra em pausar/cancelar enquanto espera
 
 Fetch = Callable[[str], "Track | None"]
@@ -152,11 +158,12 @@ PROCESS_LIMITS = ReadLimits()
 
 
 def read_track(sid: str) -> Track | None:
-    """Lê uma música pela página pública. None se a página não traz música. O endereço é montado só
-    com o id, e um id inválido nem sai: ValueError."""
+    """Lê uma música pela página pública. None se a página é válida e não traz música; MissingPage se ela
+    diz que a música não existe; outro erro se não dá para saber. O endereço é montado só com o id, e um
+    id inválido nem sai: ValueError."""
     if not spotify_list.is_valid_id(sid):
         raise ValueError("id de música inválido")
-    track = (spotify.from_embed("track", sid).tracks or [None])[0]
+    track = (spotify.from_embed("track", sid, strict=True).tracks or [None])[0]
     if track is None or not track.title:
         return None
     # sempre o id pedido: o da página pode ser o de outra versão da mesma música
@@ -170,14 +177,14 @@ class ReadResult:
     tracks: dict[str, Track] = field(default_factory=dict)  # as lidas, por id
     unread: list[str] = field(default_factory=list)  # as que não deu para ler, na ordem da lista
     cancelled: bool = False
-    stalled: bool = False  # parou porque o Spotify seguia recusando
+    stalled: bool = False  # parou porque o Spotify seguia recusando ou bloqueando
 
     def ordered(self, ids: list[str]) -> list[Track]:
         """As músicas lidas na ordem da lista, qualquer que tenha sido a ordem em que terminaram."""
         return [self.tracks[i] for i in ids if i in self.tracks]
 
 
-_OK, _UNREAD, _GAVE_UP, _STOP = "ok", "unread", "gave_up", "stop"
+_OK, _UNREAD, _BLOCKED, _GAVE_UP, _STOP = "ok", "unread", "blocked", "gave_up", "stop"
 
 
 class ListReader:
@@ -272,42 +279,53 @@ class ListReader:
                 if not pending or state.stalled:
                     return
                 sid = pending.popleft()
-            outcome, track = self._read_one(sid, ctrl)
+            outcome, track = self._read_one(sid, state, ctrl)
             with state.lock:
                 if outcome == _STOP:
                     pending.appendleft(sid)  # volta para a fila: segue de onde parou
                     return
                 if outcome == _OK:
                     result.tracks[sid] = track
-                    state.give_ups = 0
+                    state.give_ups = state.blocks = 0
                 else:
                     state.failed.add(sid)
                     if outcome == _GAVE_UP:
                         state.give_ups += 1
-                        state.stalled = state.give_ups >= GIVE_UP_AFTER
+                        state.stalled = state.stalled or state.give_ups >= GIVE_UP_AFTER
+                    elif outcome == _BLOCKED:
+                        state.blocks += 1
+                        state.blocked = state.blocked or state.blocks >= BLOCK_LIMIT
+                        state.stalled = state.stalled or state.blocked
             if outcome == _OK:
                 self.cache.put(sid, track)
             notify(False)
 
-    def _read_one(self, sid: str, ctrl) -> tuple[str, Track | None]:
+    def _read_one(self, sid: str, state: _Round, ctrl) -> tuple[str, Track | None]:
         backoff = self.limits.backoff
         for _ in range(self._max_attempts):
-            epoch = self._wait_backoff(ctrl)
+            epoch = self._wait_backoff(state, ctrl)
             if epoch is None:
                 return _STOP, None
+            # o pedido sai só se, com a trava da contagem, o limite de bloqueios ainda não chegou: depois
+            # dele, nem uma música nova nem outra tentativa
+            with state.lock:
+                if state.blocked:
+                    return _STOP, None
             try:
                 track = self._fetch(sid)
             except requests.HTTPError as e:
                 response = e.response
                 status = getattr(response, "status_code", 0) or 0
                 if status and status != 429 and status < 500:  # 404 e os outros 4xx: não adianta repetir
-                    return _UNREAD, None
+                    return (_UNREAD if status in MISSING_STATUS else _BLOCKED), None
                 headers = getattr(response, "headers", None) or {}
                 retry_after = parse_retry_after(headers.get("Retry-After"), self._wall())
             except requests.RequestException:  # rede fora do ar, tempo esgotado...
                 retry_after = None
-            except Exception:  # noqa: BLE001 — página que não é de música, ou que não se entende
+            except spotify.MissingPage:
                 return _UNREAD, None
+            except Exception:  # noqa: BLE001 — uma página que não se entende: pode ser um bloqueio
+                return _BLOCKED, None
             else:
                 if track is None:
                     return _UNREAD, None
@@ -316,11 +334,11 @@ class ListReader:
             backoff.refused(epoch, retry_after)
         return _GAVE_UP, None
 
-    def _wait_backoff(self, ctrl) -> int | None:
+    def _wait_backoff(self, state: _Round, ctrl) -> int | None:
         """Espera a pausa compartilhada acabar e devolve a época em que ela acabou (o pedido sai com
-        ela). None se pausar ou cancelar antes."""
+        ela). None se pausar, cancelar ou chegar ao limite de bloqueios antes."""
         while True:
-            if ctrl.interrupted():
+            if ctrl.interrupted() or state.blocked:
                 return None
             remaining, epoch = self.limits.backoff.state()
             if remaining <= 0:
@@ -335,5 +353,7 @@ class _Round:
         self.lock = threading.Lock()
         self.progress_lock = threading.Lock()  # contar e avisar em ordem; sempre antes de `lock`
         self.failed: set[str] = set()  # não lidas de vez (para a contagem do progresso)
-        self.give_ups = 0
-        self.stalled = False
+        self.give_ups = 0  # músicas seguidas que esgotaram as tentativas
+        self.blocks = 0  # bloqueios seguidos, das duas leituras juntas (vale também depois de uma pausa)
+        self.blocked = False  # chegou ao limite de bloqueios: nenhum pedido novo sai
+        self.stalled = False  # para de ler (por qualquer um dos dois limites)

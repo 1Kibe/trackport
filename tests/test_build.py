@@ -249,6 +249,7 @@ class FakeNpm:
         self.calls: list[str] = []
         self.fail: str | None = None  # "ci" ou "build": para no meio e devolve erro
         self.interrupt: str | None = None  # para no meio como num Ctrl+C
+        self.interrupt_after_install = False  # fechado nos scripts finais, com tudo já no disco
         self.during_build = None
         self.outdirs: list[str] = []
 
@@ -277,6 +278,8 @@ class FakeNpm:
         if self._stops(step):
             return Done(1)
         write(modules / ".package-lock.json", json.dumps({"packages": installed}))
+        if self.interrupt_after_install:
+            raise KeyboardInterrupt
         return Done()
 
     def _build(self, args) -> Done:
@@ -583,3 +586,94 @@ def test_without_a_lock_file_npm_install_runs_once(project):
     assert project.calls() == ["install", "build"]
     assert project.open()
     assert project.calls() == []
+
+
+# --- quando rodar o npm ci ---
+
+HIDDEN_LOCK = "node_modules/.package-lock.json"  # a lista do que o npm instalou
+
+
+def change_lock(project: Project, edit) -> None:
+    lock = json.loads(json.dumps(LOCK))
+    edit(lock["packages"])
+    write(project.web / "package-lock.json", json.dumps(lock))
+
+
+def newer_react(packages: dict) -> None:
+    packages["node_modules/react"].update(version="19.1.0", integrity="sha512-c")
+
+
+def test_changed_code_does_not_reinstall(built):
+    built.edit(NEW)
+    assert built.open()
+    assert built.calls() == ["build"]
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [newer_react, lambda packages: packages.pop("node_modules/react")],
+    ids=["outra versão", "dependência removida"],
+)
+def test_changed_lock_reinstalls(built, edit):
+    change_lock(built, edit)
+    assert built.open()
+    assert built.calls() == ["ci", "build"]
+
+
+def listed_but_gone(web: Path) -> None:
+    """Binário opcional deste sistema: o npm diz que instalou, mas a pasta sumiu."""
+    hidden = json.loads((web / HIDDEN_LOCK).read_text(encoding="utf-8"))
+    hidden["packages"]["node_modules/de-outro-sistema"] = LOCK["packages"]["node_modules/de-outro-sistema"]
+    write(web / HIDDEN_LOCK, json.dumps(hidden))
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        lambda web: shutil.rmtree(web / "node_modules"),
+        lambda web: shutil.rmtree(web / "node_modules" / "react"),
+        lambda web: (web / HIDDEN_LOCK).unlink(),
+        lambda web: write(web / HIDDEN_LOCK, '{"packages": {'),
+        listed_but_gone,
+    ],
+    ids=["sem node_modules", "pacote apagado", "sem a lista do npm", "lista cortada", "opcional sumiu"],
+)
+def test_missing_or_incomplete_node_modules_is_reinstalled(built, damage):
+    damage(built.web)
+    built.edit(NEW)
+    assert built.open()
+    assert built.calls() == ["ci", "build"]
+
+
+def test_dependencies_installed_by_hand_are_reused(project):
+    project.old_screens()
+    project.npm._install("ci")  # um `npm ci` rodado antes, fora do TrackPort
+    assert project.open()
+    assert project.calls() == ["build"]
+
+
+def test_failed_build_does_not_reinstall_next_time(built, capsys):
+    built.edit(NEW)
+    built.npm.fail = "build"
+    assert built.open()
+    assert "web/node_modules" in capsys.readouterr().err  # a saída se o erro for das dependências
+    built.calls()
+    built.npm.fail = None
+    assert built.open()
+    assert built.calls() == ["build"]
+
+
+@pytest.mark.parametrize("moment", ["no meio", "no fim, com os arquivos já no lugar"])
+def test_interrupted_install_is_never_taken_as_ready(built, moment):
+    change_lock(built, newer_react)
+    if moment == "no meio":
+        built.npm.interrupt = "ci"
+    else:
+        built.npm.interrupt_after_install = True
+    with pytest.raises(KeyboardInterrupt):
+        built.open()
+    assert built.screens() == OLD
+    built.npm.interrupt, built.npm.interrupt_after_install = None, False
+    built.calls()
+    assert built.open()
+    assert built.calls() == ["ci", "build"]

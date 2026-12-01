@@ -11,6 +11,7 @@ nada disto roda, e o Node não é necessário.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -26,6 +27,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 WEB_DIR = Path(__file__).resolve().parents[3] / "web"  # src/trackport/web/build.py → <repo>/web
 ID_FILE = ".trackport-build"  # dentro de static/: a identificação do código que gerou as telas
 OURS = re.compile(r"(nova|velha)-\d+-\d+")  # as únicas pastas que este módulo apaga
+INSTALLING = "npm-em-andamento"  # na pasta de trabalho enquanto o npm instala
 RENAME_TRIES = 15
 RENAME_WAIT = 0.2  # segundos entre as tentativas
 
@@ -155,6 +157,48 @@ def _npm(run: Run, web_dir: Path, args: list[str], label: str, static_dir: Path)
     return not code
 
 
+def _packages(lock_file: Path) -> dict:
+    return json.loads(lock_file.read_text(encoding="utf-8"))["packages"]
+
+
+def _deps_ready(web_dir: Path, work: Path) -> bool:
+    """True se o node_modules estiver completo e igual ao package-lock.json. O npm anota o que
+    instalou em node_modules/.package-lock.json; pacotes opcionais de outros sistemas ficam de
+    fora."""
+    if (work / INSTALLING).exists():  # a última instalação não chegou ao fim
+        return False
+    try:
+        wanted = _packages(web_dir / "package-lock.json")
+        installed = _packages(web_dir / "node_modules" / ".package-lock.json")
+        for name, package in wanted.items():
+            if not name:  # o próprio projeto
+                continue
+            found = installed.get(name)
+            if found is None:
+                if package.get("optional") or package.get("devOptional"):
+                    continue
+                return False
+            same = all(found.get(key) == package.get(key) for key in ("version", "integrity"))
+            if not same or not (web_dir / name / "package.json").is_file():
+                return False
+        return installed.keys() <= wanted.keys()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):  # faltando ou ilegível
+        return False
+
+
+def _install(run: Run, web_dir: Path, work: Path, npm: str, static_dir: Path) -> bool:
+    """`npm ci`, só se o lock mudou ou se o node_modules estiver incompleto."""
+    if _deps_ready(web_dir, work):
+        return True
+    command = "ci" if (web_dir / "package-lock.json").is_file() else "install"
+    marker = work / INSTALLING
+    marker.touch()
+    if not _npm(run, web_dir, [npm, command, "--no-fund", "--no-audit"], f"npm {command}", static_dir):
+        return False
+    marker.unlink(missing_ok=True)
+    return True
+
+
 def _relative(path: Path, start: Path) -> str:
     """No Windows o npm passa pelo cmd.exe: um caminho relativo evita que espaços, acentos ou
     símbolos da pasta do projeto cheguem à linha de comando."""
@@ -174,8 +218,7 @@ def _rebuild(static_dir: Path, web_dir: Path, work: Path, run: Run) -> None:
             )
         return
     print("  Compilando a interface (leva cerca de um minuto)...", flush=True)
-    install = "ci" if (web_dir / "package-lock.json").is_file() else "install"
-    if not _npm(run, web_dir, [npm, install, "--no-fund", "--no-audit"], f"npm {install}", static_dir):
+    if not _install(run, web_dir, work, npm, static_dir):
         return
     # calculada depois do npm install (que cria o package-lock.json) e antes de compilar: se o
     # código mudar durante a compilação, a próxima abertura compila de novo
@@ -184,6 +227,7 @@ def _rebuild(static_dir: Path, web_dir: Path, work: Path, run: Run) -> None:
     try:
         args = [npm, "run", "build", "--", "--outDir", _relative(new, web_dir), "--emptyOutDir"]
         if not _npm(run, web_dir, args, "npm run build", static_dir):
+            print("  Se o erro continuar, apague a pasta web/node_modules e abra de novo.", file=sys.stderr)
             return
         if not _has_screens(new):
             _warn("a compilação terminou sem gerar a página da interface.", static_dir)

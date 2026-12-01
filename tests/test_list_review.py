@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from spotify_fakes import http_error, sid, track_of
+from test_library import symlink_or_skip
 from test_list_jobs import LINK, WAIT, Lab, name_of, until
 from trackport import downloader, library, listjob, review, swap
 from trackport.errors import CodedError
@@ -337,3 +338,49 @@ def test_a_strange_order_in_the_metadata_never_stops_the_list(lab, order):
 )
 def test_planned_order_keeps_everything_it_does_not_cover(known, folder, planned, expected):
     assert listjob.planned_order(known, folder, planned) == expected
+
+
+# ───────────── um .m3u8 que é link simbólico ─────────────
+
+
+def m3u_as_link(lab, monkeypatch, outside: Path | None = None) -> Path:
+    """A lista da playlist vira um link simbólico. Sem `outside`, um arquivo comum se passa por link
+    (no Windows, criar um link pede permissão)."""
+    m3u = lab.folder / "Lista.m3u8"
+    if outside is not None:
+        m3u.unlink()
+        symlink_or_skip(m3u, outside)
+    else:
+        real = Path.is_symlink
+        monkeypatch.setattr(Path, "is_symlink", lambda p: p == m3u or real(p))
+    return m3u
+
+
+@pytest.mark.parametrize("real_link", [True, False])
+def test_a_m3u_that_is_a_link_is_never_read_nor_replaced_by_the_list(lab, monkeypatch, tmp_path, real_link):
+    lab.run([1, 2, 3])
+    strange = "#EXTM3U\n" + "".join(f"{name_of(n)}.mp3\n" for n in (3, 2, 1))  # ordem de um arquivo de fora
+    outside = tmp_path / "fora.txt"
+    outside.write_text(strange, encoding="utf-8")
+    if not real_link:
+        (lab.folder / "Lista.m3u8").write_text(strange, encoding="utf-8")
+    m3u = m3u_as_link(lab, monkeypatch, outside if real_link else None)
+    job = lab.start([1, 2], update=True)
+    assert lab.manager.wait(job.id, WAIT)
+    assert lab.manager.snapshot(job.id)["missing"] == [name_of(3)]
+    assert lab.meta()["files"] == [name_of(n) for n in (1, 2, 3)]  # a ordem de fora não foi lida
+    assert m3u.is_symlink() and m3u.read_text("utf-8") == strange == outside.read_text("utf-8")
+    assert lab.manager.remove_missing(job.id) == 1
+    assert lab.files() == [name_of(1), name_of(2)] == lab.meta()["files"]
+    assert m3u.is_symlink() and m3u.read_text("utf-8") == strange == outside.read_text("utf-8")
+
+
+@pytest.mark.parametrize("real_link", [True, False])
+def test_emptying_a_playlist_leaves_a_link_as_it_is(lab, monkeypatch, tmp_path, real_link):
+    lab.run([1])
+    outside = tmp_path / "fora.txt"
+    outside.write_text("de fora\n", encoding="utf-8")
+    m3u = m3u_as_link(lab, monkeypatch, outside if real_link else None)
+    assert listjob.remove_names(lab.folder, lab.root, [name_of(1)]) == 1
+    assert lab.files() == [] and m3u.is_symlink() and m3u.exists()
+    assert outside.read_text("utf-8") == "de fora\n"

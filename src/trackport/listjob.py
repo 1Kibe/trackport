@@ -63,6 +63,11 @@ def planned_order(saved: list[str], folder: list[str], planned: list[str]) -> li
     return merge_order(merge_order(saved, folder), planned)
 
 
+def _m3u_is_link(outdir: Path) -> bool:
+    """A lista .m3u8 é um link simbólico: nunca é lida nem trocada, como em `library.add_to_playlist`."""
+    return (outdir / f"{outdir.name}.m3u8").is_symlink()
+
+
 def write_result(
     outdir: Path,
     root: Path,
@@ -81,8 +86,9 @@ def write_result(
     saved = saved_order(library.read_meta(outdir))
     current = folder_order(outdir, saved)
     files = merge_order(current, names)
-    with contextlib.suppress(OSError):
-        library.write_playlist(outdir, files)
+    if not _m3u_is_link(outdir):
+        with contextlib.suppress(OSError):
+            library.write_playlist(outdir, files)
     with contextlib.suppress(OSError):
         library.write_meta(
             outdir,
@@ -105,13 +111,12 @@ def remove_names(outdir: Path, root: Path, names: list[str]) -> int:
     meta = library.read_meta(outdir)
     saved = saved_order(meta)
     order = folder_order(outdir, saved)
-    m3u = outdir / f"{outdir.name}.m3u8"
-    if order:
+    if not _m3u_is_link(outdir):
         with contextlib.suppress(OSError):
-            library.write_playlist(outdir, order)
-    else:
-        with contextlib.suppress(OSError):
-            m3u.unlink()
+            if order:
+                library.write_playlist(outdir, order)
+            else:
+                (outdir / f"{outdir.name}.m3u8").unlink()
     if meta:
         files = [n for n in meta.get("files", []) if isinstance(n, str) and naming.name_key(n) not in gone]
         failed = [f for f in meta.get("failed", []) if isinstance(f, dict)]

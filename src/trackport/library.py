@@ -284,14 +284,9 @@ def playlist_files(folder: Path) -> tuple[list[str], list[str]]:
     """Os nomes (sem .mp3) dos arquivos da playlist: (os que a lista .m3u8 cita, na ordem dela e com as
     repetidas; os outros, que a pessoa vê depois desses, por nome)."""
     files = {naming.name_key(p.name): p.stem for p in _mp3s(folder)} if folder.is_dir() else {}
-    try:
-        lines = (folder / f"{folder.name}.m3u8").read_text(encoding="utf-8").splitlines()
-    except OSError:
-        lines = []
     ordered, listed = [], set()
-    for line in lines:
-        key = naming.name_key(Path(line.strip()).name)
-        if line.strip() and not line.startswith("#") and key in files:
+    for key in map(naming.name_key, _m3u_names(folder)):
+        if key in files:
             ordered.append(files[key])
             listed.add(key)
     others = sorted((n for k, n in files.items() if k not in listed), key=str.casefold)

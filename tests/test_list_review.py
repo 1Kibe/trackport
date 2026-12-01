@@ -659,3 +659,66 @@ def test_cancelling_keeps_what_is_still_good_in_damaged_data(lab):
     assert origin_of(lab) == (LINK, "Nome no serviço", True)
     [copy] = lab.folder.glob(f"{library.DAMAGED}*.json")
     assert copy.read_bytes() == raw
+
+
+# ───────────── uma remoção que só consegue tirar uma parte ─────────────
+
+
+def in_use(monkeypatch, lab, *numbers: int) -> None:
+    """Outro programa está com esses MP3 da playlist abertos: eles não podem sair."""
+    busy = {lab.folder / f"{name_of(n)}.mp3" for n in numbers}
+    real = Path.unlink
+
+    def unlink(path, *args, **kw):
+        if path in busy:
+            raise PermissionError(13, "em uso")
+        real(path, *args, **kw)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+
+
+def test_a_partial_removal_can_be_tried_again(lab, monkeypatch):
+    lab.run([1, 2, 3, 4])
+    job = lab.start([1], update=True)
+    assert lab.manager.wait(job.id, WAIT)
+    assert lab.manager.snapshot(job.id)["missing"] == [name_of(n) for n in (2, 3, 4)]
+    with monkeypatch.context() as patch:
+        in_use(patch, lab, 3)
+        assert lab.manager.remove_missing(job.id) == 2  # só as que saíram mesmo
+        assert lab.manager.remove_missing(job.id) == 0  # ainda em uso: nada muda
+    snap = lab.manager.snapshot(job.id)
+    assert snap["missing"] == [name_of(3)] and snap["removed"] == 2
+    assert lab.files() == [name_of(1), name_of(3)] == lab.m3u() == lab.meta()["files"] == lab.meta()["order"]
+    assert [d for e, d in lab.events if e == "job"][-1]["missing"] == [name_of(3)]
+    assert lab.manager.remove_missing(job.id) == 1  # já não está em uso, e a foto é a de agora
+    snap = lab.manager.snapshot(job.id)
+    assert snap["missing"] == [] and snap["removed"] == 3 and lab.files() == [name_of(1)]
+    assert lab.all_songs() == [name_of(n) for n in (1, 2, 3, 4)]
+    assert lab.manager.remove_missing(job.id) == 0
+
+
+def test_a_change_after_a_partial_removal_is_noticed(lab, monkeypatch):
+    lab.run([1, 2, 3])
+    job = lab.start([1], update=True)
+    assert lab.manager.wait(job.id, WAIT)
+    with monkeypatch.context() as patch:
+        in_use(patch, lab, 3)
+        assert lab.manager.remove_missing(job.id) == 1
+    (lab.folder / "Outra.mp3").write_bytes(b"x")
+    with pytest.raises(CodedError) as e:
+        lab.manager.remove_missing(job.id)
+    assert e.value.code == "list_changed" and lab.files() == [name_of(1), name_of(3), "Outra"]
+    assert lab.manager.snapshot(job.id)["missing"] == [name_of(3)]
+
+
+def test_a_different_audio_with_the_same_name_stays_and_is_not_counted(lab):
+    lab.run([1, 2, 3])
+    (lab.folder / f"{name_of(2)}.mp3").unlink()
+    (lab.folder / f"{name_of(2)}.mp3").write_bytes(b"outro audio")  # só existe nesta playlist
+    job = lab.start([1], update=True)
+    assert lab.manager.wait(job.id, WAIT)
+    assert lab.manager.remove_missing(job.id) == 1
+    snap = lab.manager.snapshot(job.id)
+    assert snap["missing"] == [name_of(2)] and snap["removed"] == 1
+    assert (lab.folder / f"{name_of(2)}.mp3").read_bytes() == b"outro audio"
+    assert lab.m3u() == [name_of(1), name_of(2)]

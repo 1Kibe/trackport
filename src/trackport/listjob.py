@@ -9,6 +9,7 @@ gravam levantam OSError, sem mudar nada, se não deu para ler o .m3u8 ou os meta
 from __future__ import annotations
 
 import contextlib
+import os
 from pathlib import Path
 
 from trackport import library, naming
@@ -95,6 +96,17 @@ def write_result(
     return missing, library.playlist_snapshot(outdir)
 
 
+def still_there(outdir: Path, name: str) -> bool:
+    """O MP3 `name` continua na pasta da playlist. Se não deu para conferir, vale como se continuasse."""
+    try:
+        os.lstat(outdir / f"{name}.mp3")
+    except FileNotFoundError:
+        return False
+    except OSError:
+        pass
+    return True
+
+
 def remove_names(outdir: Path, root: Path, names: list[str]) -> int:
     """Tira da playlist só estes nomes (a música continua em "Todas as músicas"), e acerta o .m3u8 e
     os metadados. Devolve quantas saíram. Depois da primeira retirada, nada mais levanta erro."""
@@ -103,7 +115,7 @@ def remove_names(outdir: Path, root: Path, names: list[str]) -> int:
     saved = meta.get("order", [])
     current = folder_order(outdir, saved)
     removed = library.remove_from_playlist(outdir, root, names)
-    gone = {naming.name_key(n) for n in names if not (outdir / f"{n}.mp3").exists()}
+    gone = {naming.name_key(n) for n in names if not still_there(outdir, n)}
     order = [n for n in current if naming.name_key(n) not in gone]
     m3u = outdir / f"{outdir.name}.m3u8"
     with contextlib.suppress(OSError, UnicodeError):  # UnicodeError: um nome que não dá para gravar

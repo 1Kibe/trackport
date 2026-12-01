@@ -490,7 +490,8 @@ class JobManager:
 
     def remove_missing(self, job_id: str) -> int | None:
         """Tira da playlist só as músicas de `missing` (continuam em "Todas as músicas"). Devolve quantas
-        saíram, ou None se o job não for de lista terminado e não cancelado. CodedError `list_changed`,
+        saíram de verdade, ou None se o job não for de lista terminado e não cancelado. As que não puderam
+        sair (em uso, por exemplo) continuam em `missing`, para tentar de novo. CodedError `list_changed`,
         sem mudar nada, se a playlist mudou desde o fim do job (outro job, ou a pessoa) ou se não dá para
         saber, porque algo não pôde ser lido antes ou agora: nos dois casos, atualizar de novo resolve. A
         conferência compara uma foto do conteúdo, e conferir e tirar acontecem juntos, com a trava da
@@ -517,8 +518,9 @@ class JobManager:
             except OSError:  # deixou de dar para ler depois da foto: nada saiu
                 raise CodedError(LIST_CHANGED, status=409) from None
             snapshot = library.playlist_snapshot(outdir)
+            left = [n for n in names if listjob.still_there(outdir, n)]
             with self._lock:
-                job.missing, job.snapshot = [], snapshot
+                job.missing, job.snapshot = left, snapshot
                 job.removed += removed
         self._emit_job(job)
         return removed

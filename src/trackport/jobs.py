@@ -61,6 +61,14 @@ _COVER_WORKERS = 6  # capas buscadas ao mesmo tempo quando a lista não traz (em
 Listener = Callable[[str, dict], None]
 
 
+def _file_size(path: str | Path) -> int:
+    """Bytes do arquivo, ou 0 se ele não está lá."""
+    try:
+        return os.stat(path).st_size
+    except OSError:
+        return 0
+
+
 @dataclass
 class TrackState:
     index: int
@@ -103,6 +111,9 @@ class Job:
     ids: list[str] = field(default_factory=list, repr=False)
     root: str = field(default="", repr=False)
     snapshot: tuple | None = field(default=None, repr=False)
+    # bytes de cada arquivo pronto (índice da faixa -> tamanho), lidos uma vez quando ele fica pronto e de
+    # novo depois de uma escolha ou troca de áudio: o resumo sai a cada evento e não pode olhar o disco
+    sizes: dict[int, int] = field(default_factory=dict, repr=False)
 
     def summary(self) -> dict:
         counts = {s: 0 for s in (QUEUED, *ACTIVE, *FINISHED)}
@@ -117,11 +128,6 @@ class Job:
         eta = None
         if self.status == RUNNING and finished and finished < total:
             eta = elapsed / finished * (total - finished)
-        size = 0
-        for t in self.tracks:
-            if t.file:
-                with contextlib.suppress(OSError):
-                    size += Path(t.file).stat().st_size
         return {
             "total": total,
             "done": counts[DONE] + counts[SKIPPED],
@@ -136,7 +142,7 @@ class Job:
             "elapsed": elapsed,
             "eta": eta,
             "speed": sum(t.speed or 0 for t in self.tracks if t.status == DOWNLOADING),
-            "size": size,
+            "size": sum(self.sizes.values()),
         }
 
     def to_dict(self, tracks: bool = True) -> dict:
@@ -228,6 +234,7 @@ class JobManager:
             on_resolved=self._review_resolved,
             on_discarded=self._review_discarded,
             fetch_audio=fetch_audio,
+            on_swapped=self._audio_swapped,
         )
         self._jobs: dict[str, Job] = {}
         self._controls: dict[str, _Control] = {}
@@ -297,12 +304,30 @@ class JobManager:
                             state.status, state.progress = DONE, 1.0
                             state.file, state.error = str(mp3), ""
                             state.audio = origin.audio_summary(mp3)
+                            job.sizes[state.index] = _file_size(mp3)
                     else:
                         state.status, state.progress = status, 0.0
                     touched.append((job, state))
         for job, state in touched:
             self._emit_track(job, state)
         for job in {id(j): j for j, _ in touched}.values():
+            self._emit_job(job)
+
+    def _audio_swapped(self, root: Path, name: str) -> None:
+        """A troca de áudio mudou o arquivo `name` (com .mp3): os jobs dessa biblioteca que o têm leem o
+        tamanho de novo."""
+        key = naming.name_key(name)
+        touched: list[Job] = []
+        with self._lock:
+            for job in self._jobs.values():
+                if not self._in_root(job, root):
+                    continue
+                changed = [s for s in job.tracks if s.file and naming.name_key(Path(s.file).name) == key]
+                for state in changed:
+                    job.sizes[state.index] = _file_size(state.file)
+                if changed:
+                    touched.append(job)
+        for job in touched:
             self._emit_job(job)
 
     def close(self) -> None:
@@ -732,6 +757,8 @@ class JobManager:
         with self._lock:
             for k, v in changes.items():
                 setattr(state, k, v)
+            if changes.get("file"):  # com a trava: uma troca de áudio atualiza antes ou depois, nunca no meio
+                job.sizes[state.index] = _file_size(state.file)
         self._emit_track(job, state)
 
     def _run_track(

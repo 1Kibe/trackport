@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 import time
 from pathlib import Path
@@ -700,3 +701,76 @@ def test_removing_songs_never_waits_for_a_playlist_with_the_job_lock(tmp_path, m
     job = m.create("https://open.spotify.com/playlist/x", remove_missing=True)
     assert m.wait(job.id, 10)
     assert free == [True] and m.snapshot(job.id)["removed"] == 4
+
+
+# ───────────── tamanho dos arquivos prontos ─────────────
+
+
+def count_stats(monkeypatch) -> list[str]:
+    """Anota cada `stat()` de um MP3, venha de `os` ou de `Path`."""
+    seen: list[str] = []
+    real_os, real_path = os.stat, Path.stat
+
+    def note(path) -> None:
+        if str(path).endswith(".mp3"):
+            seen.append(str(path))
+
+    def os_stat(path, *args, **kw):
+        note(path)
+        return real_os(path, *args, **kw)
+
+    def path_stat(self, *args, **kw):
+        note(self)
+        return real_path(self, *args, **kw)
+
+    monkeypatch.setattr(os, "stat", os_stat)
+    monkeypatch.setattr(Path, "stat", path_stat)
+    return seen
+
+
+def test_the_cost_of_the_size_grows_with_the_tracks_and_not_with_their_square(tmp_path, monkeypatch):
+    totals = {}
+    for n in (20, 40):
+        with monkeypatch.context() as patch:
+            seen = count_stats(patch)
+            m, _ = manager(tmp_path / str(n), fake_download, n=n, workers=1)
+            job = m.create("x")
+            assert m.wait(job.id, 20)
+            totals[n] = len(seen)
+    assert totals[20] > 0 and totals[40] <= totals[20] * 2 + 5, totals
+
+
+def test_asking_about_a_job_does_not_look_at_the_disk(tmp_path, monkeypatch):
+    m, events = manager(tmp_path, fake_download, n=20)
+    job = m.create("x")
+    assert m.wait(job.id, 20)
+    size = sum(p.stat().st_size for p in (tmp_path / "Minha Lista").glob("*.mp3"))
+    with monkeypatch.context() as patch:
+        seen = count_stats(patch)
+        assert m.snapshot(job.id)["summary"]["size"] == size > 0
+        assert m.list_jobs()[0]["summary"]["size"] == size
+        assert seen == []
+    assert events[-1][1]["summary"]["size"] == size
+
+
+def test_the_size_follows_the_choice_of_the_person(tmp_path):
+    m, events = manager(tmp_path, choice_download())
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    assert m.snapshot(job.id)["summary"]["size"] == 20  # dois arquivos de 10 bytes; o outro espera
+    m.review.choose(m.snapshot(job.id)["tracks"][1]["review_id"], "aaaaaaaaaaa")
+    assert m.review.wait_idle(5)
+    assert m.snapshot(job.id)["summary"]["size"] == 30
+    assert [d for e, d in events if e == "job"][-1]["summary"]["size"] == 30
+    assert "size" not in m.snapshot(job.id)["tracks"][0]  # só a soma vai para fora
+    m.close()
+
+
+def test_a_file_that_is_gone_when_the_track_finishes_counts_as_zero(tmp_path):
+    def download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
+        return downloader.OK, name or f"Art - {t.title}"  # diz que baixou, mas não há arquivo
+
+    m, _ = manager(tmp_path, download, n=1)
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    assert m.snapshot(job.id)["status"] == "done" and m.snapshot(job.id)["summary"]["size"] == 0

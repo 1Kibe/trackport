@@ -206,6 +206,63 @@ def test_choose_swaps_the_audio_and_reports_through_the_review_list(s):
     assert s.client.get(f"/api/library/song/{s.sid}").json()["audio"]["video_id"] == VID  # detalhes novos
 
 
+def finished_job(root, fetch_audio, done=downloader.SKIPPED):
+    """Um job terminado que tem a música da biblioteca na playlist "Lista"."""
+    tracks = [swap.track_from_file(library.all_songs_dir(root) / NAME)]
+    manager = JobManager(
+        root,
+        resolver=lambda link: Collection("Lista", tracks),
+        download=lambda *a, **k: (done, NAME[: -len(".mp3")]),
+        cover=lambda sid: "",
+        fetch_audio=fetch_audio,
+    )
+    job = manager.create("x")
+    assert manager.wait(job.id, 5)
+    return manager, job
+
+
+def test_the_size_in_the_job_follows_the_swap_only_in_the_same_library(s, tmp_path):
+    other_root = tmp_path / "outra"
+    write_song(library.all_songs_dir(other_root) / NAME)
+    manager, job = finished_job(s.root, s.fetch_audio)
+    try:
+        manager.out_root = other_root  # um job da mesma música em outra biblioteca
+        other = manager.create("x")
+        assert manager.wait(other.id, 5)
+        manager.out_root = s.root
+        sizes = {j.id: manager.snapshot(j.id)["summary"]["size"] for j in (job, other)}
+        assert sizes[job.id] == (s.lib / NAME).stat().st_size and sizes[other.id] > 0
+        events = []
+        manager.subscribe(lambda e, d: events.append((e, d)))
+        song = swap.track_from_file(s.lib / NAME)
+        manager.review.choose_swap(s.sid, NAME, song, VID)
+        assert manager.review.wait_idle(5)
+        [item] = [i for i in manager.review.items() if i["type"] == "swap"]
+        assert item["state"] == "done"
+        size = (s.lib / NAME).stat().st_size
+        assert size != sizes[job.id] and manager.snapshot(job.id)["summary"]["size"] == size
+        assert [d["summary"]["size"] for e, d in events if e == "job"] == [size]  # só o job que mudou
+        assert manager.snapshot(other.id)["summary"]["size"] == sizes[other.id]
+    finally:
+        manager.close()
+
+
+def test_a_problem_after_the_swap_does_not_turn_it_into_an_error(s, monkeypatch):
+    manager, _job = finished_job(s.root, s.fetch_audio)
+    try:
+
+        def broken(*args):
+            raise RuntimeError("detalhe interno")
+
+        monkeypatch.setattr(manager.review, "_on_swapped", broken)
+        manager.review.choose_swap(s.sid, NAME, swap.track_from_file(s.lib / NAME), VID)
+        assert manager.review.wait_idle(5)
+        [item] = [i for i in manager.review.items() if i["type"] == "swap"]
+        assert item["state"] == "done" and item["error"] == ""
+    finally:
+        manager.close()
+
+
 def test_pending_items_say_they_are_reviews(s):
     review.add(s.root, swap.track_from_file(s.lib / NAME), "Lista", "x", [])
     items = s.client.get("/api/review").json()["items"]

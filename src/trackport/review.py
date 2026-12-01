@@ -344,9 +344,10 @@ class ReviewQueue:
         on_resolved: Callable[[Path, str, str], None] | None = None,
         on_discarded: Callable[[Path, str], None] | None = None,
         fetch_audio: Callable[..., tuple[Path | None, dict]] | None = None,
+        on_swapped: Callable[[Path, str], None] | None = None,
     ) -> None:
         self._root, self._bitrate, self._download, self._publish = root, bitrate, download, publish
-        self._on_resolved, self._on_discarded = on_resolved, on_discarded
+        self._on_resolved, self._on_discarded, self._on_swapped = on_resolved, on_discarded, on_swapped
         self._fetch_audio = fetch_audio or downloader.fetch_audio
         # trocas de áudio (só em memória): id da música -> item. Entram na mesma fila das escolhas
         self._swaps: dict[str, dict] = {}
@@ -643,6 +644,9 @@ class ReviewQueue:
             message=result.message,
         )
         self._trim_swaps()
+        if self._on_swapped:
+            with contextlib.suppress(Exception):  # a troca já deu certo: só um aviso falhou
+                self._on_swapped(root, name)
 
     def _trim_swaps(self) -> None:
         """Só os últimos resultados ficam na lista (as trocas na fila ou em andamento nunca saem)."""

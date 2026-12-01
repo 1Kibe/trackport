@@ -106,6 +106,20 @@ def test_the_choice_finishes_the_track_of_the_list_job(lab):
     assert lab.pending() == []
 
 
+def test_the_origin_is_the_same_on_the_first_read_and_from_the_cache(lab):
+    """A origem chega ao download, à pendência e à escolha, também quando a música vem do cache."""
+    seen = []
+    lab.hold = lambda t, cancel: seen.append((t.source, t.source_id))
+    lab.unsure = {sid(1)}
+    lab.run([1])
+    lab.fake.calls.clear()
+    lab.run([1], update=True)
+    assert lab.fake.calls == []  # a segunda vez veio do cache
+    assert seen == [("spotify", sid(1))] * 2
+    [item] = lab.manager.review.items()
+    assert item["origin"]["service"] == "spotify" and item["origin"]["id"] == sid(1)
+
+
 # ───────────── depois da foto, a remoção confere de novo ─────────────
 
 

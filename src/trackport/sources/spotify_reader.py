@@ -159,7 +159,9 @@ def read_track(sid: str) -> Track | None:
     track = (spotify.from_embed("track", sid).tracks or [None])[0]
     if track is None or not track.title:
         return None
-    track.spotify_id = sid
+    # sempre o id pedido: o da página pode ser o de outra versão da mesma música
+    track.spotify_id = track.source_id = sid
+    track.source = "spotify"
     return track
 
 

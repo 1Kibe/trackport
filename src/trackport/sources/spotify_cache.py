@@ -99,7 +99,8 @@ class TrackCache:
         if hit is None:
             return None
         title, artists, duration = hit
-        return Track(title, list(artists), duration=duration, spotify_id=sid)
+        # a origem é o próprio id, como em `read_track`: não precisa ser guardada no arquivo
+        return Track(title, list(artists), duration=duration, spotify_id=sid, source="spotify", source_id=sid)
 
     def put(self, sid: str, track: Track) -> None:
         """Guarda uma música lida. Sem título (ou com valores absurdos), não guarda."""

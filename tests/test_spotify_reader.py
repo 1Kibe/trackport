@@ -450,6 +450,31 @@ def test_only_the_embed_address_built_from_the_id_is_requested(fake_get):
     assert len(calls) == 1  # um id inválido nem chega à rede
 
 
+def test_the_origin_is_the_requested_id_whatever_the_page_says(fake_get, cache):
+    """A origem (serviço e id) é a do id pedido, na primeira leitura e na leitura pelo cache."""
+    from conftest import FakeResponse, next_data_html
+    from trackport.sources.spotify_reader import read_track
+
+    one, other = sid(7), sid(8)
+    response = FakeResponse()
+    entity = {
+        "type": "track",
+        "name": "Música",
+        "id": other,  # a página pode apontar para outra versão da mesma música
+        "artists": [{"name": "Artista"}],
+        "duration": 65000,
+    }
+    response.text = next_data_html({"props": {"pageProps": {"state": {"data": {"entity": entity}}}}})
+    fake_get({f"https://open.spotify.com/embed/track/{one}": response})
+    first = read_track(one)
+    assert (first.source, first.source_id, first.spotify_id) == ("spotify", one, one)
+    cache.put(one, first)
+    cache.flush()
+    again = TrackCache(cache.path).get(one)
+    assert (again.source, again.source_id, again.spotify_id) == ("spotify", one, one)
+    assert "source" not in cache.path.read_text("utf-8")  # o id já está no arquivo: não se repete
+
+
 def test_read_track_returns_none_for_a_page_without_a_track(fake_get):
     from conftest import FakeResponse, next_data_html
 

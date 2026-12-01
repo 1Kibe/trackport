@@ -17,8 +17,11 @@ def sid(n: int) -> str:
 
 
 def track_of(s: str, duration: int = 100) -> Track:
+    """A música de um id, como `read_track` a devolve (com a origem)."""
     n = int(s)
-    return Track(f"Música {n}", [f"Artista {n}"], duration=duration, spotify_id=s)
+    return Track(
+        f"Música {n}", [f"Artista {n}"], duration=duration, spotify_id=s, source="spotify", source_id=s
+    )
 
 
 class Clock:

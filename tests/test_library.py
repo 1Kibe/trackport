@@ -624,3 +624,28 @@ def test_outside_event_strips_paths(tmp_path):
     assert snap["outdir"] == "Lista" and snap["error"].startswith("sem espaço em ~")
     assert snap["tracks"][0]["file"] == "A - B.mp3"
     assert web.outside_event("removed", {"id": "1"}, root) == {"id": "1"}
+
+
+def test_a_playlist_file_that_is_a_symlink_is_never_read_or_replaced(tmp_path):
+    outside = tmp_path / "segredo.txt"
+    outside.write_text("senha-de-fora\n", encoding="utf-8")
+    folder = tmp_path / "TrackPort" / "Lista"
+    folder.mkdir(parents=True)
+    m3u = folder / "Lista.m3u8"
+    symlink_or_skip(m3u, outside)
+    assert library._m3u_names(folder) == []
+    library.add_to_playlist(folder, "Art - Nova")
+    assert m3u.is_symlink() and outside.read_text(encoding="utf-8") == "senha-de-fora\n"
+
+
+def test_playlist_names_ignore_a_symlink_on_any_system(tmp_path, monkeypatch):
+    """O mesmo sem precisar criar um link (no Windows, isso pede permissão)."""
+    folder = tmp_path / "Lista"
+    folder.mkdir()
+    m3u = folder / "Lista.m3u8"
+    m3u.write_text("#EXTM3U\nsenha-de-fora\n", encoding="utf-8")
+    real = Path.is_symlink
+    monkeypatch.setattr(Path, "is_symlink", lambda p: p == m3u or real(p))
+    assert library._m3u_names(folder) == []
+    library.add_to_playlist(folder, "Art - Nova")
+    assert m3u.read_text(encoding="utf-8") == "#EXTM3U\nsenha-de-fora\n"

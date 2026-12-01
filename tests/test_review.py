@@ -99,6 +99,94 @@ def test_wrong_shape_is_corrupt_too_and_bad_entries_are_skipped(tmp_path):
     assert [e["id"] for e in review.entries(tmp_path)] == [review.track_key(track())]
 
 
+def test_invalid_utf8_is_corrupt_and_does_not_stop_the_app(tmp_path):
+    path = tmp_path / review.FILE
+    path.write_bytes(b'{"items": {"\xff\xfe": 1}}')
+    assert review.entries(tmp_path) == [] and review.choices(tmp_path) == {}
+    [copy] = tmp_path.glob(".trackport-review.corrupt-*")
+    assert copy.read_bytes() == b'{"items": {"\xff\xfe": 1}}'
+    review.add(tmp_path, track(), "L", "n", [cand()])
+    assert len(review.entries(tmp_path)) == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda e: e.pop("id"),
+        lambda e: e.update(id="outro"),
+        lambda e: e["track"].update(artists="Art"),
+        lambda e: e["track"].update(artists=[1]),
+        lambda e: e["track"].pop("artists"),
+        lambda e: e["track"].update(duration="100"),
+        lambda e: e["track"].update(duration=True),
+        lambda e: e["track"].update(duration=10**400),
+        lambda e: e["track"].update(duration=float("inf")),
+        lambda e: e["track"].update(track_no=-(10**400)),
+        lambda e: e["track"].update(album=None),
+        lambda e: e["track"].update(track_no="1"),
+        lambda e: e.update(playlists=[1]),
+        lambda e: e.update(slots=["L"]),
+        lambda e: e.update(options=["texto"]),
+    ],
+)
+def test_entries_with_wrong_fields_are_skipped_and_kept_in_a_backup(tmp_path, change):
+    path = tmp_path / review.FILE
+    good, bad = track(), track(title="Estragada")
+    review.add(tmp_path, good, "L", "n", [cand()])
+    review.add(tmp_path, bad, "L", "m", [cand()])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    change(data["items"][review.track_key(bad)])
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert [e["id"] for e in review.entries(tmp_path)] == [review.track_key(good)]
+    review.add(tmp_path, track(title="Nova"), "L", "o", [cand()])  # gravar guarda antes uma cópia do arquivo
+    [copy] = tmp_path.glob(".trackport-review.backup-*")
+    assert json.loads(copy.read_text(encoding="utf-8")) == data
+
+
+@pytest.mark.parametrize(
+    ("url", "kept"),
+    [
+        ("https://cdn-images.dzcdn.net/images/cover/x/1000x1000.jpg", True),
+        ("https://i.scdn.co/image/ab67616d0000b273", True),
+        ("https://image-cdn-ak.spotifycdn.com/image/x", True),
+        ("https://lh3.googleusercontent.com/x=w544", True),
+        ("https://i.ytimg.com/vi/x/hq.jpg", True),
+        ("http://i.scdn.co/image/x", False),
+        ("https://i.scdn.co.exemplo.com/x", False),
+        ("https://falsoscdn.co/x", False),
+        ("https://i.scdn.co@127.0.0.1/x", False),
+        ("https://i.scdn.co:8443/x", False),
+        ("http://127.0.0.1:8765/api/health", False),
+        ("http://192.168.0.1/", False),
+        ("file:///etc/passwd", False),
+        ("https://[::1]/x", False),
+        ("https://[i.scdn.co/x", False),
+        (12, False),
+    ],
+)
+def test_cover_address_from_the_file_only_reaches_known_cover_servers(tmp_path, url, kept):
+    path = tmp_path / review.FILE
+    pid = review.add(tmp_path, track(), "L", "n", [cand()])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["items"][pid]["track"]["cover_url"] = url
+    path.write_text(json.dumps(data), encoding="utf-8")
+    [entry] = review.entries(tmp_path)  # a pendência continua; só o endereço da capa sai
+    assert entry["track"]["cover_url"] == (url if kept else "")
+    assert review.track_of(entry).cover_url == (url if kept else "")
+
+
+def test_saved_choice_with_an_invalid_video_is_ignored(tmp_path):
+    t = track()
+    review.set_choice(tmp_path, t, "aaaaaaaaaaa")
+    path = tmp_path / review.FILE
+    data = json.loads(path.read_text(encoding="utf-8"))
+    key = review.track_key(t)
+    for bad in ("aaaaaaaaaaa&list=x", "../../x", "aaaaaaaaaaa\n", "", 5):
+        data["choices"][key]["video_id"] = bad
+        path.write_text(json.dumps(data), encoding="utf-8")
+        assert review.choice(tmp_path, t) is None and review.choices(tmp_path) == {}
+
+
 def test_symlink_is_not_followed(tmp_path):
     outside = tmp_path / "fora.json"
     outside.write_text(json.dumps({"version": 1, "items": {"x": {}}, "choices": {}}), encoding="utf-8")
@@ -432,7 +520,7 @@ def test_events_are_coalesced_and_carry_the_list(env):
 
 def test_item_view_has_the_documented_fields(env):
     env.playlist("Lista A")
-    pid = env.pend(track("Faixa", "Art", 100, spotify_id="sp", cover_url="https://c"))
+    pid = env.pend(track("Faixa", "Art", 100, spotify_id="sp", cover_url="https://i.scdn.co/c"))
     [item] = env.queue.items()
     assert set(item) == {
         "type",
@@ -449,7 +537,7 @@ def test_item_view_has_the_documented_fields(env):
         "progress",
         "error",
     }
-    assert item["id"] == pid and item["artist"] == "Art" and item["cover_url"] == "https://c"
+    assert item["id"] == pid and item["artist"] == "Art" and item["cover_url"] == "https://i.scdn.co/c"
     assert item["state"] == "pending" and item["progress"] == 0.0 and item["playlists"] == ["Lista A"]
     assert set(item["options"][0]) == {
         "video_id",
@@ -473,16 +561,16 @@ def test_lookup_helpers(env):
 
 
 def flaky_read(monkeypatch, times=1):
-    real = Path.read_text
+    real = Path.read_bytes
     left = [times]
 
-    def read_text(self, *a, **kw):
+    def read_bytes(self, *a, **kw):
         if self.name == review.FILE and left[0] > 0:
             left[0] -= 1
             raise PermissionError("bloqueado por outro programa")
         return real(self, *a, **kw)
 
-    monkeypatch.setattr(Path, "read_text", read_text)
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
 
 
 def test_transient_read_error_never_overwrites_the_store(tmp_path, monkeypatch):

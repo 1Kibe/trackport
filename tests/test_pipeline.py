@@ -141,3 +141,29 @@ def test_search_error_propagates_as_failure_not_as_not_found(tmp_path, monkeypat
     monkeypatch.setattr(matcher, "find", broken)
     with pytest.raises(matcher.SearchError):
         downloader.download(Track("X", ["Y"]), tmp_path, "0")
+
+
+def test_a_missing_fragment_stops_the_download(tmp_path, monkeypatch):
+    """Por padrão, o yt-dlp pula o pedaço que falhou e o MP3 sai cortado: aqui, isso é erro."""
+    seen: dict = {}
+
+    class FakeYDL:
+        def __init__(self, opts):
+            seen.update(opts)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def download(self, urls):
+            return 0
+
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
+    t = Track("T", ["A"])
+    assert downloader.fetch_audio(t, "dQw4w9WgXcQ", tmp_path, "0", lambda *a: None, lambda: False) == (
+        None,
+        {},
+    )
+    assert seen["skip_unavailable_fragments"] is False and seen["fragment_retries"] >= 3

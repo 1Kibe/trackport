@@ -677,3 +677,26 @@ def test_a_job_waits_for_the_swap_recovery_before_its_first_download(tmp_path, m
     assert m.wait(job.id, 5)
     assert order[0] == ("recover", tmp_path) and [k for k, _ in order].count("recover") == 1
     assert [k for k, _ in order[1:]] == ["download", "download"]
+
+
+def test_removing_songs_never_waits_for_a_playlist_with_the_job_lock(tmp_path, monkeypatch):
+    """Um job que tira músicas da playlist e outro que termina na mesma pasta não podem se esperar."""
+    m, _ = manager(tmp_path, fake_download)
+    free: list[bool] = []
+
+    def remove(folder, root, names):
+        def probe():
+            got = m._lock.acquire(timeout=2)
+            free.append(got)
+            if got:
+                m._lock.release()
+
+        other = threading.Thread(target=probe)
+        other.start()
+        other.join(5)
+        return 4
+
+    monkeypatch.setattr(library, "remove_from_playlist", remove)
+    job = m.create("https://open.spotify.com/playlist/x", remove_missing=True)
+    assert m.wait(job.id, 10)
+    assert free == [True] and m.snapshot(job.id)["removed"] == 4

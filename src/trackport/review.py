@@ -33,6 +33,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, fields, replace
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from trackport import downloader, library, matcher, origin, swap
 from trackport.models import Track
@@ -53,6 +54,9 @@ MSG_ERROR = "Algo deu errado ao baixar. Tente de novo."
 VERSION = 1
 _store_lock = threading.Lock()
 _TRACK_FIELDS = {f.name for f in fields(Track)}
+_TEXT_FIELDS = ("album", "isrc", "video_id", "audio_id", "source", "source_id", "spotify_id")
+# os servidores de capa do Deezer, do Spotify e do YouTube
+_COVER_HOSTS = ("dzcdn.net", "scdn.co", "spotifycdn.com", "ytimg.com", "googleusercontent.com", "ggpht.com")
 
 
 class StoreError(Exception):
@@ -93,15 +97,57 @@ def _empty() -> dict:
     return {"version": VERSION, "items": {}, "choices": {}}
 
 
+def _all(value: object, kind: type) -> bool:
+    return isinstance(value, list) and all(isinstance(v, kind) for v in value)
+
+
+def _number(value: object) -> bool:
+    # o limite também recusa NaN, infinito e inteiros enormes
+    return isinstance(value, int | float) and not isinstance(value, bool) and abs(value) < 1e9
+
+
+def _valid_track(t: object) -> bool:
+    return (
+        isinstance(t, dict)
+        and isinstance(t.get("title"), str)
+        and _all(t.get("artists"), str)
+        and all(isinstance(t.get(k, ""), str) for k in _TEXT_FIELDS)
+        and _number(t.get("duration", 0))
+        and (t.get("track_no") is None or _number(t["track_no"]))
+    )
+
+
 def _valid_entry(pid: object, entry: object) -> bool:
     return (
         isinstance(pid, str)
         and isinstance(entry, dict)
-        and isinstance(entry.get("track"), dict)
-        and isinstance(entry["track"].get("title"), str)
-        and isinstance(entry.get("playlists"), list)
-        and isinstance(entry.get("options"), list)
+        and entry.get("id") == pid
+        and _valid_track(entry.get("track"))
+        and _all(entry.get("playlists"), str)
+        and isinstance(entry.get("slots", {}), dict)
+        and _all(entry.get("options"), dict)
     )
+
+
+def _valid_choice(choice: object) -> bool:
+    return isinstance(choice, dict) and origin.valid("youtube", choice.get("video_id"))
+
+
+def _safe_cover(url: object) -> str:
+    """O endereço da capa, só se for https de um servidor de capas das origens. O arquivo pode ter sido
+    mexido por fora, e este computador vai abrir o endereço."""
+    try:
+        u = urlsplit(url) if isinstance(url, str) else None
+        if u is None or u.scheme != "https" or u.port not in (None, 443) or "@" in u.netloc:
+            return ""
+    except ValueError:
+        return ""
+    host = (u.hostname or "").lower()
+    return url if any(host == h or host.endswith(f".{h}") for h in _COVER_HOSTS) else ""
+
+
+def _clean(entry: dict) -> dict:
+    return {**entry, "track": {**entry["track"], "cover_url": _safe_cover(entry["track"].get("cover_url"))}}
 
 
 def _read(root: Path) -> tuple[dict, Path | None]:
@@ -112,18 +158,18 @@ def _read(root: Path) -> tuple[dict, Path | None]:
     if path.is_symlink():  # nunca seguido: o próximo salvamento troca o link por um arquivo
         return _empty(), None
     try:
-        raw = path.read_text(encoding="utf-8")
+        raw = path.read_bytes()
     except FileNotFoundError:
         return _empty(), None
     except OSError as e:
         raise StoreError("não consegui ler o arquivo de pendências") from e
     try:
-        data = json.loads(raw)
+        data = json.loads(raw.decode("utf-8"))  # texto que não é UTF-8 também é arquivo corrompido
         if not isinstance(data, dict) or not isinstance(data.get("items", {}), dict):
             raise ValueError("formato inesperado")
         if not isinstance(data.get("choices", {}), dict):
             raise ValueError("formato inesperado")
-    except ValueError:
+    except (ValueError, RecursionError):
         try:
             os.replace(path, path.with_name(f".trackport-review.corrupt-{time.time_ns()}.json"))
         except OSError as e:
@@ -133,10 +179,8 @@ def _read(root: Path) -> tuple[dict, Path | None]:
     if not isinstance(version, int) or version > VERSION:
         raise StoreError("o arquivo de pendências é de uma versão mais nova")
     raw_items, raw_choices = data.get("items", {}), data.get("choices", {})
-    items = {k: v for k, v in raw_items.items() if _valid_entry(k, v)}
-    choices = {
-        k: v for k, v in raw_choices.items() if isinstance(v, dict) and isinstance(v.get("video_id"), str)
-    }
+    items = {k: _clean(v) for k, v in raw_items.items() if _valid_entry(k, v)}
+    choices = {k: v for k, v in raw_choices.items() if _valid_choice(v)}
     dropped = len(items) != len(raw_items) or len(choices) != len(raw_choices)
     return {"version": VERSION, "items": items, "choices": choices}, (path if dropped else None)
 

@@ -51,6 +51,7 @@ qualquer ponto. Também termina a limpeza que parou no meio, repetindo todas as 
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -67,16 +68,23 @@ from pathlib import Path
 from trackport import downloader, library, loudness, matcher, naming, origin, songlock
 from trackport.models import Track
 
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+
 BACKUP_DIR = ".trackport-audios-antigos"  # pasta única com uma subpasta por troca
 DONE_MARK = "concluida"  # arquivo gravado na subpasta quando a troca terminou
 MANIFEST_VERSION = 2
 STAGE_PREFIX = ".trackport-swap-"
 UNDO_PREFIX = ".trackport-undo-"
 MANIFEST = "manifest.json"
+SHORT_SECONDS = 3  # quanto o MP3 novo pode ser mais curto que o vídeo
 CHUNK = 1 << 20
 
 MSG_IN_USE = "A música está em uso. Pare a música e tente de novo."
 MSG_DOWNLOAD = "Não consegui baixar esse áudio. Tente de novo."
+MSG_INCOMPLETE = "O áudio novo veio incompleto. Nada foi mudado; tente de novo ou escolha outro."
 MSG_TAGS = "Não consegui preparar o novo áudio. Nada foi mudado."
 MSG_CHANGED = "A música mudou durante a troca. Nada foi mudado; tente de novo."
 MSG_FAILED = "Não consegui trocar o áudio. A música continua como estava."
@@ -125,10 +133,41 @@ def _copy(src: Path, dst: Path) -> None:
     shutil.copyfile(src, dst)
 
 
+def _sync_fd(fd: int) -> None:
+    """Força para o disco. No macOS, o fsync comum pode parar na memória do próprio disco."""
+    full = getattr(fcntl, "F_FULLFSYNC", None)
+    if full is not None:
+        try:
+            fcntl.fcntl(fd, full)
+            return
+        except OSError:  # nem todo disco aceita
+            pass
+    os.fsync(fd)
+
+
+def _sync_file(path: Path) -> None:
+    with open(path, "r+b") as f:  # o Windows só aceita num arquivo aberto para escrita
+        _sync_fd(f.fileno())
+
+
+def _sync_dir(path: Path) -> None:
+    """Força os nomes da pasta para o disco. Onde isso não existe (Windows, alguns discos), não é erro."""
+    if os.name == "nt":
+        return
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        _sync_fd(fd)
+    except OSError as e:
+        if e.errno not in (errno.EINVAL, errno.ENOTSUP):
+            raise
+    finally:
+        os.close(fd)
+
+
 def _stage(src: Path, dest: Path, *, link: bool = True) -> None:
     """Põe em `dest` (um nome novo, que não pode existir) uma cópia de `src`: link físico onde dá (e `link`
-    é verdadeiro) e, senão, cópia completa conferida pelo tamanho. Nunca deixa um pedaço: se falhar,
-    `dest` não fica. Um `dest` que já existia nunca é tocado."""
+    é verdadeiro) e, senão, cópia completa, conferida pelo tamanho e já gravada no disco. Nunca deixa um
+    pedaço: se falhar, `dest` não fica. Um `dest` que já existia nunca é tocado."""
     if os.path.lexists(dest):
         raise FileExistsError(dest)
     if link:
@@ -143,6 +182,7 @@ def _stage(src: Path, dest: Path, *, link: bool = True) -> None:
         _copy(src, dest)
         if dest.stat().st_size != src.stat().st_size:
             raise OSError("cópia incompleta")
+        _sync_file(dest)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(dest)
@@ -292,13 +332,35 @@ def _run_locked(root, lib, name, old, video_id, fetch_audio, bitrate, on_progres
         if cancelled():
             raise downloader.Cancelled
         try:
+            _check_audio(ready, info)
+        except Exception:  # noqa: BLE001
+            raise SwapError("incomplete", MSG_INCOMPLETE) from None
+        try:
             _prepare(old, ready, track, video_id, info)
         except Exception:  # noqa: BLE001
             raise SwapError("tags_failed", MSG_TAGS) from None
         loudness.apply(ready)  # nunca levanta: sem ganho, a faixa fica sem ReplayGain
+        try:
+            _sync_file(ready)  # uma queda de energia não pode levar o novo depois de o antigo sair
+        except OSError:
+            raise SwapError("failed", MSG_FAILED) from None
         return _swap_files(root, lib, name, old, ready, before)
     finally:
         downloader.remove_tmp(work)
+
+
+def _check_audio(ready: Path, info: dict) -> None:
+    """O MP3 novo abre e não é mais curto que o vídeo. Os hashes só provam que as cópias são iguais a ele,
+    não que ele veio inteiro. Sem a duração do vídeo, basta abrir."""
+    from mutagen.mp3 import MP3
+
+    length = MP3(ready).info.length
+    try:
+        wanted = float(info.get("duration") or 0)
+    except (TypeError, ValueError):
+        wanted = 0.0
+    if length <= 0 or wanted - length > SHORT_SECONDS:
+        raise ValueError("o áudio veio incompleto")
 
 
 def _prepare(old: Path, ready: Path, track: Track, video_id: str, info: dict) -> None:
@@ -450,18 +512,14 @@ def _durable_write(path: Path, text: str) -> None:
         with open(tmp, "w", encoding="utf-8") as f:
             f.write(text)
             f.flush()
-            os.fsync(f.fileno())
+            _sync_fd(f.fileno())
         os.replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
-    with contextlib.suppress(OSError, AttributeError):  # a pasta também (nem todo sistema deixa)
-        fd = os.open(path.parent, os.O_RDONLY)
-        try:
-            os.fsync(fd)
-        finally:
-            os.close(fd)
+    with contextlib.suppress(OSError):
+        _sync_dir(path.parent)
 
 
 def _write_manifest(folder: Path, manifest: dict) -> None:
@@ -495,6 +553,9 @@ def _make_backup(root: Path, name: str, old: Path, labels: list[str], ready: Pat
                 "state": "created",
             },
         )
+        with contextlib.suppress(OSError):  # e os nomes das pastas novas
+            _sync_dir(parent)
+            _sync_dir(parent.parent)
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)  # só o que acabou de ser criado, sem o original
         raise
@@ -632,9 +693,13 @@ def _cleanup_checked(root: Path, folder: Path, expect: str) -> bool:
     if has_kept and (kept.stat().st_size != manifest["size"] or _hash(kept) != manifest["sha256"]):
         return False
     lib = library.all_songs_dir(root)
-    for label in manifest["targets"]:
-        path = _target_path(root, label, name)
-        if path is None or path.is_symlink() or not path.is_file() or _hash(path) != want:
+    copies = [_target_path(root, label, name) for label in manifest["targets"]]
+    if any(path is None for path in copies):
+        return False
+    for parent in {path.parent for path in copies}:  # os nomes trocados em disco; se não der, nada é apagado
+        _sync_dir(parent)
+    for path in copies:  # a conferência vem depois: é a última coisa antes de apagar
+        if path.is_symlink() or not path.is_file() or _hash(path) != want:
             return False
         if expect == "new" and has_kept and os.path.samefile(path, kept):
             return False

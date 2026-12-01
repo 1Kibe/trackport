@@ -202,6 +202,9 @@ def _convert(t, vid, work: Path, bitrate: str, notify, cancelled) -> tuple[Path 
         no_warnings=True,
         noprogress=True,
         format="bestaudio/best",
+        # por padrão, o yt-dlp pula o pedaço que falha e o MP3 sai cortado: melhor falhar e tentar de novo
+        skip_unavailable_fragments=False,
+        fragment_retries=10,
         outtmpl=outtmpl(work, "audio"),
         postprocessors=[{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": bitrate}],
         progress_hooks=[progress_hook],

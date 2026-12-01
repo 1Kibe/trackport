@@ -39,7 +39,7 @@ class Setup:
         )
         app = web.create_app(self.manager, allowed_hosts=["testserver"], local=local, static_dir=None)
         self.client = TestClient(app)
-        self.track = Track("Faixa", ["Art"], album="Álbum", duration=100, cover_url="https://capa")
+        self.track = Track("Faixa", ["Art"], album="Álbum", duration=100, cover_url="https://i.scdn.co/capa")
         (self.root / "Lista").mkdir(parents=True)
         opts = [matcher.Candidate(VID, "Opção", "Canal", 99, False, "review", -1, ["channel"])]
         self.pid = review.add(self.root, self.track, "Lista", "Art - Faixa", opts)
@@ -76,7 +76,7 @@ def test_list_has_the_documented_shape(s):
         "artist": "Art",
         "album": "Álbum",
         "duration": 100,
-        "cover_url": "https://capa",
+        "cover_url": "https://i.scdn.co/capa",
         "origin": None,
         "playlists": ["Lista"],
         "options": [

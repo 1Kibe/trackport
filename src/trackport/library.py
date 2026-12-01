@@ -248,10 +248,12 @@ def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
         order = meta.get("order")
         order = [str(n) for n in order] if isinstance(order, list) else None
         key = slot or name
-        files = _m3u_names(folder)
-        names = [f"{n}.mp3" for n in order] if order is not None else None
-        _insert_after_neighbor(files, f"{name}.mp3", names, f"{key}.mp3")
-        _write_atomic(folder / f"{folder.name}.m3u8", "#EXTM3U\n" + "\n".join(files) + "\n")
+        m3u = folder / f"{folder.name}.m3u8"
+        if not m3u.is_symlink():  # um link fica como está
+            files = _m3u_names(folder)
+            names = [f"{n}.mp3" for n in order] if order is not None else None
+            _insert_after_neighbor(files, f"{name}.mp3", names, f"{key}.mp3")
+            _write_atomic(m3u, "#EXTM3U\n" + "\n".join(files) + "\n")
         if meta:
             listed = [str(n) for n in meta.get("files", [])] if isinstance(meta.get("files"), list) else []
             _insert_after_neighbor(listed, name, order, key)
@@ -528,6 +530,8 @@ class LibraryIndex:
 
 def _m3u_names(folder: Path) -> list[str]:
     m3u = folder / f"{folder.name}.m3u8"
+    if m3u.is_symlink():  # nunca seguido: as linhas seriam de um arquivo de fora
+        return []
     try:
         lines = m3u.read_text(encoding="utf-8").splitlines()
     except OSError:

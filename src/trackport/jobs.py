@@ -454,8 +454,10 @@ class JobManager:
             library.cleanup_temp(root)  # sobras de downloads interrompidos há mais de um dia
             if remove_missing:
                 gone = library.compare(outdir, col)["removed"]
+                # pega a trava da playlist: nunca com a dos jobs (a ordem é playlist, depois jobs)
+                removed = library.remove_from_playlist(outdir, root, gone)
                 with self._lock:
-                    job.removed = library.remove_from_playlist(outdir, root, gone)
+                    job.removed = removed
                 self._emit_job(job)
             choices = review.choices(root)
             slots = _Slots(col.tracks, library.all_songs_dir(root), outdir)

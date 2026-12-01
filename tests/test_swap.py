@@ -16,7 +16,15 @@ from trackport import downloader, identity, library, loudness, matcher, origin, 
 
 NAME = "Art - Song.mp3"
 OLD_AUDIO = b"OLD-AUDIO-" * 50
-NEW_AUDIO = b"NEW-AUDIO-" * 60
+
+
+def mp3_audio(fill: int, frames: int = 80) -> bytes:
+    """Quadros MP3 válidos (MPEG-1 Layer III, 128 kbps, 44,1 kHz); 80 quadros são cerca de 2 segundos."""
+    return (b"\xff\xfb\x90\x64" + b"\x00" * 32 + bytes([fill]) * 381) * frames
+
+
+NEW_AUDIO = mp3_audio(0x22)
+NEW_SECONDS = 2
 VID = "dQw4w9WgXcQ"
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
 
@@ -82,7 +90,7 @@ class Lib:
             notify(downloader.DOWNLOADING, 0.5, None)
             out = work / "audio.mp3"
             out.write_bytes(audio)
-            return out, {"title": "Vídeo novo", "channel": "Art", "duration": 201}
+            return out, {"title": "Vídeo novo", "channel": "Art", "duration": NEW_SECONDS}
 
         return fetch_audio
 
@@ -145,7 +153,7 @@ def test_swap_replaces_every_copy_and_keeps_everything_else(lib):
     assert str(tags[f"TXXX:{identity.SPOTIFY_TAG}"]) == "sp1" and origin.read_origin(tags)["id"]
     audio = origin.read_audio(tags)
     assert audio["video_id"] == VID and audio["title"] == "Vídeo novo" and audio["chosen"] is True
-    assert audio["duration"] == 201 and audio["artist_channel"] is True
+    assert audio["duration"] == NEW_SECONDS and audio["artist_channel"] is True
     assert "TXXX:TRACKPORT_VIDEO" not in tags  # o áudio escolhido nunca vira identidade
     assert lib.stray() == []
 
@@ -856,7 +864,7 @@ def test_every_old_audio_lives_in_one_folder_with_one_subfolder_per_swap(lib, mo
     swap_keeping_backup_again = lib.swap  # a segunda troca também não apaga
     real = swap._cleanup
     monkeypatch.setattr(swap, "_cleanup", lambda *a: False)
-    swap_keeping_backup_again(lib.fetch(b"OUTRO-AUDIO-" * 30))
+    swap_keeping_backup_again(lib.fetch(mp3_audio(0x55)))
     monkeypatch.setattr(swap, "_cleanup", real)
     parent = lib.root / swap.BACKUP_DIR
     subs = sorted(parent.iterdir())
@@ -943,6 +951,88 @@ def test_v24_tags_survive_the_swap(lib):
     assert str(new["TXXX:MEU_CAMPO"]) == "valor"
 
 
+# ───────────── o áudio novo está inteiro e em disco antes de o antigo sair ─────────────
+
+
+@pytest.mark.parametrize(
+    ("audio", "seconds"),
+    [
+        (mp3_audio(0x22), 30),  # o vídeo tem 30 s e o MP3 saiu com 2 s
+        (b"isto nao e um mp3" * 40, NEW_SECONDS),
+        (b"isto nao e um mp3" * 40, None),  # sem a duração do vídeo, o MP3 ainda precisa abrir
+    ],
+)
+def test_incomplete_or_unreadable_audio_never_replaces_the_song(lib, audio, seconds):
+    def fetch(track, vid, work, bitrate, notify, cancelled):
+        (work / "audio.mp3").write_bytes(audio)
+        return work / "audio.mp3", {"duration": seconds}
+
+    with pytest.raises(swap.SwapError) as e:
+        lib.swap(fetch)
+    assert e.value.code == "incomplete" and not e.value.backup_kept
+    settled(lib)
+    assert lib.backups() == []
+
+
+@pytest.mark.parametrize("seconds", [None, 0, "x", float("nan"), 1, 2, 5])
+def test_complete_audio_is_accepted_with_a_close_or_unknown_video_duration(lib, seconds):
+    def fetch(track, vid, work, bitrate, notify, cancelled):
+        (work / "audio.mp3").write_bytes(NEW_AUDIO)
+        return work / "audio.mp3", {"duration": seconds}
+
+    lib.swap(fetch)
+    assert all(lib.audio_of(p) == NEW_AUDIO for p in lib.song_paths())
+
+
+def test_new_audio_and_folders_reach_the_disk_before_the_old_audio_goes(lib, monkeypatch):
+    events: list[tuple[str, Path]] = []
+    for step in ("_sync_file", "_sync_dir", "_replace", "_unlink", "_hash"):
+        real = getattr(swap, step)
+
+        def spy(path, *rest, _step=step, _real=real):
+            events.append((_step, Path(rest[0]) if _step == "_replace" else Path(path)))
+            return _real(path, *rest)
+
+        monkeypatch.setattr(swap, step, spy)
+    lib.swap()
+    steps = [s for s, _ in events]
+    first_replace = steps.index("_replace")
+    last_replace = len(steps) - 1 - steps[::-1].index("_replace")
+    deleted = next(i for i, (s, p) in enumerate(events) if s == "_unlink" and p.name == NAME)
+    assert any(s == "_sync_file" and p.name == "audio.mp3" for s, p in events[:first_replace])
+    if not lib.links:  # cópias completas: cada uma também vai para o disco antes da primeira troca
+        staged = [p for s, p in events[:first_replace] if s == "_sync_file" and swap.STAGE_PREFIX in p.name]
+        assert len(staged) == len(lib.song_paths())
+    synced = {p for s, p in events[last_replace:deleted] if s == "_sync_dir"}
+    assert {p.parent for p in lib.song_paths()} <= synced
+    # a conferência de cada cópia é a última coisa antes de apagar
+    last_sync = max(i for i, (s, _) in enumerate(events[:deleted]) if s == "_sync_dir")
+    checked = {p for s, p in events[last_sync:deleted] if s == "_hash"}
+    assert set(lib.song_paths()) <= checked
+
+
+def test_new_audio_that_cannot_reach_the_disk_changes_nothing(lib, monkeypatch):
+    def broken(path):
+        raise OSError("erro de gravação")
+
+    monkeypatch.setattr(swap, "_sync_file", broken)
+    with pytest.raises(swap.SwapError) as e:
+        lib.swap()
+    assert e.value.code in ("failed", "backup_failed")
+    settled(lib)
+
+
+def test_folders_that_cannot_reach_the_disk_keep_the_old_audio(lib, monkeypatch):
+    def broken(path):
+        raise OSError("erro de gravação")
+
+    monkeypatch.setattr(swap, "_sync_dir", broken)
+    res = lib.swap()
+    assert res.backup_kept and all(lib.audio_of(p) == NEW_AUDIO for p in lib.song_paths())
+    [backup] = lib.backups()
+    assert lib.audio_of(backup / NAME) == OLD_AUDIO
+
+
 # ───────────── trava e concorrência ─────────────
 
 
@@ -971,7 +1061,7 @@ def test_two_swaps_of_the_same_song_run_one_at_a_time(lib):
         except Exception as e:
             errors.append(e)
 
-    first, second = b"PRIMEIRO-" * 40, b"SEGUNDO--" * 40
+    first, second = mp3_audio(0x33), mp3_audio(0x44)
     threads = [threading.Thread(target=go, args=(a,)) for a in (first, second)]
     for t in threads:
         t.start()

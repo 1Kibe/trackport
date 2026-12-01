@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from mutagen.id3 import ID3
 
-from test_swap import NAME, NEW_AUDIO, OLD_AUDIO, VID, write_song
+from test_swap import NAME, NEW_AUDIO, NEW_SECONDS, OLD_AUDIO, VID, write_song
 from trackport import downloader, library, matcher, origin, review, swap
 from trackport.jobs import JobManager
 from trackport.models import Collection
@@ -61,7 +61,7 @@ class Setup:
             time.sleep(0.01)
         out = work / "audio.mp3"
         out.write_bytes(NEW_AUDIO)
-        return out, {"title": "Novo", "channel": "Art", "duration": 200}
+        return out, {"title": "Novo", "channel": "Art", "duration": NEW_SECONDS}
 
     def post(self, path, **body):
         return self.client.post(path, json=body, headers=SAME_ORIGIN)

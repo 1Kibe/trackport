@@ -7,6 +7,10 @@
     <string name="web_crashed">O navegador interno do Android fechou sozinho.</string>
     <string name="retry">Tentar de novo</string>
     <string name="no_browser">Nenhum navegador para abrir o link.</string>
+    <string name="update_downloading">Baixando a atualização. O instalador abre quando terminar.</string>
+    <string name="update_running">A atualização já está sendo baixada.</string>
+    <string name="update_failed">Não consegui atualizar o TrackPort. Tente de novo mais tarde.</string>
+    <string name="update_allow_install">Permita que o TrackPort instale apps e toque em Atualizar de novo.</string>
     <string name="share_rejected">Não consegui receber esse texto: ele está vazio ou é grande demais.</string>
     <string name="notification_channel">TrackPort aberto</string>
     <string name="notification_channel_description">Aviso fixo que mantém o TrackPort funcionando com a tela apagada.</string>

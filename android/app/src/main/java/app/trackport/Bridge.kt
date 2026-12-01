@@ -21,6 +21,8 @@ class Bridge(
     private val shared: SharedTextInbox,
     private val onTheme: (light: Boolean) -> Unit,
     private val onOpenExternal: (Uri) -> Unit,
+    private val onCheckUpdate: () -> String,
+    private val onInstallUpdate: () -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val trusted = AtomicBoolean(false)
@@ -44,13 +46,18 @@ class Bridge(
     @JavascriptInterface
     fun media(json: String?) = Unit
 
-    /** Versão mais nova no Releases (Task 10); por enquanto, sempre em dia. */
+    /**
+     * Versão mais nova no Releases: {"latest":"x.y.z","url":...} ou {"latest":null}; "" se não deu
+     * para procurar. A interface espera a resposta, então a busca tem tempo curto.
+     */
     @JavascriptInterface
-    fun checkUpdate(): String = if (trusted.get()) NO_UPDATE else ""
+    fun checkUpdate(): String = if (trusted.get()) onCheckUpdate() else ""
 
-    /** Baixa e instala a versão nova (Task 10). */
+    /** Baixa a versão nova, confere e abre o instalador do Android, que pede a confirmação. */
     @JavascriptInterface
-    fun installUpdate() = Unit
+    fun installUpdate() {
+        if (trusted.get()) main.post { if (trusted.get()) onInstallUpdate() }
+    }
 
     /** Abre um endereço https numa aba do navegador (Custom Tab), nunca dentro do app. */
     @JavascriptInterface
@@ -64,8 +71,4 @@ class Bridge(
     /** Texto recebido pelo "Compartilhar" do Android; cada um é entregue uma única vez. */
     @JavascriptInterface
     fun takeSharedText(): String = if (trusted.get()) shared.take() else ""
-
-    private companion object {
-        const val NO_UPDATE = """{"latest":null}"""
-    }
 }

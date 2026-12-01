@@ -13,6 +13,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.View
@@ -32,18 +33,24 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.content.FileProvider
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * A tela do app: espera o servidor subir e mostra a interface do TrackPort num WebView em tela
@@ -65,7 +72,13 @@ class MainActivity : ComponentActivity() {
 
     private val prefs by lazy { getSharedPreferences("shell", MODE_PRIVATE) }
     private val shared = SharedTextInbox.app
-    private val bridge = Bridge(shared, onTheme = ::applyTheme, onOpenExternal = ::openInBrowser)
+    private val bridge = Bridge(
+        shared,
+        onTheme = ::applyTheme,
+        onOpenExternal = ::openInBrowser,
+        onCheckUpdate = { Updater.answerCheck(BuildConfig.VERSION_NAME) },
+        onInstallUpdate = ::installUpdate,
+    )
 
     // voltar navega no histórico da interface (as abas); sem histórico, o app vai para o fundo
     // em vez de fechar, como o Android 12+ já faz sozinho
@@ -92,6 +105,10 @@ class MainActivity : ComponentActivity() {
         askNotificationsOnce()
         // numa tela recriada o Intent é o mesmo de antes: o texto dele já foi guardado
         if (savedInstanceState == null) receiveShare(intent)
+        // o instalador só pode abrir com a tela na frente: o resultado do download espera por ela
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { Updater.state.collect(::onUpdateState) }
+        }
         start()
     }
 
@@ -112,7 +129,7 @@ class MainActivity : ComponentActivity() {
             // extras malformados vindos de outro app não podem derrubar este
             null
         }
-        if (!shared.offer(text)) Toast.makeText(this, R.string.share_rejected, Toast.LENGTH_LONG).show()
+        if (!shared.offer(text)) toast(R.string.share_rejected)
     }
 
     /** Só avisa quando a interface está carregada; antes disso ela busca o texto sozinha ao abrir. */
@@ -310,6 +327,46 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Sem a permissão de instalar apps, abre a tela dela para o TrackPort; a pessoa toca de novo. */
+    private fun installUpdate() {
+        if (!packageManager.canRequestPackageInstalls()) {
+            toast(R.string.update_allow_install)
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:$packageName".toUri()))
+            } catch (e: ActivityNotFoundException) {
+                toast(R.string.update_failed)
+            }
+            return
+        }
+        toast(if (Updater.startDownload(this)) R.string.update_downloading else R.string.update_running)
+    }
+
+    private fun onUpdateState(state: Updater.State) {
+        when (state) {
+            is Updater.State.Ready -> if (Updater.consume(state)) openInstaller(state.apk)
+            Updater.State.Failed -> if (Updater.consume(state)) toast(R.string.update_failed)
+            Updater.State.Idle, Updater.State.Downloading -> Unit
+        }
+    }
+
+    /** O instalador do Android mostra o que vai instalar e só segue com a confirmação da pessoa. */
+    private fun openInstaller(apk: File) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.updates", apk)
+            startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    // leitura só deste arquivo, e só para a tela que o abrir
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            )
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "nenhum instalador de apps", e)
+            toast(R.string.update_failed)
+        }
+    }
+
+    private fun toast(@StringRes message: Int) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
     private fun applyTheme(light: Boolean) {
         this.light = light
         prefs.edit { putBoolean(KEY_LIGHT, light) }
@@ -337,7 +394,7 @@ class MainActivity : ComponentActivity() {
         try {
             CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, uri)
         } catch (e: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.no_browser, Toast.LENGTH_SHORT).show()
+            toast(R.string.no_browser)
         }
     }
 

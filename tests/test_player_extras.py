@@ -133,8 +133,8 @@ def test_download_applies_gain_and_survives_failure(tmp_path, monkeypatch):
 
 
 def test_analyze_missing_skips_files_with_gain(tmp_path, monkeypatch):
-    a = mp3(tmp_path / "a.mp3", "a", "x")
-    b = mp3(tmp_path / "b.mp3", "b", "x")
+    a = mp3(tmp_path / "TrackPort" / library.ALL_SONGS / "a.mp3", "a", "x")
+    b = mp3(tmp_path / "TrackPort" / library.ALL_SONGS / "b.mp3", "b", "x")
     loudness.write_gain(b, -1.0, 0.1)
     measured, progress = [], []
     monkeypatch.setattr(loudness, "measure", lambda p: measured.append(p.name) or (-2.0, 0.3))

@@ -14,6 +14,7 @@ from test_library import symlink_or_skip
 from test_list_jobs import LINK, WAIT, name_of
 from test_list_review import ReviewLab, unreadable
 from trackport import cli, downloader, library, listjob, swap
+from trackport.errors import CodedError
 from trackport.models import Collection
 
 
@@ -462,3 +463,137 @@ def test_the_command_line_never_replaces_links(monkeypatch, tmp_path, capsys, re
         assert run_cli(patch, tmp_path, out, "Lista", "Outra") == 0
         assert still_a_link(folder / "Lista.m3u8", target, real, b"de fora")
     assert len(list(folder.glob("*.mp3"))) == 2 and (out / "Outra" / "Outra.m3u8").is_file()
+
+
+# ───────────── a foto da playlist ─────────────
+
+
+@pytest.mark.parametrize("name", ["Lista.m3u8", library.META])
+def test_a_photo_with_something_unreadable_is_no_photo(lab, monkeypatch, name):
+    lab.run([1])
+    assert library.playlist_snapshot(lab.folder) == library.playlist_snapshot(lab.folder) is not None
+    with monkeypatch.context() as patch:
+        unreadable(patch, lab.folder / name)
+        assert library.playlist_snapshot(lab.folder) is None
+    (lab.folder / name).unlink()
+    (lab.folder / name).mkdir()  # nem arquivo nem link: também não dá para ler
+    assert library.playlist_snapshot(lab.folder) is None
+
+
+def test_a_folder_that_cannot_be_listed_is_no_photo(lab, monkeypatch):
+    lab.run([1])
+    real = os.scandir
+
+    def scandir(path):
+        if Path(path) == lab.folder:
+            raise PermissionError(13, "sem permissão")
+        return real(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "scandir", scandir)
+        assert library.playlist_snapshot(lab.folder) is None
+    assert library.playlist_snapshot(lab.root / "não existe") is None
+
+
+@pytest.mark.parametrize("real", [True, False])
+@pytest.mark.parametrize("name", ["Lista.m3u8", library.META])
+def test_the_photo_tells_a_link_from_nothing_and_from_another_link(lab, monkeypatch, tmp_path, name, real):
+    lab.run([1])
+    path = lab.folder / name
+    photos = [library.playlist_snapshot(lab.folder)]
+    path.unlink()
+    photos.append(library.playlist_snapshot(lab.folder))
+    for target in (tmp_path / "a.txt", tmp_path / "b.txt"):
+        target.write_bytes(b"igual")
+        with monkeypatch.context() as patch:
+            as_link(patch, path, target, real)
+            photos.append(library.playlist_snapshot(lab.folder))
+            assert library.playlist_snapshot(lab.folder) == photos[-1]
+    path.unlink()
+    path.write_bytes(b"igual")  # um arquivo comum com o conteúdo do alvo
+    photos.append(library.playlist_snapshot(lab.folder))
+    assert None not in photos and len(set(photos)) == 5
+
+
+def finished_with_missing(lab):
+    """Um job de lista terminado em que a música 3 saiu da lista."""
+    lab.run([1, 2, 3], update=True)
+    job = lab.start([1, 2], update=True)
+    assert lab.manager.wait(job.id, WAIT)
+    assert lab.manager.snapshot(job.id)["missing"] == [name_of(3)]
+    return job
+
+
+def refused(lab, job) -> None:
+    """A remoção é recusada com `list_changed`, sem mudar nada."""
+    before = {p.name: p.lstat().st_mtime_ns for p in lab.folder.iterdir()}
+    with pytest.raises(CodedError) as e:
+        lab.manager.remove_missing(job.id)
+    assert e.value.code == "list_changed" and e.value.status == 409
+    assert {p.name: p.lstat().st_mtime_ns for p in lab.folder.iterdir()} == before
+    assert lab.manager.snapshot(job.id)["missing"] == [name_of(3)]
+
+
+@pytest.mark.parametrize("name", ["Lista.m3u8", library.META])
+def test_what_could_not_be_read_twice_is_never_unchanged(lab, monkeypatch, name):
+    """Sem conseguir ler no fim do job nem no clique, não dá para dizer que nada mudou."""
+    path = lab.folder / name
+    with monkeypatch.context() as patch:
+        real = library.write_meta
+        last = {"n": 0}
+
+        def write_meta(*args, **kw):
+            real(*args, **kw)
+            last["n"] += 1
+            if last["n"] == 2:  # depois da escrita final do segundo job e antes da foto
+                unreadable(patch, path)
+
+        patch.setattr(library, "write_meta", write_meta)
+        job = finished_with_missing(lab)
+        path.write_bytes(path.name.encode("utf-8"))  # mudou sem ninguém conseguir ver
+        refused(lab, job)
+    refused(lab, job)  # já dá para ler, mas não há foto do fim do job para comparar
+    again = lab.start([1, 2], update=True)
+    assert lab.manager.wait(again.id, WAIT)
+    assert lab.manager.remove_missing(again.id) == 1
+    assert lab.files() == [name_of(1), name_of(2)]
+
+
+@pytest.mark.parametrize("real", [True, False])
+def test_a_link_that_went_away_is_a_change(lab, monkeypatch, tmp_path, real):
+    target = tmp_path / "fora.txt"
+    target.write_bytes(b"de fora")
+    lab.run([1, 2, 3])
+    m3u = lab.folder / "Lista.m3u8"
+    with monkeypatch.context() as patch:
+        as_link(patch, m3u, target, real)
+        job = finished_with_missing(lab)
+    m3u.unlink()
+    refused(lab, job)
+
+
+def test_a_playlist_that_stops_being_readable_during_the_removal_is_refused(lab, monkeypatch):
+    job = finished_with_missing(lab)
+
+    def broken(folder):
+        raise PermissionError(13, "em uso")
+
+    for name in ("load_meta", "playlist_files"):
+        with monkeypatch.context() as patch:
+            patch.setattr(library, name, broken)
+            refused(lab, job)
+    assert lab.manager.remove_missing(job.id) == 1
+
+
+def test_a_removal_that_cannot_save_the_order_still_answers(lab, monkeypatch):
+    job = finished_with_missing(lab)
+
+    def broken(*args, **kw):
+        raise UnicodeEncodeError("utf-8", chr(0xDCE9), 0, 1, "nome que não dá para gravar")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(library, "write_playlist", broken)
+        patch.setattr(library, "write_meta", broken)
+        assert lab.manager.remove_missing(job.id) == 1
+    snap = lab.manager.snapshot(job.id)
+    assert snap["removed"] == 1 and snap["missing"] == [] and lab.files() == [name_of(1), name_of(2)]

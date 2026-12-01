@@ -68,7 +68,7 @@ def write_result(
     *,
     name: str,
     complete: bool,
-) -> tuple[list[str], tuple]:
+) -> tuple[list[str], tuple | None]:
     """Grava a ordem (.m3u8) e os metadados, e devolve (as músicas que estão na playlist e não na
     lista, a foto da playlist). `names`: as músicas da lista que estão na pasta, na ordem da lista;
     `planned`: os nomes de todas, inclusive das que ainda não têm arquivo; `meta`: a leitura dos
@@ -96,7 +96,7 @@ def write_result(
 
 def remove_names(outdir: Path, root: Path, names: list[str]) -> int:
     """Tira da playlist só estes nomes (a música continua em "Todas as músicas"), e acerta o .m3u8 e
-    os metadados. Devolve quantas saíram."""
+    os metadados. Devolve quantas saíram. Depois da primeira retirada, nada mais levanta erro."""
     read = library.load_meta(outdir)
     meta = read.data
     saved = meta.get("order", [])
@@ -105,13 +105,13 @@ def remove_names(outdir: Path, root: Path, names: list[str]) -> int:
     gone = {naming.name_key(n) for n in names if not (outdir / f"{n}.mp3").exists()}
     order = [n for n in current if naming.name_key(n) not in gone]
     m3u = outdir / f"{outdir.name}.m3u8"
-    with contextlib.suppress(OSError):
+    with contextlib.suppress(OSError, UnicodeError):  # UnicodeError: um nome que não dá para gravar
         if order:
             library.write_playlist(outdir, order)
         elif not m3u.is_symlink():  # um link fica como está
             m3u.unlink()
     if meta:
-        with contextlib.suppress(OSError):
+        with contextlib.suppress(OSError, UnicodeError):
             library.write_meta(
                 outdir,
                 source=meta.get("source", ""),

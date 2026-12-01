@@ -499,12 +499,16 @@ class JobManager:
 
     def remove_missing(self, job_id: str) -> int | None:
         """Tira da playlist só as músicas de `missing` (continuam em "Todas as músicas"). Devolve quantas
-        saíram, ou None se o job não for de lista terminado e não cancelado. CodedError `list_changed`
-        se a playlist mudou desde o fim do job (outro job, ou a pessoa): a conferência compara uma foto
-        do conteúdo, e conferir e tirar acontecem juntos, com a trava da playlist."""
+        saíram, ou None se o job não for de lista terminado e não cancelado. CodedError `list_changed`,
+        sem mudar nada, se a playlist mudou desde o fim do job (outro job, ou a pessoa) ou se não dá para
+        saber, porque algo não pôde ser lido antes ou agora: nos dois casos, atualizar de novo resolve. A
+        conferência compara uma foto do conteúdo, e conferir e tirar acontecem juntos, com a trava da
+        playlist."""
         with self._lock:
             job = self._jobs.get(job_id)
-            if not job or job.kind != "list" or job.status != DONE or job.snapshot is None:
+            if not job or job.kind != "list" or job.status != DONE:
+                return None
+            if job.snapshot is None and not job.missing:  # o fim do job não chegou a conferir a playlist
                 return None
             outdir, root = Path(job.outdir), Path(job.root)
         with library.playlist_lock(outdir):
@@ -514,9 +518,13 @@ class JobManager:
                 names, expected = list(job.missing), job.snapshot
             if not names:
                 return 0
-            if library.playlist_snapshot(outdir) != expected:
+            current = library.playlist_snapshot(outdir)
+            if current is None or current != expected:
                 raise CodedError(LIST_CHANGED, status=409)
-            removed = listjob.remove_names(outdir, root, names)
+            try:
+                removed = listjob.remove_names(outdir, root, names)
+            except OSError:  # deixou de dar para ler depois da foto: nada saiu
+                raise CodedError(LIST_CHANGED, status=409) from None
             snapshot = library.playlist_snapshot(outdir)
             with self._lock:
                 job.missing, job.snapshot = [], snapshot

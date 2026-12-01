@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -351,8 +352,9 @@ def m3u_as_link(lab, monkeypatch, outside: Path | None = None) -> Path:
         m3u.unlink()
         symlink_or_skip(m3u, outside)
     else:
-        real = Path.is_symlink
+        real, readlink = Path.is_symlink, os.readlink
         monkeypatch.setattr(Path, "is_symlink", lambda p: p == m3u or real(p))
+        monkeypatch.setattr(os, "readlink", lambda p: "fora.txt" if Path(p) == m3u else readlink(p))
     return m3u
 
 

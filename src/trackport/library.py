@@ -419,20 +419,27 @@ def playlist_files(folder: Path) -> tuple[list[str], list[str]]:
     return ordered, others
 
 
-def _digest(path: Path) -> str | None:
-    if path.is_symlink() or not path.is_file():
-        return None
+def _content(path: Path) -> tuple[str, ...]:
+    """O que há em `path`, sem seguir links: nada, um link (e para onde aponta) ou um arquivo (e o resumo do
+    conteúdo dele). OSError se não deu para saber."""
+    if path.is_symlink():
+        return "link", os.readlink(path)
     try:
-        return hashlib.sha1(path.read_bytes()).hexdigest()
+        return "file", hashlib.sha1(path.read_bytes()).hexdigest()
+    except FileNotFoundError:
+        return ("nothing",)
+
+
+def playlist_snapshot(folder: Path) -> tuple | None:
+    """Uma foto do conteúdo da playlist: os nomes dos MP3 e o conteúdo da lista .m3u8 e dos metadados.
+    Igual só se nada mudou (nem a ordem, nem de onde a playlist veio, nem as falhas). None se alguma parte
+    não pôde ser lida: uma foto assim não prova nada e nunca vale como igual a outra."""
+    try:
+        with os.scandir(folder):  # o glob trata como vazia uma pasta que não dá para listar
+            names = tuple(sorted(naming.name_key(p.name) for p in _mp3s(folder)))
+        return names, _content(folder / f"{folder.name}.m3u8"), _content(folder / META)
     except OSError:
         return None
-
-
-def playlist_snapshot(folder: Path) -> tuple:
-    """Uma foto do conteúdo da playlist: os nomes dos MP3 e o conteúdo da lista .m3u8 e dos metadados.
-    Igual só se nada mudou (nem a ordem, nem de onde a playlist veio, nem as falhas)."""
-    names = tuple(sorted(naming.name_key(p.name) for p in _mp3s(folder))) if folder.is_dir() else ()
-    return names, _digest(folder / f"{folder.name}.m3u8"), _digest(folder / META)
 
 
 def compare(
@@ -506,10 +513,10 @@ def remove_from_playlist(folder: Path, root: Path, names: list[str]) -> int:
             if Path(name).name != name:  # nunca um caminho
                 continue
             path = folder / f"{name}.mp3"
-            if path.is_symlink() or not path.is_file():
-                continue
             keep = lib / path.name
             try:
+                if path.is_symlink() or not path.is_file():
+                    continue
                 if os.path.lexists(keep):
                     if keep.is_symlink() or not keep.is_file() or not _same_audio(path, keep):
                         continue

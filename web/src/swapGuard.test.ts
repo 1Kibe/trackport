@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BLOCKED_MESSAGE, audioSrc, decksToRelease, isBlocked, songIdOfUrl } from "./swapGuard";
+import { BLOCKED_MESSAGE, audioSrc, decksToRelease, isBlocked, releasePlan, songIdOfUrl } from "./swapGuard";
 
 describe("trava do player durante a troca", () => {
   it("lê o id da música no endereço do áudio, com ou sem versão e com endereço completo", () => {
@@ -34,5 +34,26 @@ describe("trava do player durante a troca", () => {
     expect(isBlocked(blocked, "bbb")).toBe(false);
     expect(isBlocked(blocked, undefined)).toBe(false);
     expect(BLOCKED_MESSAGE).toMatch(/sendo trocada/);
+  });
+});
+
+describe("soltar a música durante a transição", () => {
+  const url = (id: string) => audioSrc(id, 1, 0);
+  const decks = [{ url: url("a") }, { url: url("b") }];
+
+  it("a que termina é solta e a outra, que já é a atual, continua tocando", () => {
+    expect(releasePlan(decks, 1, true, "a")).toEqual({ release: [0], current: false, pauseAll: false, finishFade: true, dropNext: true });
+  });
+
+  it("a atual é solta e as duas param", () => {
+    expect(releasePlan(decks, 1, true, "b")).toEqual({ release: [1], current: true, pauseAll: true, finishFade: false, dropNext: false });
+  });
+
+  it("sem transição, só a pré-carregada é descartada e a atual continua", () => {
+    expect(releasePlan(decks, 0, false, "b")).toEqual({ release: [1], current: false, pauseAll: false, finishFade: false, dropNext: true });
+  });
+
+  it("outra música: nada muda", () => {
+    expect(releasePlan(decks, 0, true, "c")).toEqual({ release: [], current: false, pauseAll: false, finishFade: false, dropNext: false });
   });
 });

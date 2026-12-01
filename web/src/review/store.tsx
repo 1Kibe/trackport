@@ -38,7 +38,10 @@ export function useReviewData(): ReviewData {
     };
   }, []);
 
-  const setList = useCallback((next: ReviewItem[]) => setItems((prev) => mergeReviewList(prev, next)), []);
+  const setList = useCallback((next: ReviewItem[]) => {
+    setItems((prev) => mergeReviewList(prev, next));
+    setLoaded(true); // a lista também chega pelo SSE, mesmo que a primeira leitura falhe
+  }, []);
   const progress = useCallback((p: ReviewProgress) => setItems((prev) => applyProgress(prev, p)), []);
   const reload = useCallback(async () => {
     try {

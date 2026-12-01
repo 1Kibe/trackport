@@ -45,6 +45,23 @@ export function decksToRelease(decks: { url: string }[], songId: string): number
   return out;
 }
 
+/**
+ * O que fazer com os dois decks ao soltar `songId`. Se ela só estava terminando numa transição, a outra
+ * (que já é a atual) continua tocando e a transição acaba na hora; se ela é a atual, tudo para.
+ */
+export function releasePlan(decks: { url: string }[], cur: number, fading: boolean, songId: string) {
+  const release = decksToRelease(decks, songId);
+  const current = release.includes(cur);
+  const any = release.length > 0;
+  return {
+    release,
+    current,
+    pauseAll: fading && current,
+    finishFade: fading && any && !current,
+    dropNext: release.some((i) => i !== cur),
+  };
+}
+
 export function isBlocked(blocked: ReadonlySet<string>, id: string | undefined | null): boolean {
   return !!id && blocked.has(id);
 }

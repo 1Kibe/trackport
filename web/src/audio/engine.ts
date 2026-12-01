@@ -9,7 +9,7 @@
 // no iPad o Web Audio fica desligado: o Safari suspende o áudio processado com a tela bloqueada e a
 // música pararia. Lá o áudio vai direto, sem equalizador, crossfade nem volume igualado.
 
-import { decksToRelease } from "../swapGuard";
+import { releasePlan } from "../swapGuard";
 
 export interface Eq {
   bass: number; // dB, -12..12
@@ -319,20 +319,24 @@ export class AudioEngine {
    * estava, para voltar a ela depois sem começar do zero.
    */
   release(songId: string): { current: boolean; time: number } {
-    const at = decksToRelease(this.decks.map((d) => ({ url: d.url })), songId);
-    const result = { current: at.includes(this.cur), time: this.current.el.currentTime || 0 };
-    for (const i of at) {
+    const plan = releasePlan(
+      this.decks.map((d) => ({ url: d.url })),
+      this.cur,
+      this.fading,
+      songId,
+    );
+    const result = { current: plan.current, time: this.current.el.currentTime || 0 };
+    for (const i of plan.release) {
       const d = this.decks[i];
       d.el.pause();
       d.el.removeAttribute("src");
       d.el.load(); // cancela o que o navegador ainda estava baixando
       d.url = "";
     }
-    if (at.length) {
-      if (this.fading) this.decks.forEach((d) => d.el.pause());
-      this.fading = false;
-      this.nextReady = false;
-    }
+    if (plan.pauseAll) this.decks.forEach((d) => d.el.pause());
+    if (plan.finishFade) this.applyDeckGain(this.current, 1); // a outra música segue no volume normal
+    if (plan.release.length) this.fading = false;
+    if (plan.dropNext) this.nextReady = false;
     return result;
   }
 

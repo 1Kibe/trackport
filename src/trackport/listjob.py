@@ -13,7 +13,6 @@ from pathlib import Path
 
 from trackport import library, naming
 from trackport.models import Collection
-from trackport.sources import LIST_SOURCE
 
 
 def merge_order(old: list[str], new: list[str]) -> list[str]:
@@ -66,7 +65,9 @@ def write_result(
     planned: list[str],
     meta: library.SavedMeta,
     *,
+    source: str,
     name: str,
+    truncated: bool,
     complete: bool,
 ) -> tuple[list[str], tuple | None]:
     """Grava a ordem (.m3u8) e os metadados, e devolve (as músicas que estão na playlist e não na
@@ -82,11 +83,11 @@ def write_result(
     with contextlib.suppress(OSError):
         library.write_meta(
             outdir,
-            source=LIST_SOURCE,
+            source=source,
             name=name,
             files=files,
             failed=failed,
-            truncated=False,
+            truncated=truncated,
             order=planned_order(saved, current, planned),
             current=meta,
         )

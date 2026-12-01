@@ -110,6 +110,7 @@ class Job:
     # biblioteca do início do job e a foto da playlist ao fim dele (para conferir antes de tirar músicas)
     ids: list[str] = field(default_factory=list, repr=False)
     root: str = field(default="", repr=False)
+    existed: bool = field(default=False, repr=False)  # a playlist já existia quando a lista foi colada
     snapshot: tuple | None = field(default=None, repr=False)
     # bytes de cada arquivo pronto (índice da faixa -> tamanho), lidos uma vez quando ele fica pronto e de
     # novo depois de uma escolha ou troca de áudio: o resumo sai a cada evento e não pode olhar o disco
@@ -471,7 +472,7 @@ class JobManager:
             real = found is not None and found.is_dir() and not found.is_symlink()
             if (found is not None and not (update and real)) or (busy and not update):
                 raise CodedError(PLAYLIST_EXISTS, status=409)
-            job.outdir = str(folder)
+            job.outdir, job.existed = str(folder), found is not None
             self._jobs[job.id] = job
             self._controls[job.id] = ctrl
         self._start(job, ctrl, self._run_list)
@@ -761,8 +762,23 @@ class JobManager:
                 and naming.name_key(n) not in known
                 and not os.path.lexists(outdir / f"{n}.mp3")
             ]
+        source, name, truncated = LIST_SOURCE, job.name, False
+        if job.status == CANCELLED and (job.existed or meta.data):
+            # só uma atualização que terminou muda de onde a playlist veio; uma nova já nasce da lista
+            source, name = meta.data.get("source", ""), meta.data.get("name", "")
+            truncated = bool(meta.data.get("truncated"))
         missing, snapshot = listjob.write_result(
-            outdir, root, col, names, failed, planned, meta, name=job.name, complete=complete
+            outdir,
+            root,
+            col,
+            names,
+            failed,
+            planned,
+            meta,
+            source=source,
+            name=name,
+            truncated=truncated,
+            complete=complete,
         )
         with self._lock:
             job.missing, job.snapshot = missing, snapshot

@@ -582,3 +582,80 @@ def test_a_blocked_reading_never_becomes_a_removal_and_can_be_tried_again(lab):
     assert lab.manager.wait(again.id, WAIT)
     snap = lab.manager.snapshot(again.id)
     assert snap["unread"] == [] and snap["missing"] == [name_of(3)] and len(lab.files()) == 33
+
+
+# ───────────── cancelar uma atualização não troca a origem da playlist ─────────────
+
+
+def cancelled(lab, numbers, held: int, name: str = "Lista") -> dict:
+    """Começa a lista e cancela quando ela vai baixar a música `held` (as de antes já chegaram)."""
+    started = threading.Event()
+
+    def hold(t, cancel):
+        if t.spotify_id == sid(held):
+            started.set()
+            until(lambda: cancel())
+            raise downloader.Cancelled
+
+    lab.hold = hold
+    job = lab.start(numbers, name=name, update=True)
+    assert started.wait(WAIT)
+    for n in numbers[: list(numbers).index(held)]:
+        assert until(lambda n=n: name_of(n) in lab.all_songs())
+    assert lab.manager.cancel(job.id)
+    assert lab.manager.wait(job.id, WAIT), "o job não terminou"
+    lab.hold = None
+    snap = lab.manager.snapshot(job.id)
+    assert snap["status"] == "cancelled" and snap["missing"] == []
+    return snap
+
+
+def from_link(lab, **changes) -> dict:
+    """Uma playlist que veio de um link, com um nome e um corte que a lista colada não tem."""
+    lab.link_tracks = [track_of(sid(1)), track_of(sid(2))]
+    job = lab.manager.create(LINK)
+    assert lab.manager.wait(job.id, WAIT)
+    meta = {**lab.meta(), "name": "Nome no serviço", "truncated": True, **changes}
+    (lab.folder / library.META).write_text(json.dumps(meta), encoding="utf-8")
+    return meta
+
+
+def origin_of(lab, folder=None) -> tuple:
+    meta = library.read_meta(folder or lab.folder)
+    return meta["source"], meta["name"], meta["truncated"]
+
+
+@pytest.mark.parametrize("numbers", [(9, 1), (8, 1, 9)], ids=["nada baixado", "uma já baixada"])
+def test_cancelling_an_update_keeps_where_the_playlist_came_from(lab, numbers):
+    lab.not_found = {sid(2)}
+    from_link(lab)
+    cancelled(lab, numbers, 9)
+    assert origin_of(lab) == (LINK, "Nome no serviço", True)
+    arrived = [name_of(n) for n in numbers if n != 9]
+    assert lab.m3u() == arrived == lab.meta()["files"] and lab.files() == sorted(arrived)
+    assert lab.meta()["order"][:1] == [name_of(numbers[0])] and name_of(9) in lab.meta()["order"]
+    assert [f["file"] for f in lab.meta()["failed"]] == [name_of(2)]  # as falhas de antes continuam
+    lab.run([1, 9], update=True)  # terminando normalmente, passa a ser da lista colada
+    assert origin_of(lab) == ("lista:spotify", "Lista", False)
+
+
+def test_cancelling_a_new_playlist_saves_it_as_a_pasted_list(lab):
+    cancelled(lab, (1, 9), 9, name="Nova")
+    assert origin_of(lab, lab.root / "Nova") == ("lista:spotify", "Nova", False)
+
+
+def test_cancelling_an_update_of_a_folder_without_data_does_not_invent_an_origin(lab):
+    lab.folder.mkdir()
+    (lab.folder / "Minha.mp3").write_bytes(b"x")
+    cancelled(lab, (1, 9), 9)
+    assert origin_of(lab) == ("", "", False)
+    assert sorted(lab.m3u()) == [name_of(1), "Minha"]
+
+
+def test_cancelling_keeps_what_is_still_good_in_damaged_data(lab):
+    from_link(lab, failed="texto")
+    raw = (lab.folder / library.META).read_bytes()
+    cancelled(lab, (1, 9), 9)
+    assert origin_of(lab) == (LINK, "Nome no serviço", True)
+    [copy] = lab.folder.glob(f"{library.DAMAGED}*.json")
+    assert copy.read_bytes() == raw

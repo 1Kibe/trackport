@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from spotify_fakes import Clock, Ctl, FakeSpotify, make_reader
 from trackport.models import Track
 from trackport.sources.spotify_cache import FILE_NAME, MAX_ENTRIES, MAX_FILE_BYTES, TrackCache
 
@@ -193,3 +194,83 @@ def test_symlink_is_never_followed(tmp_path):
     cache.put(sid(1), track(1))
     cache.flush()
     assert target.read_text() == "{}"
+
+
+# ───────────── valores que não cabem em UTF-8, JSON fundo demais e versão desconhecida ─────────────
+
+SURROGATE_TITLE = "Música \ud83d solta"  # um surrogate sem par não vira UTF-8
+
+
+def read_list(cache: TrackCache, *numbers: int):
+    clock = Clock()
+    fake = FakeSpotify(clock)
+    fake.tracks = {sid(1): Track(SURROGATE_TITLE, ["Artista"], duration=10, spotify_id=sid(1))}
+    return make_reader(cache, fake, clock).read([sid(n) for n in numbers], Ctl())
+
+
+def test_lone_surrogate_in_a_title_never_breaks_a_list_nor_the_next_one(tmp_path):
+    cache = TrackCache(cache_file(tmp_path), flush_every=1)
+    for _ in range(2):  # a primeira e a segunda lista do mesmo processo
+        result = read_list(cache, 1, 2)
+        assert not result.unread and not result.cancelled
+        assert result.tracks[sid(1)].title == SURROGATE_TITLE  # a música chega à lista, mesmo fora do cache
+        assert sid(2) in result.tracks
+    assert cache.get(sid(1)) is None
+    data = json.loads(cache_file(tmp_path).read_text("utf-8"))
+    assert list(data["tracks"]) == [sid(2)]
+
+
+def test_surrogate_title_is_refused_by_the_cache(tmp_path):
+    cache = TrackCache(cache_file(tmp_path))
+    cache.put(sid(1), Track(SURROGATE_TITLE, ["A"], duration=1, spotify_id=sid(1)))
+    cache.put(sid(2), Track("Título", ["A\udc80"], duration=1, spotify_id=sid(2)))
+    assert len(cache) == 0
+
+
+def test_save_survives_a_value_that_cannot_be_encoded(tmp_path, monkeypatch):
+    cache = TrackCache(cache_file(tmp_path))
+    cache.put(sid(1), track(1))
+
+    def boom(*a, **k):
+        raise ValueError("não serializa")
+
+    monkeypatch.setattr(json, "dump", boom)
+    cache.flush()  # a última proteção: não levanta, e o arquivo (nem um temporário) fica
+    assert not list(tmp_path.iterdir())
+
+
+def test_file_already_holding_a_surrogate_is_replaced_and_the_reading_finishes(tmp_path):
+    one, three = sid(1), sid(3)
+    # o escape \ud83d (texto ASCII) dentro do JSON vira um surrogate solto ao ler
+    raw = (
+        r'{"version": 1, "tracks": {"%s": {"t": "x\ud83d", "a": ["y"], "d": 1}, '
+        r'"%s": {"t": "Bom", "a": ["y"], "d": 1}}}'
+    )
+    cache_file(tmp_path).write_bytes((raw % (one, three)).encode("ascii"))
+    cache = TrackCache(cache_file(tmp_path), flush_every=1)
+    result = read_list(cache, 1, 2, 3)
+    assert not result.unread and set(result.tracks) == {sid(1), sid(2), sid(3)}
+    saved = cache_file(tmp_path).read_text("utf-8")
+    assert r"\ud83d" not in saved
+    data = json.loads(saved)  # o arquivo ruim foi trocado por um que se lê
+    assert set(data["tracks"]) == {sid(2), sid(3)}
+
+
+def test_deeply_nested_json_is_ignored_and_replaced(tmp_path):
+    cache_file(tmp_path).write_bytes(b"[" * 100_000)
+    cache = TrackCache(cache_file(tmp_path), flush_every=1)
+    result = read_list(cache, 2)
+    assert set(result.tracks) == {sid(2)}
+    assert list(json.loads(cache_file(tmp_path).read_text("utf-8"))["tracks"]) == [sid(2)]
+
+
+def test_file_of_an_unknown_version_is_ignored_and_replaced(tmp_path):
+    for version in (99, 0, "1", None):
+        data = {"version": version, "tracks": {sid(1): {"t": "x", "a": ["y"], "d": 1}}}
+        cache_file(tmp_path).write_text(json.dumps(data), "utf-8")
+        cache = TrackCache(cache_file(tmp_path))
+        assert cache.get(sid(1)) is None
+        cache.put(sid(2), track(2))
+        cache.flush()
+        saved = json.loads(cache_file(tmp_path).read_text("utf-8"))
+        assert saved["version"] == 1 and list(saved["tracks"]) == [sid(2)]

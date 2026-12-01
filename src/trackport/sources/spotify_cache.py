@@ -32,13 +32,22 @@ _ID = re.compile(r"[A-Za-z0-9]{22}")
 _disk = threading.Lock()  # ler, juntar e trocar o arquivo, por qualquer instância deste processo
 
 
+def _encodable(s: str) -> bool:
+    """False para texto que não vira UTF-8 (um surrogate solto): não dá para gravar."""
+    try:
+        s.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def _entry(t: str, a: object, d: object) -> tuple[str, list[str], int] | None:
-    """Os três valores já conferidos, ou None se algum tiver o tipo ou o tamanho errado."""
-    if not isinstance(t, str) or not 0 < len(t) <= _MAX_TITLE:
+    """Os três valores já conferidos, ou None se algum tiver o tipo, o tamanho ou os caracteres errados."""
+    if not isinstance(t, str) or not 0 < len(t) <= _MAX_TITLE or not _encodable(t):
         return None
     if not isinstance(a, list) or len(a) > _MAX_ARTISTS:
         return None
-    if not all(isinstance(x, str) and 0 < len(x) <= _MAX_ARTIST for x in a):
+    if not all(isinstance(x, str) and 0 < len(x) <= _MAX_ARTIST and _encodable(x) for x in a):
         return None
     if isinstance(d, bool) or not isinstance(d, int) or not 0 <= d <= _MAX_DURATION:
         return None
@@ -51,9 +60,11 @@ def _read(path: Path) -> dict[str, tuple[str, list[str], int]]:
         if path.is_symlink() or path.stat().st_size > MAX_FILE_BYTES:
             return {}
         data = json.loads(path.read_bytes().decode("utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):  # RecursionError: JSON aninhado demais
         return {}
-    tracks = data.get("tracks") if isinstance(data, dict) else None
+    if not isinstance(data, dict) or data.get("version") != VERSION:  # versão desconhecida: não confia
+        return {}
+    tracks = data.get("tracks")
     if not isinstance(tracks, dict):
         return {}
     found = {}
@@ -130,7 +141,7 @@ class TrackCache:
                 tmp = None
                 self._items = merged
                 self._dirty = 0
-            except OSError:
+            except (OSError, ValueError):  # ValueError: texto que não vira UTF-8 (última proteção)
                 pass  # o cache é um extra: continua na memória e tenta de novo na próxima
             finally:
                 if tmp:

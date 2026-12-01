@@ -462,3 +462,78 @@ def test_read_track_returns_none_for_a_page_without_a_track(fake_get):
     from trackport.sources.spotify_reader import read_track
 
     assert read_track(one) is None
+
+
+# ───────────── época da pausa e ordem do progresso ─────────────
+
+
+def test_a_success_from_an_older_epoch_does_not_reset_the_doubling(cache, fake, clock):
+    """Recusa, sucesso de um pedido que saiu antes dela e nova recusa: a segunda pausa é de 2 s."""
+    fake.script[sid(1)] = [http_error(429), http_error(429), "ok"]
+    reader = make_reader(cache, fake, clock)
+    backoff = reader.limits.backoff
+
+    def on_call(s):
+        if s == sid(2):  # saiu antes da recusa e só volta depois dela
+            assert until(lambda: backoff.epoch >= 1)
+        elif fake.calls.count(sid(1)) == 1:  # a primeira recusa só vem com o pedido do sid(2) no ar
+            assert until(lambda: sid(2) in fake.calls)
+        elif fake.calls.count(sid(1)) == 2:  # a nova recusa só vem depois desse sucesso
+            assert until(lambda: cache.get(sid(2)) is not None)
+
+    fake.on_call = on_call
+    result = reader.read(ids(2), Ctl())
+    assert not result.unread
+    t = [when for call, when in zip(fake.calls, fake.times, strict=True) if call == sid(1)]
+    assert t[1] - t[0] == pytest.approx(1.0, abs=0.05)
+    assert t[2] - t[1] == pytest.approx(2.0, abs=0.05)
+
+
+class RacyBackoff(sr.Backoff):
+    """Segura a primeira leitura logo depois de ela saber que a pausa acabou, antes de pedir."""
+
+    def __init__(self, clock):
+        super().__init__(clock)
+        self.armed = True
+        self.reached = threading.Event()
+        self.go = threading.Event()
+
+    def _hold(self):
+        if self.armed:
+            self.armed = False
+            self.reached.set()
+            assert self.go.wait(WAIT)
+
+    def state(self):
+        value = super().state()
+        self._hold()
+        return value
+
+
+def test_a_refusal_between_the_end_of_the_pause_and_the_request_is_not_counted_again(cache, fake, clock):
+    fake.script[sid(1)] = [http_error(429), "ok"]
+    reader = make_reader(cache, fake, clock, workers=1)
+    backoff = reader.limits.backoff = RacyBackoff(clock.monotonic)
+    th, box = spawn(lambda: reader.read(ids(1), Ctl()))
+    assert backoff.reached.wait(WAIT)  # a leitura viu "sem pausa" e ainda não pediu
+    backoff.refused(backoff.epoch, None)  # a outra leitura leva uma recusa agora
+    assert backoff.epoch == 1
+    backoff.go.set()
+    finish(th)
+    assert box["result"].tracks and backoff.epoch == 1  # a recusa do pedido antigo não dobra de novo
+
+
+def test_progress_never_goes_backwards_even_when_threads_swap_places(cache, fake, clock):
+    seen: list[int] = []
+    entered = threading.Event()
+
+    def progress(done, total, waiting):
+        if done == 1 and not entered.is_set():  # a primeira leitura contou 1 e demora a avisar
+            entered.set()
+            until(lambda: 2 in seen, 0.5)  # a outra termina e tenta avisar 2: sem a trava, passa na frente
+        seen.append(done)
+
+    fake.on_call = lambda s: entered.wait(WAIT) if s == sid(2) else None
+    result = make_reader(cache, fake, clock).read(ids(2), Ctl(), progress)
+    assert len(result.tracks) == 2
+    assert seen[-1] == 2 and seen == sorted(seen)

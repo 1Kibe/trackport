@@ -56,6 +56,9 @@ def hostile() -> list[tuple[str, str]]:
         ("arrobas", "https://open.spotify.com" + "@" * MB),
         ("fragmento enorme", f"https://open.spotify.com/track/{ID}#" + "#?" * (MB // 2)),
         ("intl", "https://open.spotify.com/intl-" + "pt/intl-" * (MB // 8)),
+        ("endereços depois do ?", f"https://open.spotify.com/track/{ID}?" + "spotify:" * (MB // 8)),
+        ("endereços depois do #", f"https://open.spotify.com/track/{ID}#" + "://" * (MB // 3)),
+        ("muitos links grudados", (f"https://open.spotify.com/track/{ID}?si=1" * (MB // 60))),
     ]
 
 

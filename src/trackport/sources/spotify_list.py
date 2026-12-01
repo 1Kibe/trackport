@@ -18,7 +18,7 @@ MAX_TRACKS = 10_000  # músicas diferentes
 ID_LENGTH = 22
 
 _ID = r"[A-Za-z0-9]{22}"
-_TRACK = re.compile(rf"https://open\.spotify\.com/(?:intl-[a-z]{{2}}/)?track/({_ID})(?:[?#][\s\S]*)?")
+_TRACK = re.compile(rf"https://open\.spotify\.com/(?:intl-[a-z]{{2}}/)?track/({_ID})([?#][\s\S]*)?")
 _URI = re.compile(rf"spotify:track:({_ID})")
 _ID_ONLY = re.compile(_ID)
 _LINES = re.compile(r"\r\n|\r|\n")
@@ -60,7 +60,11 @@ def _looks_like_address(token: str) -> bool:
 
 
 def _track_id(token: str) -> str | None:
-    m = _TRACK.fullmatch(token) or _URI.fullmatch(token)
+    m = _TRACK.fullmatch(token)
+    if m:
+        tail = (m.group(2) or "").lower()  # depois de ? ou #: outro endereço colado, o token todo é inválido
+        return None if "://" in tail or "spotify:" in tail else m.group(1)
+    m = _URI.fullmatch(token)
     return m.group(1) if m else None
 
 

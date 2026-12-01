@@ -75,9 +75,10 @@ class Backoff:
         self._delay = INITIAL_DELAY
         self.epoch = 0  # sobe a cada recusa nova: quem já estava no ar quando ela veio não dobra de novo
 
-    def remaining(self) -> float:
+    def state(self) -> tuple[float, int]:
+        """O tempo que falta da pausa e a época, lidos juntos (com a mesma trava)."""
         with self._lock:
-            return max(0.0, self._until - self._clock())
+            return max(0.0, self._until - self._clock()), self.epoch
 
     def refused(self, epoch: int, retry_after: float | None) -> None:
         """Uma recusa de um pedido que saiu quando a época era `epoch`."""
@@ -90,9 +91,11 @@ class Backoff:
             elif retry_after:  # outra leitura já pausou, mas o Spotify pediu mais tempo
                 self._until = max(self._until, now + retry_after)
 
-    def succeeded(self) -> None:
+    def succeeded(self, epoch: int) -> None:
+        """Um sucesso só zera a espera se nenhuma recusa veio depois de o pedido sair."""
         with self._lock:
-            self._delay = INITIAL_DELAY
+            if epoch == self.epoch:
+                self._delay = INITIAL_DELAY
 
 
 class Turn:
@@ -237,10 +240,13 @@ class ListReader:
         def notify(waiting: bool) -> None:
             if on_progress is None:
                 return
-            with state.lock:
-                done = len(result.tracks) + len(state.failed)
-            with contextlib.suppress(Exception):  # um avisador com problema não derruba a leitura
-                on_progress(done, total, waiting)
+            # contar e avisar sob a mesma trava: o progresso nunca anda para trás. Ordem das travas:
+            # a do progresso, depois a de quem avisa (o JobManager); ninguém chama o leitor com a dele presa
+            with state.progress_lock:
+                with state.lock:
+                    done = len(result.tracks) + len(state.failed)
+                with contextlib.suppress(Exception):  # um avisador com problema não derruba a leitura
+                    on_progress(done, total, waiting)
 
         return notify
 
@@ -284,9 +290,9 @@ class ListReader:
     def _read_one(self, sid: str, ctrl) -> tuple[str, Track | None]:
         backoff = self.limits.backoff
         for _ in range(self._max_attempts):
-            if not self._wait_backoff(ctrl):
+            epoch = self._wait_backoff(ctrl)
+            if epoch is None:
                 return _STOP, None
-            epoch = backoff.epoch
             try:
                 track = self._fetch(sid)
             except requests.HTTPError as e:
@@ -303,19 +309,20 @@ class ListReader:
             else:
                 if track is None:
                     return _UNREAD, None
-                backoff.succeeded()
+                backoff.succeeded(epoch)
                 return _OK, track
             backoff.refused(epoch, retry_after)
         return _GAVE_UP, None
 
-    def _wait_backoff(self, ctrl) -> bool:
-        """Espera a pausa compartilhada acabar. False se pausar ou cancelar antes."""
+    def _wait_backoff(self, ctrl) -> int | None:
+        """Espera a pausa compartilhada acabar e devolve a época em que ela acabou (o pedido sai com
+        ela). None se pausar ou cancelar antes."""
         while True:
             if ctrl.interrupted():
-                return False
-            remaining = self.limits.backoff.remaining()
+                return None
+            remaining, epoch = self.limits.backoff.state()
             if remaining <= 0:
-                return True
+                return epoch
             self._sleep(min(remaining, self.limits.poll))
 
 
@@ -324,6 +331,7 @@ class _Round:
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
+        self.progress_lock = threading.Lock()  # contar e avisar em ordem; sempre antes de `lock`
         self.failed: set[str] = set()  # não lidas de vez (para a contagem do progresso)
         self.give_ups = 0
         self.stalled = False

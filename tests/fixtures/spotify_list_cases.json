@@ -2,7 +2,7 @@
  "_regras": [
   "Texto: remove um BOM (U+FEFF) do comeco; linhas separadas por CRLF, CR ou LF.",
   "Cada linha: pedacos separados por espacos, tabs, espaco sem quebra (U+00A0) ou ideografico (U+3000).",
-  "Pedaco valido: https://open.spotify.com/[intl-xx/]track/<22 letras ASCII ou numeros>[?...|#...] (tudo minusculo, exceto o id) ou spotify:track:<22>.",
+  "Pedaco valido: https://open.spotify.com/[intl-xx/]track/<22 letras ASCII ou numeros>[?...|#...] (tudo minusculo, exceto o id) ou spotify:track:<22>. Depois do ? ou do # nao pode haver outro endereco (:// ou spotify:, sem diferenciar maiusculas): a linha inteira e invalida.",
   "Pedaco que parece endereco e nao e valido (contem ://, comeca com spotify: ou mailto:, ou contem open.spotify.com): a linha inteira e invalida.",
   "Linha sem musica valida tambem e invalida. Texto comum ao lado de uma musica valida e ignorado. Linha em branco nao conta.",
   "ids: em ordem, sem repetir (o id diferencia maiusculas). duplicates: ocorrencias a mais. invalid: o texto da linha sem as pontas em branco."
@@ -421,6 +421,62 @@
    "invalid": [
     "\u200bhttps://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu",
     "https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf\u200b"
+   ]
+  },
+  {
+   "name": "link grudado no seguinte depois do ?si=",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?si=1https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf?si=2",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?si=1https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf?si=2"
+   ]
+  },
+  {
+   "name": "link grudado no seguinte por virgula",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?si=1,https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf?si=2",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?si=1,https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf?si=2"
+   ]
+  },
+  {
+   "name": "outro endereco no parametro",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?x=https://evil.test/a",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?x=https://evil.test/a"
+   ]
+  },
+  {
+   "name": "uri no fragmento",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu#spotify:track:2zYxWvUtSrQpOnMlKjIhGf",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu#spotify:track:2zYxWvUtSrQpOnMlKjIhGf"
+   ]
+  },
+  {
+   "name": "endereco estranho em maiusculas depois do ? e do #",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?x=HTTPS://evil.test/a https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf?u=SPOTIFY:track:1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?x=HTTPS://evil.test/a https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf?u=SPOTIFY:track:1aBcDeFgHiJkLmNoPqRsTu"
+   ]
+  },
+  {
+   "name": "linha com endereco no parametro nao afeta as outras",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?x=https://evil.test/a\nhttps://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf?si=ok",
+   "ids": [
+    "2zYxWvUtSrQpOnMlKjIhGf"
+   ],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?x=https://evil.test/a"
    ]
   }
  ]

@@ -38,13 +38,6 @@ def test_each_source_fills_service_and_id():
     t = col.tracks[0]
     assert (t.source, t.source_id, t.spotify_id) == ("spotify", SPID, SPID)
 
-    api = spotify._api_track({"id": SPID, "name": "T", "artists": [{"name": "A"}]})
-    assert (api.source, api.source_id) == (
-        "spotify",
-        SPID,
-    ) and api.spotify_id == ""  # identidade igual a antes
-    assert spotify._api_track({"name": "local", "artists": []}).source == ""  # faixa local: sem id
-
     dz = deezer._track({"id": 3135556, "title": "T", "artist": {"name": "A"}})
     assert (dz.source, dz.source_id) == ("deezer", "3135556") and dz.isrc == ""
 

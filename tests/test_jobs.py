@@ -315,7 +315,7 @@ def test_manager_exposes_the_review_queue_with_its_own_download(tmp_path):
 def test_pending_is_keyed_by_the_real_folder_name(tmp_path):
     m = JobManager(
         tmp_path,
-        resolver=lambda link, api: Collection("Rock: 2024/1", [Track("Faixa 1", ["Art"], duration=100)]),
+        resolver=lambda link: Collection("Rock: 2024/1", [Track("Faixa 1", ["Art"], duration=100)]),
         download=choice_download(),
     )
     job = m.create("x")
@@ -433,7 +433,7 @@ def test_choice_finished_while_the_job_runs_keeps_its_planned_position_even_with
     ]
     m = JobManager(
         tmp_path,
-        resolver=lambda link, api: Collection("Lista", tracks),
+        resolver=lambda link: Collection("Lista", tracks),
         download=tagged_download(gate, "Ultima"),
         workers=3,
     )
@@ -469,7 +469,7 @@ def test_discarded_or_removed_songs_are_not_re_added_by_the_job(tmp_path, monkey
     ]
     m = JobManager(
         tmp_path,
-        resolver=lambda link, api: Collection("Lista", tracks),
+        resolver=lambda link: Collection("Lista", tracks),
         download=tagged_download(gate, "Ultima"),
         workers=3,
     )
@@ -569,7 +569,7 @@ def test_song_chosen_while_another_job_stores_its_pending_is_not_left_pending(tm
     names = {"lista a": "Lista A", "lista b": "Lista B"}
     m = JobManager(
         tmp_path,
-        resolver=lambda link, api: Collection(
+        resolver=lambda link: Collection(
             names[link], [Track("Faixa 1", ["Art"], duration=100, spotify_id="s1")]
         ),
         download=aware_download(calls),

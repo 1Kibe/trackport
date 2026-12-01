@@ -36,7 +36,7 @@ class Setup:
         self.fetched: list[str] = []
         self.manager = JobManager(
             self.root,
-            resolver=lambda link, api: Collection("L", []),
+            resolver=lambda link: Collection("L", []),
             download=lambda *a, **k: (downloader.FAILED, "x"),
             fetch_audio=self.fetch_audio,
         )

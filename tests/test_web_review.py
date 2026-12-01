@@ -35,7 +35,7 @@ class Setup:
         self.calls: list[str] = []
         self.root = tmp_path / "musicas"
         self.manager = JobManager(
-            self.root, resolver=lambda link, api: Collection("Lista", []), download=self.download
+            self.root, resolver=lambda link: Collection("Lista", []), download=self.download
         )
         app = web.create_app(self.manager, allowed_hosts=["testserver"], local=local, static_dir=None)
         self.client = TestClient(app)
@@ -310,7 +310,7 @@ def test_pending_from_a_job_shows_up_in_the_list(tmp_path):
 
     root = tmp_path / "musicas"
     col = Collection("Lista", [Track("Faixa", ["Art"], duration=100)])
-    m = JobManager(root, resolver=lambda link, api: col, download=download)
+    m = JobManager(root, resolver=lambda link: col, download=download)
     client = TestClient(web.create_app(m, allowed_hosts=["testserver"], static_dir=None))
     job = client.post("/api/jobs", json={"link": "x"}, headers=SAME_ORIGIN).json()
     assert m.wait(job["id"], 5)
@@ -329,13 +329,13 @@ def test_check_lists_pending_apart_and_a_pending_only_update_has_nothing_new(tmp
 
     root = tmp_path / "musicas"
     cols = [Collection("Lista", [Track("Faixa", ["Art"], duration=100)])]
-    m = JobManager(root, resolver=lambda link, api: cols[0], download=download)
+    m = JobManager(root, resolver=lambda link: cols[0], download=download)
     client = TestClient(
         web.create_app(
             m,
             allowed_hosts=["testserver"],
             static_dir=None,
-            resolver=lambda link, api, **kw: cols[0],
+            resolver=lambda link, **kw: cols[0],
         )
     )
     job = client.post("/api/jobs", json={"link": "x"}, headers=SAME_ORIGIN).json()

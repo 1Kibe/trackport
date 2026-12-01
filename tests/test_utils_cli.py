@@ -149,7 +149,7 @@ def test_cli_does_not_download_what_needs_a_choice_and_lists_it(monkeypatch, cap
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli.shutil, "which", lambda name: "ffmpeg")
     tracks = [Track("Boa", ["Ana"], duration=61), Track("Duvida", ["Ana"], duration=70)]
-    monkeypatch.setattr(cli, "resolve", lambda link, api, **kw: Collection("Lista", tracks))
+    monkeypatch.setattr(cli, "resolve", lambda link, **kw: Collection("Lista", tracks))
 
     def download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
         if t.title == "Duvida":
@@ -160,7 +160,7 @@ def test_cli_does_not_download_what_needs_a_choice_and_lists_it(monkeypatch, cap
 
     monkeypatch.setattr(cli, "download", download)
     out = tmp_path / "musicas"
-    assert cli.main(["--no-spotify-api", "-o", str(out), "https://open.spotify.com/playlist/x"]) == 0
+    assert cli.main(["-o", str(out), "https://open.spotify.com/playlist/x"]) == 0
     text = capsys.readouterr().out
     assert "1 música(s) para conferir" in text and "Ana - Duvida" in text and "interface" in text
     assert (out / "Lista" / "Ana - Boa.mp3").is_file()
@@ -176,7 +176,7 @@ def test_cli_keeps_going_when_the_pending_cannot_be_stored(monkeypatch, capsys, 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli.shutil, "which", lambda name: "ffmpeg")
     tracks = [Track("Duvida", ["Ana"], duration=70), Track("Boa", ["Ana"], duration=61)]
-    monkeypatch.setattr(cli, "resolve", lambda link, api, **kw: Collection("Lista", tracks))
+    monkeypatch.setattr(cli, "resolve", lambda link, **kw: Collection("Lista", tracks))
 
     def download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
         if t.title == "Duvida":
@@ -191,7 +191,7 @@ def test_cli_keeps_going_when_the_pending_cannot_be_stored(monkeypatch, capsys, 
     monkeypatch.setattr(cli, "download", download)
     monkeypatch.setattr(review, "add", broken)
     out = tmp_path / "musicas"
-    assert cli.main(["--no-spotify-api", "-o", str(out), "https://open.spotify.com/playlist/x"]) == 0
+    assert cli.main(["-o", str(out), "https://open.spotify.com/playlist/x"]) == 0
     text = capsys.readouterr().out
     assert "não consegui guardar para conferir" in text and "disco" not in text
     assert (out / "Lista" / "Ana - Boa.mp3").is_file()

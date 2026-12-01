@@ -387,6 +387,44 @@ def test_remove_from_playlist_keeps_the_only_copy(tmp_path):
     assert not only_here.exists() and (lib / "Art - B.mp3").exists()
 
 
+def test_remove_from_playlist_never_deletes_a_different_audio_with_the_same_name(tmp_path):
+    """A troca de áudio preserva um arquivo diferente com o mesmo nome: tirá-lo daqui o apagaria."""
+    lib = library.all_songs_dir(tmp_path)
+    mp3(lib / "Art - A.mp3", "A", "Art")
+    folder = tmp_path / "Lista"
+    other = mp3(folder / "Art - A.mp3", "A", "Art")
+    with open(other, "ab") as f:
+        f.write(b"outro audio")
+    before = other.read_bytes()
+    assert library.remove_from_playlist(folder, tmp_path, ["Art - A"]) == 0
+    assert other.read_bytes() == before and (lib / "Art - A.mp3").is_file()
+
+
+def test_remove_from_playlist_accepts_a_copy_that_only_differs_in_the_tags(tmp_path):
+    """Sem links físicos, o volume pode ter sido gravado só na cópia de "Todas as músicas"."""
+    lib = library.all_songs_dir(tmp_path)
+    shared = mp3(lib / "Art - A.mp3", "A", "Art")
+    folder = tmp_path / "Lista"
+    copy = mp3(folder / "Art - A.mp3", "Título com outro tamanho", "Art")
+    assert copy.read_bytes() != shared.read_bytes()
+    assert library.remove_from_playlist(folder, tmp_path, ["Art - A"]) == 1
+    assert not copy.exists() and shared.is_file()
+
+
+@pytest.mark.parametrize("target", ["folder", "broken link"])
+def test_remove_from_playlist_needs_a_real_song_in_the_library(tmp_path, target):
+    lib = library.all_songs_dir(tmp_path)
+    lib.mkdir(parents=True)
+    keep = lib / "Art - A.mp3"
+    if target == "folder":
+        keep.mkdir()
+    else:
+        symlink_or_skip(keep, tmp_path / "nao existe.mp3")
+    song = mp3(tmp_path / "Lista" / "Art - A.mp3", "A", "Art")
+    assert library.remove_from_playlist(tmp_path / "Lista", tmp_path, ["Art - A"]) == 0
+    assert song.is_file()
+
+
 def test_job_saves_source_and_failures(tmp_path):
     m = JobManager(tmp_path, resolver=lambda link, api: collection(), download=fake_download)
     job = m.create("https://open.spotify.com/playlist/abc")

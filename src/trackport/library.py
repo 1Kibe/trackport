@@ -305,9 +305,29 @@ def compare(
     }
 
 
+def _same_audio(a: Path, b: Path) -> bool:
+    """O mesmo arquivo (link físico) ou o mesmo áudio, byte a byte, sem contar as tags ID3 do começo: sem
+    links físicos, o volume pode ter sido gravado só numa das cópias."""
+    from mutagen.id3 import ID3
+
+    if os.path.samefile(a, b):
+        return True
+    with open(a, "rb") as x, open(b, "rb") as y:
+        for f, path in ((x, a), (y, b)):
+            with contextlib.suppress(Exception):  # sem tags: compara desde o começo
+                f.seek(ID3(path).size)
+        while True:
+            chunk = x.read(1 << 20)
+            if chunk != y.read(1 << 20):
+                return False
+            if not chunk:
+                return True
+
+
 def remove_from_playlist(folder: Path, root: Path, names: list[str]) -> int:
     """Tira as faixas da pasta da playlist (só o link: "Todas as músicas" continua com elas). Se
-    a faixa só existir nessa pasta, ela é movida para "Todas as músicas" em vez de apagada."""
+    a faixa só existir nessa pasta, ela é movida para "Todas as músicas" em vez de apagada. Se lá houver
+    outro áudio com o mesmo nome (a troca de áudio deixa um arquivo diferente como está), ela fica."""
     lib = all_songs_dir(root)
     removed = 0
     with playlist_lock(folder):
@@ -320,6 +340,8 @@ def remove_from_playlist(folder: Path, root: Path, names: list[str]) -> int:
             keep = lib / path.name
             try:
                 if os.path.lexists(keep):
+                    if keep.is_symlink() or not keep.is_file() or not _same_audio(path, keep):
+                        continue
                     path.unlink()
                 else:
                     lib.mkdir(parents=True, exist_ok=True)

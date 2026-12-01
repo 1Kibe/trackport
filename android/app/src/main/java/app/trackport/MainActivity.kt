@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
         onOpenExternal = ::openInBrowser,
         onCheckUpdate = { Updater.answerCheck(BuildConfig.VERSION_NAME) },
         onInstallUpdate = ::installUpdate,
+        onPlaying = { playing -> PlaybackController.report(this, playing) },
     )
 
     // voltar navega no histórico da interface (as abas); sem histórico, o app vai para o fundo
@@ -137,6 +138,13 @@ class MainActivity : ComponentActivity() {
         val view = web ?: return
         if (!pageReady || !shared.hasPending() || !PageRules.isHomePage(view.url, serverPort)) return
         view.evaluateJavascript(SharedTextInbox.DELIVERY_SCRIPT, null)
+    }
+
+    // o limite diário do dataSync (Android 15) volta a valer quando a tela abre: se o serviço de
+    // download parou por causa dele, tenta subir de novo
+    override fun onStart() {
+        super.onStart()
+        if (web != null && !TrackPortService.running) TrackPortService.startInForeground(this)
     }
 
     override fun onDestroy() {
@@ -255,6 +263,8 @@ class MainActivity : ComponentActivity() {
         web = null
         pageReady = false
         bridge.setTrusted(false)
+        // sem página não há música tocando
+        PlaybackController.interfaceGone()
         back.isEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
         container.removeView(view)
         view.destroy()

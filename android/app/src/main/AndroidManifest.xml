@@ -54,9 +54,16 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- downloads: dataSync tem limite de horas por dia no Android 15, então não carrega a reprodução -->
         <service
             android:name=".TrackPortService"
             android:exported="false"
-            android:foregroundServiceType="dataSync|mediaPlayback" />
+            android:foregroundServiceType="dataSync" />
+
+        <!-- música tocando: só no ar enquanto a interface relata que toca -->
+        <service
+            android:name=".PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

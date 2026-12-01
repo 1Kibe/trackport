@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import androidx.core.net.toUri
+import org.json.JSONException
+import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -23,6 +25,7 @@ class Bridge(
     private val onOpenExternal: (Uri) -> Unit,
     private val onCheckUpdate: () -> String,
     private val onInstallUpdate: () -> Unit,
+    private val onPlaying: (playing: Boolean) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val trusted = AtomicBoolean(false)
@@ -42,9 +45,20 @@ class Bridge(
         main.post { if (trusted.get()) onTheme(light) }
     }
 
-    /** Estado do player para a notificação e a tela de bloqueio (Task 8). */
+    /**
+     * Estado do player ({"playing": true|false, ...}). Por enquanto só o "playing" é usado: ele diz
+     * se o app deve declarar reprodução (a notificação do player vem na Task 8).
+     */
     @JavascriptInterface
-    fun media(json: String?) = Unit
+    fun media(json: String?) {
+        if (!trusted.get() || json == null || json.length > MAX_MEDIA_JSON) return
+        val playing = try {
+            JSONObject(json).opt("playing") as? Boolean
+        } catch (e: JSONException) {
+            null
+        } ?: return
+        main.post { if (trusted.get()) onPlaying(playing) }
+    }
 
     /**
      * Versão mais nova no Releases: {"latest":"x.y.z","url":...} ou {"latest":null}; "" se não deu
@@ -71,4 +85,9 @@ class Bridge(
     /** Texto recebido pelo "Compartilhar" do Android; cada um é entregue uma única vez. */
     @JavascriptInterface
     fun takeSharedText(): String = if (trusted.get()) shared.take() else ""
+
+    private companion object {
+        // o relato do player tem título, artista e endereço da capa: passar disso não é dele
+        const val MAX_MEDIA_JSON = 16 * 1024
+    }
 }

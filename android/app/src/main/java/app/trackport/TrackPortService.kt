@@ -1,9 +1,5 @@
 package app.trackport
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -40,61 +36,44 @@ class TrackPortService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = notification()
-        // Android 15: esgotado o limite diário do dataSync, o sistema recusa esse tipo; fica só o
-        // mediaPlayback. Se nem ele der, o serviço para (o servidor continua enquanto o app estiver aberto)
-        for (types in listOf(FOREGROUND_TYPES, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)) {
-            try {
-                startForeground(NOTIFICATION_ID, notification, types)
-                // se o processo morrer, o Python morre junto: não adianta o sistema recriar só o serviço
-                return START_NOT_STICKY
-            } catch (e: RuntimeException) {
-                Log.w(TAG, "primeiro plano recusado (tipos $types)", e)
-            }
+        // Só dataSync (downloads). O tipo mediaPlayback fica com o PlaybackService, que só existe
+        // enquanto a interface relata que está tocando: sem esse relato o app não declara reprodução.
+        // Android 15: esgotado o limite diário do dataSync, o sistema recusa o tipo e o serviço para
+        // (o servidor continua enquanto o app estiver aberto; o limite volta quando a tela abre).
+        try {
+            startForeground(
+                ServiceNotification.ID,
+                ServiceNotification.build(this),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+            )
+            running = true
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "primeiro plano de download recusado", e)
+            stopSelf()
         }
-        stopSelf()
+        // se o processo morrer, o Python morre junto: não adianta o sistema recriar só o serviço
         return START_NOT_STICKY
     }
 
-    // Android 15: o tipo dataSync tem um limite de horas por dia. Ao estourar, o serviço sai do
-    // primeiro plano a tempo, em vez de o sistema encerrar o app com erro.
+    // Android 15: o tipo dataSync tem um limite de horas por dia. Ao estourar, o serviço tem poucos
+    // segundos para parar, em vez de o sistema encerrar o app com erro. Só este serviço para: a
+    // reprodução é outro serviço (PlaybackService) e continua.
     override fun onTimeout(startId: Int, fgsType: Int) {
-        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
-    private fun notification(): Notification {
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            getString(R.string.notification_channel),
-            NotificationManager.IMPORTANCE_LOW,
-        ).apply {
-            description = getString(R.string.notification_channel_description)
-            setShowBadge(false)
-        }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        val open = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(R.string.notification_text))
-            .setContentIntent(open)
-            .setOngoing(true)
-            .setShowWhen(false)
-            .build()
+    override fun onDestroy() {
+        running = false
+        super.onDestroy()
     }
 
     companion object {
         private const val TAG = "TrackPort"
-        private const val CHANNEL_ID = "server"
-        private const val NOTIFICATION_ID = 1
-        private const val FOREGROUND_TYPES =
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+
+        /** O serviço está no ar em primeiro plano (ele para no fim do limite diário do dataSync). */
+        @Volatile
+        var running = false
+            private set
 
         // vive enquanto o processo vive, como o Python
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

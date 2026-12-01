@@ -293,6 +293,10 @@ A fonte do YouTube tem por volta de 130–160 kbps (Opus/AAC). Converter para MP
 | Música em `Para conferir` | O TrackPort achou opções, mas nenhuma certa. Use o botão **Conferir** na tela Downloads ou na Biblioteca e escolha uma opção (ou busque, ou cole o link de um vídeo); nada é baixado até lá. |
 | `A música está em uso` ao trocar o áudio | No Windows, outro programa (ou o próprio player) está com o arquivo aberto. Pare a música e tente de novo; nada foi mudado. |
 | Pasta `.trackport-audios-antigos` na pasta das músicas | Guarda o áudio antigo de uma troca que não pôde ser apagada com segurança (arquivo em uso, cópia que mudou, dúvida na conferência). O TrackPort tenta limpá-la de novo na próxima abertura; você também pode apagá-la quando tiver certeza de que o áudio novo está bom. |
+| Erros do YouTube (`Sign in to confirm`, formatos ausentes, 403) | Atualize o yt-dlp: `uv sync --upgrade-package yt-dlp`. Confira também se o Deno (ou Node 20+) está instalado. |
+| Spotify com só 100 faixas ou sem álbum | Limite da página pública. Configure a [Spotify API](#spotify-api-opcional). |
+| `o Spotify bloqueou o seu app` | A conta dona do app no painel do Spotify precisa ter Premium (veja [Spotify API](#spotify-api-opcional)). Depois de assinar, a liberação pode levar algumas horas. |
+| `Interface não compilada` ao abrir | Instale o Node.js 20+ e rode `uv run trackport` de novo, ou compile à mão: `cd web`, `npm ci`, `npm run build`. |
 
 Não achou a resposta? [Abra uma issue](https://github.com/1Kibe/trackport/issues/new/choose).
 

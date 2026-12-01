@@ -2987,10 +2987,27 @@ button.lyrics-line:focus-visible {
 .ac-backdrop {
   z-index: 60;
 }
-.ac-modal {
+.modal.ac-modal {
   width: min(640px, 100%);
   gap: 14px;
+  /* fundo opaco: a lista rola por trás dos botões, e o texto não pode aparecer através deles */
+  background: var(--bg);
   animation: ac-in 0.2s var(--ease-out);
+}
+/* os botões ficam sempre à vista, mesmo com muitas opções */
+.ac-modal .modal-actions {
+  position: sticky;
+  bottom: -22px;
+  z-index: 1;
+  margin: auto -22px -22px;
+  padding: 12px 22px 22px;
+  background: var(--bg);
+  border-top: 1px solid var(--line-2);
+}
+/* avisos e mensagens ficam sempre à vista, na linha de cima dos botões */
+.ac-modal .modal-actions > .ac-foot {
+  flex: 1 0 100%;
+  margin: 0;
 }
 @keyframes ac-in {
   from {
@@ -3234,7 +3251,7 @@ button.lyrics-line:focus-visible {
     padding: 0;
     place-items: stretch;
   }
-  .ac-modal {
+  .modal.ac-modal {
     width: 100%;
     max-height: 100dvh;
     height: 100dvh;
@@ -3253,10 +3270,9 @@ button.lyrics-line:focus-visible {
     flex-wrap: wrap;
   }
   .ac-modal .modal-actions {
-    position: sticky;
-    bottom: -16px;
-    padding: 10px 0 4px;
-    background: var(--glass);
+    bottom: calc(-16px - env(safe-area-inset-bottom));
+    margin: auto -16px calc(-16px - env(safe-area-inset-bottom));
+    padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
   }
 }
 

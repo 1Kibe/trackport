@@ -297,13 +297,13 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
         }
         announce={say}
       />
-      {d.error && (
-        <p className="tone-danger small" role="alert">
-          <Icon name="alert" size={14} /> {d.error}
-        </p>
-      )}
       {strip}
       <div className="modal-actions">
+        {d.error && (
+          <p className="ac-foot tone-danger small" role="alert">
+            <Icon name="alert" size={14} /> {d.error}
+          </p>
+        )}
         <button type="button" className="btn-ghost" onClick={later} disabled={busy === item.id}>
           Decidir depois
         </button>
@@ -564,16 +564,16 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
         }
         announce={say}
       />
-      <p className="ac-warning" id={warnId} role="note">
-        <Icon name="alert" size={15} /> {SWAP_WARNING}
-      </p>
       {playingThis && <p className="small muted">Esta música está tocando: o player vai parar para a troca.</p>}
-      {draft.error && (
-        <p className="tone-danger small" role="alert">
-          <Icon name="alert" size={14} /> {draft.error}
-        </p>
-      )}
       <div className="modal-actions">
+        <p className="ac-foot ac-warning" id={warnId} role="note">
+          <Icon name="alert" size={15} /> {SWAP_WARNING}
+        </p>
+        {draft.error && (
+          <p className="ac-foot tone-danger small" role="alert">
+            <Icon name="alert" size={14} /> {draft.error}
+          </p>
+        )}
         <button type="button" className="btn-ghost" onClick={onClose} disabled={busy}>
           Cancelar
         </button>

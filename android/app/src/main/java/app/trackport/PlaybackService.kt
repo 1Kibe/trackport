@@ -9,6 +9,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import androidx.core.content.ContextCompat
+import java.lang.ref.WeakReference
 
 /**
  * Serviço em primeiro plano só do tipo mediaPlayback, no ar enquanto a interface relata que está
@@ -22,7 +23,7 @@ class PlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        instance = this
+        running = WeakReference(this)
         // quem chamou startForegroundService() tem poucos segundos para chamar startForeground(): isso
         // vem antes de qualquer decisão de parar
         try {
@@ -43,7 +44,7 @@ class PlaybackService : Service() {
     }
 
     override fun onDestroy() {
-        if (instance === this) instance = null
+        if (running?.get() === this) running = null
         PlaybackController.ended()
         super.onDestroy()
     }
@@ -51,9 +52,13 @@ class PlaybackService : Service() {
     companion object {
         private const val TAG = "TrackPort"
 
-        // só a thread da tela mexe aqui
-        var instance: PlaybackService? = null
-            private set
+        // o serviço no ar, sem segurá-lo na memória; só a thread da tela mexe aqui
+        private var running: WeakReference<PlaybackService>? = null
+
+        /** Pede ao serviço no ar (se já houver um) que pare. */
+        fun stop() {
+            running?.get()?.stopSelf()
+        }
     }
 }
 
@@ -66,23 +71,21 @@ object PlaybackController {
 
     private val policy = PlaybackPolicy()
     private val main = Handler(Looper.getMainLooper())
-    private var app: Context? = null
-    private val graceEnded = Runnable { run(policy.graceElapsed()) }
+    private val graceEnded = Runnable { run(policy.graceElapsed(), null) }
 
     /** O serviço ainda é desejado (a página não sumiu). */
     val wanted: Boolean get() = policy.requested
 
     /** A interface relatou se está tocando. */
     fun report(context: Context, playing: Boolean) {
-        app = context.applicationContext
         if (playing) main.removeCallbacks(graceEnded)
-        run(policy.report(playing))
+        run(policy.report(playing), context.applicationContext)
     }
 
     /** A página do WebView sumiu: nada toca mais. */
     fun interfaceGone() {
         main.removeCallbacks(graceEnded)
-        run(policy.interfaceGone())
+        run(policy.interfaceGone(), null)
     }
 
     fun refused() = policy.startRefused()
@@ -92,18 +95,18 @@ object PlaybackController {
         policy.serviceEnded()
     }
 
-    private fun run(action: PlaybackPolicy.Action) {
+    /** `context` só é preciso para START, que sempre nasce de um relato da interface. */
+    private fun run(action: PlaybackPolicy.Action, context: Context?) {
         when (action) {
             PlaybackPolicy.Action.NONE -> Unit
             PlaybackPolicy.Action.SCHEDULE_STOP -> main.postDelayed(graceEnded, GRACE_MS)
-            PlaybackPolicy.Action.START -> start()
+            PlaybackPolicy.Action.START -> if (context != null) start(context)
             // sem serviço no ar ainda, o onStartCommand vê que não é mais desejado e para sozinho
-            PlaybackPolicy.Action.STOP -> PlaybackService.instance?.stopSelf()
+            PlaybackPolicy.Action.STOP -> PlaybackService.stop()
         }
     }
 
-    private fun start() {
-        val context = app ?: return
+    private fun start(context: Context) {
         try {
             ContextCompat.startForegroundService(context, Intent(context, PlaybackService::class.java))
         } catch (e: RuntimeException) {

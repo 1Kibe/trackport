@@ -195,9 +195,11 @@ def test_ensure_built_runs_npm_when_missing(tmp_path, monkeypatch):
 
     def fake_run(args, cwd):
         calls.append(args[1:3])
-        if args[1:] == ["run", "build"]:
-            static.mkdir()
-            (static / "index.html").write_text("ok")
+        if args[1:3] == ["run", "build"]:
+            # as telas saem numa pasta à parte, indicada ao Vite, e só depois vão para static/
+            out = cwd / args[args.index("--outDir") + 1]
+            out.mkdir(parents=True)
+            (out / "index.html").write_text("ok")
         return Done()
 
     assert build.ensure_built(static_dir=static, web_dir=web_dir, run=fake_run)

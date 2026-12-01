@@ -84,7 +84,7 @@ cd trackport
 uv run trackport
 ```
 
-A interface abre no navegador. Na primeira vez o uv baixa o Python certo e as dependências e a interface é compilada (cerca de um minuto); depois é instantâneo. As músicas ficam na pasta Músicas do seu sistema, em `TrackPort/` (dá para trocar em Configurações):
+A interface abre no navegador. Na primeira vez o uv baixa o Python certo e as dependências e a interface é compilada (cerca de um minuto); depois é instantâneo. Se a interface mudar (num `git pull` ou numa troca de branch), basta abrir de novo: ela é recompilada sozinha. Se algo falhar, o TrackPort avisa e abre com as telas anteriores. As músicas ficam na pasta Músicas do seu sistema, em `TrackPort/` (dá para trocar em Configurações):
 
 ```
 Músicas/TrackPort/
@@ -297,6 +297,7 @@ A fonte do YouTube tem por volta de 130–160 kbps (Opus/AAC). Converter para MP
 | Spotify com só 100 faixas ou sem álbum | Limite da página pública. Configure a [Spotify API](#spotify-api-opcional). |
 | `o Spotify bloqueou o seu app` | A conta dona do app no painel do Spotify precisa ter Premium (veja [Spotify API](#spotify-api-opcional)). Depois de assinar, a liberação pode levar algumas horas. |
 | `Interface não compilada` ao abrir | Instale o Node.js 20+ e rode `uv run trackport` de novo, ou compile à mão: `cd web`, `npm ci`, `npm run build`. |
+| `O TrackPort abre com as telas anteriores` | A interface mudou, mas não deu para atualizá-la. O motivo aparece logo acima: sem Node.js 20+ ou internet, erro na compilação ou outro TrackPort aberto (feche-o). Resolva e abra de novo; as telas anteriores continuam funcionando. |
 
 Não achou a resposta? [Abra uma issue](https://github.com/1Kibe/trackport/issues/new/choose).
 

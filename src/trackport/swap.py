@@ -7,9 +7,11 @@ antigo inteiro ou o novo inteiro, nunca um pedaço.
 
 Passos, com a trava da música (`songlock`) segurada em todos:
   0. a recuperação de uma troca interrompida antes (`ensure_recovered`) já terminou nesta biblioteca;
-  1. baixar e converter o áudio novo numa pasta temporária própria dentro de "Todas as músicas";
+  1. baixar e converter o áudio novo numa pasta temporária própria dentro de "Todas as músicas", e
+     conferir se ele abre e não é mais curto que o vídeo (os hashes só provam que as cópias são iguais);
   2. copiar para ele as tags do arquivo antigo (título, artista, álbum, faixa, capa, letra, códigos da
-     origem...), trocar só a parte do áudio, tirar o ReplayGain antigo e medir o novo;
+     origem...), trocar só a parte do áudio, tirar o ReplayGain antigo, medir o novo e forçá-lo para o
+     disco (as cópias completas do passo 4 também);
   3. (com as travas das pastas de playlist) achar as cópias do arquivo: "Todas as músicas" e cada pasta
      de playlist da biblioteca com o mesmo nome, só se for o mesmo arquivo (link físico) ou tiver o mesmo
      conteúdo. Nome igual com conteúdo diferente, link simbólico ou outra coisa não é tocado e volta em
@@ -22,8 +24,8 @@ Passos, com a trava da música (`songlock`) segurada em todos:
      nada é trocado;
   5. qualquer erro no meio: todas as cópias já trocadas voltam ao áudio antigo (e são conferidas);
   6. com tudo certo: marca a troca como concluída (arquivo `concluida` e estado `swapped` no manifesto) e
-     APAGA o áudio antigo de vez (`_cleanup`), sem Lixeira, mas só se tudo for conferido de novo com as
-     travas ainda seguradas: a marca está em disco, TODA cópia registrada existe, é um arquivo comum e tem
+     APAGA o áudio antigo de vez (`_cleanup`), sem Lixeira, mas só depois de forçar as pastas para o disco
+     e se tudo for conferido de novo com as travas ainda seguradas: a marca está em disco, TODA cópia registrada existe, é um arquivo comum e tem
      exatamente o SHA-256 do áudio novo, nenhuma é o mesmo arquivo da cópia de segurança, e a cópia de
      segurança ainda tem o SHA-256 do antigo. Qualquer dúvida: nada é apagado e o resultado traz
      `backup_kept`. Apagar nunca desfaz uma troca que deu certo;
@@ -31,7 +33,8 @@ Passos, com a trava da música (`songlock`) segurada em todos:
 
 Só são apagados os arquivos exatos que a troca criou na subpasta (o MP3 primeiro; depois o manifesto e a
 marca), e só se forem arquivos comuns e a subpasta não tiver mais nada; depois `rmdir` da subpasta e, se
-ficar vazia, da pasta `.trackport-audios-antigos`. Nada de `rmtree` nem de curinga. Depois de uma volta
+ficar vazia, da pasta `.trackport-audios-antigos`. Nada de `rmtree` nem de curinga (só a subpasta
+recém-criada sai inteira, se guardar o antigo falhar antes da troca). Depois de uma volta
 verificada (todas as cópias com o áudio ANTIGO), a cópia de segurança também sai, com as mesmas conferências
 e o SHA-256 antigo como esperado; ela nunca é a última cópia do áudio antigo. Se algo falhar (arquivo em uso
 no Windows, por exemplo), a subpasta fica e a próxima abertura tenta de novo.

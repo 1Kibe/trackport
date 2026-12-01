@@ -41,6 +41,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - A pasta padrão deixou de ser `./Downloads` e passou a ser `Músicas/TrackPort`.
 - Vários artistas ficam separados por ", " na tag de artista (antes, "/").
+- Logo nova: um pendrive com o play e o plugue de fone. É preta no repositório, nos ícones e no tema escuro, e amarela no tema claro. Nos tamanhos pequenos, o desenho é mais simples.
 - A interface aparece de uma vez quando o fundo com o vidro está pronto.
 - API local (FastAPI) com eventos em tempo real (SSE), usada pela interface.
 - Opções `--host`, `--port`, `--no-open` e `--allow-host` para a interface.

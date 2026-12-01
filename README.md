@@ -333,7 +333,7 @@ uv run pyinstaller packaging/windows/trackport.spec --noconfirm   # dist\TrackPo
 iscc /DAppVersion=0.1.0 packaging\windows\trackport.iss           # dist\TrackPort-0.1.0-windows-x64.exe (Inno Setup 6)
 ```
 
-O ícone (`src/trackport/assets/trackport.ico`) sai de `web/public/icon.svg`: `node packaging/windows/make-icon.mjs`.
+O ícone (`src/trackport/assets/trackport.ico`) sai de `web/public/icon.svg` e, até 24 px, de `assets/brand/trackport-icon-mini.svg`: `node packaging/windows/make-icon.mjs`.
 
 Veja o [guia de contribuição](CONTRIBUTING.md) e o [histórico de mudanças](CHANGELOG.md).
 

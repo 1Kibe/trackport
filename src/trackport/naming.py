@@ -6,6 +6,7 @@ de 120 caracteres (cortado, podendo juntar faixas diferentes) ganha um código n
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import unicodedata
@@ -80,14 +81,13 @@ def _options(t: Track) -> _Options:
     return _Options([base, *_alternatives(t)], legacy if name_key(legacy) != name_key(base) else None)
 
 
-def _find(folders: Sequence[Path], name: str) -> Path | None:
-    """O arquivo com esse nome na primeira pasta que o tiver (link simbólico inclusive: o nome está
-    ocupado, mesmo que ele não conte como a música)."""
-    for folder in folders:
-        path = folder / f"{name}.mp3"
-        if os.path.lexists(path):
-            return path
-    return None
+def _names_on_disk(folder: Path) -> dict[str, str]:
+    """Os MP3 da pasta: chave do nome -> nome do arquivo no disco (o primeiro, em ordem, se houver dois)."""
+    found: dict[str, str] = {}
+    with contextlib.suppress(OSError), os.scandir(folder) as entries:
+        for name in sorted(e.name for e in entries if e.name.endswith(".mp3")):
+            found.setdefault(name_key(name[: -len(".mp3")]), name)
+    return found
 
 
 class _Planner:
@@ -97,13 +97,30 @@ class _Planner:
         self.chosen: list[str | None] = [None] * len(tracks)
         self.owner: dict[str, int] = {}  # nome (chave) -> faixa que ficou com ele
         self._level: dict[tuple[int, str], int] = {}
+        self._on_disk: dict[Path, dict[str, str]] = {}  # cada pasta é lida uma vez, e só se precisar
+
+    def find(self, name: str) -> Path | None:
+        """O arquivo com esse nome na primeira pasta que o tiver (link simbólico inclusive: o nome está
+        ocupado, mesmo que ele não conte como a música). Sem o nome exato, vale o que só muda nas
+        maiúsculas ou em como o acento foi gravado (Linux e arquivos vindos do macOS): é a mesma chave
+        usada nas travas e na conferência da playlist. O caminho traz o nome que está no disco."""
+        key = name_key(name)
+        for folder in self.folders:
+            path = folder / f"{name}.mp3"
+            if os.path.lexists(path):
+                return path
+            if folder not in self._on_disk:
+                self._on_disk[folder] = _names_on_disk(folder)
+            if key in self._on_disk[folder]:
+                return folder / self._on_disk[folder][key]
+        return None
 
     def level(self, i: int, name: str) -> int:
         """Quanto o arquivo com esse nome é a gravação da faixa (0 se não existir). Só o nome antigo
         (cortado) é ambíguo e confere o título e o artista inteiros; nos demais, o nome já diz."""
         key = (i, name_key(name))
         if key not in self._level:
-            path = _find(self.folders, name)
+            path = self.find(name)
             legacy = self.options[i].legacy
             text = legacy is not None and name_key(name) == name_key(legacy)
             found = identity.recording_match(path, self.tracks[i], check_text=text) if path else identity.NONE
@@ -134,10 +151,11 @@ class _Planner:
         livre fica com uma faixa (ou com as iguais a ela): gravações diferentes não o dividem."""
         for name in self.options[i].pool(existing=want > identity.NONE):
             if want > identity.NONE:
-                found = self.level(i, name) == want
-            else:
-                found = self.free_for(i, name) and _find(self.folders, name) is None
-            if found:
+                if self.level(i, name) == want:
+                    path = self.find(name)
+                    self.take(i, path.stem if path else name)  # o nome que está no disco
+                    return
+            elif self.free_for(i, name) and self.find(name) is None:
                 self.take(i, name)
                 return
 
@@ -154,6 +172,7 @@ def plan_names(tracks: Sequence[Track], lib: Path, playlist: Path | None = None)
 def choose_name(lib: Path, t: Track, playlist: Path | None = None) -> tuple[str, bool]:
     """(nome, já existe): o nome do MP3 desta faixa olhando o disco. Existindo, é a gravação dela;
     não existindo, é um nome que ninguém usa."""
-    name = plan_names([t], lib, playlist)[0]
     folders = [lib] if playlist is None or playlist == lib else [lib, playlist]
-    return name, _find(folders, name) is not None
+    planner = _Planner([t], folders)
+    name = planner.run()[0]
+    return name, planner.find(name) is not None

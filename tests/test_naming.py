@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import threading
 import time
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -136,13 +137,92 @@ def test_choose_name_free_existing_and_other_recording(tmp_path):
     assert naming.choose_name(lib, track(sid="c", dur=500))[0].startswith("A - T [")
 
 
-def test_choose_name_is_case_and_unicode_insensitive(tmp_path):
+def exact_names(monkeypatch) -> None:
+    """Um disco que diferencia maiúsculas e acentos (como o do Linux), mesmo no Windows e no macOS."""
+
+    def lexists(path):
+        folder, name = os.path.split(os.fspath(path))
+        return os.path.isdir(folder) and name in os.listdir(folder)
+
+    monkeypatch.setattr(os.path, "lexists", lexists)
+
+
+NFD = unicodedata.normalize("NFD", "Zé - Café")  # como o macOS pode gravar
+
+
+@pytest.mark.parametrize("exact", [False, True], ids=["disco do sistema", "disco que diferencia"])
+@pytest.mark.parametrize("stored", ["Zé - Café", "ZÉ - CAFÉ", NFD], ids=["igual", "maiúsculas", "NFD"])
+def test_choose_name_is_case_and_unicode_insensitive(tmp_path, monkeypatch, stored, exact):
+    if exact:
+        exact_names(monkeypatch)
     lib = tmp_path / "lib"
+    tagged(lib / f"{stored}.mp3", track("Café", "Zé"))
+    for wanted in (track("Café", "Zé"), track("CAFÉ", "ZÉ")):
+        name, exists = naming.choose_name(lib, wanted)
+        assert exists and (lib / f"{name}.mp3").is_file()
+        if exact:  # o nome é o que está no disco: quem abrir o arquivo com ele precisa achá-lo
+            assert name == stored
+    assert naming.name_key("Zé - Café") == naming.name_key(NFD)
+
+
+def test_the_exact_name_wins_and_names_of_other_recordings_stay_apart(tmp_path, monkeypatch):
+    exact_names(monkeypatch)
+    lib = tmp_path / "lib"
+    tagged(lib / "ZÉ - CAFÉ.mp3", track("Café", "Zé", sid="outra", dur=300))
+    wanted = track("Café", "Zé", sid="esta", dur=100)
+    assert naming.choose_name(lib, wanted) == (
+        "Zé - Café (1m40s)",
+        False,
+    )  # não disputa o nome com outra gravação
+    listed = [*os.listdir(lib), "Zé - Café.mp3"]  # no Linux, os dois nomes podem existir juntos
+    monkeypatch.setattr(os.path, "lexists", lambda p: os.path.basename(p) in listed)
+    monkeypatch.setattr(
+        identity, "recording_match", lambda p, *a, **k: identity.STRONG if p.stem == "Zé - Café" else 0
+    )
+    assert naming.choose_name(lib, wanted) == ("Zé - Café", True)
+
+
+def test_only_real_mp3_names_count_as_the_same_name(tmp_path, monkeypatch):
+    exact_names(monkeypatch)
+    lib = tmp_path / "lib"
+    tagged(lib / "ZÉ - CAFÉ.MP3", track("Café", "Zé"))  # o resto do programa só lê ".mp3"
+    (lib / "ZÉ - CAFÉ.mp3.part").write_bytes(b"x")
+    assert naming.choose_name(lib, track("Café", "Zé")) == ("Zé - Café", False)
+
+
+@pytest.mark.parametrize("stored", ["ZÉ - CAFÉ", NFD], ids=["maiúsculas", "NFD"])
+@pytest.mark.parametrize("place", ["biblioteca", "playlist antiga"])
+def test_fetch_and_compare_agree_and_nothing_is_downloaded_again(tmp_path, monkeypatch, stored, place):
+    exact_names(monkeypatch)
+    lib, pl = library.all_songs_dir(tmp_path), library.playlist_dir(tmp_path, "Lista")
     t = track("Café", "Zé")
-    tagged(lib / "Zé - Café.mp3", t)
-    other = Track("CAFÉ", ["ZÉ"])
-    assert naming.choose_name(lib, other)[1] is True  # mesmo nome, outras maiúsculas
-    assert naming.name_key("Zé") == naming.name_key("Zé")  # NFD do macOS
+    tagged((lib if place == "biblioteca" else pl) / f"{stored}.mp3", t)
+
+    def download(t, out, bitrate, name=None, **kw):
+        final = out / f"{name or downloader.file_name(t)}.mp3"
+        assert os.path.lexists(final), "baixaria de novo a mesma música"
+        return downloader.SKIPPED, final.stem
+
+    for _ in range(2):
+        assert library.fetch(download, t, tmp_path, pl, "0") == (downloader.SKIPPED, stored)
+        assert os.listdir(lib) == os.listdir(pl) == [f"{stored}.mp3"]
+        diff = library.compare(pl, Collection("Lista", [t]))
+        assert (diff["added"], diff["removed"], diff["kept"]) == ([], [], 1)
+
+
+def test_a_list_reads_each_folder_once_for_names_it_does_not_find(tmp_path, monkeypatch):
+    lib = tmp_path / "lib"
+    tagged(lib / "A - Outra.mp3", track("Outra"))
+    reads: list[str] = []
+    real = os.scandir
+
+    def scandir(path):
+        reads.append(str(path))
+        return real(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    naming.plan_names([track(f"Faixa {i}", dur=100 + i) for i in range(50)], lib)
+    assert reads.count(str(lib)) == 1
 
 
 def test_choose_name_finds_old_playlist_files(tmp_path):

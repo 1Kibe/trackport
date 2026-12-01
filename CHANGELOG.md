@@ -57,6 +57,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - O MP3 só aparece com o nome final quando está pronto (áudio, tags e volume): o download trabalha numa pasta temporária `.trackport-tmp-*` e nunca sobrescreve um arquivo que já exista. Cancelar ou falhar um download não afeta outro, e as sobras de downloads interrompidos há mais de 24 h são apagadas.
 - Gravações diferentes com o mesmo artista e título (versão ao vivo e de estúdio, com durações que diferem em mais de 5 s) ficam em arquivos separados, com a duração no nome, como `Artista - Título (4m12s)`. A mesma gravação com ids diferentes (single e álbum) continua sendo um arquivo só.
 - Nomes muito longos (movimentos de obras clássicas) que só diferem depois de 120 caracteres não viram mais o mesmo arquivo: o nome novo termina com um código curto. Os arquivos que você já tem não são renomeados nem baixados de novo, e um arquivo antigo de nome cortado só é reaproveitado se for mesmo a mesma música.
+- Um arquivo que só muda nas maiúsculas ou na forma como o acento foi gravado (comum no Linux e em arquivos vindos do macOS) é reconhecido com o nome que já tem, em vez de ser baixado de novo.
 - Rodar a mesma lista de novo, em qualquer ordem, não muda nomes nem baixa nada; "Atualizar", a lista `.m3u8` e as faixas que falharam usam os mesmos nomes do download.
 - Erro de encoding no Windows com a saída redirecionada para arquivo ou pipe.
 - Nomes de arquivo reservados do Windows (`CON`, `NUL`, `COM1`…) e `%` no título não quebram mais o download.

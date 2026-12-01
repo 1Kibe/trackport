@@ -3,7 +3,8 @@ dessas músicas.
 
 A regra de ouro é que **falha de leitura nunca vira remoção**: o que já estava na playlist e a lista
 nova não cobre (música não lida, ou que saiu da lista) continua na pasta e na ordem até a pessoa
-pedir para tirar. Cada função aqui é chamada com a trava da playlist (`library.playlist_lock`)."""
+pedir para tirar. Cada função aqui é chamada com a trava da playlist (`library.playlist_lock`). As que
+gravam levantam OSError, sem mudar nada, se não deu para ler o .m3u8 ou os metadados que já existem."""
 
 from __future__ import annotations
 
@@ -83,7 +84,7 @@ def write_result(
     lista, a foto da playlist). `names`: as músicas da lista que estão na pasta, na ordem da lista;
     `planned`: os nomes de todas, inclusive das que ainda não têm arquivo.
     `complete`: todas as músicas foram lidas e o job não foi cancelado; só então algo "saiu da lista"."""
-    saved = saved_order(library.read_meta(outdir))
+    saved = saved_order(library.load_meta(outdir))
     current = folder_order(outdir, saved)
     files = merge_order(current, names)
     if not _m3u_is_link(outdir):
@@ -106,11 +107,12 @@ def write_result(
 def remove_names(outdir: Path, root: Path, names: list[str]) -> int:
     """Tira da playlist só estes nomes (a música continua em "Todas as músicas"), e acerta o .m3u8 e
     os metadados. Devolve quantas saíram."""
+    meta = library.load_meta(outdir)
+    saved = saved_order(meta)
+    current = folder_order(outdir, saved)
     removed = library.remove_from_playlist(outdir, root, names)
     gone = {naming.name_key(n) for n in names if not (outdir / f"{n}.mp3").exists()}
-    meta = library.read_meta(outdir)
-    saved = saved_order(meta)
-    order = folder_order(outdir, saved)
+    order = [n for n in current if naming.name_key(n) not in gone]
     if not _m3u_is_link(outdir):
         with contextlib.suppress(OSError):
             if order:

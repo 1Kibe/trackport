@@ -204,15 +204,25 @@ def _write_atomic(path: Path, text: str) -> None:
 META = ".trackport.json"  # link de origem, ordem das faixas e as que falharam
 
 
-def read_meta(folder: Path) -> dict:
+def load_meta(folder: Path) -> dict:
+    """Os dados da playlist, para quem vai gravá-los de novo: só "não existe" (ou um link simbólico, nunca
+    seguido) vale como vazio. Outro erro de leitura é OSError: ninguém grava por cima do que não leu."""
     path = folder / META
     if path.is_symlink():
         return {}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (FileNotFoundError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def read_meta(folder: Path) -> dict:
+    """Os mesmos dados, só para mostrar: vazio se não deu para ler."""
+    try:
+        return load_meta(folder)
+    except OSError:
+        return {}
 
 
 def write_meta(
@@ -258,15 +268,15 @@ def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
     """Põe o MP3 `name` (sem extensão), que acabou de entrar na pasta, na lista .m3u8 e no
     `.trackport.json` da playlist, no lugar que ele tem na ordem original (`order`). `slot` é o nome
     planejado para a faixa em `order`, se for diferente de `name`. Nada é recriado: só entra o que
-    foi pedido, e o resto da ordem fica como está."""
+    foi pedido, e o resto da ordem fica como está. OSError, sem mudar nada, se não deu para ler os dois."""
     with playlist_lock(folder):
-        meta = read_meta(folder)
+        meta = load_meta(folder)
         order = meta.get("order")
         order = [str(n) for n in order] if isinstance(order, list) else None
         key = slot or name
         m3u = folder / f"{folder.name}.m3u8"
         if not m3u.is_symlink():  # um link fica como está
-            files = _m3u_names(folder)
+            files = _load_m3u(folder)
             names = [f"{n}.mp3" for n in order] if order is not None else None
             _insert_after_neighbor(files, f"{name}.mp3", names, f"{key}.mp3")
             _write_atomic(m3u, "#EXTM3U\n" + "\n".join(files) + "\n")
@@ -282,10 +292,10 @@ def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
 
 def playlist_files(folder: Path) -> tuple[list[str], list[str]]:
     """Os nomes (sem .mp3) dos arquivos da playlist: (os que a lista .m3u8 cita, na ordem dela e com as
-    repetidas; os outros, que a pessoa vê depois desses, por nome)."""
+    repetidas; os outros, que a pessoa vê depois desses, por nome). OSError se não deu para ler a lista."""
     files = {naming.name_key(p.name): p.stem for p in _mp3s(folder)} if folder.is_dir() else {}
     ordered, listed = [], set()
-    for key in map(naming.name_key, _m3u_names(folder)):
+    for key in map(naming.name_key, _load_m3u(folder)):
         if key in files:
             ordered.append(files[key])
             listed.add(key)
@@ -595,15 +605,36 @@ class LibraryIndex:
         return next((p for p in playlist_dirs(root) if p.name == playlist), None)
 
 
-def _m3u_names(folder: Path) -> list[str]:
+def _m3u_line(raw: bytes) -> str:
+    """Uma linha da lista .m3u8. Se não for UTF-8 (um editor antigo gravou), vale como cp1252; e latin-1,
+    que aceita qualquer byte, no pior caso: um nome ilegível nunca derruba a leitura das outras linhas."""
+    for encoding in ("utf-8", "cp1252"):
+        with contextlib.suppress(UnicodeDecodeError):
+            return raw.decode(encoding)
+    return raw.decode("latin-1")
+
+
+def _load_m3u(folder: Path) -> list[str]:
+    """O único leitor da lista .m3u8: os nomes dos arquivos (com .mp3), na ordem dela. Só "não existe" (ou
+    um link simbólico, nunca seguido: as linhas seriam de um arquivo de fora) vale como vazia. Outro erro
+    de leitura é OSError: ninguém grava por cima do que não leu."""
     m3u = folder / f"{folder.name}.m3u8"
-    if m3u.is_symlink():  # nunca seguido: as linhas seriam de um arquivo de fora
+    if m3u.is_symlink():
         return []
     try:
-        lines = m3u.read_text(encoding="utf-8").splitlines()
+        raw = m3u.read_bytes()
+    except FileNotFoundError:
+        return []
+    lines = [_m3u_line(line) for line in raw.splitlines()]
+    return [Path(line.strip()).name for line in lines if line.strip() and not line.startswith("#")]
+
+
+def _m3u_names(folder: Path) -> list[str]:
+    """Os mesmos nomes, só para mostrar: vazio se não deu para ler."""
+    try:
+        return _load_m3u(folder)
     except OSError:
         return []
-    return [Path(line.strip()).name for line in lines if line.strip() and not line.startswith("#")]
 
 
 def _m3u_order(folder: Path) -> dict[str, int]:

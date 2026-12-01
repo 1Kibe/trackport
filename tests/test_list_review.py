@@ -384,3 +384,132 @@ def test_emptying_a_playlist_leaves_a_link_as_it_is(lab, monkeypatch, tmp_path, 
     assert listjob.remove_names(lab.folder, lab.root, [name_of(1)]) == 1
     assert lab.files() == [] and m3u.is_symlink() and m3u.exists()
     assert outside.read_text("utf-8") == "de fora\n"
+
+
+# ───────────── um .m3u8 fora de UTF-8 (editor antigo) e um erro no fim do job ─────────────
+
+
+def rewrite_m3u(lab, numbers, encoding: str = "cp1252") -> bytes:
+    text = "#EXTM3U\n" + "".join(f"{name_of(n)}.mp3\n" for n in numbers)
+    data = text.encode(encoding)
+    (lab.folder / "Lista.m3u8").write_bytes(data)
+    return data
+
+
+def test_a_m3u_outside_utf8_does_not_stop_the_end_of_the_list(lab):
+    lab.run([1, 2, 3])
+    rewrite_m3u(lab, [3, 1, 2])
+    lab.events.clear()
+    job = lab.start([1, 4], update=True)
+    assert lab.manager.wait(job.id, WAIT)
+    last = [d for e, d in lab.events if e == "job"][-1]
+    assert last["status"] == "done" and last["missing"] == [name_of(2), name_of(3)]
+    assert lab.m3u() == [name_of(n) for n in (3, 1, 2, 4)] == lab.meta()["files"]  # a ordem da pessoa fica
+    assert lab.manager.remove_missing(job.id) == 2
+    assert lab.m3u() == [name_of(1), name_of(4)]
+
+
+def test_names_that_cannot_be_decoded_never_lose_the_songs(lab):
+    lab.run([1, 2, 3])
+    data = rewrite_m3u(lab, [3, 2, 1], "utf-8")
+    broken = data.replace(f"{name_of(2)}.mp3".encode(), b"Artista 2 \x81\xff\xfe.mp3")
+    (lab.folder / "Lista.m3u8").write_bytes(broken)
+    snap = lab.run([1, 2, 3, 4], update=True)
+    assert snap["status"] == "done" and snap["missing"] == []
+    assert lab.files() == [name_of(n) for n in (1, 2, 3, 4)] == lab.m3u() == lab.meta()["files"]
+
+
+def test_a_choice_keeps_every_song_of_a_m3u_outside_utf8(lab):
+    lab.unsure = {sid(2)}
+    lab.run([1, 2, 3])
+    rewrite_m3u(lab, [3, 1])
+    lab.choose(2)
+    assert lab.m3u() == [name_of(n) for n in (3, 1, 2)]
+
+
+def test_the_library_shows_a_playlist_with_a_m3u_outside_utf8(lab):
+    lab.run([1, 2, 3])
+    rewrite_m3u(lab, [3, 1, 2])
+    data = library.LibraryIndex().scan(lab.root)
+    titles = {s["id"]: s["title"] for s in data["songs"]}
+    assert [titles[i] for i in data["playlists"][0]["songs"]] == ["Música 3", "Música 1", "Música 2"]
+
+
+def unreadable(monkeypatch, path: Path) -> None:
+    """O arquivo existe, mas outro programa não deixa lê-lo agora."""
+    real_bytes, real_text = Path.read_bytes, Path.read_text
+
+    def refuse(real):
+        def read(p, *args, **kw):
+            if p == path:
+                raise PermissionError(13, "em uso")
+            return real(p, *args, **kw)
+
+        return read
+
+    monkeypatch.setattr(Path, "read_bytes", refuse(real_bytes))
+    monkeypatch.setattr(Path, "read_text", refuse(real_text))
+
+
+@pytest.mark.parametrize("name", ["Lista.m3u8", library.META])
+def test_the_list_never_writes_over_what_it_could_not_read(lab, monkeypatch, name):
+    lab.run([1, 2, 3])
+    before = {n: (lab.folder / n).read_bytes() for n in ("Lista.m3u8", library.META)}
+    lab.events.clear()
+    with monkeypatch.context() as m:
+        unreadable(m, lab.folder / name)
+        job = lab.start([1, 4], update=True)
+        assert lab.manager.wait(job.id, WAIT)
+        snap = lab.manager.snapshot(job.id)
+        assert snap["status"] == "done" and snap["missing"] == []
+        assert lab.manager.remove_missing(job.id) is None  # sem a foto, não há o que tirar
+    assert [d["status"] for e, d in lab.events if e == "job"][-1] == "done"
+    assert {n: (lab.folder / n).read_bytes() for n in before} == before
+    assert lab.files() == [name_of(n) for n in (1, 2, 3, 4)]
+    again = lab.run([1, 4], update=True)  # da próxima vez, tudo entra
+    assert again["missing"] == [name_of(2), name_of(3)]
+    assert lab.m3u() == [name_of(n) for n in (1, 2, 3, 4)] == lab.meta()["order"]
+
+
+@pytest.mark.parametrize("name", ["Lista.m3u8", library.META])
+def test_removing_never_changes_a_playlist_it_could_not_read(lab, monkeypatch, name):
+    lab.run([1, 2])
+    before = {n: (lab.folder / n).read_bytes() for n in ("Lista.m3u8", library.META)}
+    with monkeypatch.context() as m:
+        unreadable(m, lab.folder / name)
+        with pytest.raises(OSError):
+            listjob.remove_names(lab.folder, lab.root, [name_of(2)])
+    assert lab.files() == [name_of(1), name_of(2)]
+    assert {n: (lab.folder / n).read_bytes() for n in before} == before
+
+
+@pytest.mark.parametrize("name", ["Lista.m3u8", library.META])
+def test_a_choice_never_writes_over_what_it_could_not_read(lab, monkeypatch, name):
+    lab.unsure = {sid(2)}
+    lab.run([1, 2, 3])
+    before = {n: (lab.folder / n).read_bytes() for n in ("Lista.m3u8", library.META)}
+    with monkeypatch.context() as m:
+        unreadable(m, lab.folder / name)
+        lab.choose(2)
+        [item] = lab.manager.review.items()
+        assert item["state"] == "error"  # a pessoa pode tentar de novo
+    assert {n: (lab.folder / n).read_bytes() for n in before} == before
+    lab.choose(2)
+    assert lab.m3u() == [name_of(n) for n in (1, 2, 3)] and lab.pending() == []
+
+
+@pytest.mark.parametrize("kind", ["list", "link"])
+def test_an_error_at_the_end_of_the_job_still_sends_the_final_state(lab, monkeypatch, kind):
+    def broken(*args, **kw):
+        raise RuntimeError("detalhe interno")
+
+    monkeypatch.setattr(library, "write_playlist", broken)
+    if kind == "list":
+        job = lab.start([1, 2])
+    else:
+        lab.link_tracks = [track_of(sid(1)), track_of(sid(2))]
+        job = lab.manager.create(LINK)
+    assert lab.manager.wait(job.id, WAIT)
+    last = [d for e, d in lab.events if e == "job"][-1]
+    assert last["status"] == "done" and last["finished_at"] and last["summary"]["done"] == 2
+    assert "interno" not in json.dumps(last) and lab.files() == [name_of(1), name_of(2)]

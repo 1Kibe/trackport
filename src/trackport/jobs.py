@@ -620,22 +620,24 @@ class JobManager:
                     state.status = CANCELLED
             job.status = CANCELLED if ctrl.cancelled else DONE
             job.finished_at = time.time()
-        if outdir.is_dir():
-            # com a trava da playlist: uma escolha que termina enquanto isto roda entra antes (e é vista
-            # aqui) ou depois (e se insere na lista que gravamos), nunca no meio
-            with library.playlist_lock(outdir):
-                self._write_playlist_files(job, col, outdir, root)
+        # os MP3 já estão na pasta: um erro ao gravar a lista não pode impedir o aviso de que o job acabou
+        with contextlib.suppress(Exception):
+            if outdir.is_dir():
+                # com a trava da playlist: uma escolha que termina enquanto isto roda entra antes (e é
+                # vista aqui) ou depois (e se insere na lista que gravamos), nunca no meio
+                with library.playlist_lock(outdir):
+                    self._write_playlist_files(job, col, outdir, root)
         self._emit_job(job, tracks=True)
 
     def _write_playlist_files(self, job: Job, col: Collection, outdir: Path, root: Path) -> None:
         """Grava a lista .m3u8 e o .trackport.json da playlist. Chamado com a trava da pasta."""
         with self._lock:
             states = [(t, s.status, s.file) for t, s in zip(col.tracks, job.tracks, strict=False)]
+        # a lista colada junta o que já estava na playlist: se não deu para ler, não grava por cima
+        meta = library.load_meta(outdir) if job.kind == "list" else library.read_meta(outdir)
         # cancelado no meio: as faixas que nem foram vistas continuam na lista se já estão na
         # pasta, e as que tinham falhado antes continuam marcadas para "tentar de novo"
-        before = {
-            f.get("file"): f for f in library.read_meta(outdir).get("failed", []) if isinstance(f, dict)
-        }
+        before = {f.get("file"): f for f in meta.get("failed", []) if isinstance(f, dict)}
         names, failed, planned = _outcomes(col.tracks, states, outdir, root, before)
         if job.kind == "list":
             self._finish_list(job, col, outdir, root, names, failed, before, planned)

@@ -21,6 +21,8 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -88,6 +90,18 @@ class MainActivity : ComponentActivity() {
             val view = web
             if (view != null && view.canGoBack()) view.goBack() else moveTaskToBack(true)
         }
+    }
+
+    // o arquivo de texto que a interface pediu (colar uma lista). Escolha, cancelamento, erro, pedido
+    // novo e tela destruída respondem ao WebView uma única vez
+    private val textRequest = SingleAnswer<Array<Uri>>()
+
+    // ACTION_GET_CONTENT entrega só uma leitura temporária do arquivo escolhido: nada de acesso ao
+    // armazenamento nem de permissão guardada
+    private val pickText = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val uri = if (result.resultCode == RESULT_OK) result.data?.data else null
+        val chosen = uri?.takeIf { DocumentRules.isAcceptable(it.scheme, it.authority, packageName) }
+        textRequest.answer(chosen?.let { arrayOf(it) })
     }
 
     // o serviço já subiu sem a permissão, e a notificação dele ficou escondida: posta de novo
@@ -239,6 +253,13 @@ class MainActivity : ComponentActivity() {
         }
         serverPort = server.port
         view.webViewClient = Client(home, server.port)
+        view.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView,
+                callback: ValueCallback<Array<Uri>>,
+                params: FileChooserParams,
+            ) = chooseText(webView, callback, params)
+        }
         // a ponte aparece em todos os quadros: só existe se a página não carregar quadro de fora
         if (server.bridgeAllowed) view.addJavascriptInterface(bridge, "TrackPortAndroid")
         // por baixo da tela de espera, que sai quando a interface aparece
@@ -258,9 +279,34 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Seletor de arquivo de texto para a interface. Devolve true: sempre responde ao `callback`. */
+    private fun chooseText(view: WebView, callback: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean {
+        // só a interface do app pede arquivos, e só para abrir (não para salvar)
+        if (view !== web || !PageRules.isHomePage(view.url, serverPort) ||
+            params.mode == WebChromeClient.FileChooserParams.MODE_SAVE
+        ) {
+            callback.onReceiveValue(null)
+            return true
+        }
+        textRequest.open { callback.onReceiveValue(it) }
+        try {
+            pickText.launch(
+                Intent(Intent.ACTION_GET_CONTENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("text/plain"),
+            )
+        } catch (e: ActivityNotFoundException) {
+            textRequest.answer(null)
+            toast(R.string.no_file_picker)
+        }
+        return true
+    }
+
     private fun dropWeb() {
         val view = web ?: return
         web = null
+        // a página que pediu o arquivo vai embora: o pedido termina sem arquivo
+        textRequest.answer(null)
         pageReady = false
         bridge.setTrusted(false)
         // sem página não há música tocando

@@ -79,6 +79,22 @@ def playlist_dir(root: Path, name: str) -> Path:
     return Path(root) / folder
 
 
+def find_playlist(root: Path, name: str) -> Path | None:
+    """O que já existe na biblioteca com o nome de pasta desta playlist (o mesmo `playlist_dir`, e
+    maiúsculas e acentos compostos não diferenciam: o Windows e o macOS os tratam como o mesmo nome).
+    Pode ser uma pasta, um link simbólico ou um arquivo."""
+    target = naming.name_key(playlist_dir(root, name).name)
+    try:
+        with os.scandir(root) as entries:
+            return next((Path(e.path) for e in entries if naming.name_key(e.name) == target), None)
+    except OSError:
+        return None
+
+
+def playlist_exists(root: Path, name: str) -> bool:
+    return find_playlist(root, name) is not None
+
+
 def place(src: Path, dest_dir: Path, *, copy: bool = True) -> Path:
     """Põe o arquivo em dest_dir como link físico (sem ocupar espaço de novo) ou, se não der e
     copy=True, como cópia. Não mexe se já houver algo com esse nome.
@@ -262,6 +278,40 @@ def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
                 f for f in meta.get("failed", []) if not (isinstance(f, dict) and f.get("file") == name)
             ]
             _write_atomic(folder / META, json.dumps(meta, ensure_ascii=False, indent=2))
+
+
+def playlist_order(folder: Path) -> list[str]:
+    """Os nomes (sem .mp3) da playlist na ordem em que a pessoa a vê: primeiro os da lista .m3u8
+    (repetidos incluídos, se a playlist repete a música), depois os arquivos que ela não cita."""
+    files = {naming.name_key(p.name): p.stem for p in _mp3s(folder)} if folder.is_dir() else {}
+    try:
+        lines = (folder / f"{folder.name}.m3u8").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = []
+    ordered, listed = [], set()
+    for line in lines:
+        key = naming.name_key(Path(line.strip()).name)
+        if line.strip() and not line.startswith("#") and key in files:
+            ordered.append(files[key])
+            listed.add(key)
+    rest = sorted((k for k in files if k not in listed), key=lambda k: files[k].casefold())
+    return ordered + [files[k] for k in rest]
+
+
+def _digest(path: Path) -> str | None:
+    if path.is_symlink() or not path.is_file():
+        return None
+    try:
+        return hashlib.sha1(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def playlist_snapshot(folder: Path) -> tuple:
+    """Uma foto do conteúdo da playlist: os nomes dos MP3 e o conteúdo da lista .m3u8 e dos metadados.
+    Igual só se nada mudou (nem a ordem, nem de onde a playlist veio, nem as falhas)."""
+    names = tuple(sorted(naming.name_key(p.name) for p in _mp3s(folder))) if folder.is_dir() else ()
+    return names, _digest(folder / f"{folder.name}.m3u8"), _digest(folder / META)
 
 
 def compare(

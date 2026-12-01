@@ -83,6 +83,7 @@ class FakeSpotify:
         self.clock = clock
         self.lock = threading.Lock()
         self.on_call = None  # chamado com o id, fora da trava (para segurar uma leitura)
+        self.tracks: dict[str, Track] = {}  # a música de um id, se não for a padrão
 
     def __call__(self, s: str):
         with self.lock:
@@ -97,7 +98,7 @@ class FakeSpotify:
             raise step
         if step == "no_track":
             return None
-        return track_of(s)
+        return self.tracks.get(s) or track_of(s)
 
 
 def make_reader(cache, fake: FakeSpotify, clock: Clock, **kw) -> ListReader:

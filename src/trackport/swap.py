@@ -25,10 +25,10 @@ Passos, com a trava da música (`songlock`) segurada em todos:
   5. qualquer erro no meio: todas as cópias já trocadas voltam ao áudio antigo (e são conferidas);
   6. com tudo certo: marca a troca como concluída (arquivo `concluida` e estado `swapped` no manifesto) e
      APAGA o áudio antigo de vez (`_cleanup`), sem Lixeira, mas só depois de forçar as pastas para o disco
-     e se tudo for conferido de novo com as travas ainda seguradas: a marca está em disco, TODA cópia registrada existe, é um arquivo comum e tem
-     exatamente o SHA-256 do áudio novo, nenhuma é o mesmo arquivo da cópia de segurança, e a cópia de
-     segurança ainda tem o SHA-256 do antigo. Qualquer dúvida: nada é apagado e o resultado traz
-     `backup_kept`. Apagar nunca desfaz uma troca que deu certo;
+     e se tudo for conferido de novo com as travas ainda seguradas: a marca está em disco, TODA cópia
+     registrada existe, é um arquivo comum e tem exatamente o SHA-256 do áudio novo, nenhuma é o mesmo
+     arquivo da cópia de segurança, e a cópia de segurança ainda tem o SHA-256 do antigo. Qualquer dúvida:
+     nada é apagado e o resultado traz `backup_kept`. Apagar nunca desfaz uma troca que deu certo;
   7. quem chamou guarda a escolha e a lista de músicas é relida (o nome do arquivo não muda).
 
 Só são apagados os arquivos exatos que a troca criou na subpasta (o MP3 primeiro; depois o manifesto e a

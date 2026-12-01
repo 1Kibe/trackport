@@ -3,6 +3,7 @@ package app.trackport
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -57,10 +58,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var progress: ProgressBar
     private lateinit var retry: Button
     private var web: WebView? = null
+    private var serverPort = 0
+    // a interface terminou de carregar no WebView atual: já pode ser avisada de um texto compartilhado
+    private var pageReady = false
     private var light = false
 
     private val prefs by lazy { getSharedPreferences("shell", MODE_PRIVATE) }
-    private val bridge = Bridge(onTheme = ::applyTheme, onOpenExternal = ::openInBrowser)
+    private val shared = SharedTextInbox.app
+    private val bridge = Bridge(shared, onTheme = ::applyTheme, onOpenExternal = ::openInBrowser)
 
     // voltar navega no histórico da interface (as abas); sem histórico, o app vai para o fundo
     // em vez de fechar, como o Android 12+ já faz sozinho
@@ -85,7 +90,36 @@ class MainActivity : ComponentActivity() {
         applyTheme(light)
         onBackPressedDispatcher.addCallback(this, back)
         askNotificationsOnce()
+        // numa tela recriada o Intent é o mesmo de antes: o texto dele já foi guardado
+        if (savedInstanceState == null) receiveShare(intent)
         start()
+    }
+
+    // com o app já aberto, o "Compartilhar" chega por aqui (launchMode singleTask)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receiveShare(intent)
+        deliverShare()
+    }
+
+    /** Guarda o texto de um "Compartilhar"; reabrir o app pelos recentes não repete o envio. */
+    private fun receiveShare(intent: Intent) {
+        if (intent.action != Intent.ACTION_SEND || intent.type != "text/plain") return
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val text = try {
+            intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
+        } catch (e: RuntimeException) {
+            // extras malformados vindos de outro app não podem derrubar este
+            null
+        }
+        if (!shared.offer(text)) Toast.makeText(this, R.string.share_rejected, Toast.LENGTH_LONG).show()
+    }
+
+    /** Só avisa quando a interface está carregada; antes disso ela busca o texto sozinha ao abrir. */
+    private fun deliverShare() {
+        val view = web ?: return
+        if (!pageReady || !shared.hasPending() || !PageRules.isHomePage(view.url, serverPort)) return
+        view.evaluateJavascript(SharedTextInbox.DELIVERY_SCRIPT, null)
     }
 
     override fun onDestroy() {
@@ -178,6 +212,7 @@ class MainActivity : ComponentActivity() {
             // só abre o servidor do app (o resto vai para o navegador): nada a conferir no Google
             safeBrowsingEnabled = false
         }
+        serverPort = server.port
         view.webViewClient = Client(home, server.port)
         // a ponte aparece em todos os quadros: só existe se a página não carregar quadro de fora
         if (server.bridgeAllowed) view.addJavascriptInterface(bridge, "TrackPortAndroid")
@@ -201,6 +236,7 @@ class MainActivity : ComponentActivity() {
     private fun dropWeb() {
         val view = web ?: return
         web = null
+        pageReady = false
         bridge.setTrusted(false)
         back.isEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
         container.removeView(view)
@@ -228,7 +264,14 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            if (view === web) pageReady = false
             bridge.setTrusted(isInterface(url))
+        }
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            if (view !== web || !isInterface(url)) return
+            pageReady = true
+            deliverShare()
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {

@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * (ver [PageRules.blocksForeignFrames]).
  */
 class Bridge(
+    private val shared: SharedTextInbox,
     private val onTheme: (light: Boolean) -> Unit,
     private val onOpenExternal: (Uri) -> Unit,
 ) {
@@ -60,9 +61,9 @@ class Bridge(
         main.post { if (trusted.get()) onOpenExternal(uri) }
     }
 
-    /** Texto recebido pelo "Compartilhar" do Android (Task 10). */
+    /** Texto recebido pelo "Compartilhar" do Android; cada um é entregue uma única vez. */
     @JavascriptInterface
-    fun takeSharedText(): String = ""
+    fun takeSharedText(): String = if (trusted.get()) shared.take() else ""
 
     private companion object {
         const val NO_UPDATE = """{"latest":null}"""

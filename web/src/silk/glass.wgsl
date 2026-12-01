@@ -46,20 +46,27 @@ fn pane_sd(px: vec2f, rect: vec4f, radius: f32) -> f32 {
   return rounded_sd(px - rect.xy - b, b, radius);
 }
 
-// direção do desvio: radial nos lados, normal à curva perto dos cantos (cornerNormal do liquidGL)
-fn corner_normal(p: vec2f, b: vec2f, r: f32, fallback: vec2f) -> vec2f {
+// Meia largura da faixa em que a lente faz a curva de cada canto, em fração da largura da lente (bevel).
+const FAN: f32 = 0.35;
+
+// Canto da lente: direção do desvio (xy) e distância até a borda (z). Nos lados retos, o desvio é
+// perpendicular à borda (a direção radial do liquidGL fica quase paralela à borda em painéis altos e
+// esticaria o fundo em listras). Trocar de lado de uma vez na diagonal do canto marca uma linha no vidro.
+// Por isso, numa faixa de k px para cada lado da diagonal, a direção gira aos poucos e a quina da
+// distância fica redonda; fora da faixa, vale só o lado mais próximo.
+fn corner(p: vec2f, b: vec2f, r: f32, bevel: f32) -> vec3f {
   let q = abs(p) - b + vec2f(r);
-  let m = max(q, vec2f(0.0));
-  let len = length(m);
-  if (len <= 0.0) {
-    return fallback;
-  }
-  let w = smoothstep(0.0, max(r * 0.5, 1.0), min(m.x, m.y));
-  if (w <= 0.0) {
-    return fallback;
-  }
-  let s = select(vec2f(-1.0), vec2f(1.0), p >= vec2f(0.0));
-  return normalize(mix(fallback, s * (m / len), w));
+  // pelo menos o raio do canto, sem encostar na faixa do canto vizinho
+  let k = max(min(max(r, FAN * bevel), min(b.x, b.y) - bevel), 0.001);
+  let t = clamp((q.x - q.y) / k, -1.0, 1.0);
+  // na borda vale a curva do painel (len = r), que passa para a quina arredondada até o centro da curva
+  let len = length(max(q, vec2f(0.0)));
+  let side = max(q.x, q.y) + 0.25 * k * (1.0 - abs(t)) * (1.0 - abs(t));
+  let depth = r - mix(side, len, smoothstep(0.0, max(r, 0.001), len));
+  // normal de um arco de raio k, que começa e termina sem quina junto dos lados retos
+  let h = sqrt(2.0 - t * t);
+  let n = 0.5 * vec2f(h + t, h - t);
+  return vec3f(sign(p) * normalize(n * smoothstep(vec2f(0.0), vec2f(0.5), n)), depth);
 }
 
 // a parte do painel que está na tela (um painel pode ser bem mais alto que ela, como a lista
@@ -86,20 +93,15 @@ fn lens(px: vec2f, rect: vec4f, radius: f32, inner: bool) -> vec4f {
   // um painel mais alto que a tela arrastaria o fundo ao rolar
   let vis = visible(rect);
   let focus = vis.xy + vis.zw * 0.5;
-  let depth = -rounded_sd(p, b, radius);
   // valores da demo chromatic-aberration do liquidGL: modo "sport" nos painéis (refraction
   // 0.022, bevelDepth 0.13, bevelWidth 0.22, magnify 1.12) e "eco" nas lentes de dentro
   // (0.022, 0.07, 0.137); o desvio é medido em fração da largura da tela
   let bevel = select(0.22, 0.137, inner) * short;
-  let edge = 1.0 - smoothstep(0.0, bevel, depth);
+  let c = corner(p, b, radius, bevel);
+  let edge = 1.0 - smoothstep(0.0, bevel, c.z);
   let amount = (edge * 0.022 + pow(edge, 10.0) * select(0.13, 0.07, inner)) * params.size.x;
   let centre_blend = smoothstep(0.15, 0.45, length(p / short));
-  // nos lados retos, o desvio é perpendicular à borda mais próxima (a direção radial do liquidGL
-  // fica quase paralela à borda em painéis altos e esticaria o fundo em listras)
-  let q = abs(p) - b;
-  let side = select(vec2f(0.0, sign(p.y)), vec2f(sign(p.x), 0.0), q.x > q.y);
-  let dir = corner_normal(p, b, radius, side);
-  return vec4f(focus + (pd - focus) / select(1.12, 1.05, inner), dir * amount * centre_blend);
+  return vec4f(focus + (pd - focus) / select(1.12, 1.05, inner), c.xy * amount * centre_blend);
 }
 
 // onde ler com o desvio da borda; se a leitura cair fora da tela, volta para a leitura sem

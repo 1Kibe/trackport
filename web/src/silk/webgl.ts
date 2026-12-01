@@ -82,6 +82,8 @@ uniform sampler2D B;
 const float EDGE = 1.0;
 // Quanto a rampa vai para dentro do card, em px de CSS: o mesmo valor e o mesmo motivo de INSET em glass.wgsl.
 const float INSET = 0.5;
+// Meia largura da faixa do canto da lente: o mesmo valor e o mesmo motivo de FAN em glass.wgsl.
+const float FAN = 0.35;
 
 vec3 back(vec2 px) {
   return texture2D(B, vec2(px.x / S.x, 1.0 - px.y / S.y)).rgb;
@@ -93,14 +95,16 @@ float paneSd(vec2 px, vec4 rect, float radius) {
   vec2 hs = rect.zw * 0.5; // "half" é palavra reservada no GLSL ES
   return roundedSd(px - rect.xy - hs, hs, radius);
 }
-vec2 cornerNormal(vec2 p, vec2 b, float r, vec2 fallback) {
-  vec2 m = max(abs(p) - b + vec2(r), vec2(0.0));
-  float len = length(m);
-  if (len <= 0.0) return fallback;
-  float w = smoothstep(0.0, max(r * 0.5, 1.0), min(m.x, m.y));
-  if (w <= 0.0) return fallback;
-  vec2 s = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
-  return normalize(mix(fallback, s * (m / len), w));
+vec3 corner(vec2 p, vec2 b, float r, float bevel) {
+  vec2 q = abs(p) - b + vec2(r);
+  float k = max(min(max(r, FAN * bevel), min(b.x, b.y) - bevel), 0.001);
+  float t = clamp((q.x - q.y) / k, -1.0, 1.0);
+  float len = length(max(q, vec2(0.0)));
+  float side = max(q.x, q.y) + 0.25 * k * (1.0 - abs(t)) * (1.0 - abs(t));
+  float depth = r - mix(side, len, smoothstep(0.0, max(r, 0.001), len));
+  float h = sqrt(2.0 - t * t);
+  vec2 n = 0.5 * vec2(h + t, h - t);
+  return vec3(sign(p) * normalize(n * smoothstep(vec2(0.0), vec2(0.5), n)), depth);
 }
 vec4 visible(vec4 rect) {
   vec2 lo = max(rect.xy, vec2(0.0));
@@ -116,14 +120,12 @@ vec4 lens(vec2 px, vec4 rect, float radius, bool inner) {
   vec2 p = pd - center;
   vec4 vis = visible(rect);
   vec2 focus = vis.xy + vis.zw * 0.5;
-  float depth = -roundedSd(p, b, radius);
-  float edge = 1.0 - smoothstep(0.0, (inner ? 0.137 : 0.22) * shortSide, depth);
+  float bevel = (inner ? 0.137 : 0.22) * shortSide;
+  vec3 c = corner(p, b, radius, bevel);
+  float edge = 1.0 - smoothstep(0.0, bevel, c.z);
   float amount = (edge * 0.022 + pow(edge, 10.0) * (inner ? 0.07 : 0.13)) * S.x;
   float centreBlend = smoothstep(0.15, 0.45, length(p / shortSide));
-  vec2 q = abs(p) - b;
-  vec2 side = q.x > q.y ? vec2(sign(p.x), 0.0) : vec2(0.0, sign(p.y));
-  vec2 dir = cornerNormal(p, b, radius, side);
-  return vec4(focus + (pd - focus) / (inner ? 1.05 : 1.12), dir * amount * centreBlend);
+  return vec4(focus + (pd - focus) / (inner ? 1.05 : 1.12), c.xy * amount * centreBlend);
 }
 vec2 refracted(vec4 o) {
   vec2 s = o.xy + o.zw;

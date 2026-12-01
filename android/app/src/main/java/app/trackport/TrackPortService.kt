@@ -70,6 +70,14 @@ class TrackPortService : Service() {
     companion object {
         private const val TAG = "TrackPort"
 
+        // o nome que o trackport.android dá à thread do servidor
+        private const val SERVER_THREAD = "trackport-server"
+        private const val REUSE_WAIT_MS = 15_000L
+
+        // token da subida que ainda não terminou; só quem sobe o servidor mexe (uma por vez)
+        @Volatile
+        private var attemptToken: String? = null
+
         /** O serviço está no ar em primeiro plano (ele para no fim do limite diário do dataSync). */
         @Volatile
         var running = false
@@ -108,11 +116,34 @@ class TrackPortService : Service() {
 
         private fun startServer(app: Context): Server {
             if (!Python.isStarted()) Python.start(AndroidPlatform(app))
+            val python = Python.getInstance()
+            val (leftover, leftoverPort) = leftoverServer(python)
+            val (port, token) = when (val plan = ServerStart.plan(leftover, leftoverPort, attemptToken)) {
+                ServerStart.Plan.Fresh -> launch(app, python)
+                is ServerStart.Plan.Reuse -> {
+                    // a tentativa que passou do tempo ainda estava subindo: espera por ela, sem abrir outra
+                    if (!LocalServer.waitUntilReady(plan.port, plan.token, REUSE_WAIT_MS)) {
+                        throw IllegalStateException(app.getString(R.string.server_still_starting))
+                    }
+                    plan.port to plan.token
+                }
+                ServerStart.Plan.Stuck -> throw IllegalStateException(app.getString(R.string.server_stuck))
+            }
+            attemptToken = null
+            Log.i(TAG, "servidor no ar na porta $port")
+            val bridgeAllowed = LocalServer.blocksForeignFrames(port, token)
+            if (!bridgeAllowed) Log.w(TAG, "a página não barra quadros de outra origem: sem ponte JavaScript")
+            return Server(port, token, bridgeAllowed)
+        }
+
+        /** Sobe um servidor novo. Guarda o token antes: se passar do tempo, a próxima tentativa o reaproveita. */
+        private fun launch(app: Context, python: Python): Pair<Int, String> {
             val token = newToken()
+            attemptToken = token
             // até a pasta Música/TrackPort (Task 9), as músicas ficam na pasta do app no armazenamento
             val base = app.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: File(app.filesDir, "music")
             val music = File(base, "TrackPort").apply { mkdirs() }
-            val port = Python.getInstance().getModule("trackport.android").callAttr(
+            val port = python.getModule("trackport.android").callAttr(
                 "start",
                 music.path,
                 app.filesDir.path,
@@ -120,10 +151,27 @@ class TrackPortService : Service() {
                 app.cacheDir.path,
                 token,
             ).toInt()
-            Log.i(TAG, "servidor no ar na porta $port")
-            val bridgeAllowed = LocalServer.blocksForeignFrames(port, token)
-            if (!bridgeAllowed) Log.w(TAG, "a página não barra quadros de outra origem: sem ponte JavaScript")
-            return Server(port, token, bridgeAllowed)
+            return port to token
+        }
+
+        /**
+         * A thread do servidor de uma tentativa anterior (que passou do tempo, mas continua viva) e a
+         * porta dela, lida dos argumentos com que o `trackport.android` a criou.
+         */
+        private fun leftoverServer(python: Python): Pair<Boolean, Int?> {
+            val builtins = python.builtins
+            val thread = python.getModule("threading").callAttr("enumerate").asList().firstOrNull {
+                it.callAttr("is_alive").toBoolean() &&
+                    builtins.callAttr("getattr", it, "name", null)?.toString() == SERVER_THREAD
+            } ?: return false to null
+            val port = try {
+                builtins.callAttr("getattr", thread, "_kwargs", null)?.callAttr("get", "port")?.toInt()
+            } catch (e: RuntimeException) {
+                // a thread mudou de forma: não dá para alcançar, e a regra não sobe outro servidor
+                Log.w(TAG, "não consegui ler a porta do servidor anterior", e)
+                null
+            }
+            return true to port
         }
 
         /** 32 bytes aleatórios em hexadecimal, novos a cada vez que o servidor sobe. */

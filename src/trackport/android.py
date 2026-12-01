@@ -41,7 +41,9 @@ def _free_port() -> int:
 
 def _wait_ready(port: int, token: str) -> None:
     """Espera /api/health responder 200. O token vai só no cabeçalho, nunca na URL nem nas mensagens."""
-    request = urllib.request.Request(f"http://127.0.0.1:{port}/api/health", headers={"X-TrackPort-Token": token})
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/health", headers={"X-TrackPort-Token": token}
+    )
     deadline = time.monotonic() + READY_TIMEOUT
     while time.monotonic() < deadline:
         try:
@@ -69,9 +71,7 @@ def start(music_dir: str, data_dir: str, native_dir: str, cache_dir: str, token:
     ytdlp.use_quickjs(str(links["qjs"]) if "qjs" in links else None)
 
     port = _free_port()
-    prepared = prepare(
-        out=Path(music_dir), port=port, android=True, token=token, data_dir=Path(data_dir)
-    )
+    prepared = prepare(out=Path(music_dir), port=port, android=True, token=token, data_dir=Path(data_dir))
     threading.Thread(
         target=uvicorn.run,
         args=(prepared.app,),

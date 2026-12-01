@@ -29,6 +29,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Tamanho de cada playlist na barra lateral, ao lado da quantidade de músicas (por exemplo, `94 · 1,4 GB`).
 - Mini player por cima das outras janelas, no app do Windows e no Chrome/Edge (Picture-in-Picture).
 - Som: volume igualado (ReplayGain medido pelo ffmpeg), transição sem pausa ou crossfade, equalizador e fundo que reage ao grave.
+- Cores do fundo em Configurações: Original, Oceano, Floresta, Pôr do sol ou cores próprias, separadas para o tema claro e o escuro, com aviso quando a leitura pode piorar.
 - Pasta das músicas configurável em Configurações, com o seletor de pastas do sistema; `-o` na linha de comando continua valendo para aquela execução.
 
 ### Alterado

@@ -358,3 +358,32 @@ def test_open_old_audios_folder_is_local_only_and_coded_when_missing(s, monkeypa
     except (OSError, NotImplementedError):
         return
     assert s.post("/api/library/open-old-audios").status_code == 404 and len(opened) == 1
+
+
+# ───────────── trocar apaga o áudio antigo: só neste computador ─────────────
+
+
+@pytest.mark.parametrize("exposed", [True, False])
+def test_swapping_audio_only_works_on_this_computer(tmp_path, monkeypatch, exposed):
+    """Exposto na rede (sem senha) ou atrás de um proxy, ninguém de fora vê as opções nem troca o áudio."""
+    searched: list = []
+    monkeypatch.setattr(matcher, "find", lambda *a, **k: searched.append(a))
+    monkeypatch.setattr(matcher, "search", lambda *a, **k: searched.append(a))
+    monkeypatch.setattr(matcher, "from_link", lambda *a, **k: searched.append(a))
+    out = Setup(tmp_path, monkeypatch, local=not exposed)
+    headers = SAME_ORIGIN if exposed else {**SAME_ORIGIN, "x-forwarded-for": "10.0.0.9"}
+    try:
+        replies = [
+            out.client.get(out.url(), headers=headers),
+            out.client.post(out.url("/search"), json={"query": "x"}, headers=headers),
+            out.client.post(out.url("/link"), json={"link": f"https://youtu.be/{VID}"}, headers=headers),
+            out.client.post(out.url("/choose"), json={"video_id": VID}, headers=headers),
+        ]
+        assert [r.status_code for r in replies] == [403] * 4
+        assert out.manager.review.wait_idle(5) and out.swap_items() == []
+        assert out.fetched == [] and searched == []
+        assert (out.lib / NAME).read_bytes() == out.original
+        # dizer que o áudio está certo não muda nenhuma música: continua valendo de fora
+        assert out.client.post(out.url("/confirm"), headers=headers).status_code == 200
+    finally:
+        out.manager.close()

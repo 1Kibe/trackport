@@ -6,7 +6,10 @@ import { Icon } from "./Icon";
 
 export function SwapNotices() {
   const rev = useReview();
-  const swaps = rev.items.filter((i) => isSwap(i) && i.id !== rev.swapDialogFor);
+  // de outro aparelho, só o andamento (a música não toca até terminar): o resultado espera quem pediu a troca
+  const swaps = rev.items.filter(
+    (i) => isSwap(i) && i.id !== rev.swapDialogFor && (rev.local || i.state === "queued" || i.state === "downloading"),
+  );
   if (!swaps.length) return null;
   return (
     <div className="swap-notices" role="region" aria-label="Trocas de áudio" aria-live="polite">
@@ -20,20 +23,22 @@ export function SwapNotices() {
               {running ? "Trocando o áudio de" : ok ? "Áudio trocado:" : "Não consegui trocar o áudio de"} {s.title}
               {running && s.progress > 0 && <span aria-hidden="true"> ({Math.round(s.progress * 100)}%)</span>}
             </span>
-            <span className="swap-notice-actions">
-              <button
-                type="button"
-                className="link-btn small"
-                onClick={(e) => rev.openSwap({ id: s.id, title: s.title, artist: s.artist }, e.currentTarget)}
-              >
-                Ver
-              </button>
-              {!running && (
-                <button type="button" className="link-btn small" onClick={() => void rev.clearSwap(s.id)}>
-                  Dispensar
+            {rev.local && (
+              <span className="swap-notice-actions">
+                <button
+                  type="button"
+                  className="link-btn small"
+                  onClick={(e) => rev.openSwap({ id: s.id, title: s.title, artist: s.artist }, e.currentTarget)}
+                >
+                  Ver
                 </button>
-              )}
-            </span>
+                {!running && (
+                  <button type="button" className="link-btn small" onClick={() => void rev.clearSwap(s.id)}>
+                    Dispensar
+                  </button>
+                )}
+              </span>
+            )}
           </div>
         );
       })}

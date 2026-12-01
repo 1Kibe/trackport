@@ -161,7 +161,7 @@ export function ReviewProvider({ data, local, children }: { data: ReviewData; lo
           songId={dialog.songId}
           opener={dialog.opener}
           onClose={closeDialog}
-          onSwap={(song) => setDialog({ kind: "swap", song, opener: dialog.opener })}
+          onSwap={local ? (song) => setDialog({ kind: "swap", song, opener: dialog.opener }) : undefined}
         />
       )}
     </ReviewContext.Provider>

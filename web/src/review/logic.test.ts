@@ -268,5 +268,6 @@ describe("erros", () => {
     expect(errorText({ status: 422, code: "", message: "Erro 422" })).toMatch(/Confira/);
     expect(errorText({ status: 0, code: "", message: "Failed to fetch" })).toBe("Não consegui falar com o TrackPort.");
     expect(errorText({ status: 500, code: "", message: "Erro 500" })).toBe("Algo deu errado. Tente de novo.");
+    expect(errorText({ status: 403, code: "", message: "Erro 403" })).toMatch(/computador onde o TrackPort está aberto/);
   });
 });

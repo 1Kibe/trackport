@@ -15,7 +15,7 @@ export interface ReviewCtx {
   waiting: ReviewItem[];
   total: number;
   byPlaylist: Map<string, number>;
-  /** o programa roda neste computador (deixa abrir pastas) */
+  /** o programa roda neste computador (deixa abrir pastas e trocar o áudio, que apaga o antigo) */
   local: boolean;
   swapOf: (songId: string) => ReviewItem | undefined;
   /** abre a janela de escolha; `scope`: só estes ids (uma playlist, um download) */

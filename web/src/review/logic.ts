@@ -243,6 +243,7 @@ export function errorText(e: { status: number; code: string; message: string }):
   if (e.code === "in_use") return e.message || "A música está em uso. Pare a música e tente de novo.";
   if (e.code === "invalid_video_id") return "Esse vídeo não é válido. Escolha outra opção.";
   if (e.status === 422) return "Confira o texto digitado e tente de novo.";
+  if (e.status === 403) return "Isso só funciona no computador onde o TrackPort está aberto.";
   if (e.code && e.message && !/^Erro \d+$/.test(e.message)) return e.message;
   if (e.status === 404) return "Não encontrei isso. Talvez já tenha sido resolvido.";
   return "Algo deu errado. Tente de novo.";

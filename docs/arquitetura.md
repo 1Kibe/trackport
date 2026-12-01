@@ -51,7 +51,7 @@ Pendências ficam em `<pasta das músicas>/.trackport-review.json` (junto das ou
 
 ### Trocar o áudio (`swap.py`)
 
-Mexe na música da pessoa, então a ordem é fixa e cada passo que muda algo tem volta:
+Mexe na música da pessoa e apaga o áudio antigo, e a API não tem senha. Por isso, as opções, a busca, o link e a escolha da troca só valem neste computador (`require_local`), e a interface esconde a troca quando `health.local` é falso. "Está certa" e as pendências continuam valendo de fora. A ordem é fixa, e cada passo que muda algo tem volta:
 
 1. com a trava da música, baixa e converte o áudio novo numa pasta temporária (`.trackport-tmp-*`) dentro de "Todas as músicas". Nenhum fragmento pode faltar (`skip_unavailable_fragments=False`), e o MP3 precisa abrir e ter, no máximo, 3 s a menos que o vídeo: os hashes dos próximos passos provam que as cópias são iguais, não que o áudio veio inteiro;
 2. copia as tags do arquivo antigo para o novo (título, artista, álbum, faixa, capa, letra, códigos), atualiza só a parte do áudio, tira o ReplayGain antigo e mede o novo. `.lrc`, nome, favoritas, histórico e posição na playlist não mudam;

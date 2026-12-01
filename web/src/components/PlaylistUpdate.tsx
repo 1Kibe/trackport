@@ -177,8 +177,8 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm }: DialogProps) 
                   <Icon name="alert" size={14} /> {plural(suspects.length, "música com duração diferente da origem", "músicas com duração diferente da origem")}
                 </strong>
                 <p className="faint small">
-                  Uma duração diferente pode indicar que o áudio é outro, mas não prova isso. Nada é trocado sozinho: confira, e troque o áudio só se
-                  quiser.
+                  Uma duração diferente pode indicar que o áudio é outro, mas não prova isso. Nada é trocado sozinho:{" "}
+                  {rev.local ? "confira, e troque o áudio só se quiser." : "para trocar o áudio, use o computador onde o TrackPort está aberto."}
                 </p>
                 <ul className="suspect-list">
                   {suspects.map((s) => {
@@ -199,13 +199,15 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm }: DialogProps) 
                         </span>
                         {!done && (
                           <span className="suspect-actions">
-                            <button
-                              type="button"
-                              className="btn-ghost small-btn"
-                              onClick={(e) => rev.openSwap({ id: s.song_id, title: s.title, artist: s.artist }, e.currentTarget)}
-                            >
-                              Conferir
-                            </button>
+                            {rev.local && (
+                              <button
+                                type="button"
+                                className="btn-ghost small-btn"
+                                onClick={(e) => rev.openSwap({ id: s.song_id, title: s.title, artist: s.artist }, e.currentTarget)}
+                              >
+                                Conferir
+                              </button>
+                            )}
                             <button type="button" className="btn-ghost small-btn" disabled={confirming === s.song_id} onClick={() => confirmRight(s.song_id)}>
                               Está certa
                             </button>

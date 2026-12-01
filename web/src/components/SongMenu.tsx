@@ -53,11 +53,15 @@ export function useSongMenu() {
           label: fav ? "Tirar das favoritas" : "Adicionar às favoritas",
           run: () => void lib.toggleFavorite(menu.song.id),
         },
-        {
-          icon: "repeat" as const,
-          label: "Trocar áudio",
-          run: () => review.openSwap({ id: menu.song.id, title: menu.song.title, artist: menu.song.artist }, menu.opener),
-        },
+        ...(review.local
+          ? [
+              {
+                icon: "repeat" as const,
+                label: "Trocar áudio",
+                run: () => review.openSwap({ id: menu.song.id, title: menu.song.title, artist: menu.song.artist }, menu.opener),
+              },
+            ]
+          : []),
         { icon: "info" as const, label: "Detalhes", run: () => review.openDetails(menu.song.id, menu.opener) },
       ]
     : [];

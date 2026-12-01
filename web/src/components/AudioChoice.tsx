@@ -81,7 +81,7 @@ const EMPTY: Draft = { selected: "", searched: [], linked: [], expanded: false, 
 const STATE_TEXT: Record<string, string> = { pending: "Na fila", queued: "Na fila", downloading: "Baixando" };
 
 function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => void; say: (t: string) => void }) {
-  const { items, reload } = useReview();
+  const { items, reload, local } = useReview();
   const byId = useMemo(() => new Map(items.filter((i) => i.type !== "swap").map((i) => [i.id, i])), [items]);
   const [order, setOrder] = useState(() => sessionOrder([], items, scope));
   const [activeId, setActiveId] = useState<string | null>(order[0] ?? null);
@@ -246,7 +246,7 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
             <p className="ac-done">
               <Icon name="check" size={18} className="tone-ok" /> Tudo conferido
             </p>
-            <p className="muted small">{LATER_HINT}</p>
+            {local && <p className="muted small">{LATER_HINT}</p>}
           </>
         )}
         {strip}

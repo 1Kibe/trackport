@@ -28,7 +28,8 @@ interface Props {
   songId: string;
   opener: HTMLElement | null;
   onClose: () => void;
-  onSwap: (song: SwapTarget) => void;
+  /** sem isto (TrackPort aberto em outro computador), não dá para trocar o áudio */
+  onSwap?: (song: SwapTarget) => void;
 }
 
 export function SongDetailsDialog({ songId, opener, onClose, onSwap }: Props) {
@@ -137,7 +138,7 @@ export function SongDetailsDialog({ songId, opener, onClose, onSwap }: Props) {
                     <strong>{NOT_RECORDED}</strong>
                   </p>
                   <p className="small muted">{OLD_FILE}</p>
-                  <p className="small muted">Se trocar o áudio, a origem do novo fica registrada.</p>
+                  {onSwap && <p className="small muted">Se trocar o áudio, a origem do novo fica registrada.</p>}
                 </>
               )}
             </section>
@@ -146,9 +147,11 @@ export function SongDetailsDialog({ songId, opener, onClose, onSwap }: Props) {
               <button type="button" className="btn-ghost" onClick={onClose}>
                 Fechar
               </button>
-              <button type="button" className="btn-primary compact" onClick={() => onSwap({ id: d.id, title: d.title, artist: d.artist })}>
-                <Icon name="repeat" size={15} /> Trocar áudio
-              </button>
+              {onSwap && (
+                <button type="button" className="btn-primary compact" onClick={() => onSwap({ id: d.id, title: d.title, artist: d.artist })}>
+                  <Icon name="repeat" size={15} /> Trocar áudio
+                </button>
+              )}
             </div>
           </>
         )}

@@ -863,8 +863,10 @@ def create_app(
         return path, replace(track, duration=durations.get(song_id) or track.duration)
 
     @app.get("/api/library/song/{song_id}/audio")
-    def song_audio(song_id: str):
-        """A música (pelas tags), o áudio de hoje e as opções de troca. Não baixa nada."""
+    def song_audio(request: Request, song_id: str):
+        """A música (pelas tags), o áudio de hoje e as opções de troca. Não baixa nada. A troca apaga o áudio
+        antigo de vez: tudo dela só vale neste computador (a API não tem senha)."""
+        require_local(request)
         got = swap_target(song_id)
         if isinstance(got, JSONResponse):
             return got
@@ -898,7 +900,8 @@ def create_app(
         }
 
     @app.post("/api/library/song/{song_id}/audio/search")
-    def song_audio_search(song_id: str, body: ManualSearchIn):
+    def song_audio_search(request: Request, song_id: str, body: ManualSearchIn):
+        require_local(request)
         got = swap_target(song_id)
         if isinstance(got, JSONResponse):
             return got
@@ -911,14 +914,16 @@ def create_app(
         )
 
     @app.post("/api/library/song/{song_id}/audio/link")
-    def song_audio_link(song_id: str, body: ReviewLinkIn):
+    def song_audio_link(request: Request, song_id: str, body: ReviewLinkIn):
+        require_local(request)
         got = swap_target(song_id)
         if isinstance(got, JSONResponse):
             return got
         return lookup_track(got[1], lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
 
     @app.post("/api/library/song/{song_id}/audio/choose", status_code=202)
-    def song_audio_choose(song_id: str, body: ChooseIn):
+    def song_audio_choose(request: Request, song_id: str, body: ChooseIn):
+        require_local(request)
         got = swap_target(song_id)
         if isinstance(got, JSONResponse):
             return got

@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from spotify_fakes import sid, track_of
+from test_library import symlink_or_skip
 from test_list_jobs import LINK, WAIT, name_of
 from test_list_review import ReviewLab, unreadable
 from trackport import cli, downloader, library, listjob, swap
@@ -375,3 +376,62 @@ def test_a_link_never_writes_over_a_m3u_it_could_not_read(lab, monkeypatch):
         unreadable(patch, m3u)
         assert run_link(lab, 1, 2)["status"] == "done"
     assert m3u.read_bytes() == before and lab.files() == [name_of(1), name_of(2)]
+
+
+# ───────────── links simbólicos: nunca lidos, trocados nem apagados ─────────────
+
+OUTSIDE = b'{"source": "https://de-fora", "failed": [{"file": "De fora", "title": "De fora"}]}'
+
+
+def as_link(monkeypatch, path: Path, target: Path, real: bool) -> None:
+    """`path` vira um link para `target`. Com `real` falso, um arquivo comum se passa por um link: assim o
+    teste vale também onde não dá para criar links."""
+    path.unlink(missing_ok=True)
+    if real:
+        symlink_or_skip(path, target)
+        return
+    path.write_bytes(target.read_bytes())
+    is_symlink, readlink = Path.is_symlink, os.readlink
+    monkeypatch.setattr(Path, "is_symlink", lambda p: p == path or is_symlink(p))
+    monkeypatch.setattr(os, "readlink", lambda p: str(target) if Path(p) == path else readlink(p))
+
+
+def still_a_link(path: Path, target: Path, real: bool, content: bytes) -> bool:
+    if real and not (path.is_symlink() and path.resolve() == target.resolve()):
+        return False
+    return path.read_bytes() == content == target.read_bytes()
+
+
+@pytest.mark.parametrize("real", [True, False])
+@pytest.mark.parametrize("flow", ["link", "list", "choice", "remove", "write_meta"])
+def test_data_that_is_a_link_is_never_read_nor_replaced(lab, monkeypatch, tmp_path, flow, real):
+    lab.unsure = {sid(2)}
+    lab.run([1, 2, 3])
+    target = tmp_path / "fora.json"
+    target.write_bytes(OUTSIDE)
+    as_link(monkeypatch, meta_path(lab), target, real)
+    assert library.read_meta(lab.folder) == {}
+    assert library.LibraryIndex().scan(lab.root)["playlists"][0]["source"] == ""
+    if flow in ("link", "list"):
+        assert update(lab, flow, 1, 3, 4)["status"] == "done"
+        assert lab.files() == [name_of(1), name_of(3), name_of(4)] == lab.m3u()
+    elif flow == "choice":
+        lab.choose(2)
+        assert sorted(lab.m3u()) == [name_of(1), name_of(2), name_of(3)] and lab.pending() == []
+    elif flow == "remove":
+        assert listjob.remove_names(lab.folder, lab.root, [name_of(3)]) == 1
+        assert lab.m3u() == [name_of(1)]
+    else:
+        with pytest.raises(library.KeptLink):
+            library.write_meta(lab.folder, source="x", name="x", files=[], failed=[], truncated=False)
+    assert still_a_link(meta_path(lab), target, real, OUTSIDE) and copies(lab.folder) == []
+
+
+def test_a_broken_link_in_place_of_the_data_stays_as_it_is(lab, tmp_path):
+    lab.run([1])
+    meta_path(lab).unlink()
+    missing = tmp_path / "não existe.json"
+    symlink_or_skip(meta_path(lab), missing)
+    for kind in ("link", "list"):
+        assert update(lab, kind, 1, 2)["status"] == "done"
+        assert meta_path(lab).is_symlink() and not missing.exists()

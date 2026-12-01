@@ -226,6 +226,10 @@ _META_LISTS = {
 }
 
 
+class KeptLink(OSError):
+    """Há um link simbólico no lugar do arquivo: ele não é seguido, trocado nem apagado. Nada foi gravado."""
+
+
 @dataclass(frozen=True)
 class SavedMeta:
     """Uma leitura do `.trackport.json`. Quem decide o que gravar com ela também grava com ela
@@ -233,6 +237,7 @@ class SavedMeta:
 
     data: dict  # o que deu para entender
     damaged: bytes | None = None  # o arquivo inteiro, se algo nele não deu para entender
+    link: bool = False  # há um link simbólico no lugar do arquivo
 
 
 def _understand(raw: bytes) -> tuple[dict, bool]:
@@ -256,10 +261,11 @@ def _understand(raw: bytes) -> tuple[dict, bool]:
 
 def load_meta(folder: Path) -> SavedMeta:
     """Os dados da playlist, para quem vai gravá-los de novo. Só "não existe" (ou um link simbólico, nunca
-    seguido) vale como vazio. Outro erro de leitura é OSError: ninguém grava por cima do que não leu."""
+    seguido nem trocado) vale como vazio. Outro erro de leitura é OSError: ninguém grava por cima do que não
+    leu."""
     path = folder / META
     if path.is_symlink():
-        return SavedMeta({})
+        return SavedMeta({}, link=True)
     try:
         raw = path.read_bytes()
     except FileNotFoundError:
@@ -319,7 +325,10 @@ def _keep_damaged(folder: Path, raw: bytes) -> None:
 
 
 def _save_meta(folder: Path, current: SavedMeta, data: dict) -> None:
-    """Grava `data` no lugar de `current`, a leitura em que ele se baseou. Chamado com a trava da playlist."""
+    """Grava `data` no lugar de `current`, a leitura em que ele se baseou. Chamado com a trava da playlist.
+    KeptLink se há um link no lugar do arquivo."""
+    if current.link or (folder / META).is_symlink():
+        raise KeptLink(META)
     text = json.dumps(data, ensure_ascii=False, indent=2)
     if current.damaged is not None:
         text.encode("utf-8")  # um texto que não dá para gravar falha antes de qualquer cópia
@@ -340,7 +349,8 @@ def write_meta(
 ) -> None:
     """`order`: todos os nomes planejados, na ordem da lista, inclusive os que ainda esperam escolha.
     `current`: a leitura em que estes dados se basearam (sem ela, o arquivo é lido agora). OSError, sem
-    mudar nada, se o que existe não pôde ser lido, ou se não deu para copiar antes o que está danificado."""
+    mudar nada, se o que existe não pôde ser lido, se é um link (KeptLink) ou se não deu para copiar antes o
+    que está danificado."""
     data = {
         "source": source,
         "name": name,
@@ -386,7 +396,7 @@ def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
             names = [f"{n}.mp3" for n in order] if order is not None else None
             _insert_after_neighbor(files, f"{name}.mp3", names, f"{key}.mp3")
             _write_atomic(m3u, "#EXTM3U\n" + "\n".join(files) + "\n")
-        if meta:
+        if meta:  # vazio também se for um link, que fica como está
             listed = list(meta.get("files", []))
             _insert_after_neighbor(listed, name, order, key)
             meta["files"] = listed

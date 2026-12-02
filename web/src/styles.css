@@ -387,8 +387,9 @@ h2 {
   align-items: center;
   color: var(--warn);
 }
-/* tema */
+/* tema. O ícone que sai é tirado do fluxo (popLayout) e posicionado dentro do botão. */
 .theme-toggle {
+  position: relative;
   width: 54px;
   height: 54px;
   border-radius: 50%;
@@ -891,9 +892,10 @@ h2 {
 .status-icon {
   display: grid;
 }
-/* o ícone novo aparece quando o estado da faixa muda; o anterior sai na hora */
+/* o ícone novo aparece quando o estado da faixa muda; o anterior sai na hora (é o mesmo lugar, e
+   com milhares de linhas uma saída animada por linha pesa) */
 .status-icon.is-new {
-  animation: status-in 0.18s ease-in-out;
+  animation: status-in 0.15s var(--ease-out);
 }
 @keyframes status-in {
   from {

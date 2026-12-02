@@ -30,10 +30,7 @@ export interface LinkPlaylist {
 }
 
 /** Sem link guardado, ou feita com lista colada: nunca são lidas. */
-export interface OtherPlaylist {
-  name: string;
-  kind: "no_link" | "pasted_list";
-}
+export type OtherPlaylist = { name: string; kind: "no_link" } | { name: string; kind: "pasted_list" };
 
 export type RefreshPlaylist = LinkPlaylist | OtherPlaylist;
 

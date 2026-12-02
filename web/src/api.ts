@@ -13,6 +13,7 @@ import type {
   SwapOptions,
 } from "./types";
 import type { PreviewSnap } from "./preview/controller";
+import type { DownloadResponse, RefreshState } from "./refresh/logic";
 
 export class ApiError extends Error {
   constructor(
@@ -112,6 +113,13 @@ export const api = {
   reviewCancelQueued: () => request<{ cancelled: number }>("/api/review/cancel-queued", { method: "POST" }),
   reviewClear: () => request<{ cleared: number }>("/api/review/clear", { method: "POST" }),
   reviewRetry: (id: string) => request<{ id: string; state: string }>(`/api/review/${id}/retry`, { method: "POST" }),
+  /** Atualizar tudo (só neste computador): lê uma playlist por vez e não baixa nada até a confirmação */
+  refreshState: () => request<RefreshState>("/api/refresh"),
+  refreshStart: () => request<RefreshState>("/api/refresh", { method: "POST" }),
+  refreshCancel: () => request<RefreshState>("/api/refresh/cancel", { method: "POST" }),
+  refreshRetry: (name: string) => request<RefreshState>("/api/refresh/retry", { method: "POST", body: JSON.stringify({ name }) }),
+  refreshDownload: (names: string[]) =>
+    request<DownloadResponse>("/api/refresh/download", { method: "POST", body: JSON.stringify({ names }) }),
   openOldAudios: () => request<{ ok: boolean }>("/api/library/open-old-audios", { method: "POST" }),
 };
 

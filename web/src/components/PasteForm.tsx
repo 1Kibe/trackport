@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { type RefObject, useId, useLayoutEffect, useMemo, useState } from "react";
 import { detectSource } from "../api";
-import { classifyPaste } from "../lists/logic";
+import { classifyPaste, modKeys, pageTextMessage } from "../lists/logic";
 import { Icon } from "./Icon";
 import type { usePlaylistUpdate } from "./PlaylistUpdate";
 
@@ -9,6 +9,7 @@ const SPOTIFY = { name: "Spotify", color: "#1ED760" };
 const MIXED = "Uma playlist por vez: cole o link de uma playlist ou a lista de músicas de uma playlist.";
 const TOO_LONG = "A lista é grande demais: o limite é de 10.000 músicas e 1 MB de texto.";
 const MAX_HEIGHT = 132; // o campo cresce até umas 5 linhas e depois rola
+const KEY = modKeys(typeof navigator === "undefined" ? "" : navigator.platform || navigator.userAgent).main;
 
 interface Props {
   update: ReturnType<typeof usePlaylistUpdate>;
@@ -65,6 +66,7 @@ export function PasteForm({ update, fieldRef }: Props) {
     if (paste.kind === "link") await update.run({ link: paste.link });
     else if (paste.kind === "tracks") update.openList({ text });
     else if (paste.kind === "mixed") setNotice(MIXED);
+    else if (paste.kind === "page_text") setNotice(pageTextMessage(KEY));
     else if (paste.kind === "too_long") setNotice(TOO_LONG);
   }
 

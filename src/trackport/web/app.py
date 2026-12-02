@@ -49,7 +49,7 @@ from trackport import (
     ytdlp,
 )
 from trackport import folders as fold
-from trackport.errors import LIST_EMPTY, LIST_TOO_LONG, PLAYLIST_BUSY, CodedError
+from trackport.errors import LIST_EMPTY, LIST_PAGE_TEXT, LIST_TOO_LONG, PLAYLIST_BUSY, CodedError
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
 from trackport.lyrics import LyricsStore
@@ -713,7 +713,8 @@ def create_app(
         except spotify_list.ListTooLong:
             raise CodedError(LIST_TOO_LONG, status=413) from None
         if not parsed.ids:
-            raise CodedError(LIST_EMPTY)
+            page = await asyncio.to_thread(spotify_list.looks_like_page_text, text)
+            raise CodedError(LIST_PAGE_TEXT if page else LIST_EMPTY)
         ignored = {"duplicates": parsed.duplicates, "invalid": len(parsed.invalid)}
         job = await asyncio.to_thread(manager.create_list, name, parsed.ids, ignored=ignored, update=update)
         return job_or_404(job.id, request)

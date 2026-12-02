@@ -92,6 +92,28 @@ export function parseList(text: string, maxTracks?: number): ParsedList {
   return result;
 }
 
+// texto de página: palavras do menu do Spotify (cada grupo conta uma vez) e durações como 3:41
+const PAGE_WORDS = [["spotify"], ["premium"], ["início", "inicio"], ["buscar"], ["sua biblioteca", "your library", "tu biblioteca"]];
+const DURATION = /\b\d{1,2}:[0-5]\d\b/g;
+const PAGE_MIN_LINES = 3;
+const PAGE_MIN_DURATIONS = 3;
+
+/**
+ * O texto parece o da página do Spotify (o que o Ctrl+A copia no navegador) e não uma lista de links: 3 ou mais
+ * linhas com texto e sinais da página (pelo menos 2 palavras do menu diferentes, ou 3 durações de música, ou 1
+ * palavra do menu e 1 duração). Só se pergunta quando o texto não tem música nenhuma. As mesmas regras do
+ * servidor, com os mesmos exemplos (tests/fixtures/spotify_page_text_cases.json).
+ */
+export function looksLikePageText(text: string): boolean {
+  let lines = 0;
+  for (const line of text.split(LINES)) if (strip(line)) lines++;
+  if (lines < PAGE_MIN_LINES) return false;
+  const low = text.toLowerCase();
+  const words = PAGE_WORDS.filter((group) => group.some((word) => low.includes(word))).length;
+  const durations = (low.match(DURATION) ?? []).length;
+  return words >= 2 || durations >= PAGE_MIN_DURATIONS || (words >= 1 && durations >= 1);
+}
+
 /** O link público da música, montado só com o id. */
 export function trackUrl(id: string): string {
   return `https://open.spotify.com/track/${id}`;

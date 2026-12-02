@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import raw from "../../../tests/fixtures/spotify_list_cases.json?raw";
-import { ListTooLong, MAX_BYTES, MAX_TRACKS, parseList, trackId } from "./parse";
+import rawPage from "../../../tests/fixtures/spotify_page_text_cases.json?raw";
+import { ListTooLong, looksLikePageText, MAX_BYTES, MAX_TRACKS, parseList, trackId } from "./parse";
 
 interface Case {
   name: string;
@@ -11,6 +12,20 @@ interface Case {
 }
 
 const { cases } = JSON.parse(raw) as { cases: Case[] };
+const pageCases = (JSON.parse(rawPage) as { cases: { name: string; text: string; page_text: boolean }[] }).cases;
+
+describe("looksLikePageText: os mesmos exemplos do servidor", () => {
+  it("tem exemplos para testar", () => {
+    expect(pageCases.length).toBeGreaterThan(10);
+  });
+
+  for (const c of pageCases) {
+    it(c.name, () => {
+      expect(parseList(c.text).ids).toEqual([]); // exemplos de texto sem links de música
+      expect(looksLikePageText(c.text)).toBe(c.page_text);
+    });
+  }
+});
 
 describe("parseList: os mesmos exemplos do servidor", () => {
   it("tem exemplos para testar", () => {

@@ -3,7 +3,29 @@
  * Textos de plans: telas 0 a 6 do desenho aprovado.
  */
 import { plural } from "../format";
-import { ListTooLong, MAX_TRACKS, type ParsedList, parseList, trackId, trackUrl } from "./parse";
+import { ListTooLong, looksLikePageText, MAX_TRACKS, type ParsedList, parseList, trackId, trackUrl } from "./parse";
+
+/** Onde copiar a lista: só o app instalado entrega os links das músicas; o Spotify no navegador não. */
+export const COPY_FROM = "app do Spotify instalado no computador";
+
+/** Atalho escrito do jeito de cada sistema: "Ctrl+A" ou "⌘A". */
+export function combo(key: string, letter: string): string {
+  return key === "⌘" ? `⌘${letter}` : `${key}+${letter}`;
+}
+
+/**
+ * O aviso do guia: o Spotify aberto no navegador não serve para copiar a lista. Sem `key`, o texto vale para
+ * qualquer sistema ("Ctrl+A (⌘A no Mac)").
+ */
+export function browserWarning(key?: string): string {
+  const select = key ? combo(key, "A") : "Ctrl+A (⌘A no Mac)";
+  return `Pelo navegador (open.spotify.com) não funciona: ${select} copia o texto da página inteira, sem os links das músicas, e Shift+clique também não traz a lista.`;
+}
+
+/** O aviso para o texto da página do Spotify, que não tem nenhum link de música. */
+export function pageTextMessage(key = "Ctrl"): string {
+  return `Isso parece o texto da página do Spotify, não os links das músicas. Abra a playlist no ${COPY_FROM}, use ${combo(key, "A")} e ${combo(key, "C")} e cole aqui.`;
+}
 
 export type Paste =
   | { kind: "empty" }
@@ -13,6 +35,8 @@ export type Paste =
   | { kind: "tracks"; parsed: ParsedList }
   /** playlist junto com músicas, ou vários links de playlist: uma playlist por vez */
   | { kind: "mixed" }
+  /** o texto da página do Spotify (Ctrl+A no navegador), sem nenhum link de música */
+  | { kind: "page_text" }
   | { kind: "too_long" };
 
 const TOKENS = /\s+/;
@@ -37,6 +61,9 @@ export function classifyPaste(text: string): Paste {
   if (!trimmed) return { kind: "empty" };
   const parsed = parseOrNull(text);
   if (!parsed) return { kind: "too_long" };
+  // O texto da página (Ctrl+A no navegador) traz links do rodapé, até de playlist: sem música nenhuma, só avisa,
+  // antes de qualquer link virar download.
+  if (parsed.ids.length === 0 && looksLikePageText(text)) return { kind: "page_text" };
   const others = trimmed.split(TOKENS).filter(otherLink);
   if (others.length > 1 || (others.length === 1 && parsed.ids.length > 0)) return { kind: "mixed" };
   if (parsed.ids.length >= 2) return { kind: "tracks", parsed };
@@ -48,7 +75,7 @@ export function classifyPaste(text: string): Paste {
 }
 
 export interface PasteAnswer {
-  kind: "empty" | "ok" | "one" | "playlist" | "none" | "too_long";
+  kind: "empty" | "ok" | "one" | "playlist" | "page" | "none" | "too_long";
   message: string;
   parsed: ParsedList | null;
   /** o link da playlist colado no lugar da lista */
@@ -83,7 +110,12 @@ export function pasteAnswer(text: string, key = "Ctrl"): PasteAnswer {
       link,
     };
   }
-  return { kind: "none", message: "Não encontramos músicas do Spotify. Copie de novo, seguindo os passos acima.", parsed };
+  if (looksLikePageText(text)) return { kind: "page", message: pageTextMessage(key), parsed };
+  return {
+    kind: "none",
+    message: `Não encontramos músicas do Spotify. Copie de novo no ${COPY_FROM}, seguindo os passos acima.`,
+    parsed,
+  };
 }
 
 const CUT_PREFIXES = ["https://open.spotify.com/track/", "spotify:track:"];
@@ -118,11 +150,6 @@ export function defaultDevice(coarsePointer: boolean): Device {
 /** A tecla do sistema em uso (⌘ no Mac e no iPhone/iPad) e a outra, em segundo plano. */
 export function modKeys(platform: string): { main: "Ctrl" | "⌘"; other: "Ctrl" | "⌘" } {
   return /mac|iphone|ipad|ipod/i.test(platform) ? { main: "⌘", other: "Ctrl" } : { main: "Ctrl", other: "⌘" };
-}
-
-/** Atalho escrito do jeito de cada sistema: "Ctrl+A" ou "⌘A". */
-export function combo(key: string, letter: string): string {
-  return key === "⌘" ? `⌘${letter}` : `${key}+${letter}`;
 }
 
 export type Guide = "private" | "liked" | "paste_again";

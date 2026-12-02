@@ -1,0 +1,100 @@
+{
+ "_regras": [
+  "So vale para texto SEM nenhum link de musica do Spotify (quem chama confere antes).",
+  "Parece texto da pagina se tiver 3 ou mais linhas com texto (linha em branco nao conta) e, juntando maiusculas e minusculas: pelo menos 2 palavras do menu diferentes, ou 3 duracoes de musica, ou 1 palavra do menu e 1 duracao.",
+  "Palavras do menu: spotify, premium, inicio (com ou sem acento), buscar, sua biblioteca, your library, tu biblioteca.",
+  "Duracao de musica: minutos e segundos como 3:41 ou 12:05, com os segundos de 00 a 59."
+ ],
+ "cases": [
+  {
+   "name": "pagina do player em portugues",
+   "text": "In\u00edcio\nBuscar\nSua Biblioteca\nCriar\nPlaylists\nM\u00fasicas Curtidas\nPlaylist \u2022 238 m\u00fasicas\n#\nT\u00edtulo\n\u00c1lbum\nAdicionada em\n1\nCora\u00e7\u00e3o Selvagem\nArtista Um\n\u00c1lbum Um\nh\u00e1 2 dias\n3:41\n2\nNoite Azul\nArtista Dois\n\u00c1lbum Dois\nh\u00e1 3 dias\n4:05",
+   "page_text": true
+  },
+  {
+   "name": "so o menu: Spotify e Premium",
+   "text": "Spotify\nPremium\nInstalar app\nEntrar",
+   "page_text": true
+  },
+  {
+   "name": "so duracoes, tres ou mais",
+   "text": "M\u00fasica A\nArtista A\n3:41\nM\u00fasica B\nArtista B\n4:05\nM\u00fasica C\nArtista C\n2:58",
+   "page_text": true
+  },
+  {
+   "name": "uma palavra do menu e uma duracao",
+   "text": "Spotify\nT\u00edtulo\nArtista\n3:41",
+   "page_text": true
+  },
+  {
+   "name": "pagina em ingles",
+   "text": "Home\nSearch\nYour Library\nPremium\nInstall App",
+   "page_text": true
+  },
+  {
+   "name": "sem acento, em espanhol",
+   "text": "Inicio\nBuscar\nTu biblioteca\nCrear",
+   "page_text": true
+  },
+  {
+   "name": "maiusculas",
+   "text": "SPOTIFY\nPREMIUM\nBUSCAR\nENTRAR",
+   "page_text": true
+  },
+  {
+   "name": "CRLF",
+   "text": "In\u00edcio\r\nBuscar\r\nSua Biblioteca\r\nM\u00fasicas",
+   "page_text": true
+  },
+  {
+   "name": "vazio",
+   "text": "",
+   "page_text": false
+  },
+  {
+   "name": "so linhas em branco",
+   "text": "\n\n  \n\t\n",
+   "page_text": false
+  },
+  {
+   "name": "uma linha so, mesmo com as palavras e a duracao",
+   "text": "Spotify Premium In\u00edcio Buscar 3:41",
+   "page_text": false
+  },
+  {
+   "name": "duas linhas",
+   "text": "Spotify\nPremium",
+   "page_text": false
+  },
+  {
+   "name": "linhas em branco nao contam",
+   "text": "Spotify\n\n\nPremium\n\n",
+   "page_text": false
+  },
+  {
+   "name": "texto comum, sem palavras nem duracoes",
+   "text": "Minha lista\nM\u00fasicas para treinar\nFavoritas\nSem links aqui",
+   "page_text": false
+  },
+  {
+   "name": "so uma palavra do menu",
+   "text": "Minha lista do Spotify\nTreino\nCorrida\nFim",
+   "page_text": false
+  },
+  {
+   "name": "so duas duracoes",
+   "text": "A\n3:41\nB\n4:05",
+   "page_text": false
+  },
+  {
+   "name": "link de playlist, uma linha",
+   "text": "https://open.spotify.com/playlist/1aBcDeFgHiJkLmNoPqRsTu?si=abc\n\n\n",
+   "page_text": false
+  },
+  {
+   "name": "duracao que nao e de musica",
+   "text": "Reuni\u00e3o\n12:75\nAlmo\u00e7o\n99:99\nFim\n1:2",
+   "page_text": false
+  }
+ ]
+}

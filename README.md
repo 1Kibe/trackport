@@ -25,7 +25,7 @@ Qualquer pessoa pode usar: basta clonar o repositório e rodar um comando, no Wi
 
 - **Interface visual** que abre no navegador e pode ser instalada como app: progresso de cada faixa em tempo real, pausar, continuar e cancelar, tema claro e escuro.
 - **Spotify, Deezer e YouTube Music**: playlists, álbuns e faixas avulsas.
-- **Sem chave de API nem login**: o Spotify é lido pela página pública, então a playlist precisa estar pública (até 100 músicas por playlist). Para playlists maiores, privadas ou as Curtidas, cole a lista de músicas copiada do app do Spotify, sem esse limite.
+- **Sem chave de API nem login**: o Spotify é lido pela página pública, então a playlist precisa estar pública (até 100 músicas por playlist). Para playlists maiores, privadas ou as Curtidas, cole a lista de músicas copiada do app do Spotify instalado no computador, sem esse limite.
 - **Escolha cuidadosa da faixa**: compara duração, artista e título, e evita versões ao vivo, covers, karaokê, remix, 8D, slowed e afins quando a original não é uma delas. Se não achar a música certa, avisa em vez de baixar outra.
 - **Tags completas** (ID3 v2.3): título, artistas, álbum, nº da faixa, ISRC e capa em alta resolução.
 - **Biblioteca organizada**: uma pasta com todas as músicas e uma pasta por playlist (com lista `.m3u8` na ordem certa), sem ocupar espaço duas vezes. Na interface, a tela Biblioteca mostra todas as músicas e cada playlist, com busca.
@@ -167,7 +167,7 @@ Links aceitos:
 
 Nenhum dos três serviços dá um link para copiar das favoritas. Em Início, **Não tem um link? O que você quer baixar?** tem uma opção para cada caso:
 
-- **Curtidas do Spotify** e **Playlist grande ou privada**: abrem o guia da [lista colada](#lista-colada). O TrackPort não lê a conta do Spotify; você copia a lista no app e cola aqui, sem login, sem Premium e sem o limite de 100. Playlists que você já baixou antes continuam na Biblioteca.
+- **Curtidas do Spotify** e **Playlist grande ou privada**: abrem o guia da [lista colada](#lista-colada). O TrackPort não lê a conta do Spotify; você copia a lista no app do Spotify instalado no computador e cola aqui, sem login, sem Premium e sem o limite de 100. Playlists que você já baixou antes continuam na Biblioteca.
 - **Favoritas do Deezer**: cole o link do seu perfil (no site, clique na sua foto e em Meu perfil; algo como `deezer.com/br/profile/123456`). A API pública do Deezer lê as favoritas sem login, desde que o perfil seja público.
 - **Curtidas do YouTube Music**: a lista é privada, então o yt-dlp precisa da sua sessão. Em Configurações, escolha o navegador onde você entrou no YouTube (ou use `--youtube-cookies firefox` no terminal). O yt-dlp lê os cookies desse navegador só para listar as faixas; os downloads não usam, e o TrackPort guarda só o nome do navegador. No Windows, use o Firefox: Chrome, Edge e outros baseados no Chromium protegem os cookies e o yt-dlp não consegue lê-los. Com a interface exposta à rede (`--host 0.0.0.0` ou `--allow-host`) ou atrás de um proxy reverso, a sessão nunca é usada. No Docker não há navegador, então essa opção não funciona.
 
@@ -196,11 +196,13 @@ O TrackPort lê o Spotify só pela página pública (a mesma de incorporação),
 
 ### Lista colada
 
-Para playlists com mais de 100 músicas, playlists privadas e as Curtidas, copie a lista no app do Spotify e cole no TrackPort (só na interface):
+Para playlists com mais de 100 músicas, playlists privadas e as Curtidas, copie a lista no **app do Spotify instalado no computador** e cole no TrackPort (só na interface):
 
-1. No app do computador, abra a lista e clique uma vez em uma música, num espaço vazio da linha (fora do nome e do artista).
+1. No app do Spotify instalado no computador, abra a lista e clique uma vez em uma música, num espaço vazio da linha (fora do nome e do artista).
 2. Aperte `Ctrl+A` (no Mac, `⌘A`) para selecionar todas e `Ctrl+C` (`⌘C`) para copiar. Cada música vira um link.
 3. Cole no campo do Início (ou no guia de **Curtidas do Spotify**), dê um nome à playlist e confirme. No celular, mande a lista para você por mensagem ou e-mail e cole lá; um arquivo `.txt` também serve.
+
+**Não funciona pelo navegador (open.spotify.com):** lá o `Ctrl+A` copia o texto da página inteira, sem os links das músicas, e selecionar com `Shift`+clique também não traz a lista. Se você colar esse texto, o TrackPort avisa que ele parece o texto da página do Spotify e pede para copiar de novo no app instalado.
 
 Como funciona:
 
@@ -289,7 +291,8 @@ A fonte do YouTube tem por volta de 130–160 kbps (Opus/AAC). Converter para MP
 | Spotify com só 100 faixas ou sem álbum | É o limite da página pública do Spotify. Para trazer todas, cole a lista (veja [Lista colada](#lista-colada)). |
 | `Sua playlist parece estar privada` | Deixe a playlist pública no Spotify até o download terminar; depois, pode voltar para privada. Ou cole a lista. |
 | `As Músicas Curtidas são privadas` | O TrackPort não lê as Músicas Curtidas pelo link: cole a lista delas (veja [Lista colada](#lista-colada)). |
-| `Cole a lista inteira de novo para atualizar esta playlist` | A playlist veio de uma lista colada: copie a lista de novo no app do Spotify e cole inteira. |
+| `Isso parece o texto da página do Spotify` | Você copiou com `Ctrl+A` no Spotify aberto no navegador, que copia a página inteira, sem os links das músicas. Copie de novo no app do Spotify instalado no computador (veja [Lista colada](#lista-colada)). |
+| `Cole a lista inteira de novo para atualizar esta playlist` | A playlist veio de uma lista colada: copie a lista de novo no app do Spotify instalado no computador e cole inteira. |
 | Lista colada com músicas em **Não lidas** | O Spotify não respondeu por elas. Espere um pouco e use **Tentar de novo**; elas nunca são tiradas da playlist por isso. |
 | `Interface não compilada` ao abrir | Instale o Node.js 20+ e rode `uv run trackport` de novo, ou compile à mão: `cd web`, `npm ci`, `npm run build`. |
 | `O TrackPort abre com as telas anteriores` | A interface mudou, mas não deu para atualizá-la. O motivo aparece logo acima: sem Node.js 20+ ou internet, erro na compilação ou outro TrackPort aberto (feche-o). Resolva e abra de novo; as telas anteriores continuam funcionando. |

@@ -828,6 +828,33 @@ def create_app(
     def list_review() -> dict:
         return {"items": manager.review.items()}
 
+    @app.post("/api/review/cancel-queued")
+    def review_cancel_queued(request: Request):
+        """Cancela as escolhas e trocas que ainda não começaram a baixar (as que começaram seguem)."""
+        require_local(request)
+        return {"cancelled": manager.review.cancel_queued()}
+
+    @app.post("/api/review/clear")
+    def review_clear(request: Request):
+        """Tira da lista as trocas concluídas e canceladas. Nenhum arquivo é apagado."""
+        require_local(request)
+        return {"cleared": manager.review.clear_finished()}
+
+    @app.post("/api/review/{pid}/retry", status_code=202)
+    def review_retry(request: Request, pid: str):
+        """Põe de volta na fila, com o mesmo áudio escolhido, uma troca ou escolha que deu erro."""
+        require_local(request)
+        if not re.fullmatch(r"[0-9a-f]{16}", pid):
+            return coded(404, "not_found", "música não encontrada")
+        try:
+            state = manager.review.retry(pid)
+        except review.Unknown:
+            return coded(404, "not_found", "música não encontrada")
+        except review.Conflict as e:
+            return coded(409, "conflict", str(e))
+        state = next((i["state"] for i in manager.review.items() if i["id"] == pid), state)
+        return {"id": pid, "state": state}
+
     @app.post("/api/review/{pid}/choose", status_code=202)
     def review_choose(pid: str, body: ChooseIn):
         if pending_track(pid) is None:
@@ -1110,7 +1137,7 @@ def create_app(
                 yield "retry: 2000\n\n"
                 snapshot = {"jobs": [manager.snapshot(j["id"]) for j in manager.list_jobs()]}
                 yield sse("snapshot", view("snapshot", snapshot))
-                yield sse("review", {"items": manager.review.items()})
+                yield sse("review", manager.review.payload())
                 while not await request.is_disconnected():
                     try:
                         event, data = await asyncio.wait_for(queue.get(), timeout=KEEPALIVE_SECONDS)

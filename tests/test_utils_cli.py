@@ -112,9 +112,17 @@ def test_safe_name_never_ends_with_dot_after_cut():
 def test_desktop_closing_question():
     from trackport.desktop import closing_question
 
+    class Review:
+        def __init__(self, active):
+            self._active = active
+
+        def active(self):
+            return self._active
+
     class Manager:
-        def __init__(self, statuses):
+        def __init__(self, statuses, review=0):
             self.statuses = statuses
+            self.review = Review(review)
 
         def list_jobs(self):
             return [{"id": str(i), "status": s} for i, s in enumerate(self.statuses)]
@@ -122,6 +130,10 @@ def test_desktop_closing_question():
     assert closing_question(Manager(["done", "cancelled", "failed"])) is None
     assert closing_question(Manager(["running", "done"])).startswith("1 download em andamento")
     assert closing_question(Manager(["paused", "resolving"])).startswith("2 downloads em andamento")
+    # escolhas e trocas de áudio na fila ou baixando também contam
+    assert closing_question(Manager([], review=1)).startswith("1 download em andamento")
+    assert closing_question(Manager(["running"], review=3)).startswith("4 downloads em andamento")
+    assert closing_question(Manager(["done"], review=2)).startswith("2 downloads em andamento")
 
 
 def test_desktop_rejects_network_options(capsys):

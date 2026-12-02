@@ -4,7 +4,8 @@
 // pelo motor em audio/engine.ts: volume igualado, equalizador e crossfade.
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
-import { AudioEngine, type Eq } from "./audio/engine";
+import { AudioEngine } from "./audio/engine";
+import { normalizeEq, type Eq } from "./audio/eq";
 import { BLOCKED_MESSAGE, audioSrc, isBlocked } from "./swapGuard";
 import type { LibrarySong } from "./types";
 
@@ -31,12 +32,12 @@ export type Repeat = "off" | "all" | "one";
 export type Sleep = { kind: "minutes"; endsAt: number; minutes: number } | { kind: "track" } | null;
 
 export const EQ_PRESETS: Record<string, { label: string; eq: Eq }> = {
-  plano: { label: "Plano", eq: { bass: 0, mid: 0, treble: 0 } },
-  graves: { label: "Mais graves", eq: { bass: 6, mid: 0, treble: -1 } },
-  vocal: { label: "Vozes", eq: { bass: -2, mid: 4, treble: 1 } },
-  agudos: { label: "Mais agudos", eq: { bass: -1, mid: 0, treble: 5 } },
-  rock: { label: "Rock", eq: { bass: 4, mid: -2, treble: 3 } },
-  eletronica: { label: "Eletrônica", eq: { bass: 6, mid: 1, treble: 4 } },
+  plano: { label: "Plano", eq: [0, 0, 0, 0, 0, 0] },
+  graves: { label: "Mais graves", eq: [7, 5, 2, 0, 0, 0] },
+  vocal: { label: "Vozes", eq: [-2, -1, 2, 4, 3, 1] },
+  agudos: { label: "Mais agudos", eq: [0, 0, 0, 1, 4, 6] },
+  rock: { label: "Rock", eq: [5, 3, -1, -1, 3, 5] },
+  eletronica: { label: "Eletrônica", eq: [6, 4, 0, 1, 3, 5] },
 };
 
 export interface PlayerSettings {
@@ -206,7 +207,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const [time, setTime] = useState({ time: session.current?.time ?? 0, duration: 0 });
   const [sleep, setSleepState] = useState<Sleep>(null);
-  const [settings, setSettingsState] = useState<PlayerSettings>(() => load(SETTINGS_KEY, DEFAULT_SETTINGS));
+  const [settings, setSettingsState] = useState<PlayerSettings>(() => {
+    const loaded = load(SETTINGS_KEY, DEFAULT_SETTINGS);
+    // versões antigas guardavam { bass, mid, treble }
+    return { ...loaded, eq: normalizeEq(loaded.eq) };
+  });
   const current = index >= 0 ? (queue[index] ?? null) : null;
   const [blocked, setBlocked] = useState<ReadonlySet<string>>(() => new Set());
   const blockedRef = useRef(blocked);

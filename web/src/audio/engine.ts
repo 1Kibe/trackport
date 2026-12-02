@@ -10,12 +10,9 @@
 // música pararia. Lá o áudio vai direto, sem equalizador, crossfade nem volume igualado.
 
 import { releasePlan } from "../swapGuard";
+import { EQ_BANDS, flatEq, type Eq } from "./eq";
 
-export interface Eq {
-  bass: number; // dB, -12..12
-  mid: number;
-  treble: number;
-}
+export type { Eq } from "./eq";
 
 export interface EngineEvents {
   time(time: number, duration: number): void;
@@ -67,7 +64,7 @@ export class AudioEngine {
   private volume = 0.9;
   private crossfade = 0;
   private normalize = true;
-  private eq: Eq = { bass: 0, mid: 0, treble: 0 };
+  private eq: Eq = flatEq();
   private fading = false;
   private nextReady = false;
   private readonly webAudioAllowed: boolean;
@@ -101,28 +98,39 @@ export class AudioEngine {
     if (this.ctx || !this.webAudioAllowed) return;
     try {
       const ctx = new AudioContext();
-      const bass = ctx.createBiquadFilter();
-      bass.type = "lowshelf";
-      bass.frequency.value = 120;
-      const mid = ctx.createBiquadFilter();
-      mid.type = "peaking";
-      mid.frequency.value = 1000;
-      mid.Q.value = 0.8;
-      const treble = ctx.createBiquadFilter();
-      treble.type = "highshelf";
-      treble.frequency.value = 8000;
+      const bands = EQ_BANDS.map((b) => {
+        const node = ctx.createBiquadFilter();
+        node.type = b.type;
+        node.frequency.value = b.hz;
+        node.Q.value = b.q;
+        return node;
+      });
+      // limitador depois do equalizador: o reforço fica forte e o pico não estoura (sem baixar o ganho)
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -1;
+      limiter.knee.value = 0;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.003;
+      limiter.release.value = 0.25;
       const master = ctx.createGain();
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
       analyser.smoothingTimeConstant = 0.8;
-      bass.connect(mid).connect(treble).connect(master).connect(analyser).connect(ctx.destination);
+      bands.forEach((node, i) => {
+        if (i > 0) bands[i - 1].connect(node);
+      });
+      bands[bands.length - 1]
+        .connect(limiter)
+        .connect(master)
+        .connect(analyser)
+        .connect(ctx.destination);
       for (const d of this.decks) {
         d.gain = ctx.createGain();
-        ctx.createMediaElementSource(d.el).connect(d.gain).connect(bass);
+        ctx.createMediaElementSource(d.el).connect(d.gain).connect(bands[0]);
         d.el.volume = 1;
       }
       this.ctx = ctx;
-      this.eqNodes = [bass, mid, treble];
+      this.eqNodes = bands;
       this.master = master;
       this.analyserNode = analyser;
       this.applyEq();
@@ -180,11 +188,8 @@ export class AudioEngine {
 
   private applyEq() {
     if (!this.ctx) return;
-    const [b, m, t] = this.eqNodes;
     const now = this.ctx.currentTime;
-    b.gain.setTargetAtTime(this.eq.bass, now, 0.05);
-    m.gain.setTargetAtTime(this.eq.mid, now, 0.05);
-    t.gain.setTargetAtTime(this.eq.treble, now, 0.05);
+    this.eqNodes.forEach((node, i) => node.gain.setTargetAtTime(this.eq[i] ?? 0, now, 0.03));
   }
 
   /** Começa o crossfade quando faltar o tempo configurado (só com Web Audio). */

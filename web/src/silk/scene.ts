@@ -16,6 +16,10 @@ export interface Scene {
   panes: Float32Array;
   /** raio do canto, opacidade, índice do painel pai (-1: nenhum) e nível (0 ou 1) de cada painel. */
   style: Float32Array;
+  /** esquerda, topo, direita e base da área que rola em que cada painel está (recorte enorme: nenhuma). */
+  clip: Float32Array;
+  /** 1 se o topo (x) e a base (y) da área que rola esmaecem (há mais conteúdo desse lado); 0 corta seco. */
+  fade: Float32Array;
   /** Interação fluida: posição do ponteiro e deslocamento do vidro (px de CSS). Ver fluid.ts. */
   pointer: Float32Array;
   /** As cores da seda nos dois temas (Configurações > Cores do fundo). */
@@ -37,11 +41,16 @@ export function createScene(): Scene {
     count: 0,
     panes: new Float32Array(MAX_PANES * 4),
     style: new Float32Array(MAX_PANES * 4),
+    clip: new Float32Array(MAX_PANES * 4),
+    fade: new Float32Array(MAX_PANES * 4),
     pointer: new Float32Array(4),
     palette: background.shader(),
   };
 }
 
+/** Distância do esmaecimento na borda das áreas que rolam. Igual a FADE nos shaders e a --scroll-fade em styles.css. */
+export const FADE = 28;
+const NO_CLIP = 1e5;
 const MARGIN = 48; // a sombra passa um pouco da borda do painel
 const panes = typeof document === "undefined" ? null : document.getElementsByClassName("pane");
 let radii = new WeakMap<Element, number>();
@@ -78,6 +87,51 @@ function opacityOf(el: HTMLElement): number {
 
 const collected: Element[] = [];
 
+/**
+ * Áreas que rolam por dentro (Início, Configurações, o painel lateral dos downloads e, no celular
+ * deitado, qualquer tela): o card mantém o retângulo e os cantos de verdade, e o shader esmaece o vidro
+ * perto da borda da área, com a mesma distância da máscara do DOM. Só vale para a área que de fato rola
+ * agora; o retângulo dela é lido uma vez por quadro, não uma vez por card.
+ */
+const clips = new WeakMap<Element, Element | null>();
+interface Clip {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  fadeTop: boolean;
+  fadeBottom: boolean;
+}
+const clipRects = new Map<Element, Clip | null>();
+function clipOf(el: Element): Clip | null {
+  let c = clips.get(el);
+  if (c === undefined) {
+    c = el.closest(".view-scroll, .view");
+    clips.set(el, c);
+  }
+  if (!c) return null;
+  let rect = clipRects.get(c);
+  if (rect === undefined) {
+    if (c.scrollHeight > c.clientHeight + 1) {
+      const b = c.getBoundingClientRect();
+      // o retângulo da área corta o vidro sempre; só a rampa de esmaecimento depende de haver mais
+      // conteúdo daquele lado, como a máscara do DOM (useScrollFade)
+      rect = {
+        left: b.left,
+        right: b.right,
+        top: b.top,
+        bottom: b.bottom,
+        fadeTop: c.hasAttribute("data-fade-start"),
+        fadeBottom: c.hasAttribute("data-fade-end"),
+      };
+    } else {
+      rect = null;
+    }
+    clipRects.set(c, rect);
+  }
+  return rect;
+}
+
 /** Índice do painel coletado mais próximo que contém este (-1 se é de primeiro nível). */
 function parentOf(el: Element, n: number): number {
   for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
@@ -100,6 +154,7 @@ export function collectPanes(scene: Scene): boolean {
   const vh = window.innerHeight;
   let n = 0;
   let changed = false;
+  clipRects.clear();
   const put = (arr: Float32Array, i: number, v: number) => {
     if (arr[i] !== v) {
       arr[i] = v;
@@ -109,7 +164,10 @@ export function collectPanes(scene: Scene): boolean {
   for (const el of panes) {
     if (n >= MAX_PANES) break;
     const r = el.getBoundingClientRect();
+    const c = clipOf(el);
     if (r.width < 2 || r.height < 2) continue;
+    // fora da área que rola (ou escondido pelo esmaecimento) o card não tem vidro para desenhar
+    if (c && (r.bottom <= c.top || r.top >= c.bottom || r.right <= c.left || r.left >= c.right)) continue;
     if (r.bottom < -MARGIN || r.top > vh + MARGIN || r.right < -MARGIN || r.left > vw + MARGIN) continue;
     const o = opacityOf(el as HTMLElement);
     if (o <= 0.01) continue;
@@ -125,6 +183,12 @@ export function collectPanes(scene: Scene): boolean {
     put(scene.style, i + 1, o);
     put(scene.style, i + 2, parent);
     put(scene.style, i + 3, parent >= 0 ? 1 : 0);
+    put(scene.clip, i, c ? c.left : -NO_CLIP);
+    put(scene.clip, i + 1, c ? c.top : -NO_CLIP);
+    put(scene.clip, i + 2, c ? c.right : NO_CLIP);
+    put(scene.clip, i + 3, c ? c.bottom : NO_CLIP);
+    put(scene.fade, i, c?.fadeTop ? 1 : 0);
+    put(scene.fade, i + 1, c?.fadeBottom ? 1 : 0);
     n++;
   }
   collected.length = n;

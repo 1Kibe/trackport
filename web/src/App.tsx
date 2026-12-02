@@ -1,9 +1,11 @@
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { api } from "./api";
 import { ControlBar } from "./components/ControlBar";
+import { DockContext } from "./components/Dock";
 import { PlayerBar } from "./components/PlayerBar";
 import { Icon } from "./components/Icon";
+import { useScrollFade } from "./components/scrollFade";
 import { MobileTabs, Sidebar, type View } from "./components/Sidebar";
 import { LibraryProvider } from "./library";
 import { PreviewProvider, emitPreview } from "./preview/context";
@@ -27,6 +29,13 @@ function viewFromHash(): View {
   return VIEWS.includes(v) ? v : "inicio";
 }
 
+/** A área de uma tela: esmaece o conteúdo na borda em que ainda há o que rolar (só vale onde ela rola). */
+function ViewFrame(props: ComponentProps<typeof motion.div>) {
+  const ref = useRef<HTMLDivElement>(null);
+  useScrollFade(ref);
+  return <motion.div ref={ref} {...props} />;
+}
+
 export function App() {
   const { theme, toggle } = useTheme();
   useEffect(() => syncWindowTheme(theme), [theme]);
@@ -36,6 +45,8 @@ export function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [settings, setSettings] = useState<SettingsData | null>(null);
+  // o espaço do player no fim da coluna principal (ver components/Dock.tsx)
+  const [dock, setDock] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     const onHash = () => setView(viewFromHash());
@@ -68,6 +79,7 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <PlayerProvider>
+      <DockContext.Provider value={dock}>
       <LibraryProvider finished={finishedCount}>
       <PreviewProvider local={health?.local ?? false}>
       <ReviewProvider data={review} local={health?.local ?? false}>
@@ -104,9 +116,9 @@ export function App() {
           {/* presenceAffectsLayout: sem ele, cada render daqui redesenharia todos os componentes
               animados da tela (as linhas da lista de 2000 faixas, a cada evento do download) */}
           <AnimatePresence mode="wait" initial={false} presenceAffectsLayout={false}>
-            <motion.div
+            <ViewFrame
               key={view}
-              className="view"
+              className={view === "config" ? "view view-scroll" : "view"}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
@@ -136,16 +148,18 @@ export function App() {
               )}
               {view === "biblioteca" && <Library local={health?.local ?? true} trash={health?.trash ?? false} onCreated={onCreated} onDownloads={() => navigate("downloads")} />}
               {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} theme={theme} onToggleTheme={toggle} />}
-            </motion.div>
+            </ViewFrame>
           </AnimatePresence>
+          <div className="dock" ref={setDock} />
         </main>
       </div>
-      <AnimatePresence presenceAffectsLayout={false}>{showControls && current && <ControlBar key={current.id} job={current} />}</AnimatePresence>
-      <PlayerBar hideSide={view === "downloads"} />
+      <ControlBar job={showControls ? current : null} />
+      <PlayerBar hideSide={view === "downloads"} hideBar={showControls} />
       <MobileTabs view={view} onNavigate={navigate} activeCount={activeCount} />
       </ReviewProvider>
       </PreviewProvider>
       </LibraryProvider>
+      </DockContext.Provider>
       </PlayerProvider>
     </MotionConfig>
   );

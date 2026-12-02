@@ -1,6 +1,8 @@
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "./styles.css";
+import "./layout.css";
+import "./scroll.css";
 import "./background/background.css";
 
 import { StrictMode } from "react";

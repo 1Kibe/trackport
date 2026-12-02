@@ -656,16 +656,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [current, toggle, prev, next, seek, setVolume, toggleMute, volume]);
 
-  // a barra do player ocupa o rodapé: o resto da tela abre espaço para ela (styles.css)
-  useEffect(() => {
-    const root = document.documentElement;
-    if (current) root.dataset.player = "on";
-    else delete root.dataset.player;
-    return () => {
-      delete root.dataset.player;
-    };
-  }, [current]);
-
   const analyser = useCallback(() => engine.current?.analyser() ?? null, []);
 
   const state = useMemo<PlayerState>(

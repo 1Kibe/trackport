@@ -15,6 +15,8 @@ struct Params {
   pointer: vec4f,             // interação fluida: ponteiro (xy) e deslocamento do vidro (zw), em px
   panes: array<vec4f, 12>,    // x, y, largura, altura em px de CSS (origem no topo); MAX_PANES em scene.ts
   style: array<vec4f, 12>,    // x = raio do canto, y = opacidade, z = índice do painel pai (-1: nenhum), w = nível
+  clip: array<vec4f, 12>,     // esquerda, topo, direita e base da área que rola em que o painel está (px de CSS)
+  fade: array<vec4f, 12>,     // x = o topo da área esmaece, y = a base esmaece (0 ou 1)
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var bg: texture_2d<f32>;
@@ -39,6 +41,21 @@ fn back(px: vec2f) -> vec3f {
 fn rounded_sd(p: vec2f, b: vec2f, r: f32) -> f32 {
   let q = abs(p) - b + vec2f(r);
   return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+// Largura, em px de CSS, em que o vidro some perto do topo e da base da área que rola. É a mesma
+// distância da máscara do DOM (--scroll-fade em styles.css) e de FADE em scene.ts.
+const FADE: f32 = 28.0;
+
+// Quanto do vidro de um painel aparece neste pixel: fora do retângulo da área que rola vale 0 (corte seco,
+// sombras incluídas); perto do topo e da base some em rampa linear, mas só do lado com mais conteúdo, como a
+// máscara dos cards. A conta é separável (vertical x horizontal), sem iso-linhas diagonais nos cantos; nas
+// laterais o corte é seco. Sem área que rola, o recorte é enorme e vale 1.
+fn clip_fade(px: vec2f, clip: vec4f, fl: vec2f) -> f32 {
+  let top = select(clamp(px.y - clip.y + 0.5, 0.0, 1.0), clamp((px.y - clip.y) / FADE, 0.0, 1.0), fl.x > 0.5);
+  let bottom = select(clamp(clip.w - px.y + 0.5, 0.0, 1.0), clamp((clip.w - px.y) / FADE, 0.0, 1.0), fl.y > 0.5);
+  let h = clamp(px.x - clip.x + 0.5, 0.0, 1.0) * clamp(clip.z - px.x + 0.5, 0.0, 1.0);
+  return top * bottom * h;
 }
 
 fn pane_sd(px: vec2f, rect: vec4f, radius: f32) -> f32 {
@@ -203,6 +220,8 @@ fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f
   var level = -1.0;
   var rect = vec4f(0.0);
   var style = vec4f(0.0);
+  var clip = vec4f(0.0);
+  var fl = vec2f(0.0);
   var shade_top = 0.0;
   for (var i = 0; i < 12; i++) {
     if (i >= n) {
@@ -211,15 +230,18 @@ fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f
     let r = params.panes[i];
     let m = params.style[i];
     let di = pane_sd(px, r, m.x);
-    if (di + INSET < EDGE && (m.w > level || (m.w == level && di < d_in))) {
+    // um painel cortado neste pixel não o toma de outro: senão abre um buraco no vidro de quem está atrás
+    if (di + INSET < EDGE && clip_fade(px, params.clip[i], params.fade[i].xy) > 0.0 && (m.w > level || (m.w == level && di < d_in))) {
       inner = i;
       d_in = di;
       level = m.w;
       rect = r;
       style = m;
+      clip = params.clip[i];
+      fl = params.fade[i].xy;
     }
     if (m.w < 0.5) {
-      shade_top = max(shade_top, m.y * exp(-max(pane_sd(px - vec2f(0.0, 8.0), r, m.x), 0.0) / 16.0));
+      shade_top = max(shade_top, m.y * clip_fade(px, params.clip[i], params.fade[i].xy) * exp(-max(pane_sd(px - vec2f(0.0, 8.0), r, m.x), 0.0) / 16.0));
     }
   }
   if (inner < 0) {
@@ -241,7 +263,7 @@ fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f
       pstyle = m;
     }
     if (abs(m.z - f32(inner)) < 0.5) {
-      shade_kids = max(shade_kids, m.y * exp(-max(pane_sd(px - vec2f(0.0, 5.0), r, m.x), 0.0) / 10.0));
+      shade_kids = max(shade_kids, m.y * clip_fade(px, params.clip[k], params.fade[k].xy) * exp(-max(pane_sd(px - vec2f(0.0, 5.0), r, m.x), 0.0) / 10.0));
     }
   }
   let nested = style.z > -0.5;
@@ -254,13 +276,13 @@ fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f
   }
   glass *= 1.0 - shade_kids * shadow_k;
 
-  let coverage = clamp(0.5 - (d_in + INSET) / (2.0 * EDGE), 0.0, 1.0) * style.y;
+  let coverage = clamp(0.5 - (d_in + INSET) / (2.0 * EDGE), 0.0, 1.0) * style.y * clip_fade(px, clip, fl);
   if (coverage >= 0.999) {
     return vec4f(glass, 1.0);
   }
   var base: vec3f;
   if (nested) {
-    let own = style.y * exp(-max(pane_sd(px - vec2f(0.0, 5.0), rect, style.x), 0.0) / 10.0);
+    let own = style.y * clip_fade(px, clip, fl) * exp(-max(pane_sd(px - vec2f(0.0, 5.0), rect, style.x), 0.0) / 10.0);
     base = outer_glass(px, prect, pstyle, false) * (1.0 - own * shadow_k);
   } else {
     base = back(px) * (1.0 - shade_top * shadow_k);

@@ -530,13 +530,17 @@ h2 {
 .hero {
   width: 100%;
   max-width: 780px;
-  padding: 44px 40px 34px;
   border-radius: 32px;
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+}
+.hero-body {
+  padding: 44px 40px 34px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 24px;
-  text-align: center;
 }
 .hero h1 {
   font-size: clamp(34px, 5vw, 50px);
@@ -1504,13 +1508,6 @@ h2 {
   flex-direction: column;
   gap: 16px;
 }
-.library-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
 .library-title {
   display: flex;
   flex-direction: column;
@@ -1519,13 +1516,6 @@ h2 {
 }
 .library-title h1 {
   font-size: 28px;
-}
-.library-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
 }
 .search-field {
   display: flex;
@@ -1670,18 +1660,13 @@ h2 {
   }
 }
 .player-bar {
-  position: fixed;
-  z-index: 21;
-  left: 288px; /* largura do menu lateral + espaçamentos: centraliza na área principal */
-  right: 20px;
-  bottom: 20px;
-  margin-inline: auto;
-  max-width: 780px;
+  flex: none;
+}
+.dock-inner {
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 10px 12px 10px 10px;
-  border-radius: 22px;
 }
 .player-cover {
   width: 64px;
@@ -1801,32 +1786,13 @@ h2 {
   border-radius: 50%;
   background: var(--text);
 }
-/* a barra do player ocupa o rodapé: o conteúdo e a barra do download abrem espaço para ela */
-:root[data-player] .main {
-  padding-bottom: 220px;
-}
-:root[data-player] .control-bar {
-  bottom: 136px;
-}
 @media (max-width: 860px) {
-  .player-bar {
-    left: calc(14px + var(--safe-l));
-    right: calc(14px + var(--safe-r));
-    bottom: calc(96px + var(--safe-b)); /* acima das abas */
-    max-width: none;
-  }
   .player-cover {
     width: 52px;
     height: 52px;
   }
   .player-volume {
     display: none;
-  }
-  :root[data-player] .main {
-    padding-bottom: calc(290px + var(--safe-b));
-  }
-  :root[data-player] .control-bar {
-    bottom: calc(196px + var(--safe-b));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1894,20 +1860,13 @@ h2 {
   color: var(--warn);
 }
 
-/* barra de controle flutuante */
+/* barra de controle do download: ocupa o lugar do player */
 .control-bar {
-  position: fixed;
-  z-index: 20;
-  left: 288px; /* largura do menu lateral + espaçamentos: centraliza na área principal */
-  right: 20px;
-  bottom: 24px;
-  margin-inline: auto;
-  max-width: 600px;
-  display: flex;
-  align-items: center;
+  flex: none;
+}
+.control-bar .dock-inner {
   gap: 12px;
   padding: 10px 10px 10px 18px;
-  border-radius: 22px;
 }
 .control-text {
   flex: 1;
@@ -1952,13 +1911,10 @@ h2 {
   .sidebar {
     display: none;
   }
-  .main {
-    padding-bottom: calc(170px + var(--safe-b));
-  }
   .side-panels {
     grid-template-columns: 1fr;
   }
-  .hero {
+  .hero-body {
     padding: 32px 20px 26px;
   }
   .home {
@@ -1969,12 +1925,6 @@ h2 {
   }
   .btn-primary {
     justify-content: center;
-  }
-  .control-bar {
-    left: calc(14px + var(--safe-l));
-    right: calc(14px + var(--safe-r));
-    max-width: none;
-    bottom: calc(96px + var(--safe-b));
   }
   .tabbar {
     position: fixed;
@@ -2169,7 +2119,6 @@ h2 {
 
 /* ───────────── player: modos, fila e timer ───────────── */
 .player-bar {
-  max-width: 960px;
   container-type: inline-size;
 }
 .player-top .player-info {
@@ -2966,10 +2915,6 @@ button.lyrics-line:focus-visible {
   :root[data-side] .main {
     margin-right: 320px;
   }
-  :root[data-side] .player-bar,
-  :root[data-side] .control-bar {
-    right: 340px;
-  }
   .side-toggle {
     display: grid;
   }
@@ -3178,13 +3123,6 @@ button.lyrics-line:focus-visible {
   padding: 0 4px;
 }
 
-/* celular: a barra do player fica mais estreita que as abas, sem encostar nas bordas delas */
-@media (max-width: 860px) {
-  .player-bar {
-    left: calc(26px + var(--safe-l));
-    right: calc(26px + var(--safe-r));
-  }
-}
 
 /* ───────────── biblioteca: coluna de álbum só quando há álbum ───────────── */
 .song-list {
@@ -3214,34 +3152,11 @@ button.lyrics-line:focus-visible {
   margin-inline: 6px;
 }
 
-/* ───────────── celular: degradê atrás das abas e do player ───────────── */
-@media (max-width: 860px) {
-  body::after {
-    content: "";
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 19; /* acima da página, abaixo das abas (20) e do player (21) */
-    height: calc(120px + var(--safe-b));
-    pointer-events: none;
-    background: linear-gradient(to bottom, transparent, color-mix(in oklab, var(--bg) 86%, transparent) 55%);
-  }
-  :root[data-player] body::after {
-    height: calc(210px + var(--safe-b));
-  }
-}
 @media (min-width: 761px) {
   /* janela baixa: o disco cabe na altura, ao lado do título e dos controles */
   .np-stage .np-art:not(.is-compact) {
     width: min(100%, 470px, calc(100dvh - 150px));
   }
-}
-
-/* biblioteca: a busca ocupa a largura toda, na linha de baixo das abas */
-.library-bar .search-field {
-  flex: 1 1 100%;
-  min-width: 0;
 }
 
 /* a lista em "Todas" começa no topo do painel: sem a linha de cima do cabeçalho, que é reta e
@@ -3251,19 +3166,6 @@ button.lyrics-line:focus-visible {
   border-top-color: transparent;
 }
 
-/* desktop: a barra do player fica um pouco mais estreita que a área das páginas, como no celular,
-   para as bordas dela não coincidirem com as dos painéis atrás */
-@media (min-width: 861px) {
-  .player-bar {
-    left: 300px;
-    right: 32px;
-  }
-}
-@media (min-width: 1280px) {
-  :root[data-side] .player-bar {
-    right: 352px;
-  }
-}
 
 /* ───────────── escolha e troca de áudio ───────────── */
 

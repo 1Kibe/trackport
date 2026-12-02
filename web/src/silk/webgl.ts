@@ -78,6 +78,8 @@ uniform float N;
 uniform vec4 F;
 uniform vec4 P[MAX];
 uniform vec4 M[MAX];
+uniform vec4 C[MAX];
+uniform vec4 G[MAX];
 uniform sampler2D B;
 
 // Meia largura da rampa de antialias da borda, em px de CSS: o mesmo valor e o mesmo motivo de EDGE em
@@ -169,6 +171,16 @@ vec3 glassAt(vec2 px, vec4 rect, vec4 style, bool aberration) {
   }
   return finish(c, px, rect, false);
 }
+// Largura, em px de CSS, em que o vidro some perto do topo e da base da área que rola. É a mesma
+// distância da máscara do DOM (--scroll-fade em styles.css) e de FADE em scene.ts.
+const float FADE = 28.0;
+// Quanto do vidro de um painel aparece neste pixel (ver clip_fade em glass.wgsl).
+float clipFade(vec2 px, vec4 clip, vec2 fl) {
+  float top = fl.x > 0.5 ? clamp((px.y - clip.y) / FADE, 0.0, 1.0) : clamp(px.y - clip.y + 0.5, 0.0, 1.0);
+  float bottom = fl.y > 0.5 ? clamp((clip.w - px.y) / FADE, 0.0, 1.0) : clamp(clip.w - px.y + 0.5, 0.0, 1.0);
+  float h = clamp(px.x - clip.x + 0.5, 0.0, 1.0) * clamp(clip.z - px.x + 0.5, 0.0, 1.0);
+  return top * bottom * h;
+}
 vec3 outerGlass(vec2 px, vec4 rect, vec4 style, bool aberration) {
   if (paneSd(px, rect, style.x) + INSET > EDGE) return back(px);
   return glassAt(px, rect, style, aberration);
@@ -196,16 +208,19 @@ void main() {
   float level = -1.0;
   vec4 rect = vec4(0.0);
   vec4 style = vec4(0.0);
+  vec4 clip = vec4(0.0);
+  vec2 fl = vec2(0.0);
   float shadeTop = 0.0;
   for (int i = 0; i < MAX; i++) {
     if (float(i) >= N) break;
     vec4 r = P[i];
     vec4 m = M[i];
     float di = paneSd(px, r, m.x);
-    if (di + INSET < EDGE && (m.w > level || (m.w == level && di < dIn))) {
-      inner = float(i); dIn = di; level = m.w; rect = r; style = m;
+    // um painel cortado neste pixel não o toma de outro: senão abre um buraco no vidro de quem está atrás
+    if (di + INSET < EDGE && clipFade(px, C[i], G[i].xy) > 0.0 && (m.w > level || (m.w == level && di < dIn))) {
+      inner = float(i); dIn = di; level = m.w; rect = r; style = m; clip = C[i]; fl = G[i].xy;
     }
-    if (m.w < 0.5) shadeTop = max(shadeTop, m.y * exp(-max(paneSd(px - vec2(0.0, 8.0), r, m.x), 0.0) / 16.0));
+    if (m.w < 0.5) shadeTop = max(shadeTop, m.y * clipFade(px, C[i], G[i].xy) * exp(-max(paneSd(px - vec2(0.0, 8.0), r, m.x), 0.0) / 16.0));
   }
   if (inner < 0.0) { gl_FragColor = vec4(back(px) * (1.0 - shadeTop * shadowK), 1.0); return; }
 
@@ -217,17 +232,17 @@ void main() {
     vec4 r = P[k];
     vec4 m = M[k];
     if (abs(style.z - float(k)) < 0.5) { prect = r; pstyle = m; }
-    if (abs(m.z - inner) < 0.5) shadeKids = max(shadeKids, m.y * exp(-max(paneSd(px - vec2(0.0, 5.0), r, m.x), 0.0) / 10.0));
+    if (abs(m.z - inner) < 0.5) shadeKids = max(shadeKids, m.y * clipFade(px, C[k], G[k].xy) * exp(-max(paneSd(px - vec2(0.0, 5.0), r, m.x), 0.0) / 10.0));
   }
   bool nested = style.z > -0.5;
   vec3 glass = nested ? innerGlass(px, rect, style, prect, pstyle) : outerGlass(px, rect, style, true);
   glass *= 1.0 - shadeKids * shadowK;
 
-  float coverage = clamp(0.5 - (dIn + INSET) / (2.0 * EDGE), 0.0, 1.0) * style.y;
+  float coverage = clamp(0.5 - (dIn + INSET) / (2.0 * EDGE), 0.0, 1.0) * style.y * clipFade(px, clip, fl);
   if (coverage >= 0.999) { gl_FragColor = vec4(glass, 1.0); return; }
   vec3 base;
   if (nested) {
-    float own = style.y * exp(-max(paneSd(px - vec2(0.0, 5.0), rect, style.x), 0.0) / 10.0);
+    float own = style.y * clipFade(px, clip, fl) * exp(-max(paneSd(px - vec2(0.0, 5.0), rect, style.x), 0.0) / 10.0);
     base = outerGlass(px, prect, pstyle, false) * (1.0 - own * shadowK);
   } else {
     base = back(px) * (1.0 - shadeTop * shadowK);
@@ -281,7 +296,7 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement): Renderer | null 
   const su = (name: string) => gl.getUniformLocation(silk, name);
   const gu = (name: string) => gl.getUniformLocation(glass, name);
   const s = { R: su("R"), S: su("S"), T: su("T"), L: su("L"), DK: su("DK[0]"), LT: su("LT[0]"), K: su("K") };
-  const g = { R: gu("R"), S: gu("S"), T: gu("T"), L: gu("L"), N: gu("N"), F: gu("F"), P: gu("P"), M: gu("M"), B: gu("B") };
+  const g = { R: gu("R"), S: gu("S"), T: gu("T"), L: gu("L"), N: gu("N"), F: gu("F"), P: gu("P"), M: gu("M"), C: gu("C"), G: gu("G"), B: gu("B") };
 
   return {
     resize(width, height) {
@@ -319,6 +334,8 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement): Renderer | null 
       gl.uniform4fv(g.F, scene.pointer);
       gl.uniform4fv(g.P, scene.panes);
       gl.uniform4fv(g.M, scene.style);
+      gl.uniform4fv(g.C, scene.clip);
+      gl.uniform4fv(g.G, scene.fade);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     dispose() {

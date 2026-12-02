@@ -1,0 +1,206 @@
+import { type FormEvent, useId, useState } from "react";
+import { ApiError } from "../api";
+import { clock } from "../format";
+import { usePlayer } from "../player";
+import { diffLabel, errorText, reasonLabels, videoUrl, visibleOptions } from "../review/logic";
+import type { ReviewOption } from "../types";
+import { Icon } from "./Icon";
+
+/** Texto curto em português para um erro de rede ou da API (nunca o erro cru). */
+export function apiMessage(e: unknown): string {
+  if (e instanceof ApiError) return errorText({ status: e.status, code: e.code, message: e.message });
+  return "Não consegui falar com o TrackPort.";
+}
+
+/** "Ouvir": abre o vídeo no YouTube Music em outra aba e pausa o player. Não escolhe a opção. */
+function Listen({ option }: { option: ReviewOption }) {
+  const player = usePlayer();
+  const url = videoUrl(option.video_id);
+  if (!url) return null; // id fora do formato: nunca monta o endereço
+  return (
+    <a
+      className="btn-ghost small-btn ac-listen"
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={`Ouvir ${option.title} no YouTube Music (abre em outra aba)`}
+      onClick={() => {
+        if (player.playing) player.toggle();
+      }}
+    >
+      <Icon name="play" size={13} /> Ouvir
+    </a>
+  );
+}
+
+interface OptionListProps {
+  options: ReviewOption[];
+  /** ids do que a pessoa buscou ou colou: aparecem sempre */
+  manual: ReadonlySet<string>;
+  selected: string;
+  onSelect: (videoId: string) => void;
+  expanded: boolean;
+  onExpand: () => void;
+  /** nome do grupo de botões de opção (único por música) */
+  name: string;
+  labelledBy: string;
+}
+
+/** Opções como grupo de botões de opção: nada vem marcado; mostra 5 e libera até 10. */
+export function OptionList({ options, manual, selected, onSelect, expanded, onExpand, name, labelledBy }: OptionListProps) {
+  const { shown, canExpand } = visibleOptions(options, expanded, manual);
+  return (
+    <div className="ac-options" role="radiogroup" aria-labelledby={labelledBy}>
+      {shown.map((o) => {
+        const reasons = reasonLabels(o.reasons);
+        const rejected = o.verdict === "rejected";
+        const id = `${name}-${o.video_id}`;
+        return (
+          <div key={o.video_id} className={`ac-opt ${selected === o.video_id ? "is-selected" : ""} ${rejected ? "is-rejected" : ""} ${o.current ? "is-current" : ""}`}>
+            <label className="ac-opt-main" htmlFor={id}>
+              <input
+                id={id}
+                type="radio"
+                name={name}
+                value={o.video_id}
+                checked={selected === o.video_id}
+                disabled={!!o.current}
+                aria-describedby={`${id}-info`}
+                onChange={() => onSelect(o.video_id)}
+              />
+              <span className="ac-opt-text">
+                <span className="ac-opt-title">{o.title || "Sem título"}</span>
+                <span className="small muted ac-opt-channel">Canal: {o.channel || "desconhecido"}</span>
+                <span className="small muted" id={`${id}-info`}>
+                  {o.duration > 0 ? clock(o.duration) : "Sem duração"} · {diffLabel(o.diff)}
+                </span>
+                <span className="ac-chips">
+                  {o.current && <span className="ac-chip tone-accent">Áudio atual</span>}
+                  {o.verdict === "sure" && <span className="ac-chip tone-ok">Parece ser o certo</span>}
+                  {o.official && <span className="ac-chip">Faixa do catálogo</span>}
+                  {reasons.map((r) => (
+                    <span key={r} className={`ac-chip ${rejected ? "tone-danger" : "tone-warn"}`}>
+                      {r}
+                    </span>
+                  ))}
+                </span>
+                {rejected && (
+                  <span className="small tone-danger ac-reject-note">
+                    <Icon name="alert" size={13} /> {reasons.length ? "Não combina com a sua música." : "Não parece ser a mesma música."}
+                  </span>
+                )}
+              </span>
+            </label>
+            <Listen option={o} />
+          </div>
+        );
+      })}
+      {canExpand && (
+        <button type="button" className="btn-ghost small-btn ac-more" onClick={onExpand}>
+          Mostrar mais
+        </button>
+      )}
+    </div>
+  );
+}
+
+interface FinderProps {
+  initialQuery: string;
+  defaultOpen: boolean;
+  onSearch: (query: string) => Promise<ReviewOption[]>;
+  onLink: (link: string) => Promise<ReviewOption>;
+  /** os resultados entram nas opções (nada é escolhido nem baixado) */
+  onAdd: (options: ReviewOption[], pin: boolean) => void;
+  announce: (text: string) => void;
+}
+
+/** "Buscar com outras palavras" e "Colar outro link". */
+export function ManualFinder({ initialQuery, defaultOpen, onSearch, onLink, onAdd, announce }: FinderProps) {
+  const uid = useId();
+  const [searchOpen, setSearchOpen] = useState(defaultOpen);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [query, setQuery] = useState(initialQuery);
+  const [link, setLink] = useState("");
+  const [busy, setBusy] = useState<"" | "search" | "link">("");
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+
+  const run = async (kind: "search" | "link", e: FormEvent) => {
+    e.preventDefault();
+    const text = (kind === "search" ? query : link).trim();
+    if (!text || busy) return;
+    setBusy(kind);
+    setError("");
+    setNote("");
+    try {
+      if (kind === "search") {
+        const found = await onSearch(text);
+        onAdd(found, false);
+        const msg = found.length ? `${found.length === 1 ? "1 resultado" : `${found.length} resultados`} adicionado${found.length === 1 ? "" : "s"} às opções.` : "Nada encontrado com essas palavras.";
+        setNote(msg);
+        announce(msg);
+      } else {
+        const found = await onLink(text);
+        onAdd([found], true);
+        setLink("");
+        setNote("Vídeo adicionado às opções.");
+        announce("Vídeo adicionado às opções.");
+      }
+    } catch (err) {
+      const msg = apiMessage(err);
+      setError(msg);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <div className="ac-finder">
+      <div className="ac-finder-row">
+        <button type="button" className="link-btn" aria-expanded={searchOpen} aria-controls={`${uid}-search`} onClick={() => setSearchOpen((v) => !v)}>
+          Buscar com outras palavras
+        </button>
+        <button type="button" className="link-btn" aria-expanded={linkOpen} aria-controls={`${uid}-link`} onClick={() => setLinkOpen((v) => !v)}>
+          Colar outro link
+        </button>
+      </div>
+      {searchOpen && (
+        <form id={`${uid}-search`} className="ac-form" onSubmit={(e) => run("search", e)}>
+          <label className="sr-only" htmlFor={`${uid}-q`}>
+            Palavras da busca
+          </label>
+          <input id={`${uid}-q`} className="field-input" value={query} maxLength={200} onChange={(e) => setQuery(e.target.value)} spellCheck={false} />
+          <button type="submit" className="btn-ghost" disabled={!!busy || !query.trim()}>
+            {busy === "search" ? <Icon name="loader" size={15} className="spin" /> : <Icon name="search" size={15} />} Buscar
+          </button>
+        </form>
+      )}
+      {linkOpen && (
+        <form id={`${uid}-link`} className="ac-form" onSubmit={(e) => run("link", e)}>
+          <label className="sr-only" htmlFor={`${uid}-l`}>
+            Link do vídeo no YouTube ou YouTube Music
+          </label>
+          <input
+            id={`${uid}-l`}
+            className="field-input"
+            value={link}
+            maxLength={500}
+            placeholder="https://music.youtube.com/watch?v=…"
+            onChange={(e) => setLink(e.target.value)}
+            spellCheck={false}
+            inputMode="url"
+          />
+          <button type="submit" className="btn-ghost" disabled={!!busy || !link.trim()}>
+            {busy === "link" ? <Icon name="loader" size={15} className="spin" /> : <Icon name="link" size={15} />} Adicionar
+          </button>
+        </form>
+      )}
+      {error && (
+        <p className="tone-danger small" role="alert">
+          <Icon name="alert" size={14} /> {error}
+        </p>
+      )}
+      {note && !error && <p className="small muted">{note}</p>}
+    </div>
+  );
+}

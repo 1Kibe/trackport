@@ -25,3 +25,5 @@ cache/
 
 # Interface compilada (gerada pelo build do front)
 src/trackport/web/static/
+# pasta de trabalho da compilação (o wheel só lê este arquivo, não o .gitignore de dentro dela)
+src/trackport/web/.static-build/

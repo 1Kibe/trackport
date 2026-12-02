@@ -93,6 +93,8 @@ def fetch(url: str, browser: str | None = None) -> Collection:
                 duration=int(e.get("duration") or 0),
                 cover_url=thumbs[-1]["url"] if thumbs else "",
                 video_id=e.get("id", ""),
+                source="youtube" if e.get("id") else "",
+                source_id=e.get("id", "") or "",
             )
         )
     return Collection(LIKED_NAME if liked else info.get("title") or "YouTube", tracks)

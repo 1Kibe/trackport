@@ -1,0 +1,22 @@
+/* Logo: versão preta no tema escuro e a clara (fundo amarelo, desenho preto) no tema claro.
+   As cores seguem o data-theme da raiz, então a troca de tema vale na hora. */
+svg.logo {
+  /* o canto é o do próprio desenho; um raio no elemento cortaria o fundo */
+  border-radius: 0;
+}
+.logo-tile {
+  fill: #0c0c12;
+}
+.logo-drive {
+  fill: #ffc94d;
+}
+.logo-plug {
+  fill: #fff;
+}
+:root[data-theme="light"] .logo-tile {
+  fill: #ffc94d;
+}
+:root[data-theme="light"] .logo-drive,
+:root[data-theme="light"] .logo-plug {
+  fill: #0c0c12;
+}

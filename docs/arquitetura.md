@@ -16,22 +16,87 @@ link ─► sources ─► matcher ─► downloader ─► tagger
 | `trackport/sources/spotify_api.py` | Cliente da Spotify Web API: client credentials e login do usuário (Authorization Code + PKCE), com cache e renovação do token |
 | `trackport/sources/deezer.py` | API pública do Deezer, com paginação |
 | `trackport/sources/youtube.py` | Playlists e vídeos do YouTube/YouTube Music via yt-dlp, sem baixar |
-| `trackport/matcher.py` | Pontua os resultados do YouTube Music (duração, artista, título, versões alternativas) e escolhe o vídeo |
+| `trackport/matcher.py` | Compara os resultados do YouTube Music (duração, artista, título, versões alternativas) e separa o que é certo do que a pessoa precisa conferir |
 | `trackport/downloader.py` | Baixa o melhor áudio com yt-dlp e converte para MP3 com ffmpeg |
 | `trackport/tagger.py` | Grava as tags ID3 v2.3 e escolhe a melhor capa disponível |
+| `trackport/identity.py` | Tags de identidade (`TRACKPORT_SPOTIFY`, `_ISRC`, `_VIDEO`, `_DURATION`): dizem se um arquivo é a mesma gravação de uma faixa |
+| `trackport/origin.py` | Origem da música e do áudio baixado, em tags próprias, separadas da identidade; valida os códigos antes de montar qualquer endereço |
+| `trackport/review.py` | Músicas que esperam a escolha da pessoa (arquivo `.trackport-review.json`) e a fila que baixa o que foi escolhido e faz as trocas de áudio |
+| `trackport/swap.py` | Troca do áudio de uma música já baixada: ordem fixa, volta de tudo se algo falhar, apagar o áudio antigo só depois de conferir e recuperação na abertura |
+| `trackport/songlock.py` | Trava por música: a mesma música nunca é baixada nem trocada por duas threads ao mesmo tempo |
 | `trackport/ytmusic.py` | Cliente único do ytmusicapi (busca e capa quadrada do álbum) |
 | `trackport/net.py` | Ponto único das requisições HTTP simples (facilita testes) |
 
 ### Escolha da faixa
 
-`matcher.score()` soma penalidades; quanto menor, melhor, e acima de 60 o resultado é descartado:
+`matcher.find()` compara cada resultado do YouTube Music com a faixa e dá um veredito:
 
-- diferença de duração, em segundos;
-- +30 se nenhum artista bate, +15 se o título não bate;
-- +40 se o resultado é uma versão alternativa (ao vivo, cover, karaokê, remix, 8D, slowed, sped up) e a faixa original não é;
-- +100 se nem artista nem título batem: é outra música, mesmo com duração parecida.
+- **certa** (`sure`): quase todas as palavras do título nos dois sentidos (80%), números iguais, artista no canal e duração até 3 s de diferença. Só essa é baixada sem perguntar;
+- **conferir** (`review`): pelo menos 60% das palavras pedidas e duração até 10 s de diferença (ou até 3 s se o artista não aparece). Não baixa: espera a escolha da pessoa;
+- **recusada** (`rejected`): o resto. Nunca entra na lista automática.
 
-As comparações ignoram maiúsculas, acentos e pontuação e consideram palavras inteiras.
+Versões alternativas (ao vivo, cover, karaokê, remix, 8D, slowed, sped up, nightcore e outras) no resultado, e não na faixa, recusam o resultado. Carinhas (`</3`) e ruído entre parênteses ("official video", "feat.") não contam no título. As comparações ignoram maiúsculas, acentos e pontuação e consideram palavras inteiras.
+
+### Caminho completo de uma música
+
+1. A origem dá os **dados da música** (`Track`): título, artistas, álbum, duração, capa, ISRC, e o serviço e o código dela (`source` e `source_id`: Spotify, Deezer ou YouTube). Spotify e Deezer não fornecem áudio. Quando a origem é o YouTube, a faixa já traz o vídeo (`video_id`) e ele é baixado direto, sem busca nem comparação.
+2. `matcher.find()` busca no YouTube Music (músicas oficiais, depois vídeos, e de novo sem símbolos do título) e dá o veredito de cada resultado. Se todas as buscas falham, levanta `SearchError`: a faixa **falha**, nunca vira "não encontrada".
+3. Com um resultado **certo**, `downloader.download()` baixa pelo yt-dlp e converte para MP3 numa pasta temporária. Sem resultado certo mas com opções, levanta `NeedsChoice` **antes de criar pasta ou arquivo**: o job grava uma pendência e segue com as outras faixas. Sem opções: `NOT_FOUND`.
+4. As tags são gravadas (identidade, origem e áudio, ver abaixo), o volume é medido e o MP3 só ganha o nome final inteiro e pronto, sem nunca sobrescrever outro arquivo.
+5. A faixa entra em "Todas as músicas" uma vez só e em cada playlist como link físico (cópia se não der).
+
+### Quando espera a pessoa
+
+Pendências ficam em `<pasta das músicas>/.trackport-review.json` (junto das outras anotações da biblioteca), uma por música, mesmo que ela esteja em várias playlists. Cada uma guarda todos os dados da faixa (inclusive a origem), as playlists, o nome planejado do arquivo em cada uma e as opções. Escolher baixa uma música por vez (fila própria), coloca o arquivo em todas as playlists da pendência que ainda existem, na posição que ele tinha na lista (`order` no `.trackport.json`), e só então tira a pendência. A escolha fica em `choices` (junto da origem) e vale para os próximos downloads da mesma música. O vídeo escolhido nunca vira código de identidade: ele só diz à busca qual vídeo baixar (`audio_id`).
+
+### Trocar o áudio (`swap.py`)
+
+Mexe na música da pessoa e apaga o áudio antigo, e a API não tem senha. Por isso, as opções, a busca, o link e a escolha da troca só valem neste computador (`require_local`), e a interface esconde a troca quando `health.local` é falso. "Está certa" e as pendências continuam valendo de fora. A ordem é fixa, e cada passo que muda algo tem volta:
+
+1. com a trava da música, baixa e converte o áudio novo numa pasta temporária (`.trackport-tmp-*`) dentro de "Todas as músicas". Nenhum fragmento pode faltar (`skip_unavailable_fragments=False`), e o MP3 precisa abrir e ter, no máximo, 3 s a menos que o vídeo: os hashes dos próximos passos provam que as cópias são iguais, não que o áudio veio inteiro;
+2. copia as tags do arquivo antigo para o novo (título, artista, álbum, faixa, capa, letra, códigos), atualiza só a parte do áudio, tira o ReplayGain antigo e mede o novo. `.lrc`, nome, favoritas, histórico e posição na playlist não mudam;
+3. com as travas das playlists envolvidas, acha as cópias: "Todas as músicas" e cada pasta de playlist da biblioteca com o mesmo nome **só se for o mesmo arquivo** (link físico) ou tiver conteúdo idêntico. Nome igual com conteúdo diferente e link simbólico não são tocados e voltam em `kept`;
+4. guarda o antigo em `.trackport-audios-antigos/<AAAAMMDD-HHMMSS>-<aleatório>/` (uma pasta única na raiz da biblioteca, uma subpasta por troca; se a pasta única for link ou não for pasta, a troca nem começa). A subpasta tem o MP3 antigo (link físico ou cópia conferida) e o `manifest.json`: SHA-256 do antigo e do novo, as pastas exatas (só nomes de pasta de playlist e "Todas as músicas", nunca caminhos absolutos), o carimbo dos temporários e o estado. Prepara ao lado de cada cópia o arquivo novo e o de desfazer (nomes `.part` ocultos), grava em disco (com `fsync`) o MP3 novo, as cópias completas e o manifesto e só então troca cada cópia por substituição atômica (`os.replace`), as playlists primeiro e "Todas as músicas" por último. Se o manifesto não pôde ser gravado, nada é trocado;
+5. qualquer erro: todas as trocas já feitas voltam (e são conferidas byte a byte contra o antigo). "Arquivo em uso" no Windows (`PermissionError`) vira o aviso "A música está em uso" e nada muda;
+6. com tudo certo, grava a marca de conclusão (arquivo `concluida` e estado `swapped`) e **apaga o áudio antigo de vez**, sem Lixeira. Com as travas ainda seguradas, força as pastas trocadas para o disco (onde o sistema permite) e confere tudo por último. Só apaga se: as pastas foram gravadas; a marca está em disco; toda cópia registrada existe, é arquivo comum (não link simbólico) e tem exatamente o SHA-256 do áudio novo; nenhuma é o mesmo arquivo (inode) da cópia de segurança; a cópia de segurança ainda tem o SHA-256 do antigo e os dois hashes diferem; e a subpasta só tem os arquivos que a troca criou. Apaga o MP3 primeiro e o manifesto e a marca por último, depois `rmdir` da subpasta e da pasta única se ficar vazia (sem `rmtree`, sem curingas). Qualquer falha ou dúvida: nada é apagado, `backup_kept: true`, e a troca nunca é desfeita por isso. O mesmo vale depois de uma volta verificada (todas as cópias com o áudio antigo): a cópia de segurança sai com as mesmas conferências, e nunca é o último nome do áudio antigo;
+7. a escolha é guardada e a lista é relida.
+
+Por isso, **depois de uma troca conferida o áudio antigo não existe mais** (e não é recuperável pelo TrackPort). Ele só continua guardado quando algo não pôde ser conferido (por exemplo, arquivo em uso).
+
+Recuperação (`swap.recover`, antes de qualquer download, troca ou sincronização da biblioteca: na abertura do servidor e ao trocar a pasta das músicas; `ensure_recovered` faz os jobs, as escolhas e as trocas esperarem por ela):
+
+- só **desfaz** uma troca que não terminou (estado `swapping` ou `rollback_failed`, sem a marca `concluida`); `created`, `swapped` e `rolled_back` nunca são restauradas, então uma música apagada depois de uma troca concluída nunca volta;
+- com as mesmas travas da troca, restaura cada cópia registrada só se for arquivo comum cujo SHA-256 é exatamente o do áudio novo daquela troca: faz uma cópia conferida do antigo ao lado, troca por substituição atômica e confere. Cópia que sumiu não é recriada e conteúdo diferente não é tocado;
+- se todas as cópias registradas têm o áudio novo, a troca já tinha terminado (a queda foi só antes da marca): é marcada como concluída e não desfeita. Quando nem a marca nem o estado puderam ser gravados e falta alguma cópia, não há como provar: só as cópias com o áudio novo são restauradas e nada mais é feito (risco documentado);
+- depois de uma recuperação completa, marca `rolled_back`, remove só os `.part` daquela troca (pelo carimbo, nas pastas registradas) e apaga a cópia de segurança se toda cópia registrada voltou ao áudio antigo; uma limpeza que parou no meio também é terminada, repetindo todas as conferências do passo 6;
+- tudo que vem do manifesto é validado (nomes simples, sem `..`, separadores, caminho absoluto, unidade do Windows ou link simbólico; pastas reais da biblioteca). Falhas (arquivo em uso, por exemplo) não impedem o programa de abrir: ficam para a próxima vez, e rodar de novo é seguro.
+
+**Telas e player** (`web/src`): a lista de `/api/review` (pendências e trocas) é lida ao abrir o app, atualizada pelos eventos `review` (lista completa) e `review_progress` (só andamento) e relida quando o SSE reconecta. A lógica pura (contagens por playlist, rótulos, junção de opções sem repetir vídeo, com o limite de 10 só para as que o TrackPort achou, navegação entre músicas, textos dos avisos, checagem de endereços) fica em `review/logic.ts`, e as regras do player durante a troca em `swapGuard.ts`, ambas com testes. Antes de pedir uma troca, o player bloqueia a música, para e **solta o arquivo em todos os `<audio>`** que podem segurá-lo (o que toca, o da próxima pré-carregada ou do crossfade e qualquer endereço que não dê para identificar); o bloqueio só acaba quando o servidor termina ou desiste da troca (também se a página for recarregada no meio). O endereço do áudio ganha uma versão (`?v=<tamanho>-<contador local de trocas>`, guardado no navegador) para o navegador nunca reaproveitar o arquivo antigo (a rota manda `max-age=3600`); o service worker só guarda arquivos da interface (nada de `/api`), então não mexe nisso. Só abrem endereços devolvidos pelo servidor se forem `https` de `open.spotify.com`, `www.deezer.com` ou `music.youtube.com`; o endereço do **Ouvir** é montado só com um id de 11 caracteres válidos.
+
+A pasta `.trackport-audios-antigos` começa com ponto, então `playlist_dirs`, a leitura da biblioteca e a sincronização a ignoram; o nome não é o dos temporários de download, então a limpeza de 24 h não a alcança.
+
+### O que fica gravado no MP3
+
+Três grupos de tags `TXXX`, separados de propósito:
+
+| Grupo | Tags | Observação |
+|---|---|---|
+| Identidade | `TRACKPORT_SPOTIFY`, `TRACKPORT_ISRC`, `TRACKPORT_VIDEO`, `TRACKPORT_DURATION` | Provam que duas músicas são a mesma gravação. `TRACKPORT_VIDEO` só existe quando a origem é o YouTube; o vídeo do áudio nunca entra aqui |
+| Origem da música | `TRACKPORT_ORIGIN` (`spotify`, `deezer`, `youtube`), `TRACKPORT_ORIGIN_ID` | Para mostrar e abrir a página da música |
+| Áudio baixado | `TRACKPORT_AUDIO_VIDEO`, `_TITLE`, `_CHANNEL`, `_DURATION`, `_ARTIST_CHANNEL` (`1`/`0`), `_CHOSEN` (`1`/`0`) | O que o yt-dlp contou do vídeo realmente baixado. Títulos e canais têm até 200 caracteres, sem caracteres de controle. A troca atualiza só este grupo |
+
+O link colado e parâmetros como `pt=` e `si=` nunca são gravados no MP3. O link da playlist fica no campo `source` do `.trackport.json` da pasta dela, como sempre ficou, para a atualização (sem o `pt=`, uma playlist privada compartilhada pode não abrir). As tags podem ser editadas por outros programas, então os códigos lidos delas são conferidos de novo (Spotify: letras e números; Deezer: só dígitos; YouTube: 11 caracteres `[A-Za-z0-9_-]`) antes de virar endereço ou resposta da API; um valor inválido é tratado como "não registrado". **Arquivos de antes não têm origem nem áudio**: a API devolve `null` e a interface mostra "Não registrada"; nada é adivinhado nem buscado sozinho, e o áudio passa a ser registrado se for trocado.
+
+### Ordem das travas
+
+Quem segura uma nunca pede uma anterior:
+
+1. `songlock` da música (por nome base e, na troca, também pelo nome do arquivo): dentro de `library.fetch`, durante toda a troca de áudio e na recuperação;
+2. `library.playlist_lock` da pasta de cada playlist (reentrante; várias, sempre em ordem de nome): lê, muda e grava o `.m3u8` e o `.trackport.json`, e na troca e na recuperação cobre a fase de achar as cópias, trocar os nomes e apagar o áudio antigo. Nunca durante um download;
+3. `review._store_lock`: uma leitura ou gravação do arquivo de pendências;
+4. `ReviewQueue._cv` e `_emit_lock`: listas em memória e avisos.
+
+`JobManager._lock` (RLock) é pedida dentro da trava 2 só para copiar o estado das faixas.
 
 ### Capa
 

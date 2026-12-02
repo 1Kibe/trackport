@@ -1,5 +1,5 @@
-import { useEffect, useReducer, useState } from "react";
-import type { Job, ServerEvent } from "./types";
+import { useEffect, useReducer, useRef, useState } from "react";
+import type { Job, ReviewItem, ReviewProgress, ServerEvent } from "./types";
 
 export type JobsState = Record<string, Job>;
 
@@ -38,19 +38,49 @@ export function sortedJobs(state: JobsState): Job[] {
 
 export type Connection = "connecting" | "open" | "lost";
 
+/** Quem mais quer ouvir o mesmo fluxo: a lista de escolhas e trocas de áudio. */
+export interface StreamHandlers {
+  /** lista completa de /api/review (evento "review") */
+  onReview?: (items: ReviewItem[]) => void;
+  /** progresso leve de uma escolha ou troca (evento "review_progress") */
+  onReviewProgress?: (p: ReviewProgress) => void;
+  /** a conexão abriu (a primeira vez e cada reconexão): quem guarda estado relê o que perdeu */
+  onOpen?: () => void;
+}
+
 /** Estado dos jobs alimentado pelo fluxo SSE /api/events (reconecta sozinho). */
-export function useJobs(): { jobs: JobsState; connection: Connection; apply: (e: ServerEvent) => void } {
+export function useJobs(handlers?: StreamHandlers): { jobs: JobsState; connection: Connection; apply: (e: ServerEvent) => void } {
   const [jobs, dispatch] = useReducer(reduce, {});
   const [connection, setConnection] = useState<Connection>("connecting");
+  const extra = useRef(handlers);
+  extra.current = handlers;
 
   useEffect(() => {
     const source = new EventSource("/api/events");
+    const parse = (e: Event) => {
+      try {
+        return JSON.parse((e as MessageEvent).data);
+      } catch {
+        return null; // evento malformado: ignora
+      }
+    };
+    source.addEventListener("review", (e) => {
+      const data = parse(e);
+      if (data && Array.isArray(data.items)) extra.current?.onReview?.(data.items);
+    });
+    source.addEventListener("review_progress", (e) => {
+      const data = parse(e);
+      if (data && typeof data.id === "string") extra.current?.onReviewProgress?.(data);
+    });
     const listen = (type: ServerEvent["type"]) =>
       source.addEventListener(type, (e) => {
         dispatch({ type, data: JSON.parse((e as MessageEvent).data) } as ServerEvent);
       });
     (["snapshot", "job", "track", "removed"] as const).forEach(listen);
-    source.onopen = () => setConnection("open");
+    source.onopen = () => {
+      setConnection("open");
+      extra.current?.onOpen?.();
+    };
     source.onerror = () => setConnection("lost"); // o EventSource tenta reconectar sozinho
     return () => source.close();
   }, []);

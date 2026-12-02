@@ -4,12 +4,12 @@ import { reduce, sortedJobs } from "./store";
 import type { Job, Summary, TrackState } from "./types";
 
 const summary: Summary = {
-  total: 2, done: 0, not_found: 0, failed: 0, cancelled: 0, active: 0, queued: 2,
+  total: 2, done: 0, not_found: 0, review: 0, failed: 0, cancelled: 0, active: 0, queued: 2,
   progress: 0, elapsed: 0, eta: null, speed: 0, size: 0,
 };
 
 function track(index: number, status: TrackState["status"] = "queued"): TrackState {
-  return { index, title: `T${index}`, artist: "A", album: "", duration: 60, cover_url: "", status, progress: 0, speed: null, error: "", file: "" };
+  return { index, title: `T${index}`, artist: "A", album: "", duration: 60, cover_url: "", status, progress: 0, speed: null, error: "", file: "", review_id: "" };
 }
 
 function job(id: string, created_at: number, tracks?: TrackState[]): Job {

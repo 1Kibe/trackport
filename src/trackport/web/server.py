@@ -88,7 +88,7 @@ def prepare(
     youtube_locked: bool = False,
 ) -> Prepared:
     """Monta a API e a interface. ValueError se o --host pedir um --allow-host que faltou."""
-    from trackport import library
+    from trackport import library, swap
     from trackport.jobs import JobManager
     from trackport.web.app import create_app
     from trackport.web.build import ensure_built
@@ -118,8 +118,13 @@ def prepare(
         youtube=youtube,
         youtube_locked=youtube_locked,
     )
-    # pastas de playlist de antes da biblioteca: as faixas ganham link em "Todas as músicas"
-    threading.Thread(target=library.sync, args=(out,), name="library-sync", daemon=True).start()
+
+    def sync_library() -> None:
+        swap.ensure_recovered(out)  # antes, desfaz uma troca de áudio interrompida
+        # pastas de playlist de antes da biblioteca: as faixas ganham link em "Todas as músicas"
+        library.sync(out)
+
+    threading.Thread(target=sync_library, name="library-sync", daemon=True).start()
     shown = "127.0.0.1" if is_loopback(host) else host
     return Prepared(app, manager, host, port, f"http://{shown}:{port}", local, hosts)
 

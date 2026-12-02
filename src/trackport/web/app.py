@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import threading
 import time
+from dataclasses import asdict, replace
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -31,7 +32,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from trackport import __version__, library, loudness, userdata, ytdlp
+from trackport import __version__, library, loudness, matcher, origin, review, swap, userdata, ytdlp
 from trackport import folders as fold
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
@@ -54,6 +55,9 @@ CSP = (
     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 )
 KEEPALIVE_SECONDS = 15
+MANUAL_QUERIES = 2  # buscas manuais (texto ou link) ao mesmo tempo
+SUSPECT_SECONDS = 3  # diferença de duração (origem x áudio) acima da qual a música é conferida
+SUSPECT_MAX = 50
 CHECK_TTL = 120  # segundos que a lista conferida vale para o download
 
 
@@ -68,6 +72,18 @@ class JobIn(LinkIn):
 class CheckIn(BaseModel):
     link: str | None = Field(default=None, max_length=2048)
     playlist: str | None = Field(default=None, max_length=255)  # pasta da biblioteca (usa o link guardado)
+
+
+class ChooseIn(BaseModel):
+    video_id: str = Field(min_length=1, max_length=64)  # a rota confere o formato (11 caracteres do YouTube)
+
+
+class ManualSearchIn(BaseModel):
+    query: str = Field(min_length=1, max_length=200)
+
+
+class ReviewLinkIn(BaseModel):
+    link: str = Field(min_length=1, max_length=500)
 
 
 class OutputDirIn(BaseModel):
@@ -181,9 +197,26 @@ def create_app(
     youtube: YouTubeSettings | None = None,
     youtube_locked: bool = False,
 ) -> FastAPI:
-    app = FastAPI(title="TrackPort", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        await asyncio.to_thread(manager.recover)  # troca de áudio que parou no meio: volta o que sumiu
+        yield
+        await asyncio.to_thread(manager.close)  # a fila de escolhas para de forma limpa
+
+    app = FastAPI(
+        title="TrackPort",
+        version=__version__,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+    )
     app.state.manager = manager
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+
+    @app.exception_handler(userdata.UserDataError)
+    async def userdata_unavailable(_request: Request, exc: userdata.UserDataError):
+        return JSONResponse({"detail": str(exc), "code": "userdata_unavailable"}, status_code=503)
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -227,6 +260,9 @@ def create_app(
 
     index = library.LibraryIndex()
     picking = threading.Lock()
+    # duração da origem lida pelo servidor na conferência da playlist (id da música -> segundos): é ela, e
+    # nunca um valor do cliente, que vai para as opções de troca das músicas já baixadas
+    durations: dict[str, int] = {}
 
     def settings(session: bool = True) -> dict:
         """session=False: como um pedido de fora vê (sem as sessões do Spotify e do YouTube)."""
@@ -257,6 +293,10 @@ def create_app(
     def get_settings(request: Request) -> dict:
         return settings(session=from_here(request))
 
+    def sync_library(path: Path) -> None:
+        swap.recover_now(path)  # desfaz uma troca de áudio interrompida antes de mexer na biblioteca
+        library.sync(path)
+
     @app.put("/api/settings/output-dir")
     def set_output_dir(body: OutputDirIn, request: Request) -> dict:
         require_local(request)
@@ -272,7 +312,7 @@ def create_app(
             raise HTTPException(400, str(e)) from None
         manager.out_root = path
         folders.save(path if body.path else None)
-        threading.Thread(target=library.sync, args=(path,), name="library-sync", daemon=True).start()
+        threading.Thread(target=sync_library, args=(path,), name="library-sync", daemon=True).start()
         manager.publish("settings", settings(session=False))  # vai para todos os conectados
         return settings()
 
@@ -335,6 +375,25 @@ def create_app(
             data["root"] = Path(data["root"]).name
             data["all_songs_dir"] = library.ALL_SONGS
         return data
+
+    @app.get("/api/library/song/{song_id}")
+    def song_details(song_id: str) -> dict:
+        """Dados da música e de onde vieram a música e o áudio. `origin` e `audio` são null quando o
+        arquivo não tem registro (os de antes: a origem nunca é adivinhada). Sem caminhos do servidor."""
+        path = known_song(song_id)
+        song = index.song(song_id)
+        if not song:
+            raise HTTPException(404, "música não encontrada")
+        found_origin, found_audio = origin.read(path)
+        return {
+            "id": song.id,
+            "title": song.title,
+            "artist": song.artist,
+            "album": song.album,
+            "duration": song.duration,
+            "origin": found_origin,
+            "audio": found_audio,
+        }
 
     @app.get("/api/library/cover/{song_id}")
     def library_cover(song_id: str) -> Response:
@@ -454,6 +513,17 @@ def create_app(
         _open_folder(folder.resolve())
         return {"ok": True}
 
+    @app.post("/api/library/open-old-audios")
+    def open_old_audios(request: Request):
+        """Abre, neste computador, a pasta dos áudios antigos guardados (só o que não pôde ser apagado com
+        segurança). Sem caminho vindo do cliente."""
+        require_local(request)
+        folder = swap.old_audios_dir(Path(manager.out_root))
+        if folder.is_symlink() or not folder.is_dir():
+            return coded(404, "not_found", "ainda não há áudios antigos guardados")
+        _open_folder(folder.resolve())
+        return {"ok": True}
+
     @app.post("/api/resolve")
     def preview(body: LinkIn, request: Request) -> dict:
         # as sessões (Curtidas e playlists privadas do Spotify e do YouTube) só valem para quem está
@@ -496,6 +566,52 @@ def create_app(
         )
         return job_or_404(job.id, request)
 
+    def find_suspects(root: Path, folder: Path, present: list) -> list[dict]:
+        """Músicas que já estão na pasta e cuja duração difere mais de SUSPECT_SECONDS da origem (as duas
+        conhecidas), sem escolha, troca nem confirmação da pessoa. Até SUSPECT_MAX, as mais longe primeiro.
+        A duração da origem é a que o servidor acabou de ler na lista e fica guardada para as opções de
+        troca."""
+        if not present:
+            return []
+        lib = library.all_songs_dir(root)
+        chosen = review.choices(root)
+        confirmed = userdata.audio_confirmed(root)
+        found = []
+        for t, name in present:
+            if t.duration <= 0 or review.track_key(t) in chosen:
+                continue
+            path = lib / f"{name}.mp3"
+            if path.is_symlink() or not path.is_file():
+                path = folder / f"{name}.mp3"
+            if path.is_symlink() or not path.is_file():
+                continue
+            try:
+                song = index.song_at(path)
+                signature = library.audio_signature(path)
+            except OSError:
+                continue
+            if song.duration <= 0 or abs(song.duration - t.duration) <= SUSPECT_SECONDS:
+                continue
+            if confirmed.get(path.name) == signature or (origin.read(path)[1] or {}).get("chosen"):
+                continue
+            found.append((abs(song.duration - t.duration), song, t))
+        found.sort(key=lambda x: -x[0])
+        if len(durations) > 5000:
+            durations.clear()
+        out = []
+        for _, song, t in found[:SUSPECT_MAX]:
+            durations[song.id] = t.duration
+            out.append(
+                {
+                    "song_id": song.id,
+                    "title": t.title,
+                    "artist": t.artist,
+                    "source_duration": t.duration,
+                    "file_duration": song.duration,
+                }
+            )
+        return out
+
     @app.post("/api/playlists/check")
     def check_playlist(body: CheckIn, request: Request) -> dict:
         """Lê a lista na origem e compara com a pasta: faixas novas, as que falharam da outra vez e
@@ -524,8 +640,12 @@ def create_app(
         for k in [k for k, (t, _) in checked.items() if now - t > CHECK_TTL]:
             del checked[k]
         checked[(link, session)] = (now, col)
-        diff = library.compare(library.playlist_dir(root, col.name), col)
+        waiting = {e["id"] for e in review.entries(root)}
+        diff = library.compare(
+            library.playlist_dir(root, col.name), col, pending=lambda t: review.track_key(t) in waiting
+        )
         brief = [{"title": t.title, "artist": t.artist} for t in diff["added"]]
+        suspects = find_suspects(root, library.playlist_dir(root, col.name), diff["present"])
         return {
             "link": link,
             "name": col.name,
@@ -534,8 +654,14 @@ def create_app(
             "added": brief,
             "retry": [{"title": t.title, "artist": t.artist} for t in diff["retry"]],
             "removed": diff["removed"],
+            # esperam a escolha da pessoa: não são novas, nem falhas, nem removidas
+            "review": [
+                {"id": review.track_key(t), "title": t.title, "artist": t.artist} for t in diff["review"]
+            ],
             "kept": diff["kept"],
             "truncated": diff["truncated"],
+            # já baixadas, mas com a duração do áudio diferente da da origem (a pessoa decide)
+            "suspects": suspects,
         }
 
     @app.get("/api/jobs/{job_id}")
@@ -643,6 +769,198 @@ def create_app(
         spotify_changed()
         return s.status()
 
+    # ───────────── músicas que esperam a escolha da pessoa ─────────────
+
+    manual = threading.BoundedSemaphore(MANUAL_QUERIES)
+
+    def coded(status: int, code: str, detail: str, headers: dict | None = None) -> JSONResponse:
+        return JSONResponse({"detail": detail, "code": code}, status_code=status, headers=headers)
+
+    def pending_track(pid: str):
+        """A faixa da pendência (nunca por caminho); None se o id não é de uma pendência."""
+        return manager.review.track(pid) if re.fullmatch(r"[0-9a-f]{16}", pid) else None
+
+    @app.get("/api/review")
+    def list_review() -> dict:
+        return {"items": manager.review.items()}
+
+    @app.post("/api/review/{pid}/choose", status_code=202)
+    def review_choose(pid: str, body: ChooseIn):
+        if pending_track(pid) is None:
+            return coded(404, "not_found", "música não encontrada")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{11}", body.video_id):
+            return coded(400, "invalid_video_id", "vídeo inválido")
+        try:
+            result = manager.review.choose(pid, body.video_id)
+        except review.Unknown:
+            return coded(404, "not_found", "música não encontrada")
+        except review.Conflict as e:
+            return coded(409, "conflict", str(e))
+        state = next((i["state"] for i in manager.review.items() if i["id"] == pid), result)
+        return {"id": pid, "state": state}
+
+    @app.delete("/api/review/{pid}", status_code=204)
+    def review_discard(pid: str):
+        if re.fullmatch(r"[0-9a-f]{16}", pid) and manager.review.has_swap(pid):  # troca de áudio
+            try:
+                manager.review.discard(pid)
+            except review.Conflict as e:
+                return coded(409, "conflict", str(e))
+            return Response(status_code=204)
+        if pending_track(pid) is None:
+            return coded(404, "not_found", "música não encontrada")
+        try:
+            manager.review.discard(pid)
+        except review.Conflict as e:
+            return coded(409, "conflict", str(e))
+        return Response(status_code=204)
+
+    def manual_lookup(pid: str, lookup):
+        """Consulta manual (busca ou link): a faixa pela pendência, no máximo 2 consultas ao mesmo tempo."""
+        track = pending_track(pid)
+        if track is None:
+            return coded(404, "not_found", "música não encontrada")
+        return lookup_track(track, lookup)
+
+    def lookup_track(track, lookup):
+        if not manual.acquire(blocking=False):
+            return coded(429, "busy", "muitas buscas ao mesmo tempo; tente de novo", {"Retry-After": "2"})
+        try:
+            return lookup(track)
+        except matcher.InvalidLink:
+            return coded(400, "invalid_link", "esse não é um link de vídeo do YouTube")
+        except matcher.NotFound:
+            return coded(404, "not_found", "não encontrei esse vídeo")
+        except matcher.SearchError:
+            return coded(502, "search_failed", "não consegui buscar no YouTube Music agora")
+        finally:
+            manual.release()
+
+    @app.post("/api/review/{pid}/search")
+    def review_search(pid: str, body: ManualSearchIn):
+        query = body.query.strip()
+        if not query:
+            return coded(400, "invalid_query", "digite o que buscar")
+        return manual_lookup(pid, lambda t: {"candidates": [asdict(c) for c in matcher.search(query, t)]})
+
+    @app.post("/api/review/{pid}/link")
+    def review_link(pid: str, body: ReviewLinkIn):
+        return manual_lookup(pid, lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
+
+    # ───────────── trocar o áudio de uma música da biblioteca ─────────────
+
+    def swap_target(song_id: str):
+        """(caminho, faixa pelas tags) de uma música de "Todas as músicas" pelo id listado (nunca por
+        caminho do pedido); ou a resposta de erro. A duração da origem vem do servidor, nunca do cliente."""
+        try:
+            path = known_song(song_id)
+        except HTTPException:
+            return coded(404, "not_found", "música não encontrada")
+        lib = library.all_songs_dir(Path(manager.out_root))
+        try:
+            in_library = path.parent.resolve() == lib.resolve()
+        except OSError:
+            in_library = False
+        if not in_library or path.suffix.lower() != ".mp3":
+            return coded(409, "not_in_library", "essa música não está em Todas as músicas")
+        track = swap.track_from_file(path)
+        return path, replace(track, duration=durations.get(song_id) or track.duration)
+
+    @app.get("/api/library/song/{song_id}/audio")
+    def song_audio(request: Request, song_id: str):
+        """A música (pelas tags), o áudio de hoje e as opções de troca. Não baixa nada. A troca apaga o áudio
+        antigo de vez: tudo dela só vale neste computador (a API não tem senha)."""
+        require_local(request)
+        got = swap_target(song_id)
+        if isinstance(got, JSONResponse):
+            return got
+        path, track = got
+        song = index.song(song_id)
+        current = origin.read(path)[1]
+
+        def options(t):
+            found = matcher.find(replace(t, video_id="", audio_id=""))  # busca de verdade, sem vídeo fixo
+            return {
+                "options": [
+                    {**asdict(c), "current": bool(current) and c.video_id == current["video_id"]}
+                    for c in found.options
+                ]
+            }
+
+        out = lookup_track(track, options)
+        if isinstance(out, JSONResponse):
+            return out
+        return {
+            "song": {
+                "id": song_id,
+                "title": track.title,
+                "artist": track.artist,
+                "album": track.album,
+                "duration": song.duration if song else 0,
+                "source_duration": track.duration,
+            },
+            "current": current,
+            **out,
+        }
+
+    @app.post("/api/library/song/{song_id}/audio/search")
+    def song_audio_search(request: Request, song_id: str, body: ManualSearchIn):
+        require_local(request)
+        got = swap_target(song_id)
+        if isinstance(got, JSONResponse):
+            return got
+        query = body.query.strip()
+        if not query:
+            return coded(400, "invalid_query", "digite o que buscar")
+        return lookup_track(
+            got[1],
+            lambda t: {"candidates": [asdict(c) for c in matcher.search(query, replace(t, video_id=""))]},
+        )
+
+    @app.post("/api/library/song/{song_id}/audio/link")
+    def song_audio_link(request: Request, song_id: str, body: ReviewLinkIn):
+        require_local(request)
+        got = swap_target(song_id)
+        if isinstance(got, JSONResponse):
+            return got
+        return lookup_track(got[1], lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
+
+    @app.post("/api/library/song/{song_id}/audio/choose", status_code=202)
+    def song_audio_choose(request: Request, song_id: str, body: ChooseIn):
+        require_local(request)
+        got = swap_target(song_id)
+        if isinstance(got, JSONResponse):
+            return got
+        path, track = got
+        if not re.fullmatch(r"[A-Za-z0-9_-]{11}", body.video_id):
+            return coded(400, "invalid_video_id", "vídeo inválido")
+        current = origin.read(path)[1]
+        if current and current["video_id"] == body.video_id:
+            return coded(409, "same_audio", "essa música já usa esse áudio")
+        try:
+            result = manager.review.choose_swap(song_id, path.name, track, body.video_id)
+        except review.Conflict as e:
+            return coded(409, "conflict", str(e))
+        state = next(
+            (i["state"] for i in manager.review.items() if i["id"] == song_id and i["type"] == "swap"), result
+        )
+        return {"id": song_id, "state": state}
+
+    @app.post("/api/library/song/{song_id}/audio/confirm")
+    def song_audio_confirm(song_id: str):
+        """A pessoa diz que o áudio está certo: não avisar de novo para esse áudio (se o arquivo mudar,
+        avisa de novo). Nunca troca nada."""
+        try:
+            path = known_song(song_id)
+            signature = library.audio_signature(path)
+        except HTTPException:
+            return coded(404, "not_found", "música não encontrada")
+        except OSError:
+            return coded(404, "not_found", "música não encontrada")
+        userdata.confirm_audio(Path(manager.out_root), path.name, signature)
+        durations.pop(song_id, None)
+        return {"ok": True}
+
     @app.get("/api/events")
     async def events(request: Request) -> StreamingResponse:
         queue: asyncio.Queue[tuple[str, dict]] = asyncio.Queue(maxsize=2000)
@@ -666,6 +984,7 @@ def create_app(
                 yield "retry: 2000\n\n"
                 snapshot = {"jobs": [manager.snapshot(j["id"]) for j in manager.list_jobs()]}
                 yield sse("snapshot", view("snapshot", snapshot))
+                yield sse("review", {"items": manager.review.items()})
                 while not await request.is_disconnected():
                     try:
                         event, data = await asyncio.wait_for(queue.get(), timeout=KEEPALIVE_SECONDS)

@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+import functools
+
 _client = None
+TIMEOUT = 15  # segundos por pedido ao YouTube Music
 
 
 def client():
     global _client
     if _client is None:
+        import requests
         from ytmusicapi import YTMusic
 
-        _client = YTMusic()
+        session = requests.Session()
+        session.request = functools.partial(session.request, timeout=TIMEOUT)  # type: ignore[method-assign]
+        _client = YTMusic(requests_session=session)
     return _client
 
 

@@ -245,6 +245,13 @@ body {
   margin-left: auto;
   padding-right: 8px;
 }
+/* o item escolhido que mora no menu perde o ícone e ganha largura: o nome dele fica legível */
+.chip-select.on {
+  min-width: 108px;
+}
+.chip-select.on .chip-icon:not(.spin) {
+  display: none;
+}
 .chip-text {
   min-width: 0;
   overflow: hidden;
@@ -535,7 +542,8 @@ body {
   overscroll-behavior: contain;
   padding: 0 16px;
 }
-.job-notes:empty {
+.list-card .job-notes:empty,
+.list-card .job-notes:not(:has(:not(:empty))) {
   display: none;
 }
 .job-notes .job-error {

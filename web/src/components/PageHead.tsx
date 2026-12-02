@@ -119,7 +119,7 @@ function ChipsRow({ row }: { row: NonNullable<Props["row"]> }) {
             aria-label={`${row.ariaLabel}: ${view.text}`}
             onClick={() => setOpen((o) => !o)}
           >
-            {view.icon && <Icon name={view.icon} size={14} className={view.spin ? "spin" : ""} />}
+            {view.icon && <Icon name={view.icon} size={14} className={view.spin ? "chip-icon spin" : "chip-icon"} />}
             <span className="chip-text">{view.text}</span>
             <Icon name="chevronDown" size={16} className="chip-caret" />
           </button>

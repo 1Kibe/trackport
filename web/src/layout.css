@@ -621,6 +621,52 @@ body {
   }
 }
 
+/* telas baixas: o resumo do download rola junto com a lista, dentro do card. Assim sobra
+   altura para as músicas aparecerem. */
+@media (max-height: 700px) {
+  .list-card.job {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .list-card.job .job-notes {
+    max-height: none;
+    overflow: visible;
+  }
+  .list-card.job .track-block {
+    flex: none;
+    min-height: auto;
+  }
+  .list-card.job .track-scroll {
+    flex: none;
+    overflow: visible;
+  }
+  /* o cabeçalho das colunas some: com a lista de 60 px por linha, cada pixel vira música à vista */
+  .list-card.job .track-head {
+    display: none;
+  }
+}
+
+/* celular deitado: cabeçalho + lista não cabem juntos. A área da tela rola por dentro: o cabeçalho
+   sobe e o card da lista ocupa a altura inteira da área, com as músicas à vista. */
+@media (max-height: 500px) {
+  .view {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    container-type: size;
+  }
+  .library,
+  .downloads {
+    flex: none;
+    min-height: auto;
+  }
+  .library > .list-card,
+  .downloads-grid {
+    flex: none;
+    height: 100cqh;
+  }
+}
+
 /* telas baixas: o cabeçalho encolhe para a lista ter espaço */
 @media (max-height: 700px) {
   .page-head {

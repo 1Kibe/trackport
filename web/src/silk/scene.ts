@@ -83,7 +83,7 @@ const clips = new WeakMap<Element, Element | null>();
 function clipOf(el: Element): Element | null {
   let c = clips.get(el);
   if (c === undefined) {
-    c = el.closest(".view-scroll");
+    c = el.closest(".view-scroll, .view");
     clips.set(el, c);
   }
   return c;

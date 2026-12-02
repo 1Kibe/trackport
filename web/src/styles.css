@@ -809,6 +809,13 @@ h2 {
   margin: 0;
   padding: 6px 10px 12px;
 }
+/* Listas com milhares de faixas: o navegador só calcula e desenha as linhas à vista. Até
+   aparecer pela primeira vez, uma linha conta com 44px de conteúdo (a capa), mais o espaço
+   interno: os mesmos 60px de uma linha desenhada, e a rolagem não muda de tamanho. */
+.track-list > .track {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+}
 .track.is-active {
   background: var(--glass-2);
 }

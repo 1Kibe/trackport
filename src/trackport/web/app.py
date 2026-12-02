@@ -929,19 +929,19 @@ def create_app(
             manual.release()
 
     @app.post("/api/review/{pid}/search")
-    def review_search(pid: str, body: ManualSearchIn):
+    def review_search(request: Request, pid: str, body: ManualSearchIn):
         query = body.query.strip()
         if not query:
             return coded(400, "invalid_query", "digite o que buscar")
         out = manual_lookup(pid, lambda t: {"candidates": [asdict(c) for c in matcher.search(query, t)]})
-        if not isinstance(out, JSONResponse):
+        if not isinstance(out, JSONResponse) and from_here(request):  # de fora não se ouve nem se registra
             previews.add(f"review:{pid}", [c["video_id"] for c in out["candidates"]])
         return out
 
     @app.post("/api/review/{pid}/link")
-    def review_link(pid: str, body: ReviewLinkIn):
+    def review_link(request: Request, pid: str, body: ReviewLinkIn):
         out = manual_lookup(pid, lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
-        if not isinstance(out, JSONResponse):
+        if not isinstance(out, JSONResponse) and from_here(request):
             previews.add(f"review:{pid}", [out["candidate"]["video_id"]])
         return out
 

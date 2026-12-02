@@ -424,3 +424,29 @@ def test_the_file_is_closed_when_the_client_drops_mid_stream(s, monkeypatch):
     assert len(opened) == 1 and streams
     assert opened[0].closed
     assert s.previews.readers(snap["id"]) == 0
+
+
+@pytest.mark.parametrize("mode", ["not_local", "forwarded"])
+@pytest.mark.parametrize(
+    ("path", "body", "video"),
+    [
+        ("search", {"query": "algo"}, C),
+        ("link", {"link": "https://youtu.be/ddddddddddd"}, D),
+    ],
+)
+def test_review_search_and_link_from_outside_do_not_fill_the_previews_registry(
+    tmp_path, monkeypatch, mode, path, body, video
+):
+    setup = Setup(tmp_path, monkeypatch, local=mode != "not_local")
+    try:
+        headers = dict(SAME_ORIGIN)
+        if mode == "forwarded":
+            headers["x-forwarded-for"] = "203.0.113.9"
+        r = setup.client.post(f"/api/review/{setup.pid}/{path}", json=body, headers=headers)
+        assert r.status_code == 200  # a busca e o link funcionam como antes
+        with pytest.raises(preview.PreviewError) as e:
+            setup.previews.start(f"review:{setup.pid}", video)  # nada foi registrado para ouvir
+        assert e.value.code == preview.errors.NOT_ALLOWED
+    finally:
+        setup.previews.close()
+        setup.manager.close()

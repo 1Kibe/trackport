@@ -4,7 +4,7 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { plural } from "../format";
-import { combo, defaultDevice, type Device, looksCut, modKeys, pasteAnswer, readEstimate } from "../lists/logic";
+import { browserWarning, combo, COPY_FROM, defaultDevice, type Device, looksCut, modKeys, pasteAnswer, readEstimate } from "../lists/logic";
 import { MAX_BYTES } from "../lists/parse";
 import type { Job } from "../types";
 import { DialogShell } from "./AudioChoice";
@@ -95,17 +95,20 @@ function Help({ onOpenFile }: { onOpenFile: (() => void) | null }) {
       <div className="lg-help-body small">
         <strong>No computador</strong>
         <ol>
-          <li>Abra a lista no app do Spotify: entre nas Curtidas ou em uma playlist.</li>
+          <li>
+            Abra o <strong>{COPY_FROM}</strong> (não o Spotify no navegador) e entre nas Curtidas ou em uma playlist.
+          </li>
           <li>Clique uma vez em uma música, num espaço vazio da linha, fora do nome e do artista (eles podem abrir outra página). A linha fica marcada.</li>
           <li>Aperte {key("A")}. Todas as linhas ficam marcadas.</li>
           <li>Aperte {key("C")}. Pode não aparecer nada na tela.</li>
           <li>Cole aqui, ou abra um arquivo .txt.</li>
         </ol>
+        <p className="muted">{browserWarning()}</p>
         <strong>No celular</strong>
         <p className="muted">
-          Com um computador (traz todas as músicas, sem o limite de 100): faça os passos 1 a 4 nele e mande a lista para você
-          por mensagem ou e-mail (se for longa, em um arquivo .txt). No celular, copie a mensagem ou baixe o arquivo, volte ao
-          TrackPort e cole a lista ou abra o .txt.
+          Com um computador (traz todas as músicas, sem o limite de 100): faça os passos 1 a 4 nele, no {COPY_FROM}, e mande a
+          lista para você por mensagem ou e-mail (se for longa, em um arquivo .txt). No celular, copie a mensagem ou baixe o
+          arquivo, volte ao TrackPort e cole a lista ou abra o .txt.
         </p>
         <p className="muted">
           Só com o celular: cada playlist pública traz até 100 músicas; se tiver mais, divida em playlists menores. Para as
@@ -248,8 +251,13 @@ export function ListImport({ name: startName = "", update = false, text: startTe
       </div>
       {device === "computer" ? (
         <>
-          <p className="small muted">No app do computador, abra a lista e faça assim:</p>
+          <p className="small">
+            Use o <strong>{COPY_FROM}</strong>. Abra a lista e faça assim:
+          </p>
           <Steps both={false} />
+          <p className="lg-answer tone-warn">
+            <Icon name="alert" size={15} /> {browserWarning(KEYS.main)}
+          </p>
         </>
       ) : (
         <>
@@ -264,6 +272,9 @@ export function ListImport({ name: startName = "", update = false, text: startTe
           </div>
           {hasComputer === "yes" && (
             <>
+              <p className="small">
+                Use o <strong>{COPY_FROM}</strong>, e não o Spotify no navegador: lá a cópia não traz os links das músicas.
+              </p>
               <Steps both />
               <p className="small muted">Mande a lista para você e cole aqui.</p>
             </>

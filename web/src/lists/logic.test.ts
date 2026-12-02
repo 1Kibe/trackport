@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
+import webPlayerPage from "../../../tests/fixtures/spotify_web_player_page.txt?raw";
 import {
+  browserWarning,
   classifyPaste,
+  COPY_FROM,
   defaultDevice,
   guideFor,
   looksCut,
   modKeys,
   pasteAnswer,
+  pageTextMessage,
   readEstimate,
   reminderText,
   reminders,
@@ -16,6 +20,8 @@ import {
 const id = (n: number) => String(n).padStart(22, "0");
 const track = (n: number) => `https://open.spotify.com/track/${id(n)}`;
 const playlist = (n: number) => `https://open.spotify.com/playlist/${id(n)}?si=abc&pt=segredo`;
+/** o que o Ctrl+A copia no Spotify aberto no navegador: o texto da página, sem os links das músicas */
+const PAGE = ["Início", "Buscar", "Sua Biblioteca", "Músicas Curtidas", "Título", "3:41", "4:05"].join("\n");
 
 describe("classifyPaste: o campo do Início entende o que foi colado", () => {
   it("vazio não faz nada", () => {
@@ -60,6 +66,42 @@ describe("classifyPaste: o campo do Início entende o que foi colado", () => {
   it("texto grande demais", () => {
     expect(classifyPaste("x".repeat(1_048_577))).toEqual({ kind: "too_long" });
   });
+
+  it("texto da página do Spotify, sem links de música: só avisa, sem tratar como link", () => {
+    expect(classifyPaste(PAGE)).toEqual({ kind: "page_text" });
+    expect(classifyPaste(`\n${PAGE}\n\n`)).toEqual({ kind: "page_text" });
+  });
+
+  it("o texto da página não muda os casos de antes", () => {
+    expect(classifyPaste(`${PAGE}\n${track(1)}\n${track(2)}`).kind).toBe("tracks"); // com links, o resto é ignorado
+    expect(classifyPaste(`${PAGE}\n${track(1)}`)).toEqual({ kind: "link", link: track(1) });
+    expect(classifyPaste("uma\nlista\nqualquer")).toEqual({ kind: "link", link: "uma\nlista\nqualquer" });
+  });
+
+  it("a página do player tem um link de playlist no rodapé: avisa e não começa a baixar essa playlist", () => {
+    // o texto real vem em markdown: o link da playlist está dentro de `[texto](link)`
+    expect(webPlayerPage).toContain("open.spotify.com/playlist/37i9dQZF1CLcTo7UzL0sYK");
+    expect(webPlayerPage).not.toContain("open.spotify.com/track/");
+    expect(classifyPaste(webPlayerPage)).toEqual({ kind: "page_text" });
+  });
+
+  it("a página com o link de playlist solto numa linha também só avisa (nada de link nem de mixed)", () => {
+    const solo = "https://open.spotify.com/playlist/37i9dQZF1CLcTo7UzL0sYK";
+    expect(classifyPaste(`${webPlayerPage}\n${solo}\n`)).toEqual({ kind: "page_text" });
+    expect(classifyPaste(`${solo}\n${webPlayerPage}`)).toEqual({ kind: "page_text" });
+    expect(classifyPaste(`${solo}\n${webPlayerPage}\nhttps://www.deezer.com/br/album/3`)).toEqual({
+      kind: "page_text",
+    });
+    expect(classifyPaste(`${PAGE}\nhttps://www.deezer.com/br/playlist/1`)).toEqual({ kind: "page_text" });
+  });
+
+  it("o link da playlist sozinho continua sendo link", () => {
+    expect(classifyPaste("https://open.spotify.com/playlist/37i9dQZF1CLcTo7UzL0sYK")).toEqual({
+      kind: "link",
+      link: "https://open.spotify.com/playlist/37i9dQZF1CLcTo7UzL0sYK",
+    });
+    expect(classifyPaste(`Playlist do Spotify\n${playlist(1)}`)).toEqual({ kind: "link", link: playlist(1) });
+  });
 });
 
 describe("pasteAnswer: a resposta do guia logo depois de colar", () => {
@@ -89,7 +131,35 @@ describe("pasteAnswer: a resposta do guia logo depois de colar", () => {
   it("outro texto", () => {
     const a = pasteAnswer("olá");
     expect(a.kind).toBe("none");
-    expect(a.message).toBe("Não encontramos músicas do Spotify. Copie de novo, seguindo os passos acima.");
+    expect(a.message).toBe(
+      "Não encontramos músicas do Spotify. Copie de novo no app do Spotify instalado no computador, seguindo os passos acima.",
+    );
+    expect(pasteAnswer("uma\nlista\nqualquer").kind).toBe("none");
+  });
+
+  it("texto da página do Spotify tem aviso próprio, não o de lista vazia", () => {
+    const a = pasteAnswer(PAGE);
+    expect(a.kind).toBe("page");
+    expect(a.message).toBe(
+      "Isso parece o texto da página do Spotify, não os links das músicas. Abra a playlist no app do Spotify instalado no computador, use Ctrl+A e Ctrl+C e cole aqui.",
+    );
+    expect(a.parsed?.ids).toEqual([]);
+    expect(pasteAnswer(PAGE, "⌘").message).toContain("use ⌘A e ⌘C e cole aqui");
+  });
+
+  it("texto da página junto com links de música: vale a lista", () => {
+    expect(pasteAnswer(`${PAGE}\n${track(1)}\n${track(2)}`).kind).toBe("ok");
+    expect(pasteAnswer(`${PAGE}\n${track(1)}`).kind).toBe("one");
+  });
+
+  it("a página do player, com o link de playlist no rodapé, não vira 'link da playlist'", () => {
+    for (const text of [webPlayerPage, `${webPlayerPage}\nhttps://open.spotify.com/playlist/37i9dQZF1CLcTo7UzL0sYK`]) {
+      const a = pasteAnswer(text);
+      expect(a.kind).toBe("page");
+      expect(a.link).toBeUndefined();
+      expect(a.message).toContain("texto da página do Spotify");
+    }
+    expect(pasteAnswer("https://open.spotify.com/playlist/37i9dQZF1CLcTo7UzL0sYK").kind).toBe("playlist");
   });
 
   it("nada colado: sem resposta", () => {
@@ -98,6 +168,27 @@ describe("pasteAnswer: a resposta do guia logo depois de colar", () => {
 
   it("grande demais", () => {
     expect(pasteAnswer("x".repeat(1_048_577)).kind).toBe("too_long");
+  });
+});
+
+describe("os textos do guia: só o app instalado, nunca o navegador", () => {
+  it("manda copiar no app do Spotify instalado no computador", () => {
+    expect(COPY_FROM).toBe("app do Spotify instalado no computador");
+  });
+
+  it("avisa que no navegador o Ctrl+A copia a página, não as músicas", () => {
+    const w = browserWarning("Ctrl");
+    expect(w).toContain("navegador");
+    expect(w).toContain("Ctrl+A copia o texto da página inteira, sem os links das músicas");
+    expect(browserWarning("⌘")).toContain("⌘A copia o texto da página inteira");
+    expect(browserWarning()).toContain("Ctrl+A (⌘A no Mac) copia o texto da página inteira");
+  });
+
+  it("não promete que algo funcione no navegador", () => {
+    for (const text of [browserWarning("Ctrl"), pageTextMessage("Ctrl"), COPY_FROM]) {
+      expect(text).not.toMatch(/(?<!não )(funciona|serve|basta)/i);
+    }
+    expect(browserWarning("Ctrl")).toMatch(/não funciona/);
   });
 });
 

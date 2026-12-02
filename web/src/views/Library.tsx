@@ -7,6 +7,7 @@ import { Icon } from "../components/Icon";
 import { PageHead, type HeadAction } from "../components/PageHead";
 import type { ChipItem, MenuEntry } from "../components/pageHeadLogic";
 import { usePlaylistUpdate } from "../components/PlaylistUpdate";
+import { PreviousSource } from "../components/PreviousSource";
 import { RefreshCard } from "../components/RefreshCard";
 import { ReviewNotice } from "../components/ReviewNotice";
 import { useSongMenu } from "../components/SongMenu";
@@ -540,6 +541,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
             <Icon name="check" size={14} /> {deleted}
           </p>
         )}
+        <PreviousSource playlist={playlist} />
         {playlist && playlist.failed.length > 0 && (
           <section className="failed-note glass">
             <div className="failed-head">

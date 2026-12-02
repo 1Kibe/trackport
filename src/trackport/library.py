@@ -29,6 +29,7 @@ from pathlib import Path
 
 from trackport import downloader, loudness, naming, songlock
 from trackport.models import Collection, Track
+from trackport.sources import LIST_SOURCE
 from trackport.utils import publish_new, safe_name
 
 ALL_SONGS = "Todas as músicas"
@@ -261,7 +262,7 @@ def saved(write: Callable[..., object], *args, **kw) -> bool:
 META = ".trackport.json"  # link de origem, ordem das faixas e as que falharam
 DAMAGED = ".trackport.danificado-"  # começo do nome da cópia dos dados que não deu para entender
 
-_META_TEXTS = ("source", "name")
+_META_TEXTS = ("source", "name", "previous_source")
 _META_LISTS = {
     "files": lambda v: isinstance(v, str),
     "order": lambda v: isinstance(v, str),
@@ -401,7 +402,22 @@ def write_meta(
     if order is not None:
         data["order"] = order
     with playlist_lock(folder):
-        _save_meta(folder, load_meta(folder) if current is None else current, data)
+        current = load_meta(folder) if current is None else current
+        previous = previous_source(current.data, source)
+        if previous:
+            data["previous_source"] = previous
+        _save_meta(folder, current, data)
+
+
+def previous_source(meta: dict, source: str) -> str:
+    """O link de antes, guardado em `previous_source` só como registro: nada é baixado nem lido dele. Muda
+    quando a origem deixa de ser um link de verdade (na prática, quando uma lista colada toma o lugar do
+    link); em qualquer outra gravação continua o que já estava. `meta`: os dados lidos agora."""
+    before = str(meta.get("source", "")).strip()
+    if before and before != LIST_SOURCE and source.strip() != before:
+        return before
+    kept = meta.get("previous_source", "")
+    return kept if isinstance(kept, str) else ""
 
 
 def _insert_after_neighbor(items: list[str], item: str, order: list[str] | None, key: str) -> None:
@@ -722,6 +738,7 @@ class LibraryIndex:
                             "name": folder.name,
                             "songs": ids,
                             "source": str(meta.get("source", "")),
+                            "previous_source": str(meta.get("previous_source", "")),
                             "updated_at": meta.get("updated_at"),
                             "failed": failed,
                         }

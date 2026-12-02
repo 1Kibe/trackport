@@ -7,7 +7,9 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
+from starlette.requests import ClientDisconnect
 
 from test_preview import AUDIO, FakeFetch, Watcher
 from test_swap import NAME, write_song
@@ -364,3 +366,61 @@ def test_startup_survives_a_previews_folder_inside_the_library(tmp_path, monkeyp
     finally:
         dentro.close()
         setup.manager.close()
+
+
+def test_the_file_is_closed_when_the_client_drops_mid_stream(s, monkeypatch):
+    """O cliente some no meio do áudio: o envio falha e o Starlette não roda o `background`. O arquivo
+    precisa fechar mesmo assim, sem esperar a coleta de lixo (o teste segura o iterador de propósito)."""
+    opened, streams = [], []
+    real = s.previews.open_audio
+
+    def spy(token):
+        f = real(token)
+        stream = f.stream
+
+        def keep(*args, **kwargs):
+            it = stream(*args, **kwargs)
+            streams.append(it)  # o iterador continua vivo: nada fecha por coleta de lixo
+            return it
+
+        f.stream = keep
+        opened.append(f)
+        return f
+
+    monkeypatch.setattr(s.previews, "open_audio", spy)
+    s.show_options()
+    snap = s.ready("swap", s.sid, A)
+    path = f"/api/preview/audio/{snap['audio']['token']}"
+
+    async def go():
+        async def receive():
+            await asyncio.Event().wait()  # o cliente não manda mais nada
+
+        async def send(message):
+            if message["type"] == "http.response.body":
+                raise OSError("cliente desconectou")  # o primeiro pedaço não chega
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.4"},
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": b"",
+            "root_path": "",
+            "headers": [(b"host", b"testserver"), (b"range", b"bytes=0-9")],
+            "client": ("127.0.0.1", 50000),
+            "server": ("testserver", 80),
+        }
+        # a resposta é chamada direto: o middleware do app embrulharia o `send`
+        route = next(r for r in s.app.routes if getattr(r, "path", "") == "/api/preview/audio/{token}")
+        response = route.endpoint(Request(scope), token=snap["audio"]["token"])
+        with pytest.raises(ClientDisconnect):
+            await asyncio.wait_for(response(scope, receive, send), 5)
+
+    asyncio.run(go())
+    assert len(opened) == 1 and streams
+    assert opened[0].closed
+    assert s.previews.readers(snap["id"]) == 0

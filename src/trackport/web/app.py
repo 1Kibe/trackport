@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import asdict, replace
 from pathlib import Path
 from urllib.parse import urlparse
@@ -199,6 +200,21 @@ def _open_folder(path: Path) -> None:
         subprocess.Popen(["open", str(path)])
     else:
         subprocess.Popen(["xdg-open", str(path)])
+
+
+class ClosingStreamingResponse(StreamingResponse):
+    """Resposta em pedaços que fecha o arquivo ao terminar, de qualquer jeito. O `background` do Starlette
+    não roda quando o cliente some no meio do envio, então o fechamento fica aqui, num `finally`."""
+
+    def __init__(self, close: Callable[[], None], *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._close = close
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._close()
 
 
 def create_app(
@@ -1095,15 +1111,15 @@ def create_app(
                     background=BackgroundTask(f.close),
                 )
             headers = {**preview.range_headers(r, f.size), "X-Content-Type-Options": "nosniff"}
-            return StreamingResponse(
+            return ClosingStreamingResponse(
+                f.close,
                 f.stream(r.start, r.end),
                 status_code=206 if r.partial else 200,
                 media_type=f.media_type,
                 headers=headers,
-                background=BackgroundTask(f.close),
             )
         except BaseException:
-            f.close()  # nada foi devolvido: quem fecharia é o BackgroundTask
+            f.close()  # nada foi devolvido: quem fecharia é a própria resposta
             raise
 
     @app.get("/api/preview/{preview_id}")

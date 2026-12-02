@@ -1,9 +1,10 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { usePlayer } from "../player";
 import { useMedia } from "../useMedia";
 import { Icon } from "./Icon";
-import { SleepMenu } from "./QueuePanel";
+import { SleepMenu, popoverMotion } from "./QueuePanel";
+import { usePopover } from "./usePopover";
 
 /**
  * Volume e timer para dormir na tela Tocando agora. No celular a barra do player não tem lugar para
@@ -14,27 +15,10 @@ export function NpExtras() {
   const phone = useMedia("(max-width: 860px)"); // o mesmo corte da barra de abas; acima disso a barra do player tem os dois
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const muted = p.volume === 0;
-
-  // o popover do timer fecha ao clicar fora; o Esc fecha só ele (não a tela Tocando agora)
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (!anchor.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      e.stopImmediatePropagation();
-      setOpen(false);
-    };
-    document.addEventListener("pointerdown", away, true);
-    window.addEventListener("keydown", esc, true);
-    return () => {
-      document.removeEventListener("pointerdown", away, true);
-      window.removeEventListener("keydown", esc, true);
-    };
-  }, [open]);
+  // o popover do timer fecha ao clicar fora e com Esc (só ele, não a tela Tocando agora)
+  const close = usePopover(open, setOpen, anchor, button);
 
   if (!phone) return null;
   return (
@@ -61,6 +45,7 @@ export function NpExtras() {
       />
       <div className="menu-anchor" ref={anchor}>
         <button
+          ref={button}
           type="button"
           className={`player-btn np-extra-btn ${p.sleep ? "is-on" : ""}`}
           aria-label="Timer para dormir"
@@ -72,14 +57,8 @@ export function NpExtras() {
         </button>
         <AnimatePresence>
           {open && (
-            <motion.div
-              className="menu-wrap"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 6 }}
-              transition={{ duration: 0.15 }}
-            >
-              <SleepMenu onDone={() => setOpen(false)} />
+            <motion.div className="menu-wrap" {...popoverMotion}>
+              <SleepMenu onDone={close} />
             </motion.div>
           )}
         </AnimatePresence>

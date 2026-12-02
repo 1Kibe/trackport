@@ -1696,6 +1696,7 @@ h2 {
   flex: none;
 }
 .player-btn {
+  position: relative;
   width: 36px;
   height: 36px;
   display: grid;
@@ -1706,6 +1707,40 @@ h2 {
   color: var(--text);
   flex: none;
   transition: background-color 0.15s;
+}
+/* Tocar, anterior e próxima afundam mais no clique. É o `:active` do bloco "toque" (fim do arquivo),
+   que com movimento reduzido troca a escala por um esmaecer. */
+.player-controls .player-btn,
+.np-controls .player-btn {
+  --press-scale: 0.9;
+}
+.player-btn.play-btn {
+  --press-scale: 0.92;
+}
+/* Ícone que muda com o estado (IconSwap.tsx): os dois no mesmo lugar; o da vez cresce e aparece, o
+   outro encolhe e some, mais rápido. Com movimento reduzido, só o fade. */
+.icon-swap {
+  display: grid;
+  place-items: center;
+}
+.icon-swap > .icon {
+  grid-area: 1 / 1;
+  transition:
+    opacity 0.14s var(--ease-out),
+    transform 0.14s var(--ease-out);
+}
+.icon-swap:not([data-on]) > .icon-swap-on,
+.icon-swap[data-on] > .icon-swap-off {
+  opacity: 0;
+  transform: scale(0.6);
+  transition-duration: 0.09s;
+  transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon-swap:not([data-on]) > .icon-swap-on,
+  .icon-swap[data-on] > .icon-swap-off {
+    transform: none;
+  }
 }
 @media (hover: hover) and (pointer: fine) {
   .player-btn:hover:not(:disabled) {
@@ -2154,9 +2189,10 @@ h2 {
 }
 .player-btn.is-on {
   color: var(--accent-text);
-  position: relative;
 }
-.player-btn.is-on::after {
+/* o ponto de "ligado" (aleatório, repetir, timer, favorita, letra) entra e sai com transição, junto
+   com a cor (a transição de cor vem do bloco "toque", no fim do arquivo) */
+.player-btn::after {
   content: "";
   position: absolute;
   bottom: 3px;
@@ -2166,6 +2202,23 @@ h2 {
   margin-left: -2px;
   border-radius: 50%;
   background: currentColor;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0);
+  transition:
+    opacity 0.09s cubic-bezier(0.4, 0, 1, 1),
+    transform 0.09s cubic-bezier(0.4, 0, 1, 1);
+}
+.player-btn.is-on::after {
+  opacity: 1;
+  transform: none;
+  transition-duration: 0.15s;
+  transition-timing-function: var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .player-btn::after {
+    transform: none;
+  }
 }
 .player-btn:focus-visible {
   outline: 2px solid var(--accent);
@@ -2248,6 +2301,8 @@ h2 {
   font-size: 22px;
 }
 .queue-list {
+  /* a música que sai da fila fica por cima, fora do fluxo, enquanto some (popLayout no QueuePanel) */
+  position: relative;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -3126,15 +3181,30 @@ button.lyrics-line:focus-visible {
   font-size: 14px;
   font-weight: 600;
 }
-.ns-lyrics-lines span {
-  display: block;
+/* Altura fixa de três linhas: trocar de linha ou de música não mexe no cartão. Linha longa que
+   quebra passa da altura e some num degradê embaixo; a letra inteira abre no clique. O conjunto que
+   sai e o que entra ficam na mesma célula da grade durante o crossfade (NowSide.tsx). */
+.ns-lyrics-lines {
+  display: grid;
   font-size: 20px;
+  height: calc(3 * 1.22em);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 8px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 8px), transparent);
+}
+.ns-lyrics-set {
+  grid-area: 1 / 1;
+  display: block;
+}
+.ns-lyrics-set > span {
+  display: block;
   font-weight: 700;
   line-height: 1.22;
   opacity: 0.55;
   overflow-wrap: anywhere;
+  transition: opacity 0.2s var(--ease-out);
 }
-.ns-lyrics-lines span.is-now {
+.ns-lyrics-set > span.is-now {
   opacity: 1;
 }
 .ns-next {
@@ -3385,20 +3455,26 @@ button.lyrics-line:focus-visible {
   /* fundo opaco: a lista rola por trás dos botões, e o texto não pode aparecer através deles */
   background: var(--bg);
 }
-/* os botões ficam sempre à vista, mesmo com muitas opções */
+/* os botões ficam sempre à vista, mesmo com muitas opções. O espaço entre as linhas (avisos em cima,
+   botões que quebram) é a margem de cima de cada item, e não o row-gap: assim um aviso que abre ou
+   fecha (AudioChoice.tsx) leva o espaço junto, sem pulo. O padding de cima desconta essa margem. */
 .ac-modal .modal-actions {
   position: sticky;
   bottom: -22px;
   z-index: 1;
   margin: auto -22px -22px;
-  padding: 12px 22px 22px;
+  padding: 4px 22px 22px;
+  row-gap: 0;
   background: var(--bg);
   border-top: 1px solid var(--line-2);
+}
+.ac-modal .modal-actions > * {
+  margin-top: 8px;
 }
 /* avisos e mensagens ficam sempre à vista, na linha de cima dos botões */
 .ac-modal .modal-actions > .ac-foot {
   flex: 1 0 100%;
-  margin: 0;
+  margin: 8px 0 0;
 }
 @media (prefers-reduced-motion: reduce) {
   .ac-opt,
@@ -3419,6 +3495,18 @@ button.lyrics-line:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+}
+/* telas de dentro da janela (DialogScreens.tsx): a que sai fica por cima, fora do fluxo, enquanto some */
+.ac-screens {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ac-screen {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 .ac-pos {
@@ -3656,7 +3744,7 @@ button.lyrics-line:focus-visible {
   .ac-modal .modal-actions {
     bottom: calc(-16px - env(safe-area-inset-bottom));
     margin: auto -16px calc(-16px - env(safe-area-inset-bottom));
-    padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+    padding: 2px 16px calc(16px + env(safe-area-inset-bottom));
   }
 }
 

@@ -6,6 +6,7 @@ import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { dockMotion, useDock } from "./Dock";
 import { COVERS } from "./TrackList";
 import { Icon } from "./Icon";
+import { IconSwap } from "./IconSwap";
 import { useMiniPlayer } from "./MiniPlayer";
 import { NowPlaying } from "./NowPlaying";
 import { NowSide } from "./NowSide";
@@ -17,7 +18,8 @@ function sideExited() {
   const root = document.documentElement;
   if (root.dataset.side === "leaving") delete root.dataset.side;
 }
-import { QueuePanel, SleepMenu } from "./QueuePanel";
+import { QueuePanel, SleepMenu, popoverMotion } from "./QueuePanel";
+import { usePopover } from "./usePopover";
 
 function Cover({ id, hasCover }: { id: string; hasCover: boolean }) {
   const [broken, setBroken] = useState(false);
@@ -128,6 +130,9 @@ export function PlayerBar({ hideSide = false, hideBar = false }: { hideSide?: bo
   useEffect(() => () => void delete document.documentElement.dataset.side, []);
   const [queueOpen, setQueueOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
+  const sleepAnchor = useRef<HTMLDivElement>(null);
+  const sleepButton = useRef<HTMLButtonElement>(null);
+  const closeSleep = usePopover(sleepOpen, setSleepOpen, sleepAnchor, sleepButton);
   const mini = useMiniPlayer();
   const muted = p.volume === 0;
   const openMini = () => {
@@ -178,30 +183,28 @@ export function PlayerBar({ hideSide = false, hideBar = false }: { hideSide?: bo
                   >
                     <Icon name="shuffle" size={16} />
                   </button>
-                  <motion.button type="button" className="player-btn" aria-label="Anterior" title="Anterior (Shift+←)" onClick={p.prev} whileTap={{ scale: 0.9 }}>
+                  <button type="button" className="player-btn" aria-label="Anterior" title="Anterior (Shift+←)" onClick={p.prev}>
                     <Icon name="skipBack" size={16} />
-                  </motion.button>
-                  <motion.button
+                  </button>
+                  <button
                     type="button"
                     className="player-btn play-btn"
                     aria-label={p.playing ? "Pausar" : "Tocar"}
                     title={p.playing ? "Pausar (espaço)" : "Tocar (espaço)"}
                     onClick={p.toggle}
-                    whileTap={{ scale: 0.92 }}
                   >
-                    <Icon name={p.playing ? "pause" : "play"} size={18} />
-                  </motion.button>
-                  <motion.button
+                    <IconSwap off="play" on="pause" active={p.playing} size={18} />
+                  </button>
+                  <button
                     type="button"
                     className="player-btn"
                     aria-label="Próxima"
                     title="Próxima (Shift+→)"
                     onClick={p.next}
                     disabled={p.index >= p.queue.length - 1 && p.repeat !== "all"}
-                    whileTap={{ scale: 0.9 }}
                   >
                     <Icon name="skipForward" size={16} />
-                  </motion.button>
+                  </button>
                   <button
                     type="button"
                     className={`player-btn player-extra ${p.repeat !== "off" ? "is-on" : ""}`}
@@ -209,7 +212,7 @@ export function PlayerBar({ hideSide = false, hideBar = false }: { hideSide?: bo
                     title={repeatLabel}
                     onClick={p.cycleRepeat}
                   >
-                    <Icon name={p.repeat === "one" ? "repeatOne" : "repeat"} size={16} />
+                    <IconSwap off="repeat" on="repeatOne" active={p.repeat === "one"} size={16} />
                   </button>
                 </div>
                 <div className="player-volume">
@@ -238,8 +241,9 @@ export function PlayerBar({ hideSide = false, hideBar = false }: { hideSide?: bo
                   <button type="button" className="player-btn player-extra" aria-label="Fila" title="Fila" onClick={() => setQueueOpen(true)}>
                     <Icon name="queue" size={17} />
                   </button>
-                  <div className="menu-anchor player-extra">
+                  <div className="menu-anchor player-extra" ref={sleepAnchor}>
                     <button
+                      ref={sleepButton}
                       type="button"
                       className={`player-btn ${p.sleep ? "is-on" : ""}`}
                       aria-label="Timer para dormir"
@@ -251,14 +255,8 @@ export function PlayerBar({ hideSide = false, hideBar = false }: { hideSide?: bo
                     </button>
                     <AnimatePresence>
                       {sleepOpen && (
-                        <motion.div
-                          className="menu-wrap"
-                          initial={{ opacity: 0, y: 6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: 6 }}
-                          transition={{ duration: 0.15 }}
-                        >
-                          <SleepMenu onDone={() => setSleepOpen(false)} />
+                        <motion.div className="menu-wrap" {...popoverMotion}>
+                          <SleepMenu onDone={closeSleep} />
                         </motion.div>
                       )}
                     </AnimatePresence>

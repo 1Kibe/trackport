@@ -6,6 +6,7 @@ import type { HoloDisc } from "../nowplaying/holoDisc";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { useReview } from "../review/context";
 import type { LibrarySong } from "../types";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { Icon } from "./Icon";
 import { LyricsView } from "./LyricsView";
 import { Progress } from "./PlayerBar";
@@ -125,9 +126,12 @@ export function Art({ song, playing, compact = false }: { song: LibrarySong; pla
   );
 }
 
-function Info({ lyrics }: { lyrics: boolean }) {
+/**
+ * A música vem de fora, e não de p.current: "Parar e fechar o player" zera a música atual, e a tela
+ * ainda fica visível durante a animação de saída. Lendo p.current aqui, dava erro nesse instante.
+ */
+export function Info({ song, lyrics }: { song: LibrarySong; lyrics: boolean }) {
   const p = usePlayer();
-  const song = p.current!;
   const next = p.queue[p.index + 1];
   return (
     <div className="np-info">
@@ -188,16 +192,52 @@ function Info({ lyrics }: { lyrics: boolean }) {
   );
 }
 
-/** Tela "Tocando agora": capa com o CD, a música atual, letra e fila. */
-export function NowPlaying({ open, onClose, onMini, lyricsFirst = false }: { open: boolean; onClose: () => void; onMini?: () => void; lyricsFirst?: boolean }) {
+interface NowPlayingProps {
+  open: boolean;
+  onClose: () => void;
+  onMini?: () => void;
+  lyricsFirst?: boolean;
+}
+
+/** No lugar da Tocando agora, se ela quebrar: a música continua tocando, e o botão fecha a tela. */
+function NowPlayingError({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="np-overlay np-error-overlay" role="alert">
+      <div className="panel glass pane np-error">
+        <h2>Não deu para mostrar a tela Tocando agora</h2>
+        <p className="muted">A música continua tocando. Feche esta tela; ao abrir de novo, ela tenta outra vez.</p>
+        <button type="button" className="btn-ghost" onClick={onClose}>
+          Fechar
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Tela "Tocando agora": capa com o CD, a música atual, letra e fila. Se algo dela quebrar, aparece um
+ * aviso com o botão Fechar, em vez de a interface inteira ficar em branco. Fechada, a tela não mostra
+ * nada (nem o aviso); aberta de novo, tenta outra vez.
+ */
+export function NowPlaying(props: NowPlayingProps) {
+  const show = props.open && !!usePlayer().current;
+  return (
+    <ErrorBoundary resetKey={show} fallback={show ? <NowPlayingError onClose={props.onClose} /> : null}>
+      <NowPlayingView {...props} />
+    </ErrorBoundary>
+  );
+}
+
+function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayingProps) {
   const p = usePlayer();
   const lib = useLibrary();
   const review = useReview();
   const [lyrics, setLyrics] = useState(false);
   const [queue, setQueue] = useState(false);
-  const show = open && !!p.current;
-  const fav = p.current ? lib.favorites.has(p.current.id) : false;
-  const glow = useCoverColor(p.current);
+  const song = p.current;
+  const show = open && !!song;
+  const fav = song ? lib.favorites.has(song.id) : false;
+  const glow = useCoverColor(song);
   // aberta pela prévia da letra (cartão lateral): já mostra a letra
   useEffect(() => {
     if (open) setLyrics(lyricsFirst);
@@ -218,7 +258,7 @@ export function NowPlaying({ open, onClose, onMini, lyricsFirst = false }: { ope
 
   return createPortal(
     <AnimatePresence>
-      {show && (
+      {show && song && (
         <motion.div
           className="np-overlay"
           role="dialog"
@@ -237,7 +277,7 @@ export function NowPlaying({ open, onClose, onMini, lyricsFirst = false }: { ope
                 aria-label={fav ? "Tirar das favoritas" : "Adicionar às favoritas"}
                 aria-pressed={fav}
                 title={fav ? "Favorita" : "Favoritar"}
-                onClick={() => p.current && void lib.toggleFavorite(p.current.id)}
+                onClick={() => void lib.toggleFavorite(song.id)}
               >
                 <Icon name={fav ? "heartFill" : "heart"} size={18} />
               </button>
@@ -249,7 +289,7 @@ export function NowPlaying({ open, onClose, onMini, lyricsFirst = false }: { ope
                 className="player-btn"
                 aria-label="Detalhes da música"
                 title="Detalhes da música"
-                onClick={(e) => p.current && review.openDetails(p.current.id, e.currentTarget)}
+                onClick={(e) => review.openDetails(song.id, e.currentTarget)}
               >
                 <Icon name="info" size={18} />
               </button>
@@ -287,9 +327,9 @@ export function NowPlaying({ open, onClose, onMini, lyricsFirst = false }: { ope
             transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
           >
             <div className="np-stage">
-              <Art song={p.current!} playing={p.playing} />
+              <Art song={song} playing={p.playing} />
             </div>
-            <Info lyrics={lyrics} />
+            <Info song={song} lyrics={lyrics} />
           </motion.section>
         </motion.div>
       )}

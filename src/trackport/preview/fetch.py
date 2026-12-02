@@ -91,10 +91,7 @@ _KEEP = frozenset(
         "__PYVENV_LAUNCHER__",
     ]
 )
-_BOOT = (
-    "import sys; sys.path.insert(0, sys.argv.pop(1)); "
-    "from trackport.preview.worker import main; sys.exit(main())"
-)
+_BOOT = "import sys; sys.path.insert(0, sys.argv.pop(1)); from trackport.preview.worker import serve; serve()"
 _SANDBOXED = ("TMP", "TEMP", "TMPDIR", "DENO_DIR")
 
 

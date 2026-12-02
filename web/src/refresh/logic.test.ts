@@ -8,6 +8,9 @@ import {
   defaultDeselected,
   groupPlaylists,
   isSelectable,
+  recallRefresh,
+  rememberRefresh,
+  resetRefreshMemory,
   progressLabel,
   resultNote,
   selectedNames,
@@ -30,6 +33,7 @@ function link(name: string, extra: Partial<LinkPlaylist> = {}): LinkPlaylist {
     truncated: false,
     limit: 0,
     busy: false,
+    started: false,
     code: "",
     message: "",
     ...extra,
@@ -238,5 +242,35 @@ describe("resultNote", () => {
 
   it("sem nada, texto vazio", () => {
     expect(resultNote(0, 0)).toBe("");
+  });
+});
+
+describe("playlist com o download começado", () => {
+  it("fica à vista no resumo, sem nada para marcar", () => {
+    const p = link("A", { started: true });
+    expect(isSelectable(p)).toBe(false);
+    const g = groupPlaylists([p, link("B")]);
+    expect(g.attention.map((x) => x.name)).toEqual(["A"]);
+    expect(g.upToDate.map((x) => x.name)).toEqual(["B"]);
+  });
+});
+
+describe("memória do que a pessoa fez (fica fora da Biblioteca)", () => {
+  const outcome = { note: "1 playlist começou a baixar.", problems: [], started: 1, needsConfirm: false };
+
+  it("quem monta de novo recebe o que foi guardado, sem dividir o mesmo objeto", () => {
+    resetRefreshMemory();
+    expect(recallRefresh()).toEqual({ deselected: new Set(), outcome: null, hidden: false });
+    const mine = new Set(["A"]);
+    rememberRefresh({ deselected: mine, outcome, hidden: true });
+    mine.add("B");
+    const back = recallRefresh();
+    expect([...back.deselected]).toEqual(["A"]);
+    expect(back.outcome).toEqual(outcome);
+    expect(back.hidden).toBe(true);
+    back.deselected.add("C");
+    expect([...recallRefresh().deselected]).toEqual(["A"]);
+    resetRefreshMemory();
+    expect(recallRefresh().outcome).toBeNull();
   });
 });

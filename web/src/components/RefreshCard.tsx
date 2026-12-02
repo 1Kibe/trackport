@@ -63,6 +63,10 @@ function Row({ p, checked, selectable, disabled, retrying, onToggle, onRetry, on
             <span className="small tone-accent">
               <Icon name="loader" size={13} className="spin" /> Já está atualizando. Acompanhe em Downloads.
             </span>
+          ) : p.started && !facts.length ? (
+            <span className="small tone-ok">
+              <Icon name="check" size={13} /> O download começou. Acompanhe em Downloads.
+            </span>
           ) : facts.length ? (
             <span className="small refresh-facts">
               {facts.map((f) => (

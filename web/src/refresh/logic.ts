@@ -25,6 +25,8 @@ export interface LinkPlaylist {
   limit: number;
   /** já há um download dessa playlist rodando */
   busy: boolean;
+  /** o download desta playlist já começou: o resumo antigo foi descartado */
+  started: boolean;
   code: string;
   message: string;
 }
@@ -123,7 +125,7 @@ export function progressLabel(state: RefreshState["state"], done: number, total:
 
 /** Tem algo a mostrar além de "já está em dia". */
 const needsAttention = (p: LinkPlaylist) =>
-  wantedCount(p) > 0 || p.state === "error" || p.busy || p.removed.length > 0 || p.review.length > 0 || p.suspects.length > 0 || p.truncated || p.limit === 100;
+  wantedCount(p) > 0 || p.state === "error" || p.busy || p.started || p.removed.length > 0 || p.review.length > 0 || p.suspects.length > 0 || p.truncated || p.limit === 100;
 
 export interface Groups {
   /** lidas (ou com erro) e com algo a mostrar */
@@ -220,4 +222,36 @@ export function resultNote(started: number, changed: number): string {
   if (started > 0) parts.push(`${plural(started, "playlist começou", "playlists começaram")} a baixar.`);
   if (changed > 0) parts.push(`${plural(changed, "playlist mudou", "playlists mudaram")} desde a leitura. Confira o resumo novo e confirme de novo.`);
   return parts.join(" ");
+}
+
+// ───────────── o que a pessoa fez, guardado fora da Biblioteca ─────────────
+// O estado do servidor volta pelo GET ao reabrir a Biblioteca; o que só existe na tela (as marcas
+// desfeitas, o resultado do último download e o resumo fechado) fica aqui, no módulo.
+
+export interface DownloadOutcome {
+  note: string;
+  problems: { name: string; text: string }[];
+  /** começou pelo menos um download: oferecer o atalho para Downloads */
+  started: number;
+  needsConfirm: boolean;
+}
+
+export interface RefreshMemory {
+  deselected: Set<string>;
+  outcome: DownloadOutcome | null;
+  hidden: boolean;
+}
+
+let memory: RefreshMemory = { deselected: defaultDeselected(), outcome: null, hidden: false };
+
+export function rememberRefresh(next: RefreshMemory): void {
+  memory = { ...next, deselected: new Set(next.deselected) };
+}
+
+export function recallRefresh(): RefreshMemory {
+  return { ...memory, deselected: new Set(memory.deselected) };
+}
+
+export function resetRefreshMemory(): void {
+  memory = { deselected: defaultDeselected(), outcome: null, hidden: false };
 }

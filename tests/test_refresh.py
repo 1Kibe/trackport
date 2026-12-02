@@ -511,6 +511,54 @@ def test_real_names_that_safe_name_changes_are_left_out(s, name):
     assert s.dirs() == dirs and s.files() == files
 
 
+# ───────────── estado depois de começar o download ─────────────
+
+
+def test_after_a_download_starts_the_summary_is_cleared_and_marked_as_started(s):
+    three(s)
+    s.run()
+    assert s.post("/api/refresh/download", names=["Lista A"]).json()["results"][0]["status"] == "started"
+    s.wait_jobs()
+    p = s.by_name(s.client.get("/api/refresh").json())
+    assert p["Lista A"]["added"] == [] and p["Lista A"]["retry"] == [] and p["Lista A"]["started"] is True
+    assert p["Lista B"]["started"] is False and p["Lista B"]["added"] != []
+    # confirmar de novo não baixa outra vez
+    res = s.post("/api/refresh/download", names=["Lista A"]).json()["results"][0]
+    assert res["status"] == "skipped" and res["reason"] == "nothing"
+
+
+def test_retry_clears_the_started_mark(s):
+    three(s)
+    s.run()
+    s.post("/api/refresh/download", names=["Lista A"])
+    s.wait_jobs()
+    assert s.post("/api/refresh/retry", name="Lista A").status_code == 202
+    assert s.refresh.wait_idle(5)
+    p = s.by_name(s.client.get("/api/refresh").json())["Lista A"]
+    assert p["started"] is False and p["state"] == "ok"
+
+
+def test_busy_goes_back_to_false_with_a_refresh_event_when_the_job_ends(s):
+    a, _, _ = three(s)
+    s.sources[a] = Collection("Lista A", tracks("T1", HOLD))
+    s.run()
+    events = []
+    s.manager.subscribe(lambda e, d: events.append((e, d)))
+    assert s.post("/api/refresh/download", names=["Lista A"]).json()["results"][0]["status"] == "started"
+
+    def last_busy():
+        sent = [d for e, d in events if e == "refresh"]
+        return s.by_name(sent[-1])["Lista A"]["busy"] if sent else None
+
+    assert last_busy() is True
+    s.dl_gate.set()
+    s.wait_jobs()
+    deadline = time.time() + 5
+    while time.time() < deadline and last_busy() is not False:
+        time.sleep(0.01)
+    assert last_busy() is False
+
+
 # ───────────── pedidos de fora ─────────────
 
 ROUTES = [

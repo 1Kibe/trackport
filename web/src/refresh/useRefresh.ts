@@ -5,10 +5,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { apiMessage } from "../components/AudioOptions";
 import {
+  type DownloadOutcome,
   IDLE_REFRESH,
   type RefreshState,
   afterDownload,
   defaultDeselected,
+  recallRefresh,
+  rememberRefresh,
   resultNote,
   selectedNames,
   toggleName,
@@ -18,23 +21,31 @@ const listeners = new Set<(state: RefreshState | null) => void>();
 /** O App chama com o estado de cada evento; sem estado (null), quem escuta relê pelo GET (a conexão voltou). */
 export const emitRefresh = (state: RefreshState | null) => listeners.forEach((fn) => fn(state));
 
-export interface DownloadOutcome {
-  note: string;
-  problems: { name: string; text: string }[];
-  /** começou pelo menos um download: oferecer o atalho para Downloads */
-  started: number;
-  needsConfirm: boolean;
-}
+export type { DownloadOutcome };
 
 export function useRefresh(local: boolean) {
   const [state, setState] = useState<RefreshState>(IDLE_REFRESH);
-  const [deselected, setDeselected] = useState<Set<string>>(defaultDeselected);
+  // as marcas, o resultado e o resumo fechado ficam fora da Biblioteca: sair e voltar não os perde
+  const [deselected, setDeselectedState] = useState<Set<string>>(() => recallRefresh().deselected);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<"" | "start" | "cancel" | "download">("");
   // quem está sendo lida de novo (Tentar de novo) enquanto o resto do resumo fica à vista
   const [retrying, setRetrying] = useState("");
-  const [outcome, setOutcome] = useState<DownloadOutcome | null>(null);
-  const [hidden, setHidden] = useState(false);
+  const [outcome, setOutcomeState] = useState<DownloadOutcome | null>(() => recallRefresh().outcome);
+  const [hidden, setHiddenState] = useState(() => recallRefresh().hidden);
+  const setDeselected = (value: Set<string> | ((d: Set<string>) => Set<string>)) => {
+    const next = typeof value === "function" ? value(recallRefresh().deselected) : value;
+    rememberRefresh({ ...recallRefresh(), deselected: next });
+    setDeselectedState(next);
+  };
+  const setOutcome = (next: DownloadOutcome | null) => {
+    rememberRefresh({ ...recallRefresh(), outcome: next });
+    setOutcomeState(next);
+  };
+  const setHidden = (next: boolean) => {
+    rememberRefresh({ ...recallRefresh(), hidden: next });
+    setHiddenState(next);
+  };
   const stateRef = useRef(state);
   stateRef.current = state;
   const deselectedRef = useRef(deselected);

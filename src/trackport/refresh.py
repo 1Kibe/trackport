@@ -19,7 +19,7 @@ from pathlib import Path
 
 from trackport import library, naming
 from trackport.errors import CodedError
-from trackport.jobs import JobManager
+from trackport.jobs import JOB_FINISHED, JobManager
 from trackport.models import Collection
 from trackport.sources import check_saved_source
 
@@ -52,6 +52,7 @@ class _Entry:
     read_at: float = 0.0
     code: str = ""
     message: str = ""
+    started: bool = False  # o download desta playlist já começou: o resumo antigo não vale mais
 
 
 @dataclass
@@ -118,6 +119,16 @@ class Refresh:
         self._active = 0
         self._run: _Run | None = None
         self._closed = False
+        self._unsubscribe = manager.subscribe(self._on_job)
+
+    def _on_job(self, event: str, data: dict) -> None:
+        """Um download terminou: quem estava marcada como "atualizando" volta a mostrar `busy` falso."""
+        if event != "job" or data.get("status") not in JOB_FINISHED:
+            return
+        with self._mu:
+            relevant = self._run is not None and any(e.started for e in self._run.entries)
+        if relevant:
+            self._emit()
 
     # ───────────── estado ─────────────
 
@@ -138,6 +149,7 @@ class Refresh:
             "truncated": bool(s.get("truncated", False)),
             "limit": s.get("limit") or 0,
             "busy": False,
+            "started": entry.started,
             "code": entry.code,
             "message": entry.message,
         }
@@ -205,6 +217,7 @@ class Refresh:
                 raise RefreshError(404, "playlist não encontrada")
             entry.state, entry.summary, entry.col = WAITING, None, None
             entry.code = entry.message = ""
+            entry.started = False
             run.state = READING
             self._spawn(run, name)
         self._emit()
@@ -355,6 +368,7 @@ class Refresh:
             with self._mu:
                 if self._run is run:
                     entry.col, entry.summary, entry.read_at = col, fresh, self._clock()
+                    entry.started = False
                 public = self._public(entry)
             summary = fresh
             if differs:
@@ -370,7 +384,8 @@ class Refresh:
         if job is None:
             return self._result(name, "busy")
         with self._mu:
-            entry.col = None  # a lista foi usada: outra confirmação lê de novo
+            # a lista foi usada e o resumo já foi atendido: outra confirmação lê de novo
+            entry.col, entry.summary, entry.started = None, None, True
         self._emit()
         return self._result(name, "started", job_id=job.id)
 
@@ -390,6 +405,7 @@ class Refresh:
     def close(self) -> None:
         """Para a leitura: não começa outra playlist. Uma leitura em andamento (que não dá para interromper)
         é esperada por pouco tempo e depois descartada."""
+        self._unsubscribe()
         with self._mu:
             self._closed = True
             if self._run is not None and self._run.state == READING:

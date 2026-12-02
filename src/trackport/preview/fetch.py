@@ -36,7 +36,65 @@ from trackport.preview.folder import Slot
 
 POLL = 0.1  # segundos entre uma conferência e outra
 _ROOT = Path(__file__).resolve().parents[2]  # a pasta que contém o pacote trackport
-_DROP = {"PYTHONINSPECT", "PYTHONSTARTUP"}  # faria o processo esperar um terminal em vez de terminar
+# Só isto do ambiente do servidor chega ao processo que baixa (ele não precisa de nenhum segredo): o que
+# o Windows e o runtime JS do yt-dlp exigem para abrir, onde ficam o perfil e as pastas temporárias, o
+# idioma e os proxies e certificados da rede. Os nomes são comparados sem diferenciar maiúsculas.
+_KEEP = frozenset(
+    [
+        "PATH",
+        "PATHEXT",
+        "SYSTEMROOT",
+        "SYSTEMDRIVE",
+        "WINDIR",
+        "COMSPEC",
+        "OS",
+        "PROGRAMDATA",
+        "PROGRAMFILES",
+        "PROGRAMFILES(X86)",
+        "PROGRAMW6432",
+        "COMMONPROGRAMFILES",
+        "COMMONPROGRAMFILES(X86)",
+        "COMMONPROGRAMW6432",
+        "PROCESSOR_ARCHITECTURE",
+        "NUMBER_OF_PROCESSORS",
+        "USERNAME",
+        "USERDOMAIN",
+        "USERPROFILE",
+        "HOME",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "PUBLIC",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "LANG",
+        "LANGUAGE",
+        "LC_ALL",
+        "TZ",
+        "TERM",
+        "LD_LIBRARY_PATH",
+        "DYLD_LIBRARY_PATH",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "REQUESTS_CA_BUNDLE",
+        "CURL_CA_BUNDLE",
+        "XDG_RUNTIME_DIR",
+        "XDG_CONFIG_HOME",
+        "XDG_CACHE_HOME",
+        "XDG_DATA_HOME",
+        "__PYVENV_LAUNCHER__",
+    ]
+)
+_BOOT = (
+    "import sys; sys.path.insert(0, sys.argv.pop(1)); "
+    "from trackport.preview.worker import main; sys.exit(main())"
+)
 _SANDBOXED = ("TMP", "TEMP", "TMPDIR", "DENO_DIR")
 
 
@@ -93,19 +151,20 @@ def default_command() -> list[str] | None:
         return [sys.executable, worker.FLAG]  # o app empacotado vira o processo que baixa
     if not sys.executable:
         return None
-    return [_python()[0], "-B", "-m", "trackport.preview.worker"]
+    # -I: nem a pasta atual (a das prévias) nem PYTHON* do ambiente entram no caminho de importação;
+    # o caminho do pacote vai explícito
+    return [_python()[0], "-B", "-I", "-c", _BOOT, str(_ROOT)]
 
 
 def child_env(sandbox: Path) -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if k not in _DROP}
+    env = {k: v for k, v in os.environ.items() if k.upper() in _KEEP or k.upper().startswith("LC_")}
     if not getattr(sys, "frozen", False) and sys.executable:
         env.update(_python()[1])
     env[worker.PLUGINS_OFF] = "1"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     for key in _SANDBOXED:
         env[key] = str(Path(sandbox) / key.lower())
-    old = env.get("PYTHONPATH")
-    env["PYTHONPATH"] = str(_ROOT) + (os.pathsep + old if old else "")
+    env["PYTHONPATH"] = str(_ROOT)
     return env
 
 
@@ -205,6 +264,9 @@ class _Tree:
     def __init__(self, proc: subprocess.Popen) -> None:
         self.proc = proc
         self._job: _Job | None = None
+        # o grupo tem o número do processo (start_new_session); guardado agora, vale mesmo depois de o
+        # processo ser recolhido: os netos (o runtime JS) continuam nele
+        self._pgid = proc.pid if os.name != "nt" else None
 
     def attach(self) -> None:
         """Levanta OSError se não deu para prender (no Windows)."""
@@ -221,10 +283,10 @@ class _Tree:
         if self._job is not None:
             with contextlib.suppress(OSError):
                 self._job.terminate()
-        elif os.name != "nt" and self.proc.returncode is None:
-            # ainda não recolhido: o número do grupo não pode ter sido reaproveitado
+        elif self._pgid is not None:
+            # o número do grupo só some quando o último processo dele sai: não é reaproveitado antes
             with contextlib.suppress(OSError):
-                os.killpg(self.proc.pid, signal.SIGKILL)
+                os.killpg(self._pgid, signal.SIGKILL)
         if self.proc.returncode is None:
             with contextlib.suppress(OSError):
                 self.proc.kill()

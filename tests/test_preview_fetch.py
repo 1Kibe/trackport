@@ -47,7 +47,6 @@ FAKE = textwrap.dedent(
         threading.Event().wait()
     elif kind in ("spawn", "guard"):
         if kind == "guard":
-            sys.path.insert(0, os.environ["FAKE_SRC"])
             from trackport.preview import worker
             worker._start_guards(sys.stdin.buffer, 60)
         p = subprocess.Popen(block)
@@ -58,8 +57,6 @@ FAKE = textwrap.dedent(
         threading.Event().wait()
     """
 )
-
-SRC = str(Path(fetch.__file__).resolve().parents[2])
 
 
 class Clock:
@@ -78,10 +75,9 @@ def slot(tmp_path):
 
 
 @pytest.fixture
-def fake(tmp_path, monkeypatch):
+def fake(tmp_path):
     script = tmp_path / "falso.py"
     script.write_text(FAKE, encoding="utf-8")
-    monkeypatch.setenv("FAKE_SRC", SRC)
     return [fetch._python()[0], str(script)]  # sem iniciador no meio (ver o teste abaixo)
 
 
@@ -148,7 +144,8 @@ def released(path: Path) -> bool:
 
 def test_command_runs_the_worker_module_without_writing_bytecode(monkeypatch):
     monkeypatch.delattr(sys, "frozen", raising=False)
-    assert fetch.default_command()[1:] == ["-B", "-m", "trackport.preview.worker"]
+    command = fetch.default_command()
+    assert command[1:3] == ["-B", "-I"]  # sem a pasta atual no sys.path nem PYTHON* do ambiente
 
 
 @pytest.mark.skipif(
@@ -166,6 +163,60 @@ def test_no_launcher_process_between_the_server_and_the_worker(tmp_path, monkeyp
     finally:
         proc.stdin.close()
     assert int((tmp_path / "pid.txt").read_text()) == proc.pid  # nenhum processo no meio
+
+
+def test_worker_never_imports_modules_planted_in_its_folder(tmp_path, monkeypatch):
+    # a pasta atual do processo é a das prévias: nada que ele ponha lá pode ser importado
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    (tmp_path / "json.py").write_text("open('plantado.txt', 'w').write('x')\nraise SystemExit(7)\n")
+    proc = fetch._spawn(fetch.default_command(), tmp_path, fetch.child_env(tmp_path / "s"))
+    proc.stdin.close()
+    proc.wait(60)
+    assert not (tmp_path / "plantado.txt").exists()
+
+
+def test_child_env_passes_only_what_the_worker_needs(tmp_path, monkeypatch):
+    for key in ("SPOTIFY_CLIENT_SECRET", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY", "OPENAI_API_KEY"):
+        monkeypatch.setenv(key, "segredo")
+    keep = {
+        "PATH": "/bin",
+        "SYSTEMROOT": "C:/Windows",
+        "USERPROFILE": "C:/Users/x",
+        "HOME": "/home/x",
+        "APPDATA": "a",
+        "LOCALAPPDATA": "l",
+        "HTTPS_PROXY": "http://proxy:1",
+        "NO_PROXY": "localhost",
+        "SSL_CERT_FILE": "c.pem",
+    }
+    for key, value in keep.items():
+        monkeypatch.setenv(key, value)
+    env = fetch.child_env(tmp_path / "s")
+    upper = {k.upper(): v for k, v in env.items()}
+    for key in ("SPOTIFY_CLIENT_SECRET", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY", "OPENAI_API_KEY"):
+        assert key not in upper
+    assert "segredo" not in env.values()
+    for key, value in keep.items():
+        assert upper[key] == value
+    for key in ("TMP", "TEMP", "TMPDIR", "DENO_DIR"):
+        assert upper[key].startswith(str(tmp_path / "s"))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="só no POSIX há grupo de processos")
+def test_kill_reaches_grandchildren_after_the_child_was_reaped(slot, tmp_path):
+    script = tmp_path / "pai.py"
+    script.write_text(
+        "import subprocess, sys\n"
+        "p = subprocess.Popen([sys.executable, '-c', 'import threading; threading.Event().wait()'])\n"
+        "open('neto.pid', 'w').write(str(p.pid))\n"
+    )
+    proc = fetch._spawn([sys.executable, str(script)], slot.folder, fetch.child_env(tmp_path / "s"))
+    tree = fetch._Tree(proc)
+    assert proc.wait(30) == 0  # o pai já saiu e foi recolhido; o neto continua
+    grandchild = int((slot.folder / "neto.pid").read_text())
+    assert not gone(grandchild, 0.2)
+    tree.kill()
+    assert gone(grandchild)
 
 
 def test_packaged_app_runs_itself_with_the_worker_flag(monkeypatch):

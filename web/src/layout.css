@@ -549,6 +549,46 @@ body {
 .job-notes .job-error {
   margin: 0 0 12px;
 }
+/* telas estreitas: números, formato e tags do download, numa seção que abre dentro do card */
+.job-details {
+  flex: none;
+  padding: 0 16px;
+  border-top: 1px solid var(--line);
+}
+.job-details > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  list-style: none;
+}
+.job-details > summary::-webkit-details-marker {
+  display: none;
+}
+.job-details > summary::after {
+  content: "";
+  margin-left: auto;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.15s var(--ease-out);
+}
+.job-details[open] > summary::after {
+  transform: rotate(225deg);
+}
+.job-details-body {
+  max-height: 30dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 14px;
+}
 @media (max-width: 520px) {
   .job-art {
     display: none;

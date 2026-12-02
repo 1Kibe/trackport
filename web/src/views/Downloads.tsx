@@ -1,11 +1,12 @@
 import { motion } from "motion/react";
+import { useState } from "react";
 import { api } from "../api";
 import { Icon } from "../components/Icon";
 import { LinkForm } from "../components/LinkForm";
 import { ListJobNotes } from "../components/ListJobNotes";
-import { PageHead } from "../components/PageHead";
+import { type HeadAction, PageHead } from "../components/PageHead";
 import type { ChipItem } from "../components/pageHeadLogic";
-import { ProgressPanel } from "../components/ProgressPanel";
+import { JobDetails, ProgressPanel } from "../components/ProgressPanel";
 import { ReviewNotice } from "../components/ReviewNotice";
 import { SwapQueueCard } from "../components/SwapQueueCard";
 import { TrackList } from "../components/TrackList";
@@ -61,6 +62,7 @@ interface Props {
 
 export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: Props) {
   const rev = useReview();
+  const [opening, setOpening] = useState(false);
   const wide = useMedia("(min-width: 1241px)");
   // pendências que nenhum download da lista conhece (ficaram de antes de reiniciar): sempre alcançáveis
   const orphans = orphanPending(rev.waiting, jobs);
@@ -72,11 +74,29 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
     : "Nenhum download nesta sessão";
 
   const items = jobs.map(jobChip);
+  const actions: HeadAction[] = [];
+  if (job && health?.local && job.outdir) {
+    actions.push({
+      key: "folder",
+      icon: "folder",
+      label: "Abrir pasta",
+      disabled: opening,
+      onClick: async () => {
+        setOpening(true);
+        try {
+          await api.openFolder(job.id);
+        } finally {
+          setOpening(false);
+        }
+      },
+    });
+  }
   const head = (
     <PageHead
       eyebrow="Downloads"
       title="Downloads"
       info={info}
+      actions={actions}
       row={
         job && items.length > 1
           ? { selected: job.id, fixed: items.slice(0, 2), menu: items, label: "Mais", ariaLabel: "Downloads desta sessão", onPick: onSelect }
@@ -189,10 +209,11 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
             <ListJobNotes job={job} local={health?.local ?? false} onCreated={onCreated} />
             <ReviewNotice count={mine.length} detail={noticeDetail(job.summary)} onOpen={(el) => rev.openReview(mine.map((i) => i.id), el)} />
           </div>
+          {!wide && <JobDetails job={job} settings={settings} />}
           {tracks.length > 0 && <TrackList tracks={tracks} />}
         </section>
 
-        {wide && <ProgressPanel job={job} health={health} settings={settings} />}
+        {wide && <ProgressPanel job={job} settings={settings} />}
       </div>
     </div>
   );

@@ -223,6 +223,38 @@ def test_remove_deletes_only_the_exact_files_of_the_slot(tmp_path):
     f.close()
 
 
+@pytest.mark.parametrize("suffix", [".ytdl", ".part", ".temp"])
+def test_remove_deletes_the_extra_files_ytdlp_derives_from_the_slot(tmp_path, suffix):
+    f = small(tmp_path / "p")
+    a = f.new_slot()
+    extra = a.folder / (a.audio.name + suffix)
+    extra.write_bytes(b"x")
+    assert f.remove(a)
+    assert not extra.exists()
+    f.close()
+
+
+def test_close_removes_the_owner_even_with_ytdlp_leftovers(tmp_path):
+    f = small(tmp_path / "p")
+    a = f.new_slot()
+    for suffix in (".ytdl", ".part", ".temp"):
+        (a.folder / (a.audio.name + suffix)).write_bytes(b"x")
+    owner = f.owner_dir
+    assert f.close()
+    assert not owner.exists()
+
+
+def test_other_names_next_to_the_slot_are_still_kept(tmp_path):
+    f = small(tmp_path / "p")
+    a = f.new_slot()
+    other = a.folder / (a.audio.name + ".outra")
+    other.write_bytes(b"x")
+    assert f.remove(a)
+    assert other.exists() and not f.close()
+    other.unlink()
+    assert f.close()
+
+
 def test_remove_does_not_follow_a_link_in_place_of_the_audio(tmp_path):
     outside = tmp_path / "fora.mp3"
     outside.write_bytes(b"importante")

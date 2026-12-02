@@ -48,6 +48,9 @@ AUDIO, RESERVED = ".audio", ".reserva"
 OWNER = re.compile(r"dono-[0-9a-f]{32}")
 OWNER_LOCK = re.compile(r"(dono-[0-9a-f]{32})\.trava")
 SLOT_FILE = re.compile(r"([0-9a-f]{32})(\.audio|\.reserva)")
+# o que o yt-dlp deriva do nome do áudio enquanto baixa (retomada, parcial, temporário)
+EXTRA_SUFFIXES = (".ytdl", ".part", ".temp")
+SLOT_EXTRAS = re.compile(r"[0-9a-f]{32}\.audio(\.ytdl|\.part|\.temp)")
 _SLOT_NAME = re.compile(r"[0-9a-f]{32}")
 _PACKAGE = Path(__file__).resolve().parents[1]  # o próprio programa: a pasta nunca fica aí dentro
 
@@ -113,6 +116,10 @@ def _unlink_plain(path: Path) -> bool:
     return True
 
 
+def _is_ours(name: str) -> bool:
+    return SLOT_FILE.fullmatch(name) is not None or SLOT_EXTRAS.fullmatch(name) is not None
+
+
 def _remove_owner_dir(folder: Path) -> bool:
     """Apaga os arquivos de nome exato e, se nada mais sobrar, a pasta. True se a pasta não existe mais."""
     try:
@@ -125,7 +132,7 @@ def _remove_owner_dir(folder: Path) -> bool:
         return False
     ok = True
     for entry in _scan(folder):
-        ours = SLOT_FILE.fullmatch(entry.name) is not None  # outro nome: não é dele e fica
+        ours = _is_ours(entry.name)  # outro nome: não é dele e fica
         ok = ours and _unlink_plain(Path(entry.path)) and ok
     if not ok:
         return False
@@ -314,8 +321,10 @@ class PreviewFolder:
         """Apaga os arquivos da prévia. True se não sobrou nenhum; False se algum está em uso."""
         if not self._mine(slot):
             return False
-        audio = _unlink_plain(slot.audio)
-        return _unlink_plain(slot.reserve) and audio
+        ok = _unlink_plain(slot.audio)
+        for suffix in EXTRA_SUFFIXES:
+            ok = _unlink_plain(slot.folder / f"{slot.audio.name}{suffix}") and ok
+        return _unlink_plain(slot.reserve) and ok
 
     def _mine(self, slot: Slot) -> bool:
         return (
@@ -353,7 +362,7 @@ class PreviewFolder:
             if not _plain_file(st):
                 continue
             m = SLOT_FILE.fullmatch(entry.name)
-            if m is None:
+            if m is None:  # (os extras do yt-dlp também caem aqui: ocupam a pasta e contam)
                 other += st.st_size  # não é de prévia, mas ocupa a pasta: conta
             elif m.group(2) == RESERVED:
                 reserved.add(m.group(1))

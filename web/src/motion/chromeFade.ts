@@ -11,13 +11,15 @@ function chrome(): HTMLElement[] {
 }
 
 /**
- * Esmaece (0) ou traz de volta (1) a interface atrás de uma tela cheia (Tocando agora). A opacidade
- * fica no estilo inline: é o que o vidro do fundo lê (silk/scene.ts), então os painéis somem do vidro
- * junto com o DOM. Na volta, o estilo inline sai no fim.
+ * Esmaece (0) ou traz de volta (1) a interface atrás de uma tela cheia (Tocando agora, mini player
+ * do app). A opacidade fica no estilo inline: é o que o vidro do fundo lê (silk/scene.ts), então os
+ * painéis somem do vidro junto com o DOM. Na volta, o estilo inline sai no fim. A promessa termina
+ * quando o fade acaba (ou quando outro fade toma o lugar dele).
  */
-export function fadeChrome(to: 0 | 1): void {
+export function fadeChrome(to: 0 | 1): Promise<void> {
   const reduced = reducedMotion();
   const duration = reduced ? 120 : to === 0 ? 200 : 220;
+  const done: Promise<unknown>[] = [];
   for (const el of chrome()) {
     const from = parseFloat(getComputedStyle(el).opacity) || 0;
     running.get(el)?.cancel();
@@ -28,6 +30,7 @@ export function fadeChrome(to: 0 | 1): void {
     }
     const a = el.animate([{ opacity: from }, { opacity: to }], { duration, easing: to === 0 ? CSS_EASE_IN : CSS_EASE_OUT });
     running.set(el, a);
+    done.push(a.finished.catch(() => {}));
     if (to === 1) {
       a.finished.then(
         () => {
@@ -39,4 +42,5 @@ export function fadeChrome(to: 0 | 1): void {
       );
     }
   }
+  return Promise.all(done).then(() => {});
 }

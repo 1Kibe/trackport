@@ -2814,6 +2814,8 @@ button.lyrics-line:focus-visible {
   gap: 8px;
   padding: 14px 16px 16px;
   min-width: 0;
+  /* entrada e saída (MiniPlayer.tsx): fade com escala a partir do centro */
+  transform-origin: center;
 }
 .mini-desktop .mini {
   background: radial-gradient(
@@ -2855,11 +2857,13 @@ button.lyrics-line:focus-visible {
   background: var(--track);
   overflow: hidden;
 }
+/* a parte tocada cresce com scaleX a partir da esquerda (sem relayout a cada segundo); o canto
+   vem do recorte da barra, porque a escala achataria um raio próprio */
 .mini-progress span {
   display: block;
   height: 100%;
   background: var(--accent);
-  border-radius: 4px;
+  transform-origin: left center;
 }
 .mini-time {
   display: flex;

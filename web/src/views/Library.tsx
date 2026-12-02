@@ -4,17 +4,20 @@ import { createPortal } from "react-dom";
 import { api } from "../api";
 import { DeletePlaylistDialog } from "../components/DeletePlaylistDialog";
 import { Icon } from "../components/Icon";
+import { PageHead, type HeadAction } from "../components/PageHead";
+import type { ChipItem, MenuEntry } from "../components/pageHeadLogic";
 import { usePlaylistUpdate } from "../components/PlaylistUpdate";
 import { RefreshCard } from "../components/RefreshCard";
 import { ReviewNotice } from "../components/ReviewNotice";
 import { useSongMenu } from "../components/SongMenu";
 import { COVERS } from "../components/TrackList";
 import { doneText, trashNoticeText } from "../deletePlaylist";
-import { bytes, clock, plural } from "../format";
+import { bytes, clock, folderSize, plural, songsSize } from "../format";
 import { FAVORITES, useLibrary } from "../library";
 import { usePlayer } from "../player";
 import { useRefresh } from "../refresh/useRefresh";
 import { useReview } from "../review/context";
+import { useMedia } from "../useMedia";
 import type { DeleteResult, Job, LibrarySong } from "../types";
 
 type Tab = "todas" | "playlists" | "favoritas" | "recentes" | "mais";
@@ -27,6 +30,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "mais", label: "Mais tocadas" },
 ];
 
+const LAST_KEY = "trackport:last-playlist";
 const PAGE = 200; // linhas desenhadas por vez (bibliotecas grandes)
 
 const fade = {
@@ -145,6 +149,7 @@ function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s:
         <span className="track-status">{extra ? "Vezes" : "Tamanho"}</span>
         <span />
       </div>
+      <div className="track-scroll">
       <ol className="track-list" aria-label="Músicas">
         {songs.slice(0, shown).map((s, i) => (
           <SongRow
@@ -166,6 +171,7 @@ function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s:
           </button>
         </div>
       )}
+      </div>
       {menu.element}
     </div>
   );
@@ -179,11 +185,14 @@ function matches(song: LibrarySong, q: string) {
 function PlaylistMenu({
   name,
   canDelete,
+  showFolder,
   onOpenFolder,
   onDelete,
 }: {
   name: string;
   canDelete: boolean;
+  /** o botão de pasta não cabe no cabeçalho: o item vai para dentro do menu */
+  showFolder: boolean;
   onOpenFolder: () => void;
   onDelete: (opener: HTMLElement | null) => void;
 }) {
@@ -208,15 +217,16 @@ function PlaylistMenu({
   }, [at, close]);
 
   const items = [
-    { icon: "folder" as const, label: "Abrir pasta", danger: false, run: onOpenFolder },
+    ...(showFolder ? [{ icon: "folder" as const, label: "Abrir pasta", danger: false, run: onOpenFolder }] : []),
     ...(canDelete ? [{ icon: "trash" as const, label: "Excluir playlist…", danger: true, run: () => onDelete(button.current) }] : []),
   ];
+  if (items.length === 0) return null;
   return (
     <>
       <button
         ref={button}
         type="button"
-        className="btn-ghost icon-only"
+        className="act-btn"
         aria-label={`Mais opções de ${name}`}
         aria-haspopup="menu"
         aria-expanded={!!at}
@@ -303,6 +313,24 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
   const [deleting, setDeleting] = useState<{ name: string; opener: HTMLElement | null } | null>(null);
   const [deleted, setDeleted] = useState("");
   const paused = useRef<string | null>(null);
+  const narrow = useMedia("(max-width: 520px)");
+  // o atalho para a última playlist aberta neste aparelho
+  const [lastOpened, setLastOpened] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(LAST_KEY);
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    if (!open || open === FAVORITES) return;
+    setLastOpened(open);
+    try {
+      localStorage.setItem(LAST_KEY, open);
+    } catch {
+      /* sem armazenamento */
+    }
+  }, [open]);
 
   useEffect(() => {
     if (tab === "recentes" || tab === "mais") void lib.reloadStats();
@@ -363,7 +391,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
 
   if (!data) {
     return (
-      <section className="panel glass pane empty">
+      <section className="panel list-card glass pane empty">
         {lib.error ? (
           <>
             <Icon name="alert" size={22} className="tone-warn" />
@@ -382,10 +410,6 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
   const total = data.songs.length;
   const listName = open ? (isFav ? "Favoritas" : open) : tab === "todas" ? "Todas as músicas" : (TABS.find((t) => t.id === tab)?.label ?? "Biblioteca");
   const showing: Tab | "playlist" = open ? "playlist" : tab;
-  const title = isFav ? "Favoritas" : playlist ? playlist.name : "Suas músicas";
-  const subtitle = open
-    ? plural(songs.length, "música", "músicas")
-    : `${plural(total, "música", "músicas")} · ${plural(data.playlists.length, "playlist", "playlists")}`;
   const emptyText =
     tab === "favoritas" || isFav
       ? "Nenhuma favorita ainda. Use o coração no menu de uma música (clique direito ou ⋯)."
@@ -393,97 +417,183 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
         ? "Toque algumas músicas e elas aparecem aqui."
         : "Nada encontrado.";
 
+  // cabeçalho: o título e a informação seguem a aba (ou a playlist aberta)
+  const title = open ? (isFav ? "Favoritas" : (playlist?.name ?? open)) : tab === "todas" ? "Suas músicas" : (TABS.find((t) => t.id === tab)?.label ?? "Biblioteca");
+  const info = open
+    ? [plural(songs.length, "música", "músicas"), songs.length ? folderSize(songsSize(songs.map((s) => s.id), lib.byId)) : ""].filter(Boolean).join(" · ")
+    : tab === "playlists"
+      ? plural(data.playlists.length, "playlist", "playlists")
+      : tab === "todas"
+        ? `${plural(total, "música", "músicas")} · ${plural(data.playlists.length, "playlist", "playlists")}`
+        : plural(songs.length, "música", "músicas");
+
+  const actions: HeadAction[] = [];
+  if (total > 0) {
+    if (showing !== "playlists" && songs.length > 0) {
+      actions.push({ key: "play", icon: "play", label: "Tocar", primary: true, onClick: () => player.playList(songs, 0, listName) });
+    }
+    if (playlist?.source) {
+      actions.push({
+        key: "update",
+        icon: "refresh",
+        label: update.busy === "check" ? "Conferindo…" : "Atualizar",
+        title: "Confere a playlist na origem: baixa as novas e pergunta sobre as que saíram",
+        disabled: !!update.busy,
+        busy: update.busy === "check",
+        onClick: () => update.run({ playlist: playlist.name }),
+      });
+    }
+    if (local && !open && (tab === "todas" || tab === "playlists")) {
+      actions.push({
+        key: "all",
+        icon: "refresh",
+        label: refresh.state.state === "reading" ? "Conferindo…" : "Atualizar tudo",
+        title: "Confere todas as playlists na origem, uma por vez. Nada é baixado até você confirmar",
+        disabled: refresh.state.state === "reading" || refresh.busy === "start",
+        busy: refresh.state.state === "reading",
+        onClick: () => void refresh.start(),
+      });
+    }
+    if (local && !open) actions.push({ key: "folder", icon: "folder", label: "Abrir pasta", onClick: () => openFolder() });
+    else if (local && playlist && !narrow) actions.push({ key: "folder", icon: "folder", label: "Abrir pasta", onClick: () => openFolder(playlist.name) });
+  }
+
+  // atalhos: "Todas" e a última playlist; o resto fica no menu "Filtrar"
+  const lastPlaylist = data.playlists.find((p) => p.name === lastOpened) ?? [...data.playlists].sort((a, b) => (b.updated_at ?? 0) - (a.updated_at ?? 0))[0];
+  const todas: ChipItem = { id: "todas", label: `Todas · ${total}`, icon: "list" };
+  const todasChip: ChipItem = { ...todas, icon: undefined, fixedWidth: true };
+  const lastChip: ChipItem | null = lastPlaylist ? { id: `playlist:${lastPlaylist.name}`, label: lastPlaylist.name, icon: "play", shrink: true } : null;
+  const filterMenu: MenuEntry[] = [
+    todas,
+    null,
+    { id: "playlists", label: `Playlists · ${data.playlists.length}`, icon: "queue" },
+    { id: "favoritas", label: "Favoritas", icon: "heart" },
+    { id: "recentes", label: "Recentes", icon: "history" },
+    { id: "mais", label: "Mais tocadas", icon: "chart" },
+  ];
+  const pick = (id: string) => {
+    if (id.startsWith("playlist:")) {
+      setOpen(id.slice("playlist:".length));
+      setQuery("");
+    } else setTab(id as Tab);
+  };
+
   return (
     <div className="library">
-      <div className="library-head">
-        <div className="library-title">
-          <span className="eyebrow">Biblioteca</span>
-          <h1>{title}</h1>
-          <span className="muted small">{subtitle}</span>
-          {!open && (
-            <span className="path mono faint small" title={data.root}>
-              {data.root}
-            </span>
-          )}
-        </div>
-        {total > 0 && (
-          <div className="form-actions">
-            {showing !== "playlists" && songs.length > 0 && (
-              <motion.button type="button" className="btn-primary compact" onClick={() => player.playList(songs, 0, listName)} whileTap={{ scale: 0.97 }}>
-                <Icon name="play" size={15} /> Tocar
-              </motion.button>
-            )}
-            {playlist?.source && (
-              <button
-                type="button"
-                className="btn-ghost"
-                disabled={!!update.busy}
-                onClick={() => update.run({ playlist: playlist.name })}
-                title="Confere a playlist na origem: baixa as novas e pergunta sobre as que saíram"
-              >
-                <Icon name="download" size={16} className={update.busy === "check" ? "pulse" : ""} />
-                {update.busy === "check" ? "Conferindo…" : "Atualizar"}
+      <PageHead
+        back={open ? { label: "Biblioteca", onClick: () => setOpen(null) } : undefined}
+        eyebrow={open && !isFav ? "Playlist" : "Biblioteca"}
+        title={title}
+        info={info}
+        actions={actions}
+        extraActions={
+          local && playlist && total > 0 ? (
+            <PlaylistMenu
+              name={playlist.name}
+              canDelete={trash}
+              showFolder={narrow}
+              onOpenFolder={() => openFolder(playlist.name)}
+              onDelete={(opener) => {
+                setDeleted("");
+                setDeleting({ name: playlist.name, opener });
+              }}
+            />
+          ) : null
+        }
+        row={
+          total > 0 && !open
+            ? { selected: tab, fixed: lastChip ? [todasChip, lastChip] : [todasChip], menu: filterMenu, label: "Filtrar", ariaLabel: "Filtrar a biblioteca", onPick: pick }
+            : undefined
+        }
+        search={
+          total > 0
+            ? { value: query, onChange: setQuery, placeholder: showing === "playlists" ? "Buscar playlist" : "Buscar por título, artista ou álbum" }
+            : undefined
+        }
+      />
+
+      <div className="notes">
+        {local && data.trash_notice && (
+          <section className="failed-note glass trash-notice" role="status">
+            <div className="failed-head">
+              <Icon name="alert" size={16} className="tone-warn" />
+              <span className="small">{trashNoticeText(data.trash_notice)}</span>
+            </div>
+            <div className="form-actions">
+              {data.trash_notice.kept > 0 && (
+                <button
+                  type="button"
+                  className="btn-ghost small-btn"
+                  onClick={() => api.openTrashSafety().catch((e) => setError(e instanceof Error ? e.message : String(e)))}
+                >
+                  <Icon name="folder" size={14} /> Abrir pasta de segurança
+                </button>
+              )}
+              <button type="button" className="btn-ghost small-btn" onClick={() => void dismissNotice()}>
+                Entendi
               </button>
-            )}
-            {local && !open && (
-              <button
-                type="button"
-                className="btn-ghost"
-                disabled={refresh.state.state === "reading" || refresh.busy === "start"}
-                onClick={() => void refresh.start()}
-                title="Confere todas as playlists na origem, uma por vez. Nada é baixado até você confirmar"
-              >
-                <Icon name="download" size={16} className={refresh.state.state === "reading" ? "pulse" : ""} />
-                {refresh.state.state === "reading" ? "Conferindo…" : "Atualizar tudo"}
-              </button>
-            )}
-            {local && !open && (
-              <button type="button" className="btn-ghost" onClick={() => openFolder()}>
-                <Icon name="folder" size={16} /> Abrir pasta
-              </button>
-            )}
-            {local && playlist && (
-              <PlaylistMenu
-                name={playlist.name}
-                canDelete={trash}
-                onOpenFolder={() => openFolder(playlist.name)}
-                onDelete={(opener) => {
-                  setDeleted("");
-                  setDeleting({ name: playlist.name, opener });
-                }}
-              />
-            )}
-          </div>
+            </div>
+          </section>
+        )}
+        {deleted && (
+          <p className="small tone-ok deleted-note" role="status">
+            <Icon name="check" size={14} /> {deleted}
+          </p>
+        )}
+        {playlist && playlist.failed.length > 0 && (
+          <section className="failed-note glass">
+            <div className="failed-head">
+              <Icon name="alert" size={16} className="tone-warn" />
+              <strong className="small">{plural(playlist.failed.length, "faixa não foi encontrada", "faixas não foram encontradas")}</strong>
+              {playlist.source && (
+                <button type="button" className="btn-ghost small-btn push" disabled={!!update.busy} onClick={() => update.run({ playlist: playlist.name })}>
+                  Tentar de novo
+                </button>
+              )}
+            </div>
+            <ul className="update-list small muted">
+              {playlist.failed.map((f) => (
+                <li key={`${f.artist}-${f.title}`}>{f.artist ? `${f.artist} - ${f.title}` : f.title}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {playlist && (
+          <ReviewNotice
+            count={rev.byPlaylist.get(playlist.name) ?? 0}
+            detail="Você pode escolher agora ou depois."
+            onOpen={(el) =>
+              rev.openReview(
+                rev.waiting.filter((i) => i.playlists.includes(playlist.name)).map((i) => i.id),
+                el,
+              )
+            }
+          />
+        )}
+        {update.error && (
+          <p className="tone-danger small" role="alert">
+            <Icon name="alert" size={14} /> {update.error}
+          </p>
+        )}
+        {local && !open && (
+          <RefreshCard
+            state={refresh}
+            local={local}
+            onOpenPlaylist={(name) => {
+              setOpen(name);
+              setQuery("");
+            }}
+            onPasteList={(name) => update.openList({ name, update: true })}
+            onDownloads={() => onDownloads?.()}
+          />
+        )}
+        {error && (
+          <p className="tone-danger small" role="alert">
+            <Icon name="alert" size={14} /> {error}
+          </p>
         )}
       </div>
-
-      {local && data.trash_notice && (
-        <section className="failed-note glass trash-notice" role="status">
-          <div className="failed-head">
-            <Icon name="alert" size={16} className="tone-warn" />
-            <span className="small">{trashNoticeText(data.trash_notice)}</span>
-          </div>
-          <div className="form-actions">
-            {data.trash_notice.kept > 0 && (
-              <button
-                type="button"
-                className="btn-ghost small-btn"
-                onClick={() => api.openTrashSafety().catch((e) => setError(e instanceof Error ? e.message : String(e)))}
-              >
-                <Icon name="folder" size={14} /> Abrir pasta de segurança
-              </button>
-            )}
-            <button type="button" className="btn-ghost small-btn" onClick={() => void dismissNotice()}>
-              Entendi
-            </button>
-          </div>
-        </section>
-      )}
-      {deleted && (
-        <p className="small tone-ok deleted-note" role="status">
-          <Icon name="check" size={14} /> {deleted}
-        </p>
-      )}
+      {update.dialog}
       {deleting && (
         <DeletePlaylistDialog
           name={deleting.name}
@@ -494,101 +604,24 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
           onDone={onDeleted}
         />
       )}
-      {playlist && playlist.failed.length > 0 && (
-        <section className="failed-note glass">
-          <div className="failed-head">
-            <Icon name="alert" size={16} className="tone-warn" />
-            <strong className="small">{plural(playlist.failed.length, "faixa não foi encontrada", "faixas não foram encontradas")}</strong>
-            {playlist.source && (
-              <button type="button" className="btn-ghost small-btn push" disabled={!!update.busy} onClick={() => update.run({ playlist: playlist.name })}>
-                Tentar de novo
-              </button>
-            )}
-          </div>
-          <ul className="update-list small muted">
-            {playlist.failed.map((f) => (
-              <li key={`${f.artist}-${f.title}`}>{f.artist ? `${f.artist} - ${f.title}` : f.title}</li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {playlist && (
-        <ReviewNotice
-          count={rev.byPlaylist.get(playlist.name) ?? 0}
-          detail="Você pode escolher agora ou depois."
-          onOpen={(el) =>
-            rev.openReview(
-              rev.waiting.filter((i) => i.playlists.includes(playlist.name)).map((i) => i.id),
-              el,
-            )
-          }
-        />
-      )}
-      {update.error && (
-        <p className="tone-danger small" role="alert">
-          <Icon name="alert" size={14} /> {update.error}
-        </p>
-      )}
-      {update.dialog}
-      {local && !open && (
-        <RefreshCard
-          state={refresh}
-          local={local}
-          onOpenPlaylist={(name) => {
-            setOpen(name);
-            setQuery("");
-          }}
-          onPasteList={(name) => update.openList({ name, update: true })}
-          onDownloads={() => onDownloads?.()}
-        />
-      )}
 
       {total === 0 ? (
-        <section className="panel glass pane empty">
+        <section className="panel list-card glass pane empty">
           <Icon name="music" size={22} className="faint" />
           <p className="muted">Nenhuma música ainda. Cole o link de uma playlist em Início para começar.</p>
         </section>
       ) : (
-        <>
-          <div className="library-bar">
-            {open ? (
-              <button type="button" className="btn-ghost" onClick={() => setOpen(null)}>
-                <Icon name="back" size={16} /> Biblioteca
-              </button>
-            ) : (
-              <div className="job-tabs" role="tablist" aria-label="Ver">
-                {TABS.map((t) => (
-                  <button key={t.id} type="button" role="tab" className="job-tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
-                    {t.label}
-                    {t.id === "todas" && ` · ${total}`}
-                    {t.id === "playlists" && ` · ${data.playlists.length}`}
-                    {t.id === "favoritas" && data.favorites.length > 0 && ` · ${data.favorites.length}`}
-                  </button>
-                ))}
-              </div>
-            )}
-            <label className="search-field">
-              <Icon name="search" size={16} className="faint" />
-              <span className="sr-only">Buscar</span>
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={showing === "playlists" ? "Buscar playlist" : "Buscar por título, artista ou álbum"}
-                spellCheck={false}
-              />
-            </label>
-          </div>
-
-          <AnimatePresence mode="wait" initial={false} presenceAffectsLayout={false}>
-            {showing === "playlists" ? (
-              <motion.ul key="playlists" className="playlist-grid" {...fade}>
+        <AnimatePresence mode="wait" initial={false} presenceAffectsLayout={false}>
+          {showing === "playlists" ? (
+            <motion.section key="playlists" className="panel list-card glass pane" {...fade}>
+              <ul className="playlist-grid track-scroll" aria-label="Playlists">
                 {playlists.map((p) => {
                   const first = p.songs.map((id) => lib.byId.get(id)).find((s) => s?.has_cover) ?? lib.byId.get(p.songs[0]);
                   return (
                     <li key={p.name}>
                       <motion.button
                         type="button"
-                        className="playlist-card glass"
+                        className="playlist-card"
                         onClick={() => {
                           setOpen(p.name);
                           setQuery("");
@@ -609,24 +642,19 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
                     </li>
                   );
                 })}
-                {playlists.length === 0 && <li className="muted small">Nenhuma playlist com esse nome.</li>}
-              </motion.ul>
-            ) : (
-              <motion.section key={`list-${open ?? tab}`} className="panel glass pane job library-list" {...fade}>
-                {songs.length ? (
-                  <SongList songs={songs} extra={tab === "mais" && !open ? counts : undefined} context={listName} />
-                ) : (
-                  <p className="muted small library-none">{emptyText}</p>
-                )}
-              </motion.section>
-            )}
-          </AnimatePresence>
-        </>
-      )}
-      {error && (
-        <p className="tone-danger small" role="alert">
-          <Icon name="alert" size={14} /> {error}
-        </p>
+                {playlists.length === 0 && <li className="muted small library-none">Nenhuma playlist com esse nome.</li>}
+              </ul>
+            </motion.section>
+          ) : (
+            <motion.section key={`list-${open ?? tab}`} className="panel list-card glass pane job library-list" {...fade}>
+              {songs.length ? (
+                <SongList songs={songs} extra={tab === "mais" && !open ? counts : undefined} context={listName} />
+              ) : (
+                <p className="muted small library-none">{emptyText}</p>
+              )}
+            </motion.section>
+          )}
+        </AnimatePresence>
       )}
     </div>
   );

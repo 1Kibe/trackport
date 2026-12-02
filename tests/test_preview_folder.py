@@ -6,13 +6,12 @@ import errno
 import os
 import stat
 import subprocess
-import sys
 import textwrap
 from pathlib import Path
 
 import pytest
 
-from trackport.preview import errors
+from trackport.preview import errors, fetch
 from trackport.preview import folder as fmod
 from trackport.preview.folder import PreviewFolder
 from trackport.web import filelock
@@ -368,9 +367,12 @@ def test_program_killed_in_the_middle_leaves_nothing_after_the_next_open(tmp_pat
         """
     )
     src = Path(fmod.__file__).resolve().parents[2]
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(src), os.environ.get("PYTHONPATH", "")])}
+    # o Python de verdade, sem o iniciador da venv do Windows no meio: matar o processo é matar quem segura
+    # a trava
+    python, extra = fetch._python()
+    env = {**os.environ, **extra, "PYTHONPATH": os.pathsep.join([str(src), os.environ.get("PYTHONPATH", "")])}
     proc = subprocess.Popen(
-        [sys.executable, "-c", script, str(base)],
+        [python, "-c", script, str(base)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         env=env,

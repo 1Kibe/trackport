@@ -57,6 +57,7 @@ import contextlib
 import errno
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -75,6 +76,8 @@ try:
     import fcntl
 except ImportError:  # Windows
     fcntl = None
+
+log = logging.getLogger("trackport.swap")
 
 BACKUP_DIR = ".trackport-audios-antigos"  # pasta única com uma subpasta por troca
 DONE_MARK = "concluida"  # arquivo gravado na subpasta quando a troca terminou
@@ -410,7 +413,27 @@ def _copies(root: Path, name: str, old: Path) -> tuple[list[tuple[str, Path]], l
     return targets, kept
 
 
-def _swap_files(root: Path, lib: Path, name: str, old: Path, ready: Path, before) -> Result:
+def _keep_times(path: Path, times: tuple[int, int], name: str) -> None:
+    """Põe em `path` o último acesso e a modificação (ns) guardados. A data é só um detalhe: se o disco não
+    aceita, ou o valor não cabe, só avisa. Nunca levanta, para não desfazer nem estragar a troca."""
+    try:
+        os.utime(path, ns=times)
+    except Exception as e:  # noqa: BLE001 — OSError, OverflowError, ValueError...
+        log.warning("Não consegui manter a data de %s: %s", name, e)
+
+
+def _swap_files(
+    root: Path,
+    lib: Path,
+    name: str,
+    old: Path,
+    ready: Path,
+    before,
+    times: tuple[int, int] | None = None,
+) -> Result:
+    """Põe `ready` no lugar de `old` e das cópias dele (ver o passo 4 do texto do módulo). Com `times`
+    (último acesso e modificação, em ns), cada arquivo novo recebe essa data ANTES de entrar no nome final:
+    a música não "muda de dia". Sem `times`, a data é a de agora, como em qualquer arquivo novo."""
     folders = [f for f in library.playlist_dirs(root) if os.path.lexists(f / name)]
     with contextlib.ExitStack() as locks:
         for folder in sorted(folders, key=lambda f: naming.name_key(f.name)):
@@ -433,6 +456,8 @@ def _swap_files(root: Path, lib: Path, name: str, old: Path, ready: Path, before
             for i, (_, path) in enumerate(order):
                 new_files.append(path.parent / f"{STAGE_PREFIX}{stamp}-{i}.part")
                 _stage(ready, new_files[-1])
+                if times is not None:  # link físico: o arquivo é um só; cópia: cada uma recebe a sua
+                    _keep_times(new_files[-1], times, name)
                 undo_files.append(path.parent / f"{UNDO_PREFIX}{stamp}-{i}.part")
                 _stage(backup / name, undo_files[-1])
             # tudo que a recuperação precisa já está em disco antes da primeira troca; se não deu, nada muda

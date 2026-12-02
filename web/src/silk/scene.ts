@@ -88,8 +88,9 @@ function opacityOf(el: HTMLElement): number {
 const collected: Element[] = [];
 
 /**
- * Áreas que rolam por dentro (Início, Configurações, o painel lateral dos downloads e, no celular
- * deitado, qualquer tela): o card mantém o retângulo e os cantos de verdade, e o shader esmaece o vidro
+ * A área da tela (.view) quando ela rola: no celular deitado isso só acontece como reserva, para um
+ * conteúdo que não cabe de jeito nenhum (os cards ficam parados e as listas rolam dentro deles, sem
+ * painel de vidro lá dentro). O card mantém o retângulo e os cantos de verdade, e o shader esmaece o vidro
  * perto da borda da área, com a mesma distância da máscara do DOM. Só vale para a área que de fato rola
  * agora; o retângulo dela é lido uma vez por quadro, não uma vez por card.
  */

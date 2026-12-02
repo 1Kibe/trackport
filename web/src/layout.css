@@ -578,6 +578,11 @@ body {
     padding-top: 12px;
   }
 }
+/* o conteúdo do card do download: só vira uma área que rola no celular deitado (max-height: 500px);
+   fora dela não tem caixa própria e o card fica como sempre foi */
+.job-body {
+  display: contents;
+}
 .job-header {
   flex: none;
   flex-wrap: nowrap;
@@ -811,26 +816,6 @@ body {
   }
 }
 
-/* celular deitado: cabeçalho + lista não cabem juntos. A área da tela rola por dentro: o cabeçalho
-   sobe e o card da lista ocupa a altura inteira da área, com as músicas à vista. */
-@media (max-height: 500px) {
-  .view {
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    container-type: size;
-  }
-  .library,
-  .downloads {
-    flex: none;
-    min-height: auto;
-  }
-  .library > .list-card,
-  .downloads-grid {
-    flex: none;
-    height: 100cqh;
-  }
-}
-
 /* telas baixas: o cabeçalho encolhe para a lista ter espaço */
 @media (max-height: 700px) {
   .page-head {
@@ -869,6 +854,196 @@ body {
   }
   .head-actions {
     gap: 6px;
+  }
+}
+
+/* ───────────── celular deitado (e janela baixa): nenhum card anda com a rolagem ─────────────
+   Biblioteca e Downloads ficam na altura da área, como no computador: o cabeçalho cabe em até duas
+   linhas, o card de baixo fica parado e só a lista rola por dentro dele, com as bordas esmaecendo
+   (useScrollFade). A .view continua podendo rolar só como reserva, para um conteúdo que não caiba
+   de jeito nenhum; o container-type dá a altura das Configurações (100cqh). */
+@media (max-height: 500px) {
+  :root {
+    --gap: 10px;
+    --tab-h: 52px;
+  }
+  .view {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    container-type: size;
+  }
+
+  /* cabeçalho: título e ações numa linha; atalhos e busca (ou o campo do link) na mesma linha */
+  :is(.library, .downloads) > .page-head {
+    display: grid;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 6px 6px 6px 14px;
+  }
+  .library > .page-head:has(> .search-field) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-areas:
+      "main main"
+      "chips search";
+  }
+  .library > .page-head:has(> .head-back):has(> .search-field) {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "back main"
+      "search search";
+  }
+  .library > .page-head > .head-back {
+    grid-area: back;
+    margin: 0 0 0 -6px;
+  }
+  .library > .page-head > .head-main {
+    grid-area: main;
+  }
+  .library > .page-head > .chips {
+    grid-area: chips;
+  }
+  .library > .page-head > .search-field {
+    grid-area: search;
+  }
+  /* Downloads: o título, o campo do link e a pasta numa linha; os downloads da sessão embaixo */
+  .downloads > .page-head {
+    grid-template-columns: fit-content(38%) minmax(0, 1fr) auto;
+    grid-template-areas: "text form actions";
+  }
+  .downloads > .page-head:has(> .chips) {
+    grid-template-areas:
+      "text form actions"
+      "chips chips chips";
+  }
+  .downloads > .page-head:not(:has(.head-actions)) {
+    grid-template-columns: fit-content(38%) minmax(0, 1fr);
+    grid-template-areas: "text form";
+  }
+  .downloads > .page-head:not(:has(.head-actions)):has(> .chips) {
+    grid-template-areas:
+      "text form"
+      "chips chips";
+  }
+  .downloads > .page-head > .head-main {
+    display: contents;
+  }
+  .downloads > .page-head .head-text {
+    grid-area: text;
+  }
+  .downloads > .page-head .head-actions {
+    grid-area: actions;
+  }
+  .downloads > .page-head > .link-form {
+    grid-area: form;
+  }
+  .downloads > .page-head > .chips {
+    grid-area: chips;
+  }
+
+  /* avisos entre o cabeçalho e a lista: um pedaço menor da altura (eles rolam por dentro), para a
+     lista continuar com espaço */
+  :is(.library, .downloads) > .notes {
+    max-height: 26cqh;
+  }
+
+  /* Biblioteca: o card fica parado e só a lista (ou a grade de playlists) rola */
+  .library > .list-card.job {
+    overflow: hidden;
+  }
+  .library .list-card .song-list {
+    flex: 1;
+    min-height: 0;
+  }
+  .library .list-card.job .track-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .library .list-card .track-head {
+    display: none;
+  }
+
+  /* Downloads: o card fica parado; dentro dele, resumo e músicas rolam juntos numa área só
+     (.job-body), sem uma segunda barra de rolagem dentro dela */
+  .downloads .list-card.job,
+  .downloads .list-card.job[data-solo] {
+    overflow: hidden;
+  }
+  .downloads .job-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .downloads .job-body .job-details-body {
+    max-height: none;
+    overflow: visible;
+  }
+  .downloads .job-art,
+  .downloads .job-meta .eyebrow {
+    display: none;
+  }
+  .downloads .job-header {
+    gap: 10px;
+    padding: 10px 14px 8px 16px;
+  }
+  .downloads .job-name {
+    font-size: 16px;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+
+  /* painel de progresso (janela larga e baixa): o anel e os espaços encolhem para o card caber */
+  .progress-body {
+    padding: 14px 16px;
+    gap: 10px;
+  }
+  .progress-body .ring {
+    width: 84px;
+    height: 84px;
+  }
+  .progress-body .ring-value {
+    font-size: 20px;
+  }
+  .progress-body .ring-label .small {
+    display: none;
+  }
+  .progress-body .stats {
+    gap: 6px 12px;
+  }
+  .progress-body .stats dd {
+    margin-top: 2px;
+    font-size: 14px;
+  }
+  .progress-format {
+    gap: 4px;
+    padding-top: 8px;
+  }
+}
+/* celular deitado: as bordas da tela, a barra de abas e o player ficam mais baixos (a altura é da lista).
+   As abas põem o ícone ao lado do nome; o player fica numa linha só (capa, nome, tempo e controles). */
+@media (max-width: 860px) and (max-height: 500px) {
+  .shell {
+    padding-top: calc(10px + var(--safe-t));
+    padding-bottom: calc(10px + var(--safe-b) + var(--tab-h) + var(--gap));
+  }
+  .tabbar {
+    bottom: calc(10px + var(--safe-b));
+    padding: 4px;
+  }
+  .tab {
+    height: 44px;
+    flex-direction: row;
+    gap: 8px;
+    border-radius: 22px;
+    font-size: 12px;
+  }
+  .player-bar .dock-inner {
+    grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1.2fr) auto;
+    grid-template-areas: "cover info prog ctl";
+    gap: 0 10px;
+    padding: 6px 8px;
   }
 }
 

@@ -1,5 +1,8 @@
 import { useEffect, type RefObject } from "react";
 
+/** Celular deitado (e janela baixa): a mesma faixa de `@media (max-height: 500px)` em layout.css. */
+export const SHORT_SCREEN = "(max-height: 500px)";
+
 /**
  * Em que lados da área que rola ainda há conteúdo escondido. `pos` é o quanto já rolou, `client` o
  * tamanho visível e `total` o tamanho do conteúdo. Folga de 1 px por causa de arredondamento da rolagem;
@@ -13,11 +16,12 @@ export function fadeEdges(pos: number, client: number, total: number): { start: 
 /**
  * Marca `data-fade-start` e `data-fade-end` na área que rola, para o CSS esmaecer só o lado que ainda
  * tem conteúdo (ver `[data-fade-*]` em scroll.css). Mexe direto no elemento: rolar não renderiza nada.
+ * Com `on` falso nada é marcado (uma área que só rola em algumas telas, como o celular deitado).
  */
-export function useScrollFade(ref: RefObject<HTMLElement | null>, axis: "x" | "y" = "y", key?: unknown) {
+export function useScrollFade(ref: RefObject<HTMLElement | null>, axis: "x" | "y" = "y", key?: unknown, on = true) {
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || !on) return;
     const update = () => {
       const { start, end } =
         axis === "y"
@@ -53,5 +57,5 @@ export function useScrollFade(ref: RefObject<HTMLElement | null>, axis: "x" | "y
       el.removeAttribute("data-fade-end");
     };
     // `key` muda quando o elemento é trocado (o conteúdo de outra aba, por exemplo): liga de novo nele
-  }, [ref, axis, key]);
+  }, [ref, axis, key, on]);
 }

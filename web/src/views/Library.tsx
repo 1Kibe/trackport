@@ -10,6 +10,7 @@ import { usePlaylistUpdate } from "../components/PlaylistUpdate";
 import { PreviousSource } from "../components/PreviousSource";
 import { RefreshCard } from "../components/RefreshCard";
 import { ReviewNotice } from "../components/ReviewNotice";
+import { SHORT_SCREEN, useScrollFade } from "../components/scrollFade";
 import { useSongMenu } from "../components/SongMenu";
 import { COVERS } from "../components/TrackList";
 import { doneText, trashNoticeText } from "../deletePlaylist";
@@ -19,7 +20,7 @@ import { usePlayer } from "../player";
 import { useRefresh } from "../refresh/useRefresh";
 import { useReview } from "../review/context";
 import { useMedia } from "../useMedia";
-import type { DeleteResult, Job, LibrarySong } from "../types";
+import type { DeleteResult, Job, LibraryPlaylist, LibrarySong } from "../types";
 
 type Tab = "todas" | "playlists" | "favoritas" | "recentes" | "mais";
 
@@ -135,6 +136,9 @@ function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s:
   const player = usePlayer();
   const lib = useLibrary();
   const menu = useSongMenu();
+  // celular deitado: o card fica parado e só esta área rola, com as bordas esmaecendo
+  const scroll = useRef<HTMLDivElement>(null);
+  useScrollFade(scroll, "y", undefined, useMedia(SHORT_SCREEN));
   const playAt = useCallback((i: number) => player.playList(songs, i, context), [player.playList, songs, context]);
   useEffect(() => setShown(PAGE), [songs]);
   // sem álbum nas tags (playlists do Spotify sem login não trazem), a coluna some
@@ -150,7 +154,7 @@ function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s:
         <span className="track-status">{extra ? "Vezes" : "Tamanho"}</span>
         <span />
       </div>
-      <div className="track-scroll">
+      <div className="track-scroll" ref={scroll}>
       <ol className="track-list" aria-label="Músicas">
         {songs.slice(0, shown).map((s, i) => (
           <SongRow
@@ -180,6 +184,44 @@ function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s:
 
 function matches(song: LibrarySong, q: string) {
   return `${song.title} ${song.artist} ${song.album}`.toLocaleLowerCase("pt-BR").includes(q);
+}
+
+/** A grade de playlists. Componente próprio: o esmaecimento das bordas (celular deitado) liga quando a
+ * grade aparece, depois da troca animada de aba. */
+function PlaylistGrid({ playlists, onOpen }: { playlists: LibraryPlaylist[]; onOpen: (name: string) => void }) {
+  const lib = useLibrary();
+  const rev = useReview();
+  const grid = useRef<HTMLUListElement>(null);
+  useScrollFade(grid, "y", undefined, useMedia(SHORT_SCREEN));
+  return (
+    <ul ref={grid} className="playlist-grid track-scroll" aria-label="Playlists">
+      {playlists.map((p) => {
+        const first = p.songs.map((id) => lib.byId.get(id)).find((s) => s?.has_cover) ?? lib.byId.get(p.songs[0]);
+        return (
+          <li key={p.name}>
+            <motion.button
+              type="button"
+              className="playlist-card"
+              onClick={() => onOpen(p.name)}
+              whileTap={{ scale: 0.98 }}
+            >
+              <SongCover song={first} />
+              <span className="playlist-text">
+                <span className="playlist-name">{p.name}</span>
+                <span className="small muted">
+                  {plural(p.songs.length, "música", "músicas")}
+                  {p.failed.length > 0 && <span className="tone-warn"> · {plural(p.failed.length, "não encontrada", "não encontradas")}</span>}
+                  {(rev.byPlaylist.get(p.name) ?? 0) > 0 && <span className="tone-warn"> · {plural(rev.byPlaylist.get(p.name) ?? 0, "para conferir", "para conferir")}</span>}
+                </span>
+              </span>
+              <Icon name="arrowRight" size={16} className="faint" />
+            </motion.button>
+          </li>
+        );
+      })}
+      {playlists.length === 0 && <li className="muted small library-none">Nenhuma playlist com esse nome.</li>}
+    </ul>
+  );
 }
 
 /** Menu ⋯ da playlist aberta: abrir a pasta e excluir (em vermelho). */
@@ -616,36 +658,13 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
         <AnimatePresence mode="wait" initial={false} presenceAffectsLayout={false}>
           {showing === "playlists" ? (
             <motion.section key="playlists" className="panel list-card glass pane" {...fade}>
-              <ul className="playlist-grid track-scroll" aria-label="Playlists">
-                {playlists.map((p) => {
-                  const first = p.songs.map((id) => lib.byId.get(id)).find((s) => s?.has_cover) ?? lib.byId.get(p.songs[0]);
-                  return (
-                    <li key={p.name}>
-                      <motion.button
-                        type="button"
-                        className="playlist-card"
-                        onClick={() => {
-                          setOpen(p.name);
-                          setQuery("");
-                        }}
-                        whileTap={{ scale: 0.98 }}
-                      >
-                        <SongCover song={first} />
-                        <span className="playlist-text">
-                          <span className="playlist-name">{p.name}</span>
-                          <span className="small muted">
-                            {plural(p.songs.length, "música", "músicas")}
-                            {p.failed.length > 0 && <span className="tone-warn"> · {plural(p.failed.length, "não encontrada", "não encontradas")}</span>}
-                            {(rev.byPlaylist.get(p.name) ?? 0) > 0 && <span className="tone-warn"> · {plural(rev.byPlaylist.get(p.name) ?? 0, "para conferir", "para conferir")}</span>}
-                          </span>
-                        </span>
-                        <Icon name="arrowRight" size={16} className="faint" />
-                      </motion.button>
-                    </li>
-                  );
-                })}
-                {playlists.length === 0 && <li className="muted small library-none">Nenhuma playlist com esse nome.</li>}
-              </ul>
+              <PlaylistGrid
+                playlists={playlists}
+                onOpen={(name) => {
+                  setOpen(name);
+                  setQuery("");
+                }}
+              />
             </motion.section>
           ) : (
             <motion.section key={`list-${open ?? tab}`} className="panel list-card glass pane job library-list" {...fade}>

@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "../api";
 import { Icon } from "../components/Icon";
 import { LinkForm } from "../components/LinkForm";
@@ -14,6 +14,7 @@ import { clock, percent, plural, speed, totalDuration } from "../format";
 import { useReview } from "../review/context";
 import { jobReviewIds, noticeDetail, orphanPending } from "../review/logic";
 import { ACTIVE_JOB, type Health, type Job, type Settings } from "../types";
+import { SHORT_SCREEN, useScrollFade } from "../components/scrollFade";
 import { useSoloScroll } from "../components/soloScroll";
 import { useMedia } from "../useMedia";
 
@@ -66,6 +67,9 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
   const rev = useReview();
   const [opening, setOpening] = useState(false);
   const wide = useMedia("(min-width: 1241px)");
+  // celular deitado: resumo e músicas rolam juntos dentro do card parado, com as bordas esmaecendo
+  const body = useRef<HTMLDivElement>(null);
+  useScrollFade(body, "y", job?.id, useMedia(SHORT_SCREEN));
   // pendências que nenhum download da lista conhece (ficaram de antes de reiniciar): sempre alcançáveis
   const orphans = orphanPending(rev.waiting, jobs);
 
@@ -156,63 +160,66 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
 
       <div className="downloads-grid">
         <section ref={soloRef} className="panel list-card glass pane job" aria-labelledby="job-title">
-          <header className="job-header">
-            <div className="job-art" aria-hidden="true">
-              {[0, 1, 2, 3].map((i) =>
-                tracks[i]?.cover_url ? (
-                  <img key={i} src={tracks[i].cover_url} alt="" referrerPolicy="no-referrer" />
-                ) : (
-                  <span key={i} className={`art-${i}`} />
-                ),
+          {/* só tem caixa no celular deitado: o card fica parado e isto rola (ver .job-body em layout.css) */}
+          <div ref={body} className="job-body">
+            <header className="job-header">
+              <div className="job-art" aria-hidden="true">
+                {[0, 1, 2, 3].map((i) =>
+                  tracks[i]?.cover_url ? (
+                    <img key={i} src={tracks[i].cover_url} alt="" referrerPolicy="no-referrer" />
+                  ) : (
+                    <span key={i} className={`art-${i}`} />
+                  ),
+                )}
+              </div>
+              <div className="job-meta">
+                <span className="eyebrow">Playlist</span>
+                <h2 id="job-title" className="job-name">
+                  {job.name || (finished ? "Playlist não lida" : "Lendo a lista de faixas…")}
+                </h2>
+                {tracks.length > 0 && (
+                  <span className="small muted ellipsis">
+                    {plural(tracks.length, "faixa", "faixas")} · {totalDuration(minutes)}
+                  </span>
+                )}
+              </div>
+              <span className={`state-chip ${job.status}`}>
+                <span className={`dot ${job.status === "running" || job.reading ? "pulse" : ""}`} />
+                {job.reading && job.status === "resolving" ? "Lendo" : STATE_LABEL[job.status]}
+              </span>
+              {finished && (
+                <motion.button
+                  type="button"
+                  className="act-btn"
+                  aria-label="Remover da lista (os arquivos ficam no disco)"
+                  title="Remover da lista (os arquivos ficam no disco)"
+                  whileTap={{ scale: 0.94 }}
+                  onClick={() => api.remove(job.id)}
+                >
+                  <Icon name="trash" size={18} />
+                </motion.button>
               )}
+            </header>
+
+            <div className="job-sum small muted">
+              <span className="bar" aria-hidden="true">
+                <span className="bar-fill" style={{ transform: `scaleX(${fraction})` }} />
+              </span>
+              <span className="ellipsis">{parts.join(" · ")}</span>
             </div>
-            <div className="job-meta">
-              <span className="eyebrow">Playlist</span>
-              <h2 id="job-title" className="job-name">
-                {job.name || (finished ? "Playlist não lida" : "Lendo a lista de faixas…")}
-              </h2>
-              {tracks.length > 0 && (
-                <span className="small muted ellipsis">
-                  {plural(tracks.length, "faixa", "faixas")} · {totalDuration(minutes)}
-                </span>
+
+            <div className="job-notes">
+              {job.status === "failed" && job.error && (
+                <p className="job-error" role="alert">
+                  <Icon name="alert" size={16} /> {job.error}
+                </p>
               )}
+              <ListJobNotes job={job} local={health?.local ?? false} onCreated={onCreated} />
+              <ReviewNotice count={mine.length} detail={noticeDetail(job.summary)} onOpen={(el) => rev.openReview(mine.map((i) => i.id), el)} />
             </div>
-            <span className={`state-chip ${job.status}`}>
-              <span className={`dot ${job.status === "running" || job.reading ? "pulse" : ""}`} />
-              {job.reading && job.status === "resolving" ? "Lendo" : STATE_LABEL[job.status]}
-            </span>
-            {finished && (
-              <motion.button
-                type="button"
-                className="act-btn"
-                aria-label="Remover da lista (os arquivos ficam no disco)"
-                title="Remover da lista (os arquivos ficam no disco)"
-                whileTap={{ scale: 0.94 }}
-                onClick={() => api.remove(job.id)}
-              >
-                <Icon name="trash" size={18} />
-              </motion.button>
-            )}
-          </header>
-
-          <div className="job-sum small muted">
-            <span className="bar" aria-hidden="true">
-              <span className="bar-fill" style={{ transform: `scaleX(${fraction})` }} />
-            </span>
-            <span className="ellipsis">{parts.join(" · ")}</span>
+            {!wide && <JobDetails job={job} settings={settings} />}
+            {tracks.length > 0 && <TrackList tracks={tracks} />}
           </div>
-
-          <div className="job-notes">
-            {job.status === "failed" && job.error && (
-              <p className="job-error" role="alert">
-                <Icon name="alert" size={16} /> {job.error}
-              </p>
-            )}
-            <ListJobNotes job={job} local={health?.local ?? false} onCreated={onCreated} />
-            <ReviewNotice count={mine.length} detail={noticeDetail(job.summary)} onOpen={(el) => rev.openReview(mine.map((i) => i.id), el)} />
-          </div>
-          {!wide && <JobDetails job={job} settings={settings} />}
-          {tracks.length > 0 && <TrackList tracks={tracks} />}
         </section>
 
         {wide && <ProgressPanel job={job} settings={settings} />}

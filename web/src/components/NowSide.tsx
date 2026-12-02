@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { useLibrary } from "../library";
-import { collapseMotion } from "../motion/collapse";
+import { collapseMotion } from "../motion/collapseMotion";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { Icon } from "./Icon";

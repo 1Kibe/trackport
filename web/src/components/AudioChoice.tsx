@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
-import { collapseMotion } from "../motion/collapse";
+import { collapseMotion } from "../motion/collapseMotion";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import { clock } from "../format";
 import { usePlayer } from "../player";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collapseMotion, resizeTiming } from "./collapse";
+import { collapseMotion, resizeTiming } from "./collapseMotion";
 
 describe("altura da janela na troca de tela", () => {
   it("crescer leva mais que encolher", () => {

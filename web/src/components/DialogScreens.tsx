@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
-import { resizeTiming } from "../motion/collapse";
+import { resizeTiming } from "../motion/collapseMotion";
 import { CSS_EASE_OUT, EASE_IN, EASE_OUT, reducedMotion } from "../motion/tokens";
 
 /** A janela (DialogShell) em volta das telas. */

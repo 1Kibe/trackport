@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { type FormEvent, useId, useState } from "react";
 import { ApiError } from "../api";
-import { collapseMotion } from "../motion/collapse";
+import { collapseMotion } from "../motion/collapseMotion";
 import { listenMode } from "../preview/controller";
 import { usePreview } from "../preview/context";
 import { clock } from "../format";

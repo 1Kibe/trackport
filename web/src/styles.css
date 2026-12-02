@@ -2360,6 +2360,14 @@ h2 {
   background: transparent;
   touch-action: pan-y;
   user-select: none;
+  /* a janela da fila longa (QueuePanel) conta com 56px por linha e 4px de vão */
+  box-sizing: border-box;
+  height: 56px;
+  flex: none;
+}
+.queue-gap {
+  flex: none;
+  list-style: none;
 }
 .queue-item.is-current {
   background: var(--glass-2);

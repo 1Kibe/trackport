@@ -89,8 +89,9 @@ def parse_embed(html: str, kind: str = "playlist", strict: bool = False) -> Coll
     return Collection(name, tracks, truncated=truncated, page_limit=EMBED_LIMIT if truncated else 0)
 
 
-def from_embed(kind: str, sid: str, strict: bool = False) -> Collection:
-    return parse_embed(net.get(f"https://open.spotify.com/embed/{kind}/{sid}").text, kind, strict)
+def from_embed(kind: str, sid: str, strict: bool = False, **limits) -> Collection:
+    """limits: os limites do pedido (`hosts`, `max_bytes`, `deadline` de `net.get`); sem eles, como sempre."""
+    return parse_embed(net.get(f"https://open.spotify.com/embed/{kind}/{sid}", **limits).text, kind, strict)
 
 
 def cover(track_id: str) -> str:

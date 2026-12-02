@@ -17,7 +17,9 @@ sobrecarregar o Spotify nem ser barrado:
 Pausar e cancelar valem em até ~0,2 s, inclusive durante a pausa de uma recusa e na espera da vez.
 Uma lista pausada **devolve a vez**: senão uma lista esquecida em pausa travaria as outras para
 sempre. Ao continuar, ela volta para o fim da fila. Um pedido que já saiu não dá para abortar: ele
-termina (no máximo o tempo limite da rede) antes de a leitura devolver o controle."""
+termina antes de a leitura devolver o controle, em no máximo 30 s (`READ_DEADLINE`), mesmo com uma
+resposta que chega aos poucos. Redirecionamento só vale dentro de `open.spotify.com`, e uma página de
+mais de 2 MB é recusada: os dois contam como bloqueio."""
 
 from __future__ import annotations
 
@@ -45,6 +47,10 @@ GIVE_UP_AFTER = 3  # músicas seguidas que esgotaram as tentativas
 BLOCK_LIMIT = 10  # respostas seguidas de bloqueio, sem pedido de espera
 MISSING_STATUS = (404, 410)  # dizem que a música não existe; os outros 4xx não dizem nada sobre ela
 POLL = 0.2  # segundos entre uma olhada e outra em pausar/cancelar enquanto espera
+# cada pedido: redirecionamento só dentro do Spotify, página de até 2 MB e no máximo 30 s no total
+READ_HOSTS = frozenset({"open.spotify.com"})
+READ_MAX_BYTES = 2 * 1024 * 1024
+READ_DEADLINE = 30.0
 
 Fetch = Callable[[str], "Track | None"]
 Progress = Callable[[int, int, bool], None]  # (lidas, total, esperando a vez)
@@ -163,7 +169,10 @@ def read_track(sid: str) -> Track | None:
     id inválido nem sai: ValueError."""
     if not spotify_list.is_valid_id(sid):
         raise ValueError("id de música inválido")
-    track = (spotify.from_embed("track", sid, strict=True).tracks or [None])[0]
+    page = spotify.from_embed(
+        "track", sid, strict=True, hosts=READ_HOSTS, max_bytes=READ_MAX_BYTES, deadline=READ_DEADLINE
+    )
+    track = (page.tracks or [None])[0]
     if track is None or not track.title:
         return None
     # sempre o id pedido: o da página pode ser o de outra versão da mesma música

@@ -417,8 +417,8 @@ def test_same_choice_in_progress_does_not_download_twice_and_another_is_a_confli
     assert env.queue.choose(pid, "aaaaaaaaaaa") == "already"
     with pytest.raises(review.Conflict):
         env.queue.choose(pid, "bbbbbbbbbbb")
-    [item] = env.queue.items()
-    assert item["state"] == "downloading" and item["progress"] == pytest.approx(0.5)
+    # o progresso chega depois de o download começar: espera a condição, não só a chamada
+    assert wait(lambda: [(i["state"], i["progress"]) for i in env.queue.items()] == [("downloading", 0.5)])
     env.gate.set()
     assert env.queue.wait_idle(5)
     assert env.calls == [("aaaaaaaaaaa", "Faixa")]

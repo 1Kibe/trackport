@@ -163,7 +163,7 @@ export function BackgroundColors({ theme }: { theme: Theme }) {
   const select = (id: ChoiceId) => background.select(theme, id);
 
   return (
-    <section className="panel glass pane bg-colors" aria-labelledby={`${group}-title`}>
+    <section className="settings-section bg-colors" aria-labelledby={`${group}-title`}>
       <div>
         <h2 id={`${group}-title`}>Cores do fundo</h2>
         <p className="faint small">

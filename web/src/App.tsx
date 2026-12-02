@@ -6,7 +6,8 @@ import { DockContext } from "./components/Dock";
 import { PlayerBar } from "./components/PlayerBar";
 import { Icon } from "./components/Icon";
 import { useScrollFade } from "./components/scrollFade";
-import { MobileTabs, Sidebar, type View } from "./components/Sidebar";
+import { MobileTabs, SideReveal, Sidebar, type View } from "./components/Sidebar";
+import { useSideMode } from "./components/useSideMode";
 import { LibraryProvider } from "./library";
 import { PreviewProvider, emitPreview } from "./preview/context";
 import { emitRefresh } from "./refresh/useRefresh";
@@ -41,6 +42,7 @@ export function App() {
   useEffect(() => syncWindowTheme(theme), [theme]);
   const review = useReviewData();
   const { jobs, connection } = useJobs({ onReview: review.setList, onReviewProgress: review.progress, onPreview: emitPreview, onRefresh: emitRefresh, onOpen: () => { void review.reload(); emitRefresh(null); } });
+  const side = useSideMode();
   const [view, setView] = useState<View>(viewFromHash);
   const [selected, setSelected] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
@@ -84,8 +86,12 @@ export function App() {
       <PreviewProvider local={health?.local ?? false}>
       <ReviewProvider data={review} local={health?.local ?? false}>
       <SilkBackground theme={theme} />
-      <div className="shell">
+      <div className="shell" data-menu={side.mode} data-last={side.last}>
         <Sidebar
+          mode={side.mode}
+          onToggleCompact={side.onToggleCompact}
+          onHide={side.onHide}
+          toggleRef={side.toggleRef}
           view={view}
           onNavigate={navigate}
           activeCount={activeCount}
@@ -93,6 +99,7 @@ export function App() {
           theme={theme}
           onToggleTheme={toggle}
         />
+        <SideReveal onShow={side.onShow} revealRef={side.revealRef} />
         <main className="main" id="conteudo">
           <div className="topbar">
             <AnimatePresence>
@@ -118,7 +125,7 @@ export function App() {
           <AnimatePresence mode="wait" initial={false} presenceAffectsLayout={false}>
             <ViewFrame
               key={view}
-              className={view === "config" ? "view view-scroll" : "view"}
+              className="view"
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}

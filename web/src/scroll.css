@@ -4,7 +4,6 @@
    (aparece ao rolar, some depois e não ocupa largura). */
 :root {
   --scroll-fade: 28px; /* igual a FADE em silk/scene.ts e nos shaders */
-  --scroll-pad: 14px;
   --sb-rest: rgba(255, 255, 255, 0.07);
   --sb-area: rgba(255, 255, 255, 0.15);
   --sb-hot: rgba(255, 255, 255, 0.28);
@@ -23,7 +22,7 @@
 
 /* tudo que rola por dentro: o gesto de rolar não passa para a página e a inércia é a do sistema */
 :is(
-    .view-scroll,
+    .settings-body,
     .progress-body,
     .hero-body,
     .recent-grid,
@@ -48,26 +47,30 @@
   -webkit-overflow-scrolling: touch;
 }
 
-/* áreas que contêm cards inteiros: folga para a borda e esmaecimento só no lado com mais conteúdo */
-.view-scroll {
-  padding-block: var(--scroll-pad);
+/* Esmaece só o lado que ainda tem conteúdo. Uma máscara só para os dois lados e os dois eixos: quem rola
+   para o lado (a linha das abas) troca --fade-dir para "to right". Cada área zera as variáveis, para uma
+   área dentro de outra não herdar o esmaecimento de fora. */
+[data-fade-start],
+[data-fade-end] {
+  --fade-c0: #000;
+  --fade-s: 0px;
+  --fade-c1: #000;
+  --fade-e: 0px;
+  -webkit-mask-image: linear-gradient(var(--fade-dir, to bottom), var(--fade-c0), #000 var(--fade-s), #000 calc(100% - var(--fade-e)), var(--fade-c1));
+  mask-image: linear-gradient(var(--fade-dir, to bottom), var(--fade-c0), #000 var(--fade-s), #000 calc(100% - var(--fade-e)), var(--fade-c1));
 }
-[data-fade-start]:not([data-fade-end]) {
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--scroll-fade));
-  mask-image: linear-gradient(to bottom, transparent, #000 var(--scroll-fade));
+[data-fade-start] {
+  --fade-c0: transparent;
+  --fade-s: var(--scroll-fade);
 }
-[data-fade-end]:not([data-fade-start]) {
-  -webkit-mask-image: linear-gradient(to top, transparent, #000 var(--scroll-fade));
-  mask-image: linear-gradient(to top, transparent, #000 var(--scroll-fade));
-}
-[data-fade-start][data-fade-end] {
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--scroll-fade), #000 calc(100% - var(--scroll-fade)), transparent);
-  mask-image: linear-gradient(to bottom, transparent, #000 var(--scroll-fade), #000 calc(100% - var(--scroll-fade)), transparent);
+[data-fade-end] {
+  --fade-c1: transparent;
+  --fade-e: var(--scroll-fade);
 }
 
 @media (hover: hover) and (pointer: fine) {
   :is(
-      .view-scroll,
+      .settings-body,
       .progress-body,
       .hero-body,
       .recent-grid,
@@ -93,7 +96,7 @@
     background: transparent;
   }
   :is(
-      .view-scroll,
+      .settings-body,
       .progress-body,
       .hero-body,
       .recent-grid,
@@ -118,7 +121,7 @@
     margin-block: var(--card-r); /* a cápsula nunca entra num canto arredondado */
   }
   :is(
-      .view-scroll,
+      .settings-body,
       .progress-body,
       .hero-body,
       .recent-grid,
@@ -143,7 +146,7 @@
   }
   /* a cápsula imita o item ativo do menu: vidro claro com um fio de luz no contorno */
   :is(
-      .view-scroll,
+      .settings-body,
       .progress-body,
       .hero-body,
       .recent-grid,
@@ -172,7 +175,7 @@
     box-shadow: inset 0 0 0 1px var(--sb-ring);
   }
   :is(
-      .view-scroll,
+      .settings-body,
       .progress-body,
       .hero-body,
       .recent-grid,
@@ -196,7 +199,7 @@
     background-color: var(--sb-area);
   }
   :is(
-      .view-scroll,
+      .settings-body,
       .progress-body,
       .hero-body,
       .recent-grid,
@@ -221,7 +224,7 @@
     box-shadow: inset 0 0 0 1px var(--sb-ring-hot);
   }
   :is(
-      .view-scroll,
+      .settings-body,
       .progress-body,
       .hero-body,
       .recent-grid,
@@ -250,7 +253,7 @@
      desligam todo o ::-webkit-scrollbar no Chromium, por isso ficam atrás do @supports. */
   @supports not selector(::-webkit-scrollbar) {
     :is(
-        .view-scroll,
+        .settings-body,
         .progress-body,
         .hero-body,
         .recent-grid,

@@ -14,6 +14,7 @@ import { clock, percent, plural, speed, totalDuration } from "../format";
 import { useReview } from "../review/context";
 import { jobReviewIds, noticeDetail, orphanPending } from "../review/logic";
 import { ACTIVE_JOB, type Health, type Job, type Settings } from "../types";
+import { useSoloScroll } from "../components/soloScroll";
 import { useMedia } from "../useMedia";
 
 const STATE_LABEL: Record<Job["status"], string> = {
@@ -61,6 +62,7 @@ interface Props {
 }
 
 export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: Props) {
+  const soloRef = useSoloScroll();
   const rev = useReview();
   const [opening, setOpening] = useState(false);
   const wide = useMedia("(min-width: 1241px)");
@@ -153,7 +155,7 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
       {notes}
 
       <div className="downloads-grid">
-        <section className="panel list-card glass pane job" aria-labelledby="job-title">
+        <section ref={soloRef} className="panel list-card glass pane job" aria-labelledby="job-title">
           <header className="job-header">
             <div className="job-art" aria-hidden="true">
               {[0, 1, 2, 3].map((i) =>

@@ -668,20 +668,40 @@ body {
   }
 }
 
-/* Downloads: a lista de músicas nunca fica com menos de 3 linhas (60 px cada). Se o card não tem
-   altura para o resumo e as 3 linhas, o resumo rola junto com a lista, dentro do card. */
-.downloads .list-card.job {
-  overflow-y: auto;
-}
+/* Downloads: a lista de músicas nunca fica com menos de 3 linhas (60 px cada) e nunca há duas barras de
+   rolagem aninhadas. Com altura para o resumo e as 3 linhas, o resumo fica fixo e só a lista rola. Sem ela
+   (data-solo, posto por useSoloScroll; ou tela de até 700 px de altura) o card vira UMA área que rola:
+   resumo e lista sobem juntos e a lista perde a rolagem própria. */
 .downloads .list-card.job .track-block {
   min-height: 216px;
 }
 .downloads .list-card.job .track-scroll {
   min-height: 180px;
 }
+.list-card.job[data-solo] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.list-card.job[data-solo] .job-notes {
+  max-height: none;
+  overflow: visible;
+}
+.list-card.job[data-solo] .track-block {
+  flex: none;
+  min-height: auto;
+}
+.list-card.job[data-solo] .track-scroll {
+  flex: none;
+  min-height: auto;
+  overflow: visible;
+}
+/* o cabeçalho das colunas some: com a lista de 60 px por linha, cada pixel vira música à vista */
+.list-card.job[data-solo] .track-head {
+  display: none;
+}
 
-/* telas baixas: o resumo do download rola junto com a lista, dentro do card. Assim sobra
-   altura para as músicas aparecerem. */
+/* telas baixas: mesmo layout, sem esperar a medição */
 @media (max-height: 700px) {
   .list-card.job {
     overflow-y: auto;
@@ -692,15 +712,17 @@ body {
     max-height: none;
     overflow: visible;
   }
+  .downloads .list-card.job .track-block,
   .list-card.job .track-block {
     flex: none;
     min-height: auto;
   }
+  .downloads .list-card.job .track-scroll,
   .list-card.job .track-scroll {
     flex: none;
+    min-height: auto;
     overflow: visible;
   }
-  /* o cabeçalho das colunas some: com a lista de 60 px por linha, cada pixel vira música à vista */
   .list-card.job .track-head {
     display: none;
   }

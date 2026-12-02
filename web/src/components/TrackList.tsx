@@ -129,7 +129,7 @@ export function TrackList({ tracks }: { tracks: TrackState[] }) {
   const { playList } = player;
   const play = useCallback((i: number) => playList(latest.current, i, "Downloads"), [playList]);
   return (
-    <>
+    <div className="track-block">
       <div className="track track-head small faint" aria-hidden="true">
         <span>#</span>
         <span />
@@ -138,6 +138,7 @@ export function TrackList({ tracks }: { tracks: TrackState[] }) {
         <span className="track-dur">Tempo</span>
         <span>Estado</span>
       </div>
+      <div className="track-scroll">
       <ol className="track-list" aria-label="Faixas">
         {tracks.map((t) => {
           const i = position.get(t.index);
@@ -152,6 +153,7 @@ export function TrackList({ tracks }: { tracks: TrackState[] }) {
           );
         })}
       </ol>
-    </>
+      </div>
+    </div>
   );
 }

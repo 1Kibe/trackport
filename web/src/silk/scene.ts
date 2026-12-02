@@ -78,6 +78,17 @@ function opacityOf(el: HTMLElement): number {
 
 const collected: Element[] = [];
 
+/** Áreas que rolam por dentro (Início e Configurações): o vidro de um card não passa da borda delas. */
+const clips = new WeakMap<Element, Element | null>();
+function clipOf(el: Element): Element | null {
+  let c = clips.get(el);
+  if (c === undefined) {
+    c = el.closest(".view-scroll");
+    clips.set(el, c);
+  }
+  return c;
+}
+
 /** Índice do painel coletado mais próximo que contém este (-1 se é de primeiro nível). */
 function parentOf(el: Element, n: number): number {
   for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
@@ -108,7 +119,16 @@ export function collectPanes(scene: Scene): boolean {
   };
   for (const el of panes) {
     if (n >= MAX_PANES) break;
-    const r = el.getBoundingClientRect();
+    let r: { left: number; top: number; width: number; height: number; right: number; bottom: number } = el.getBoundingClientRect();
+    const clip = clipOf(el);
+    if (clip) {
+      const c = clip.getBoundingClientRect();
+      const left = Math.max(r.left, c.left);
+      const top = Math.max(r.top, c.top);
+      const right = Math.min(r.right, c.right);
+      const bottom = Math.min(r.bottom, c.bottom);
+      r = { left, top, right, bottom, width: right - left, height: bottom - top };
+    }
     if (r.width < 2 || r.height < 2) continue;
     if (r.bottom < -MARGIN || r.top > vh + MARGIN || r.right < -MARGIN || r.left > vw + MARGIN) continue;
     const o = opacityOf(el as HTMLElement);

@@ -1,7 +1,9 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { clock } from "../format";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
+import { dockMotion, useDock } from "./Dock";
 import { COVERS } from "./TrackList";
 import { Icon } from "./Icon";
 import { useMiniPlayer } from "./MiniPlayer";
@@ -79,10 +81,12 @@ export function Progress() {
 }
 
 /**
- * Barra do player no rodapé: aparece quando algo toca e some ao fechar. `hideSide` tira o cartão
+ * Barra do player no fim da coluna principal (no fluxo da página, com o vidro dos cards): aparece
+ * quando algo toca e some ao fechar. `hideBar` a esconde enquanto a barra do download ocupa o lugar. `hideSide` tira o cartão
  * lateral da tela atual (em Downloads ele só ocupa espaço) sem mudar a escolha guardada.
  */
-export function PlayerBar({ hideSide = false }: { hideSide?: boolean }) {
+export function PlayerBar({ hideSide = false, hideBar = false }: { hideSide?: boolean; hideBar?: boolean }) {
+  const dock = useDock();
   const p = usePlayer();
   const song = p.current;
   const [expanded, setExpanded] = useState(false);
@@ -135,17 +139,17 @@ export function PlayerBar({ hideSide = false }: { hideSide?: boolean }) {
       <AnimatePresence>{sideOn && <NowSide key="side" onOpen={open} onClose={() => showSide(false)} />}</AnimatePresence>
       {mini.element}
       <QueuePanel open={queueOpen} onClose={() => setQueueOpen(false)} />
+      {dock &&
+        createPortal(
       <AnimatePresence>
-        {song && (
+        {song && !hideBar && (
           <motion.section
             key="player"
-            className="player-bar glass"
+            className="player-bar dock-card glass pane"
             aria-label="Player"
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 24 }}
-            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+            {...dockMotion()}
           >
+            <div className="dock-inner">
             <button type="button" className="player-open" onClick={() => open()} aria-label="Abrir Tocando agora" title="Tocando agora">
               <Cover id={song.id} hasCover={song.has_cover} />
             </button>
@@ -273,9 +277,12 @@ export function PlayerBar({ hideSide = false }: { hideSide?: boolean }) {
               </div>
               <Progress key={song.id} />
             </div>
+            </div>
           </motion.section>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+        dock,
+      )}
     </>
   );
 }

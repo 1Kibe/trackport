@@ -1,0 +1,663 @@
+/* ───────────── layout: a página nunca rola, só os cards rolam por dentro ─────────────
+   Vem depois de styles.css e vale sobre ele. A tela usa a altura da janela (dvh, com reserva
+   para navegadores antigos); cabeçalho, lista e player ficam um abaixo do outro, e só a lista rola. */
+:root {
+  --gap: 16px;
+  --card-r: 24px;
+  --tab-h: 70px;
+}
+@media (max-width: 860px) {
+  :root {
+    --gap: 12px;
+    --card-r: 26px; /* o mesmo raio da barra de abas */
+  }
+}
+
+/* `clip` (e não `hidden`): nem o foco de um campo, nem o teclado, nem um script conseguem rolar a página */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overflow: clip;
+  overscroll-behavior: none;
+}
+#root {
+  height: 100%;
+  min-height: 0;
+}
+.shell {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+}
+.sidebar {
+  position: static;
+  align-self: stretch;
+  height: auto;
+  min-height: 0;
+}
+.main {
+  min-height: 0;
+  gap: 0;
+  padding-bottom: 0;
+}
+.topbar:not(:empty) {
+  margin-bottom: var(--gap);
+}
+.view {
+  flex: 1;
+  min-height: 0;
+  gap: var(--gap);
+}
+/* Início e Configurações ainda são páginas de vários cards: rolam dentro da área, nunca a página */
+.view-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 2px;
+}
+.library,
+.downloads {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.dock {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 860px) {
+  .shell {
+    padding: calc(14px + var(--safe-t)) calc(14px + var(--safe-r)) calc(14px + var(--safe-b) + var(--tab-h) + var(--gap)) calc(14px + var(--safe-l));
+  }
+  .tabbar {
+    height: var(--tab-h);
+    border-radius: var(--card-r);
+  }
+}
+
+/* ───────────── botões redondos de 44 px ───────────── */
+.act-btn {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--glass-2);
+  color: var(--text);
+}
+@media (hover: hover) and (pointer: fine) {
+  .act-btn:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--glass-2), var(--text) 10%);
+  }
+  .act-btn.act-primary:hover:not(:disabled) {
+    background: var(--accent);
+    filter: brightness(1.06);
+  }
+}
+.act-btn.act-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+.act-btn.with-label {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 500;
+}
+@media (max-width: 520px) {
+  .act-btn.with-label {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .act-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ───────────── cabeçalho do card de cima (o mesmo em todas as telas) ───────────── */
+.page-head {
+  flex: none;
+  position: relative;
+  z-index: 3; /* o menu do seletor passa por cima do card de baixo */
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-radius: var(--card-r);
+}
+.head-back {
+  align-self: flex-start;
+  height: 44px;
+  margin: -8px 0 -8px -8px;
+  padding: 0 12px 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+}
+.head-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.head-text {
+  flex: 1;
+  min-width: 0;
+}
+.head-eyebrow {
+  display: block;
+  line-height: 16px;
+}
+.head-title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.2;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.head-info {
+  margin: 2px 0 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.head-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* atalhos e seletor: sempre uma linha só */
+.chips {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.chip-btn {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 72px;
+  height: 40px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--glass-2);
+  color: var(--text);
+  font-size: 14px;
+}
+/* área de toque de 44 px sem engordar o desenho */
+.chip-btn::after {
+  content: "";
+  position: absolute;
+  inset: -2px 0;
+}
+.chip-btn.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.chip-btn.chip-fix {
+  flex: none;
+}
+.chip-btn.chip-shrink {
+  min-width: 44px;
+}
+.chip-select {
+  flex: 0 1 auto;
+  min-width: 88px;
+  margin-left: auto;
+  padding-right: 8px;
+}
+.chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip-caret {
+  transition: transform 0.15s var(--ease-out);
+}
+.chip-select[aria-expanded="true"] .chip-caret {
+  transform: rotate(180deg);
+}
+.chip-menu {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(300px, 100%);
+  max-height: min(60dvh, 440px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  background: color-mix(in oklab, var(--bg) 88%, transparent);
+  transform-origin: top right;
+}
+.chip-item {
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+  flex: none;
+}
+.chip-item.on {
+  background: var(--glass-2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .chip-item:hover {
+    background: var(--glass-2);
+  }
+}
+.chip-item .icon {
+  color: var(--muted);
+}
+.chip-item-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip-item-note {
+  flex: none;
+}
+.chip-item-bar {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--track);
+  overflow: hidden;
+}
+.chip-item-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+}
+.chip-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line-2);
+  flex: none;
+}
+
+/* a busca faz parte do cabeçalho: vidro de CSS, sem outro painel */
+.page-head .search-field {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  border-radius: 14px;
+  border: 1px solid var(--line-2);
+  background: var(--glass-2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.page-head .search-field:focus-within {
+  border-color: var(--accent);
+}
+
+/* campo do link e Importar, dentro do cabeçalho de Downloads */
+.link-form.inline {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.link-form.inline .link-field {
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line-2);
+  background: var(--glass-2);
+}
+.link-form.inline .link-field.has-error {
+  border-color: var(--danger);
+}
+.link-form.inline .link-field input {
+  font-size: 14px;
+}
+.link-form.inline .btn-primary {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  box-shadow: none;
+}
+.link-form.inline .form-error {
+  min-height: 0;
+}
+.link-form.inline .form-error:empty,
+.link-form.inline .form-error:not(:has(p)) {
+  display: none;
+}
+@media (max-width: 420px) {
+  .link-form.inline .btn-primary {
+    width: 44px;
+    padding: 0;
+  }
+  .link-form.inline .import-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ───────────── avisos entre o cabeçalho e a lista ───────────── */
+.notes {
+  flex: none;
+  max-height: 34dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.notes:empty {
+  display: none;
+}
+
+/* ───────────── card da lista: ocupa o resto da altura e rola por dentro ───────────── */
+.list-card {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  gap: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--card-r);
+  overflow: hidden;
+}
+.list-card.empty {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+}
+.song-list,
+.track-block {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.track-head {
+  flex: none;
+}
+/* só as linhas rolam; o cabeçalho das colunas fica sempre à vista */
+.track-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.list-card .library-none {
+  margin: auto;
+  padding: 22px;
+  text-align: center;
+}
+.list-card .playlist-grid {
+  margin: 0;
+  padding: 12px;
+  list-style: none;
+  align-content: start;
+}
+.list-card .playlist-card {
+  border: 1px solid var(--line);
+  background: var(--glass-2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: 18px;
+}
+
+/* ───────────── download: card do job ───────────── */
+.downloads-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: stretch;
+}
+@media (min-width: 1241px) {
+  .downloads-grid {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+}
+.downloads-grid .side-panels {
+  position: static;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+.job-header {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 12px;
+  padding: 14px 16px 10px;
+}
+.job-art {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.job-meta {
+  flex: 1 1 0;
+}
+.job-name {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.2;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.job-sum {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px 12px;
+}
+.job-sum .bar {
+  flex: 0 0 clamp(56px, 22%, 160px);
+}
+.job-sum .bar-fill {
+  transform-origin: left center;
+}
+.job-notes {
+  flex: none;
+  max-height: 30dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 16px;
+}
+.job-notes:empty {
+  display: none;
+}
+.job-notes .job-error {
+  margin: 0 0 12px;
+}
+@media (max-width: 520px) {
+  .job-art {
+    display: none;
+  }
+  .state-chip {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+}
+
+/* ───────────── player e barra do download no fluxo da página ───────────── */
+.dock-card {
+  flex: none;
+  margin-top: var(--gap);
+  border-radius: var(--card-r);
+  min-width: 0;
+}
+.dock-inner {
+  min-width: 0;
+}
+@media (max-width: 860px) {
+  .player-bar .dock-inner {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "cover info ctl"
+      "prog prog prog";
+    align-items: center;
+    gap: 2px 8px;
+    padding: 8px 10px 6px;
+  }
+  .player-bar .player-main,
+  .player-bar .player-top {
+    display: contents;
+  }
+  .player-bar .dock-inner > .player-open {
+    grid-area: cover;
+    display: block;
+    line-height: 0;
+  }
+  .player-bar .player-cover {
+    display: block;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+  }
+  .player-bar .player-top .player-info {
+    grid-area: info;
+    min-width: 0;
+    flex: none;
+  }
+  .player-bar .player-controls {
+    grid-area: ctl;
+    gap: 0;
+  }
+  .player-bar .player-controls .player-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .player-bar .player-tools,
+  .player-bar .player-volume {
+    display: none;
+  }
+  .player-bar .player-progress {
+    grid-area: prog;
+    min-width: 0;
+    gap: 8px;
+    padding: 0 2px;
+  }
+  .player-bar .player-progress .mono {
+    min-width: 0;
+  }
+  .player-bar .player-range {
+    min-width: 0;
+  }
+  .control-bar .dock-inner {
+    padding: 8px 8px 8px 14px;
+  }
+}
+
+/* telas baixas: o cabeçalho encolhe para a lista ter espaço */
+@media (max-height: 700px) {
+  .page-head {
+    gap: 8px;
+    padding: 8px 12px 10px;
+  }
+  .head-eyebrow {
+    display: none;
+  }
+  .head-title {
+    font-size: 18px;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+  .head-back {
+    margin-top: -4px;
+  }
+  .player-bar .dock-inner {
+    padding-top: 6px;
+  }
+}
+@media (max-width: 340px) {
+  .head-title {
+    font-size: 19px;
+  }
+  .head-main {
+    gap: 8px;
+  }
+}
+@media (max-width: 380px) {
+  .head-title {
+    font-size: 20px;
+  }
+  .page-head {
+    padding-inline: 12px;
+  }
+  .head-actions {
+    gap: 6px;
+  }
+}

@@ -164,7 +164,7 @@ export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggle
 export function MobileTabs({ view, onNavigate, activeCount }: Pick<Props, "view" | "onNavigate" | "activeCount">) {
   const { total: waiting } = useReview();
   return (
-    <nav className="tabbar glass" aria-label="Navegação">
+    <nav className="tabbar glass pane" aria-label="Navegação">
       {NAV.map((item) => (
         <button
           key={item.view}

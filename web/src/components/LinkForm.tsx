@@ -6,7 +6,7 @@ import { Icon } from "./Icon";
 import { usePlaylistUpdate } from "./PlaylistUpdate";
 
 interface Props {
-  size?: "large" | "normal";
+  size?: "large" | "normal" | "inline";
   onCreated: (job: Job) => void;
   inputRef?: Ref<HTMLInputElement>;
 }
@@ -34,7 +34,7 @@ export function LinkForm({ size = "normal", onCreated, inputRef }: Props) {
       <label htmlFor={id} className="sr-only">
         Link da playlist, álbum ou faixa
       </label>
-      <div className={`link-field glass pane ${error ? "has-error" : ""}`}>
+      <div className={`link-field ${size === "inline" ? "" : "glass pane"} ${error ? "has-error" : ""}`}>
         <Icon name="link" className="faint" />
         <input
           ref={inputRef}
@@ -70,13 +70,14 @@ export function LinkForm({ size = "normal", onCreated, inputRef }: Props) {
       </div>
       <motion.button
         type="submit"
-        className="btn-primary"
+        className={size === "inline" ? "btn-primary import-btn" : "btn-primary"}
+        aria-label={size === "inline" ? (update.busy === "check" ? "Conferindo" : busy ? "Importando" : "Importar") : undefined}
         disabled={busy || !link.trim()}
         whileTap={{ scale: 0.96 }}
         transition={{ type: "spring", stiffness: 400, damping: 30 }}
       >
         {busy ? <Icon name="loader" className="spin" size={18} /> : null}
-        {update.busy === "check" ? "Conferindo" : busy ? "Importando" : "Importar"}
+        <span className={size === "inline" ? "import-label" : undefined}>{update.busy === "check" ? "Conferindo" : busy ? "Importando" : "Importar"}</span>
         {!busy && <Icon name="arrowRight" size={16} />}
       </motion.button>
       <div className="form-error" role="alert" id={`${id}-error`}>

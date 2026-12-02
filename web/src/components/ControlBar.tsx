@@ -1,15 +1,24 @@
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../api";
 import { clock, speed } from "../format";
 import type { Job } from "../types";
+import { dockMotion, useDock } from "./Dock";
 import { Icon } from "./Icon";
 
 /**
- * Barra flutuante de controle do download em andamento. Fica com o vidro do CSS: ela passa por
- * cima da lista de faixas, e o backdrop-filter desfoca o que está atrás dela, inclusive o painel.
+ * Barra de controle do download em andamento. Em Downloads ela ocupa o lugar do player, no fim da
+ * coluna (a música continua tocando). Mesmo vidro dos cards, mesma largura e mesmo raio da barra
+ * de abas no celular.
  */
-export function ControlBar({ job }: { job: Job }) {
+export function ControlBar({ job }: { job: Job | null }) {
+  const dock = useDock();
+  if (!dock) return null;
+  return createPortal(<AnimatePresence>{job && <Bar key={job.id} job={job} />}</AnimatePresence>, dock);
+}
+
+function Bar({ job }: { job: Job }) {
   const s = job.summary;
   const paused = job.status === "paused";
   const [busy, setBusy] = useState(false);
@@ -46,47 +55,43 @@ export function ControlBar({ job }: { job: Job }) {
   const fraction = reading ? (reading.total ? reading.done / reading.total : 0) : s.progress;
 
   return (
-    <motion.div
-      className="control-bar glass"
-      role="region"
-      aria-label="Controles do download"
-      initial={{ opacity: 0, y: 24 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 24 }}
-      transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-    >
-      <div className="control-text">
-        <div className="control-line">
-          <strong>{title}</strong>
-          <span className="muted ellipsis">{detail}</span>
+    <motion.section className="control-bar dock-card glass pane" aria-label="Controles do download" {...dockMotion()}>
+      <div className="dock-inner">
+        <div className="control-text">
+          <div className="control-line">
+            <strong>{title}</strong>
+            <span className="muted ellipsis">{detail}</span>
+          </div>
+          <span className="bar thick" aria-hidden="true">
+            <motion.span className="bar-fill" initial={false} animate={{ scaleX: fraction }} transition={{ type: "spring", stiffness: 80, damping: 22 }} />
+          </span>
         </div>
-        <span className="bar thick" aria-hidden="true">
-          <motion.span className="bar-fill" initial={false} animate={{ scaleX: fraction }} transition={{ type: "spring", stiffness: 80, damping: 22 }} />
-        </span>
-      </div>
-      {(job.status !== "resolving" || reading) && (
+        {(job.status !== "resolving" || reading) && (
+          <motion.button
+            type="button"
+            className="act-btn with-label"
+            aria-label={paused ? "Continuar o download" : "Pausar o download"}
+            title={paused ? "Continuar" : "Pausar"}
+            disabled={busy}
+            whileTap={{ scale: 0.94 }}
+            onClick={() => act(() => (paused ? api.resume(job.id) : api.pause(job.id)))}
+          >
+            <Icon name={paused ? "play" : "pause"} size={18} />
+            <span className="act-label">{paused ? "Continuar" : "Pausar"}</span>
+          </motion.button>
+        )}
         <motion.button
           type="button"
-          className="btn-ghost"
+          className="act-btn"
+          aria-label="Cancelar download"
+          title="Cancelar download"
           disabled={busy}
-          whileTap={{ scale: 0.96 }}
-          onClick={() => act(() => (paused ? api.resume(job.id) : api.pause(job.id)))}
+          whileTap={{ scale: 0.94 }}
+          onClick={() => act(() => api.cancel(job.id))}
         >
-          <Icon name={paused ? "play" : "pause"} size={16} />
-          {paused ? "Continuar" : "Pausar"}
+          <Icon name="close" size={18} />
         </motion.button>
-      )}
-      <motion.button
-        type="button"
-        className="btn-ghost icon-only"
-        aria-label="Cancelar download"
-        title="Cancelar download"
-        disabled={busy}
-        whileTap={{ scale: 0.96 }}
-        onClick={() => act(() => api.cancel(job.id))}
-      >
-        <Icon name="close" size={16} />
-      </motion.button>
-    </motion.div>
+      </div>
+    </motion.section>
   );
 }

@@ -31,7 +31,7 @@ import requests
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -54,6 +54,7 @@ from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
 from trackport.lyrics import LyricsStore
 from trackport.models import Collection
+from trackport.refresh import Refresh, RefreshError
 from trackport.sources import check_saved_source, resolve, spotify_list
 from trackport.sources import youtube as yt
 from trackport.youtube_settings import YouTubeSettings
@@ -115,6 +116,21 @@ class PreviewIn(BaseModel):
 
 class FolderIn(BaseModel):
     playlist: str | None = Field(default=None, max_length=255)  # None: "Todas as músicas"
+
+
+class RefreshRetryIn(BaseModel):
+    name: str = Field(min_length=1, max_length=255)  # nome da pasta da playlist
+
+
+class RefreshDownloadIn(BaseModel):
+    names: list[str] = Field(max_length=1000)  # nomes das pastas; o servidor confere cada um
+
+    @field_validator("names")
+    @classmethod
+    def _short_names(cls, names: list[str]) -> list[str]:
+        if any(len(n) > 255 for n in names):
+            raise ValueError("nome grande demais")
+        return names
 
 
 class PlayedIn(BaseModel):
@@ -238,6 +254,15 @@ def create_app(
             on_change=lambda snap: manager.publish("preview", snap),
         )
 
+    # Atualizar tudo: lê as playlists com link, uma por vez, e só informa; quem baixa é a confirmação
+    refresh = Refresh(
+        manager,
+        lambda link: resolver(link, **manager.source_options(True)),  # só neste computador: com a sessão
+        lambda folder, link, col: playlist_summary(link, col, folder),
+        lambda event, data: manager.publish(event, data),
+        ttl=CHECK_TTL,
+    )
+
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI):
         await asyncio.to_thread(manager.recover)  # troca de áudio que parou no meio: volta o que sumiu
@@ -247,6 +272,12 @@ def create_app(
             # sem pasta de prévias o Ouvir fica indisponível (a rota responde 409), mas o app sobe
             logging.getLogger("trackport.web").warning("Pasta das prévias indisponível: %s", e)
         yield
+        try:
+            await asyncio.to_thread(refresh.close)
+        except Exception as e:  # noqa: BLE001 — o fechamento segue mesmo assim
+            logging.getLogger("trackport.web").warning(
+                "Não consegui parar a conferência: %s", e.__class__.__name__
+            )
         await asyncio.to_thread(previews.close)
         await asyncio.to_thread(manager.close)  # a fila de escolhas para de forma limpa
 
@@ -259,6 +290,7 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.manager = manager
+    app.state.refresh = refresh
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 
     def coded(status: int, code: str, detail: str, headers: dict | None = None) -> JSONResponse:
@@ -748,6 +780,37 @@ def create_app(
             )
         return out
 
+    def playlist_summary(link: str, col: Collection, folder: Path | None = None) -> dict:
+        """A conferência de uma lista já lida contra a pasta da playlist: faixas novas, as que falharam da
+        outra vez, as que saíram, as que esperam escolha e as de duração diferente. Sem `folder`, usa a
+        pasta do nome da lista; o Atualizar tudo passa a pasta que já existe."""
+        root = Path(manager.out_root)
+        folder = folder or library.playlist_dir(root, col.name)
+        # trava da playlist e depois as pendências: a mesma ordem de quem grava
+        with library.playlist_lock(folder):
+            waiting = {e["id"] for e in review.entries(root)}
+            diff = library.compare(folder, col, pending=lambda t: review.track_key(t) in waiting)
+        brief = [{"title": t.title, "artist": t.artist} for t in diff["added"]]
+        suspects = find_suspects(root, folder, diff["present"])
+        return {
+            "link": link,
+            "name": col.name,
+            "exists": diff["exists"],
+            "total": len(col.tracks),
+            "added": brief,
+            "retry": [{"title": t.title, "artist": t.artist} for t in diff["retry"]],
+            "removed": diff["removed"],
+            # esperam a escolha da pessoa: não são novas, nem falhas, nem removidas
+            "review": [
+                {"id": review.track_key(t), "title": t.title, "artist": t.artist} for t in diff["review"]
+            ],
+            "kept": diff["kept"],
+            "truncated": diff["truncated"],
+            # já baixadas, mas com a duração do áudio diferente da da origem (a pessoa decide)
+            "suspects": suspects,
+            "limit": col.page_limit,
+        }
+
     @app.post("/api/playlists/check")
     def check_playlist(body: CheckIn, request: Request) -> dict:
         """Lê a lista na origem e compara com a pasta: faixas novas, as que falharam da outra vez e
@@ -770,30 +833,40 @@ def create_app(
         for k in [k for k, (t, _) in checked.items() if now - t > CHECK_TTL]:
             del checked[k]
         checked[(link, session)] = (now, col)
-        waiting = {e["id"] for e in review.entries(root)}
-        diff = library.compare(
-            library.playlist_dir(root, col.name), col, pending=lambda t: review.track_key(t) in waiting
-        )
-        brief = [{"title": t.title, "artist": t.artist} for t in diff["added"]]
-        suspects = find_suspects(root, library.playlist_dir(root, col.name), diff["present"])
-        return {
-            "link": link,
-            "name": col.name,
-            "exists": diff["exists"],
-            "total": len(col.tracks),
-            "added": brief,
-            "retry": [{"title": t.title, "artist": t.artist} for t in diff["retry"]],
-            "removed": diff["removed"],
-            # esperam a escolha da pessoa: não são novas, nem falhas, nem removidas
-            "review": [
-                {"id": review.track_key(t), "title": t.title, "artist": t.artist} for t in diff["review"]
-            ],
-            "kept": diff["kept"],
-            "truncated": diff["truncated"],
-            # já baixadas, mas com a duração do áudio diferente da da origem (a pessoa decide)
-            "suspects": suspects,
-            "limit": col.page_limit,
-        }
+        return playlist_summary(link, col)
+
+    # ───────────── atualizar tudo ─────────────
+
+    def refresh_call(call, *args):
+        try:
+            return call(*args)
+        except RefreshError as e:
+            raise HTTPException(e.status, e.detail) from None
+
+    @app.post("/api/refresh", status_code=202)
+    def refresh_start(request: Request) -> dict:
+        require_local(request)
+        return refresh_call(refresh.start)
+
+    @app.get("/api/refresh")
+    def refresh_state(request: Request) -> dict:
+        require_local(request)
+        return refresh.snapshot()
+
+    @app.post("/api/refresh/cancel")
+    def refresh_cancel(request: Request) -> dict:
+        require_local(request)
+        return refresh.cancel()
+
+    @app.post("/api/refresh/retry", status_code=202)
+    def refresh_retry(body: RefreshRetryIn, request: Request) -> dict:
+        require_local(request)
+        return refresh_call(refresh.retry, body.name)
+
+    @app.post("/api/refresh/download")
+    def refresh_download(body: RefreshDownloadIn, request: Request) -> dict:
+        require_local(request)
+        return refresh_call(refresh.download, body.names)
 
     @app.get("/api/jobs/{job_id}")
     def get_job(job_id: str, request: Request) -> dict:
@@ -1165,8 +1238,8 @@ def create_app(
                     except asyncio.TimeoutError:
                         yield ": keep-alive\n\n"
                         continue
-                    if event == "preview" and not here:
-                        continue  # a prévia é só de quem está neste computador
+                    if event in ("preview", "refresh") and not here:
+                        continue  # a prévia e o Atualizar tudo são só de quem está neste computador
                     yield sse(event, view(event, data))
             finally:
                 unsubscribe()

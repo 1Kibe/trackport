@@ -410,9 +410,44 @@ class JobManager:
         """collection: lista já lida (a conferência da playlist acabou de ler, não precisa de novo).
         remove_missing: tira da pasta da playlist as faixas que saíram dela na origem.
         session: pode usar a sessão do navegador para ler a lista (só pedidos deste computador)."""
+        job = self.create_unless_busy(link, None, collection, remove_missing, session)
+        assert job is not None
+        return job
+
+    def _playlist_busy(self, folder: Path, link: str = "") -> bool:
+        """Chamado com a trava dos jobs. Um job que ainda não terminou usa a pasta (pelo nome, sem diferenciar
+        maiúsculas nem acentos) ou, antes de saber a pasta, lê o mesmo link."""
+        key = naming.name_key(folder.name)
+        return any(
+            j.status not in JOB_FINISHED
+            and (
+                (j.outdir and naming.name_key(Path(j.outdir).name) == key)
+                or (link and j.kind == "link" and j.link == link)
+            )
+            for j in self._jobs.values()
+        )
+
+    def playlist_busy(self, folder: Path, link: str = "") -> bool:
+        """Já há download rodando (ou esperando) dessa playlist? Só olha a lista de jobs: não espera trava
+        nenhuma."""
+        with self._lock:
+            return self._playlist_busy(folder, link)
+
+    def create_unless_busy(
+        self,
+        link: str,
+        busy_folder: Path | None,
+        collection: Collection | None = None,
+        remove_missing: bool = False,
+        session: bool = True,
+    ) -> Job | None:
+        """Como `create`, mas com `busy_folder` (a pasta da playlist) a conferência de "já há download dela" e
+        o registro do job acontecem juntos, sem brecha: None se ela já está em uso."""
         job = Job(id=uuid.uuid4().hex[:12], link=link)
         ctrl = _Control()
         with self._lock:
+            if busy_folder is not None and self._playlist_busy(busy_folder, link):
+                return None
             self._jobs[job.id] = job
             self._controls[job.id] = ctrl
         self._start(job, ctrl, self._run, collection, remove_missing, session)

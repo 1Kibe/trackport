@@ -85,10 +85,15 @@ class Setup:
         assert self.manager.wait(job.id, 5)
         assert self.manager.snapshot(job.id)["status"] == "done"
         self.reads.clear()
+        self.entered.clear()
         return link
 
     def files(self) -> dict[str, bytes]:
-        return {str(p.relative_to(self.root)): p.read_bytes() for p in sorted(self.root.rglob("*")) if p.is_file()}
+        return {
+            p.relative_to(self.root).as_posix(): p.read_bytes()
+            for p in sorted(self.root.rglob("*"))
+            if p.is_file()
+        }
 
     def dirs(self) -> list[str]:
         return sorted(p.name for p in self.root.iterdir() if p.is_dir())
@@ -203,7 +208,7 @@ def test_retry_of_unknown_or_unlinked_playlist_is_404(s):
 
 
 def test_cancel_stops_between_playlists_and_drops_the_one_being_read(s):
-    a, b, c = three(s)
+    a, b, _ = three(s)
     s.gates[b] = threading.Event()
     assert s.post("/api/refresh").status_code == 202
     assert s.entered[b].wait(5)
@@ -214,7 +219,11 @@ def test_cancel_stops_between_playlists_and_drops_the_one_being_read(s):
     snap = s.client.get("/api/refresh").json()
     p = s.by_name(snap)
     assert snap["state"] == "cancelled" and s.reads == [a, b]
-    assert (p["Lista A"]["state"], p["Lista B"]["state"], p["Lista C"]["state"]) == ("ok", "waiting", "waiting")
+    assert (p["Lista A"]["state"], p["Lista B"]["state"], p["Lista C"]["state"]) == (
+        "ok",
+        "waiting",
+        "waiting",
+    )
     assert p["Lista B"]["added"] == [] and p["Lista A"]["added"] == [{"title": "Novo", "artist": "Art"}]
     assert snap["done"] == 1
     # depois de cancelar, dá para começar de novo
@@ -251,9 +260,15 @@ def test_progress_is_published_as_refresh_events(s):
 def test_unlinked_and_pasted_lists_are_separate_and_never_read(s):
     a = s.make("Lista A", "A", "T1")
     write_song(s.root / "Sem link" / "Art - Solta.mp3")
-    for name, source in (("Colada", LIST_SOURCE), ("Curtidas", "liked"), ("Curtidas antigas", LINK[:-9] + "collection/tracks")):
+    for name, source in (
+        ("Colada", LIST_SOURCE),
+        ("Curtidas", "liked"),
+        ("Curtidas antigas", LINK[:-9] + "collection/tracks"),
+    ):
         write_song(s.root / name / "Art - X.mp3")
-        library.write_meta(s.root / name, source=source, name=name, files=["Art - X"], failed=[], truncated=False)
+        library.write_meta(
+            s.root / name, source=source, name=name, files=["Art - X"], failed=[], truncated=False
+        )
     snap = s.run()
     kinds = {p["name"]: p["kind"] for p in snap["playlists"]}
     assert kinds == {
@@ -315,7 +330,9 @@ def test_expired_read_that_changed_asks_again_and_starts_nothing(s):
     [r] = res["results"]
     assert res["changed"] is False and r["status"] == "started" and r["job_id"]
     s.wait_jobs()
-    assert (s.root / "Lista A" / "Art - Outra.mp3").is_file() and (s.root / "Lista A" / "Art - Novo.mp3").is_file()
+    assert (s.root / "Lista A" / "Art - Outra.mp3").is_file() and (
+        s.root / "Lista A" / "Art - Novo.mp3"
+    ).is_file()
 
 
 def test_expired_read_that_did_not_change_starts_after_reading_again(s):
@@ -332,20 +349,25 @@ def test_fresh_read_is_not_read_again(s):
     three(s)
     s.run()
     s.reads.clear()
+    before = {j["id"] for j in s.manager.list_jobs()}
     res = s.post("/api/refresh/download", names=["Lista A", "Lista C"]).json()
     assert [r["status"] for r in res["results"]] == ["started", "started"]
     s.wait_jobs()
     assert s.reads == []  # o download usa a lista já lida
-    jobs = s.manager.list_jobs()
-    assert sorted(j["name"] for j in jobs)[-2:] == ["Lista A", "Lista C"]
-    assert (s.root / "Lista A" / "Art - Novo.mp3").is_file() and not (s.root / "Lista B" / "Art - Novo.mp3").exists()
+    new = [j for j in s.manager.list_jobs() if j["id"] not in before]
+    assert sorted(j["name"] for j in new) == ["Lista A", "Lista C"]
+    assert (s.root / "Lista A" / "Art - Novo.mp3").is_file() and not (
+        s.root / "Lista B" / "Art - Novo.mp3"
+    ).exists()
 
 
 def test_each_confirmed_playlist_is_its_own_normal_job(s):
     three(s)
     s.run()
     before = {j["id"] for j in s.manager.list_jobs()}
-    res = s.post("/api/refresh/download", names=["Lista A", "Lista B", "Lista A"]).json()  # repetido conta uma vez
+    res = s.post(
+        "/api/refresh/download", names=["Lista A", "Lista B", "Lista A"]
+    ).json()  # repetido conta uma vez
     ids = [r["job_id"] for r in res["results"]]
     assert len(ids) == 2 and len(set(ids)) == 2 and not set(ids) & before
     s.wait_jobs()
@@ -353,7 +375,7 @@ def test_each_confirmed_playlist_is_its_own_normal_job(s):
 
 
 def test_playlist_already_updating_is_busy_and_does_not_start_another(s):
-    a, b, _ = three(s)
+    a, _, _ = three(s)
     s.sources[a] = Collection("Lista A", tracks("T1", HOLD))
     s.run()
     first = s.manager.create(a)  # outra atualização da mesma playlist, presa no download
@@ -433,7 +455,7 @@ def test_a_name_changed_at_the_origin_uses_the_existing_folder(s):
     s.post("/api/refresh/download", names=["Lista A"])
     s.wait_jobs()
     assert s.dirs() == dirs and (s.root / "Lista A" / "Art - Novo.mp3").is_file()
-    assert [j["name"] for j in s.manager.list_jobs()][0] == "Lista A"
+    assert next(j["name"] for j in s.manager.list_jobs()) == "Lista A"
 
 
 @pytest.mark.parametrize(

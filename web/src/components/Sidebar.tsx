@@ -7,6 +7,7 @@ import { noticeHeadline } from "../review/logic";
 import type { Theme } from "../theme";
 import type { Health } from "../types";
 import { SongCover } from "../views/Library";
+import { ActiveMark } from "./ActiveMark";
 import { Icon, type IconName } from "./Icon";
 import { Logo } from "./Logo";
 import type { SideMode } from "./menuState";
@@ -222,6 +223,8 @@ export function MobileTabs({ view, onNavigate, activeCount }: Pick<Props, "view"
           aria-current={view === item.view ? "page" : undefined}
           onClick={() => onNavigate(item.view)}
         >
+          {/* como no menu lateral: o fundo da aba escolhida desliza até a nova */}
+          <ActiveMark on={view === item.view} layoutId="tab-active" className="tab-active" />
           <span className="tab-icon">
             <Icon name={item.icon} />
             {item.view === "downloads" && activeCount > 0 && (

@@ -1755,6 +1755,18 @@ h2 {
   width: 44px;
   height: 44px;
 }
+/* aviso no lugar da Tocando agora, se ela quebrar (NowPlaying.tsx) */
+.np-error-overlay {
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: blur(10px);
+}
+.np-error {
+  width: min(420px, 100%);
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  text-align: center;
+}
 .np-card {
   width: min(1040px, 100%);
   min-height: min(620px, calc(100dvh - 120px));

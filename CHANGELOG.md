@@ -49,6 +49,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Corrigido
 
+- Favoritas, reproduções e "Está certa": se o arquivo existe mas não dá para ler (em uso, sem permissão, corrompido), o TrackPort não o trata mais como vazio nem o sobrescreve; a gravação é recusada com um aviso e o arquivo fica intacto.
 - "Analisar volume" não grava mais as tags direto no MP3: espera a trava da música, grava numa cópia conferida e a coloca pela troca segura de áudio (links físicos mantidos). Falha, queda ou troca de áudio no meio deixam o MP3 original inteiro.
 - "O TrackPort prefere pular a baixar a música errada" não era bem verdade: ele podia baixar um resultado parecido com outro canal, outra versão ou palavras a mais. Agora só baixa o que é certo e espera a sua escolha nos casos de dúvida (nenhuma comparação é perfeita).
 - A conversão para MP3 comprime o áudio de novo, com uma pequena perda que costuma ser difícil de notar; a documentação já não diz que o MP3 "preserva tudo" da fonte, e o TrackPort segue sem anunciar "320 kbps".
@@ -63,6 +64,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Rodar a mesma lista de novo, em qualquer ordem, não muda nomes nem baixa nada; "Atualizar", a lista `.m3u8` e as faixas que falharam usam os mesmos nomes do download.
 - Erro de encoding no Windows com a saída redirecionada para arquivo ou pipe.
 - Nomes de arquivo reservados do Windows (`CON`, `NUL`, `COM1`…) e `%` no título não quebram mais o download.
+- Bordas dos painéis de vidro mais regulares, com menos serrilhado nos cantos.
+- Cantos dos painéis de vidro sem linhas: nem na diagonal, nem perto da borda da tela.
 
 ### Segurança
 

@@ -77,6 +77,14 @@ uniform vec4 P[MAX];
 uniform vec4 M[MAX];
 uniform sampler2D B;
 
+// Meia largura da rampa de antialias da borda, em px de CSS: o mesmo valor e o mesmo motivo de EDGE em
+// glass.wgsl (a rampa, o corte do vidro em outerGlass e a seleção do painel precisam concordar).
+const float EDGE = 1.0;
+// Quanto a rampa vai para dentro do card, em px de CSS: o mesmo valor e o mesmo motivo de INSET em glass.wgsl.
+const float INSET = 0.5;
+// Meia largura da faixa do canto da lente: o mesmo valor e o mesmo motivo de FAN em glass.wgsl.
+const float FAN = 0.35;
+
 vec3 back(vec2 px) {
   return texture2D(B, vec2(px.x / S.x, 1.0 - px.y / S.y)).rgb;
 }float roundedSd(vec2 p, vec2 b, float r) {
@@ -87,19 +95,26 @@ float paneSd(vec2 px, vec4 rect, float radius) {
   vec2 hs = rect.zw * 0.5; // "half" é palavra reservada no GLSL ES
   return roundedSd(px - rect.xy - hs, hs, radius);
 }
-vec2 cornerNormal(vec2 p, vec2 b, float r, vec2 fallback) {
-  vec2 m = max(abs(p) - b + vec2(r), vec2(0.0));
-  float len = length(m);
-  if (len <= 0.0) return fallback;
-  float w = smoothstep(0.0, max(r * 0.5, 1.0), min(m.x, m.y));
-  if (w <= 0.0) return fallback;
-  vec2 s = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
-  return normalize(mix(fallback, s * (m / len), w));
+vec3 corner(vec2 p, vec2 b, float r, float bevel) {
+  vec2 q = abs(p) - b + vec2(r);
+  float k = max(min(max(r, FAN * bevel), min(b.x, b.y) - bevel), 0.001);
+  float t = clamp((q.x - q.y) / k, -1.0, 1.0);
+  float len = length(max(q, vec2(0.0)));
+  float side = max(q.x, q.y) + 0.25 * k * (1.0 - abs(t)) * (1.0 - abs(t));
+  float depth = r - mix(side, len, smoothstep(0.0, max(r, 0.001), len));
+  float h = sqrt(2.0 - t * t);
+  vec2 n = 0.5 * vec2(h + t, h - t);
+  return vec3(sign(p) * normalize(n * smoothstep(vec2(0.0), vec2(0.5), n)), depth);
 }
 vec4 visible(vec4 rect) {
   vec2 lo = max(rect.xy, vec2(0.0));
   vec2 hi = max(min(rect.xy + rect.zw, S), lo + vec2(1.0));
   return vec4(lo, hi - lo);
+}
+vec2 still(vec2 px, vec4 rect, bool inner) {
+  vec4 vis = visible(rect);
+  vec2 focus = vis.xy + vis.zw * 0.5;
+  return focus + (px - focus) / (inner ? 1.05 : 1.12);
 }
 vec4 lens(vec2 px, vec4 rect, float radius, bool inner) {
   vec2 b = rect.zw * 0.5;
@@ -108,21 +123,23 @@ vec4 lens(vec2 px, vec4 rect, float radius, bool inner) {
   float influence = 1.0 - smoothstep(0.0, 0.45 * shortSide, length(px - F.xy));
   vec2 pd = px - F.zw * influence;
   vec2 p = pd - center;
-  vec4 vis = visible(rect);
-  vec2 focus = vis.xy + vis.zw * 0.5;
-  float depth = -roundedSd(p, b, radius);
-  float edge = 1.0 - smoothstep(0.0, (inner ? 0.137 : 0.22) * shortSide, depth);
+  float bevel = (inner ? 0.137 : 0.22) * shortSide;
+  vec3 c = corner(p, b, radius, bevel);
+  float edge = 1.0 - smoothstep(0.0, bevel, c.z);
   float amount = (edge * 0.022 + pow(edge, 10.0) * (inner ? 0.07 : 0.13)) * S.x;
   float centreBlend = smoothstep(0.15, 0.45, length(p / shortSide));
-  vec2 q = abs(p) - b;
-  vec2 side = q.x > q.y ? vec2(sign(p.x), 0.0) : vec2(0.0, sign(p.y));
-  vec2 dir = cornerNormal(p, b, radius, side);
-  return vec4(focus + (pd - focus) / (inner ? 1.05 : 1.12), dir * amount * centreBlend);
+  return vec4(still(pd, rect, inner), c.xy * amount * centreBlend);
 }
-vec2 refracted(vec4 o) {
-  vec2 s = o.xy + o.zw;
-  float oob = max(max(-s.x, s.x - S.x), max(-s.y, s.y - S.y));
-  return mix(o.xy, s, 1.0 - smoothstep(0.0, 24.0, oob));
+vec4 room(vec4 rect, vec4 area, bool inner) {
+  vec4 vis = visible(rect);
+  vec2 slack = vis.zw * 0.5 * (1.0 - 1.0 / (inner ? 1.05 : 1.12));
+  return max(vec4(vis.xy - area.xy, area.xy + area.zw - vis.xy - vis.zw) + slack.xyxy, vec4(1.0));
+}
+vec2 reach(vec2 start, vec2 to, vec4 space) {
+  vec2 d = to - start;
+  vec2 knee = 0.5 * vec2(d.x > 0.0 ? space.z : space.x, d.y > 0.0 ? space.w : space.y);
+  vec2 over = max(abs(d) - knee, vec2(0.0));
+  return start + sign(d) * (min(abs(d), knee) + over * knee / (over + knee));
 }
 vec3 finish(vec3 c0, vec2 px, vec4 rect, bool inner) {
   vec4 dye = inner ? vec4(0.0, 0.0, 0.0, 0.2) : vec4(0.1, 0.11, 0.26, 0.3);
@@ -135,29 +152,36 @@ vec3 finish(vec3 c0, vec2 px, vec4 rect, bool inner) {
   float h = smoothstep(0.4, 0.0, distance(uv, lp1)) * 0.05 + smoothstep(0.5, 0.0, distance(uv, lp2)) * 0.04;
   return c + vec3(h);
 }
-vec3 outerGlass(vec2 px, vec4 rect, vec4 style, bool aberration) {
-  if (paneSd(px, rect, style.x) > 0.0) return back(px);
+vec3 glassAt(vec2 px, vec4 rect, vec4 style, bool aberration) {
   vec4 o = lens(px, rect, style.x, false);
-  vec2 s = refracted(o);
+  vec2 start = still(px, rect, false);
+  vec4 space = room(rect, vec4(vec2(0.0), S), false);
+  vec2 s = o.xy + o.zw;
   vec3 c;
   if (aberration && dot(o.zw, o.zw) > 0.25) {
-    vec2 ch = o.zw * 0.75;
-    c = vec3(back(s - ch).r, back(s).g, back(s + ch).b);
+    vec2 ch = o.zw * 0.75 * smoothstep(0.5, 1.0, length(o.zw));
+    c = vec3(back(reach(start, s - ch, space)).r, back(reach(start, s, space)).g, back(reach(start, s + ch, space)).b);
   } else {
-    c = back(s);
+    c = back(reach(start, s, space));
   }
   return finish(c, px, rect, false);
 }
+vec3 outerGlass(vec2 px, vec4 rect, vec4 style, bool aberration) {
+  if (paneSd(px, rect, style.x) + INSET > EDGE) return back(px);
+  return glassAt(px, rect, style, aberration);
+}
 vec3 innerGlass(vec2 px, vec4 rect, vec4 style, vec4 prect, vec4 pstyle) {
   vec4 o = lens(px, rect, style.x, true);
-  vec2 s = refracted(o);
+  vec2 start = still(px, rect, true);
+  vec4 space = room(rect, visible(prect), true);
+  vec2 s = o.xy + o.zw;
   vec3 c;
   if (dot(o.zw, o.zw) > 0.25) {
-    vec2 ch = o.zw * 0.24;
-    c = vec3(outerGlass(s - ch, prect, pstyle, false).r, outerGlass(s, prect, pstyle, false).g,
-             outerGlass(s + ch, prect, pstyle, false).b);
+    vec2 ch = o.zw * 0.24 * smoothstep(0.5, 1.0, length(o.zw));
+    c = vec3(glassAt(reach(start, s - ch, space), prect, pstyle, false).r, glassAt(reach(start, s, space), prect, pstyle, false).g,
+             glassAt(reach(start, s + ch, space), prect, pstyle, false).b);
   } else {
-    c = outerGlass(s, prect, pstyle, false);
+    c = glassAt(reach(start, s, space), prect, pstyle, false);
   }
   return finish(c, px, rect, true);
 }
@@ -175,7 +199,7 @@ void main() {
     vec4 r = P[i];
     vec4 m = M[i];
     float di = paneSd(px, r, m.x);
-    if (di < 1.0 && (m.w > level || (m.w == level && di < dIn))) {
+    if (di + INSET < EDGE && (m.w > level || (m.w == level && di < dIn))) {
       inner = float(i); dIn = di; level = m.w; rect = r; style = m;
     }
     if (m.w < 0.5) shadeTop = max(shadeTop, m.y * exp(-max(paneSd(px - vec2(0.0, 8.0), r, m.x), 0.0) / 16.0));
@@ -196,7 +220,7 @@ void main() {
   vec3 glass = nested ? innerGlass(px, rect, style, prect, pstyle) : outerGlass(px, rect, style, true);
   glass *= 1.0 - shadeKids * shadowK;
 
-  float coverage = (1.0 - smoothstep(-1.0, 1.0, dIn)) * style.y;
+  float coverage = clamp(0.5 - (dIn + INSET) / (2.0 * EDGE), 0.0, 1.0) * style.y;
   if (coverage >= 0.999) { gl_FragColor = vec4(glass, 1.0); return; }
   vec3 base;
   if (nested) {

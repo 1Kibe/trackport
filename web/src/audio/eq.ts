@@ -7,17 +7,19 @@ export const EQ_MAX = 12;
 export interface EqBand {
   hz: number;
   label: string;
+  /** rótulo curto do gráfico no celular */
+  short: string;
   type: "lowshelf" | "peaking" | "highshelf";
   q: number;
 }
 
 export const EQ_BANDS: readonly EqBand[] = [
-  { hz: 60, label: "60 Hz", type: "lowshelf", q: 1 },
-  { hz: 150, label: "150 Hz", type: "peaking", q: 1 },
-  { hz: 400, label: "400 Hz", type: "peaking", q: 1 },
-  { hz: 1000, label: "1 kHz", type: "peaking", q: 1 },
-  { hz: 2400, label: "2,4 kHz", type: "peaking", q: 1 },
-  { hz: 15000, label: "15 kHz", type: "highshelf", q: 1 },
+  { hz: 60, label: "60 Hz", short: "60", type: "lowshelf", q: 1 },
+  { hz: 150, label: "150 Hz", short: "150", type: "peaking", q: 1 },
+  { hz: 400, label: "400 Hz", short: "400", type: "peaking", q: 1 },
+  { hz: 1000, label: "1 kHz", short: "1k", type: "peaking", q: 1 },
+  { hz: 2400, label: "2,4 kHz", short: "2,4k", type: "peaking", q: 1 },
+  { hz: 15000, label: "15 kHz", short: "15k", type: "highshelf", q: 1 },
 ];
 
 /** Ganho em dB de cada uma das 6 faixas, na ordem de EQ_BANDS. */

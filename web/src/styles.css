@@ -2577,10 +2577,12 @@ h2 {
   stroke-width: 1;
   stroke-dasharray: 3 4;
 }
+/* rótulos sobre o vidro e a seda clara: cor do texto secundário e peso médio para não sumirem */
 .eq-graph .eq-axis {
-  fill: var(--faint);
+  fill: var(--muted);
   font-family: var(--mono);
   font-size: 11px;
+  font-weight: 500;
 }
 .eq-graph .eq-curve {
   fill: none;

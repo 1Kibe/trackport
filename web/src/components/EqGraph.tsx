@@ -2,6 +2,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { EQ_BANDS, EQ_MAX, EQ_MIN, clampDb, curvePath, eqKeyAction, formatDb, type Eq } from "../audio/eq";
 
 const PAD = { l: 50, r: 26, t: 22, b: 30 };
+// celular: rótulos curtos ("2,4k", "+12") e margens menores, para nada encostar com 6 faixas em ~300 px
+const COMPACT_W = 480;
+const PAD_COMPACT = { l: 30, r: 10, t: 22, b: 30 };
 const POINT_R = 7; // círculo de 14px
 
 interface Props {
@@ -35,12 +38,14 @@ export function EqGraph({ value, disabled, onChange }: Props) {
   }, []);
 
   const { w, h } = size;
-  const plotW = Math.max(1, w - PAD.l - PAD.r);
-  const plotH = Math.max(1, h - PAD.t - PAD.b);
+  const compact = w < COMPACT_W;
+  const pad = compact ? PAD_COMPACT : PAD;
+  const plotW = Math.max(1, w - pad.l - pad.r);
+  const plotH = Math.max(1, h - pad.t - pad.b);
   const n = EQ_BANDS.length;
   const colW = plotW / n;
-  const xOf = (i: number) => PAD.l + colW * (i + 0.5);
-  const yOf = (db: number) => PAD.t + ((EQ_MAX - db) / (EQ_MAX - EQ_MIN)) * plotH;
+  const xOf = (i: number) => pad.l + colW * (i + 0.5);
+  const yOf = (db: number) => pad.t + ((EQ_MAX - db) / (EQ_MAX - EQ_MIN)) * plotH;
   const zeroY = yOf(0);
   const pts = value.map((db, i) => ({ x: xOf(i), y: yOf(db) }));
   const line = curvePath(pts);
@@ -52,7 +57,7 @@ export function EqGraph({ value, disabled, onChange }: Props) {
     if (!svg) return 0;
     const box = svg.getBoundingClientRect();
     const y = e.clientY - box.top;
-    const db = EQ_MAX - ((y - PAD.t) / plotH) * (EQ_MAX - EQ_MIN);
+    const db = EQ_MAX - ((y - pad.t) / plotH) * (EQ_MAX - EQ_MIN);
     return clampDb(Math.round(db * 2) / 2);
   };
 
@@ -97,14 +102,14 @@ export function EqGraph({ value, disabled, onChange }: Props) {
         </defs>
 
         {EQ_BANDS.map((b, i) => (
-          <line key={b.hz} className="eq-grid" x1={xOf(i)} x2={xOf(i)} y1={PAD.t} y2={PAD.t + plotH} />
+          <line key={b.hz} className="eq-grid" x1={xOf(i)} x2={xOf(i)} y1={pad.t} y2={pad.t + plotH} />
         ))}
-        <line className="eq-zero" x1={PAD.l - 6} x2={w - PAD.r + 6} y1={zeroY} y2={zeroY} />
-        <text className="eq-axis" x={PAD.l - 10} y={PAD.t} dy="0.35em" textAnchor="end">
-          +12 dB
+        <line className="eq-zero" x1={pad.l - 6} x2={w - pad.r + 6} y1={zeroY} y2={zeroY} />
+        <text className="eq-axis" x={pad.l - 10} y={pad.t} dy="0.35em" textAnchor="end">
+          {compact ? "+12" : "+12 dB"}
         </text>
-        <text className="eq-axis" x={PAD.l - 10} y={PAD.t + plotH} dy="0.35em" textAnchor="end">
-          {"−12 dB"}
+        <text className="eq-axis" x={pad.l - 10} y={pad.t + plotH} dy="0.35em" textAnchor="end">
+          {compact ? "−12" : "−12 dB"}
         </text>
 
         <path className="eq-area" d={area} fill={`url(#${gradId})`} />
@@ -112,7 +117,7 @@ export function EqGraph({ value, disabled, onChange }: Props) {
 
         {EQ_BANDS.map((b, i) => (
           <text key={b.hz} className="eq-axis eq-band-label" x={xOf(i)} y={h - 8} textAnchor="middle">
-            {b.label}
+            {compact ? b.short : b.label}
           </text>
         ))}
 
@@ -144,8 +149,8 @@ export function EqGraph({ value, disabled, onChange }: Props) {
         {shown !== null && !disabled && (
           <text
             className="eq-value"
-            x={Math.min(w - PAD.r, Math.max(PAD.l, pts[shown].x))}
-            y={pts[shown].y < PAD.t + 22 ? pts[shown].y + 26 : pts[shown].y - 16}
+            x={Math.min(w - pad.r, Math.max(pad.l, pts[shown].x))}
+            y={pts[shown].y < pad.t + 22 ? pts[shown].y + 26 : pts[shown].y - 16}
             textAnchor="middle"
           >
             {formatDb(value[shown])}
@@ -156,10 +161,10 @@ export function EqGraph({ value, disabled, onChange }: Props) {
           <rect
             key={b.hz}
             className="eq-hit"
-            x={PAD.l + colW * i}
+            x={pad.l + colW * i}
             y={0}
             width={colW}
-            height={h - PAD.b + 8}
+            height={h - pad.b + 8}
             fill="transparent"
             onPointerDown={onDown(i)}
             onPointerMove={onMove(i)}

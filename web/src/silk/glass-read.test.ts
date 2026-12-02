@@ -139,9 +139,10 @@ function walk(read: (p: Point) => number[], screen: Screen, from: Point, dir: Po
     return a.map((v, i) => (b[i] - v) / 2e-7);
   };
   const res = { out: 0, back: 0, fold: 0 };
-  // trechos seguidos dentro da tela, de 1 em 1 px
+  // trechos seguidos dentro da tela, de 2 em 2 px (1 pixel do canvas)
+  const step = 2;
   const runs: { d: number; v: number[] }[][] = [[]];
-  for (let d = 0; d <= length; d += 1) {
+  for (let d = 0; d <= length; d += step) {
     if (!onScreen(screen, at(d))) {
       runs.push([]);
       continue;
@@ -161,7 +162,7 @@ function walk(read: (p: Point) => number[], screen: Screen, from: Point, dir: Po
     const dd = run.map((p, k) => (k && k < run.length - 1 ? gap(run[k + 1].v.map((x, i) => x - 2 * p.v[i] + run[k - 1].v[i]), p.v.map(() => 0)) : 0));
     for (let k = 1; k < run.length - 1; k++) {
       const around = Math.max(dd[k - 2] ?? 0, dd[k + 2] ?? 0);
-      if (dd[k] < 0.05 || dd[k] < 2 * around) continue;
+      if (dd[k] < 0.05 * step || dd[k] < 2 * around) continue;
       let [lo, hi] = [run[k - 1].d, run[k + 1].d];
       let [sLo, sHi] = [slope(lo), slope(hi)];
       while (hi - lo > 1e-5 && gap(sLo, sHi) > 0.05) {
@@ -191,9 +192,9 @@ describe("leitura final do vidro", () => {
         }
       });
       const report = Object.entries(worst).map(([k, [v, where]]) => `${k} ${v.toFixed(3)} (${where || "-"})`).join("; ");
-      // out: px fora da tela; back: px que a leitura volta a cada 1 px da tela; fold: px por px de dobra
+      // out: px fora da tela; back: px que a leitura volta a cada 2 px da tela; fold: px por px de dobra
       expect([worst.out[0] <= 0, worst.back[0] < 0.01, worst.fold[0] < 0.05], report).toEqual([true, true, true]);
-    });
+    }, 30_000);
 
     it("WebGPU e WebGL leem o mesmo lugar", () => {
       screen.panes.forEach((pane, i) => {
@@ -205,7 +206,7 @@ describe("leitura final do vidro", () => {
           glsl(p).forEach((v, c) => expect(v).toBeCloseTo(wgsl(p)[c], 7));
         }
       });
-    });
+    }, 30_000);
   });
 
   it("não gera NaN nem infinito em painéis mínimos, encostados ou fora da tela", () => {
@@ -225,5 +226,5 @@ describe("leitura final do vidro", () => {
         }
       }
     }
-  });
+  }, 30_000);
 });

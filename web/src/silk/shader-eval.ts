@@ -12,11 +12,11 @@ type Stmt = (env: Env) => Value | undefined;
 
 /** Aplica a conta número a número; um escalar vale para todas as posições do vetor. */
 function each(f: (x: number, y: number, z: number) => Scalar, x: Value, y: Value = 0, z: Value = 0): Value {
-  const size = Array.isArray(x) ? x.length : Array.isArray(y) ? y.length : Array.isArray(z) ? z.length : 0;
+  const [ax, ay, az] = [Array.isArray(x), Array.isArray(y), Array.isArray(z)];
+  const size = ax ? (x as Scalar[]).length : ay ? (y as Scalar[]).length : az ? (z as Scalar[]).length : 0;
   if (!size) return f(x as number, y as number, z as number);
-  const out: Scalar[] = [];
-  const at = (v: Value, i: number) => (Array.isArray(v) ? v[i] : v) as number;
-  for (let i = 0; i < size; i++) out.push(f(at(x, i), at(y, i), at(z, i)));
+  const out: Scalar[] = new Array(size);
+  for (let i = 0; i < size; i++) out[i] = f((ax ? (x as Scalar[])[i] : x) as number, (ay ? (y as Scalar[])[i] : y) as number, (az ? (z as Scalar[])[i] : z) as number);
   return out;
 }
 

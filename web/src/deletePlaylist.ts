@@ -41,7 +41,9 @@ export function planLines(plan: DeletePlan, mode: DeleteMode): string[] {
   const w = plan.with_songs;
   if (w.trash) {
     const lyrics = w.lyrics ? `, com ${plural(w.lyrics, "letra", "letras")}` : "";
-    lines.push(`${plural(w.trash, "música que só está", "músicas que só estão")} nesta playlist saem também de Todas as músicas${lyrics}.`);
+    lines.push(
+      `${plural(w.trash, "música que só está nesta playlist sai", "músicas que só estão nesta playlist saem")} também de Todas as músicas${lyrics}.`,
+    );
   } else {
     lines.push("Nenhuma música sai de Todas as músicas.");
   }

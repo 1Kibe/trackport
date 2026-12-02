@@ -53,6 +53,8 @@ describe("excluir playlist: o que a janela diz", () => {
     ]);
     const none = planLines(plan({}, { go: [], stay: [], trash: 0, lyrics: 0 }), "songs");
     expect(none).toContain("Nenhuma música sai de Todas as músicas.");
+    const one = planLines(plan({}, { go: [{ name: "Art - Um" }], trash: 1, lyrics: 0 }), "songs");
+    expect(one).toContain("1 música que só está nesta playlist sai também de Todas as músicas.");
   });
 
   it("explica por que cada música fica", () => {

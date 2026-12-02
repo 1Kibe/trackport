@@ -61,8 +61,10 @@
     border-color 0.15s,
     box-shadow 0.15s;
 }
-.bg-option:hover .bg-card {
-  border-color: var(--muted);
+@media (hover: hover) and (pointer: fine) {
+  .bg-option:hover .bg-card {
+    border-color: var(--muted);
+  }
 }
 .bg-radio:checked + .bg-card {
   border-color: var(--accent);
@@ -164,8 +166,10 @@
 .bg-pick-face {
   height: 46px;
 }
-.bg-native:hover + .bg-pick-face {
-  background: var(--glass-2);
+@media (hover: hover) and (pointer: fine) {
+  .bg-native:hover + .bg-pick-face {
+    background: var(--glass-2);
+  }
 }
 .bg-native:focus-visible + .bg-pick-face {
   outline: 2px solid var(--accent);
@@ -191,8 +195,10 @@
   opacity: 0.55;
   cursor: default;
 }
-.bg-restore[aria-disabled="true"]:hover {
-  background: transparent;
+@media (hover: hover) and (pointer: fine) {
+  .bg-restore[aria-disabled="true"]:hover {
+    background: transparent;
+  }
 }
 
 @media (max-width: 1100px) {

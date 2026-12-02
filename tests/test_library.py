@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 from pathlib import Path
 
@@ -144,6 +145,21 @@ def test_scan_lists_songs_and_playlists_in_order(tmp_path):
     assert index.cover(by_title["Air"]["id"]) == (PNG, "image/png")
     assert index.cover(by_title["Gymnopédie"]["id"]) is None
     assert index.cover("0" * 16) is None
+
+
+def test_scan_reads_a_replaced_file_that_kept_the_same_date_and_size(tmp_path):
+    """A análise de volume põe um arquivo novo no lugar com a data de antes; o cache não pode valer."""
+    lib = library.all_songs_dir(tmp_path)
+    song = mp3(lib / "Bach - Air.mp3", "Air", "Bach")
+    index = library.LibraryIndex()
+    assert index.scan(tmp_path)["songs"][0]["title"] == "Air"
+    new = mp3(lib / "novo.part", "Aim", "Bach")  # outro arquivo, do mesmo tamanho
+    assert new.stat().st_size == song.stat().st_size
+    stamp = song.stat().st_mtime_ns
+    os.utime(new, ns=(stamp, stamp))
+    os.replace(new, song)
+    assert song.stat().st_mtime_ns == stamp
+    assert index.scan(tmp_path)["songs"][0]["title"] == "Aim"
 
 
 def test_folder_only_opens_listed_playlists(tmp_path):

@@ -4,6 +4,7 @@ troca segura de `swap` (links físicos das playlists, gravação no disco), com 
 from __future__ import annotations
 
 import errno
+import logging
 import os
 import shutil
 import threading
@@ -12,7 +13,7 @@ import pytest
 from mutagen.id3 import APIC, ID3, TDRC, TIT2, TPE1, TextFrame
 
 from test_swap import NAME, NEW_AUDIO, Lib, mp3_audio, write_song
-from trackport import loudness, songlock, swap
+from trackport import library, loudness, songlock, swap
 
 GAINS = (loudness.GAIN_TAG, loudness.PEAK_TAG)
 
@@ -273,6 +274,87 @@ def test_cancel_in_analyze_missing_stops_before_next_song(lib):
     n = loudness.analyze_missing([lib.lib / NAME], should_stop=lambda: True)
     assert n == 0
     lib.assert_untouched()
+
+
+# ───────────── a data do arquivo ─────────────
+# A Biblioteca usa a data de modificação do MP3 como "adicionada": analisar o volume não pode mudá-la.
+
+OLD_ATIME = 1_577_934_245_100_000_000  # janeiro de 2020; múltiplos de 100 ns, que é o que o NTFS guarda
+OLD_MTIME = 1_577_934_245_300_000_000
+NEWER_TIME = 1_700_000_000_000_000_000  # novembro de 2023
+
+
+def set_times(paths, atime=OLD_ATIME, mtime=OLD_MTIME):
+    for path in paths:
+        os.utime(path, ns=(atime, mtime))
+
+
+def test_analysis_keeps_the_file_date_in_every_copy(lib):
+    set_times(lib.song_paths())
+    assert run(lib)
+    for path in lib.song_paths():
+        assert loudness.has_gain(path), path
+        assert path.stat().st_mtime_ns == OLD_MTIME, path
+    if lib.links:  # as entradas das playlists continuam sendo o mesmo arquivo, com a mesma data
+        assert all(os.path.samefile(lib.lib / NAME, p) for p in lib.song_paths())
+    assert lib.stray() == [] and lib.backups() == []
+
+
+def test_analysis_puts_back_the_access_and_modification_dates_together(lib, monkeypatch):
+    set_times(lib.song_paths())
+    calls, real = [], os.utime
+
+    def spy(path, *args, **kw):
+        calls.append(kw.get("ns"))
+        return real(path, *args, **kw)
+
+    monkeypatch.setattr(os, "utime", spy)
+    assert run(lib)
+    assert calls and set(calls) == {(OLD_ATIME, OLD_MTIME)}
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        OSError(errno.EPERM, "sem permissão"),
+        OverflowError("data fora do limite"),
+        ValueError("data inválida"),
+    ],
+    ids=["OSError", "OverflowError", "ValueError"],
+)
+def test_failing_to_put_the_date_back_only_warns(lib, monkeypatch, caplog, error):
+    set_times(lib.song_paths())
+
+    def refuse(*args, **kw):
+        raise error
+
+    before_audio = {p: lib.audio_of(p) for p in lib.song_paths()}
+    monkeypatch.setattr(os, "utime", refuse)
+    with caplog.at_level(logging.WARNING, logger="trackport"):
+        assert run(lib)  # o volume foi gravado: só a data não voltou
+    assert any(r.levelno == logging.WARNING for r in caplog.records)
+    for path in lib.song_paths():
+        assert loudness.read_gain(ID3(path))[0] == pytest.approx(-2.0), path
+        assert lib.audio_of(path) == before_audio[path], path
+    if lib.links:
+        assert all(os.path.samefile(lib.lib / NAME, p) for p in lib.song_paths())
+    assert lib.stray() == [] and lib.backups() == []
+
+
+def test_library_keeps_the_added_order_and_shows_the_new_volume(lib):
+    other = write_song(lib.lib / "Other - Song.mp3", audio=mp3_audio(0x44), title="Other")
+    set_times(lib.song_paths())  # a analisada é a mais antiga
+    os.utime(other, ns=(NEWER_TIME, NEWER_TIME))
+    index = library.LibraryIndex()
+    first = index.scan(lib.root)
+    assert [s["file"] for s in first["songs"]] == ["Other - Song.mp3", NAME]
+    assert next(s for s in first["songs"] if s["file"] == NAME)["gain"] is None
+    assert run(lib)
+    data = index.scan(lib.root)  # o mesmo índice, com o cache da primeira leitura
+    assert [s["file"] for s in data["songs"]] == ["Other - Song.mp3", NAME]
+    song = next(s for s in data["songs"] if s["file"] == NAME)
+    assert song["added"] == pytest.approx(OLD_MTIME / 1e9, abs=1e-3)
+    assert song["gain"] == pytest.approx(-2.0)  # mesma data e talvez o mesmo tamanho: o cache não vale
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="sem ffmpeg")

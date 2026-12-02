@@ -600,7 +600,7 @@ class Song:
 
 @dataclass
 class _Cached:
-    key: tuple[float, int]
+    key: tuple[int, int, int]  # data de modificação (ns), tamanho e número do arquivo
     song: Song
     path: Path
 
@@ -649,7 +649,7 @@ def read_song(path: Path) -> Song:
 
 @dataclass
 class LibraryIndex:
-    """Lista as músicas e playlists da pasta, com cache por arquivo (data e tamanho), e guarda o
+    """Lista as músicas e playlists da pasta, com cache por arquivo (data, tamanho e número), e guarda o
     caminho de cada id para servir a capa sem receber caminho do navegador."""
 
     _cache: dict[Path, _Cached] = field(default_factory=dict)
@@ -658,7 +658,9 @@ class LibraryIndex:
 
     def _song(self, path: Path) -> Song:
         st = path.stat()
-        key = (st.st_mtime, st.st_size)
+        # O número do arquivo (`st_ino`) entra na chave: a análise de volume põe um arquivo novo no lugar
+        # com a data de antes, e o tamanho pode ficar igual (as tags cabem no espaço livre do ID3).
+        key = (st.st_mtime_ns, st.st_size, st.st_ino)
         hit = self._cache.get(path)
         if not hit or hit.key != key:
             hit = _Cached(key, read_song(path), path)

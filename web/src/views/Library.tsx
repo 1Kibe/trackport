@@ -391,7 +391,7 @@ export function Library({ local, onCreated, onDownloads }: Props) {
             </label>
           </div>
 
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence mode="wait" initial={false} presenceAffectsLayout={false}>
             {showing === "playlists" ? (
               <motion.ul key="playlists" className="playlist-grid" {...fade}>
                 {playlists.map((p) => {

@@ -1,10 +1,11 @@
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { api } from "./api";
 import { ControlBar } from "./components/ControlBar";
 import { DockContext } from "./components/Dock";
 import { PlayerBar } from "./components/PlayerBar";
 import { Icon } from "./components/Icon";
+import { useScrollFade } from "./components/scrollFade";
 import { MobileTabs, Sidebar, type View } from "./components/Sidebar";
 import { LibraryProvider } from "./library";
 import { PreviewProvider, emitPreview } from "./preview/context";
@@ -26,6 +27,13 @@ const VIEWS: View[] = ["inicio", "downloads", "biblioteca", "config"];
 function viewFromHash(): View {
   const v = location.hash.replace(/^#\/?/, "") as View;
   return VIEWS.includes(v) ? v : "inicio";
+}
+
+/** A área de uma tela: esmaece o conteúdo na borda em que ainda há o que rolar (só vale onde ela rola). */
+function ViewFrame(props: ComponentProps<typeof motion.div>) {
+  const ref = useRef<HTMLDivElement>(null);
+  useScrollFade(ref);
+  return <motion.div ref={ref} {...props} />;
 }
 
 export function App() {
@@ -108,7 +116,7 @@ export function App() {
           {/* presenceAffectsLayout: sem ele, cada render daqui redesenharia todos os componentes
               animados da tela (as linhas da lista de 2000 faixas, a cada evento do download) */}
           <AnimatePresence mode="wait" initial={false} presenceAffectsLayout={false}>
-            <motion.div
+            <ViewFrame
               key={view}
               className={view === "inicio" || view === "config" ? "view view-scroll" : "view"}
               initial={{ opacity: 0, y: 8 }}
@@ -140,7 +148,7 @@ export function App() {
               )}
               {view === "biblioteca" && <Library local={health?.local ?? true} trash={health?.trash ?? false} onCreated={onCreated} onDownloads={() => navigate("downloads")} />}
               {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} theme={theme} onToggleTheme={toggle} />}
-            </motion.div>
+            </ViewFrame>
           </AnimatePresence>
           <div className="dock" ref={setDock} />
         </main>

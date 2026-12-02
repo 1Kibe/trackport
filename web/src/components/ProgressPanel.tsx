@@ -1,7 +1,8 @@
 import { motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { bytes, clock, percent, quality, speed } from "../format";
 import type { Job, Settings } from "../types";
+import { useScrollFade } from "./scrollFade";
 
 const C = 2 * Math.PI * 54;
 
@@ -81,8 +82,10 @@ export function JobDetails({ job, settings }: { job: Job; settings: Settings | n
 export function ProgressPanel({ job, settings }: { job: Job; settings: Settings | null }) {
   const s = job.summary;
   const elapsed = useElapsed(job);
+  const ref = useRef<HTMLElement>(null);
+  useScrollFade(ref);
   return (
-    <aside className="side-panels" aria-label="Progresso geral">
+    <aside ref={ref} className="side-panels" aria-label="Progresso geral">
       <section className="panel glass pane">
         <h2 className="eyebrow">Progresso</h2>
         <div className="ring">

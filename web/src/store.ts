@@ -84,7 +84,7 @@ export function useJobs(handlers?: StreamHandlers): { jobs: JobsState; connectio
     });
     source.addEventListener("refresh", (e) => {
       const data = parse(e);
-      if (data && typeof data.state === "string" && Array.isArray(data.playlists)) extra.current?.onRefresh?.(data);
+      if (data && typeof data.state === "string" && typeof data.seq === "number" && Array.isArray(data.playlists)) extra.current?.onRefresh?.(data);
     });
     source.addEventListener("review_progress", (e) => {
       const data = parse(e);

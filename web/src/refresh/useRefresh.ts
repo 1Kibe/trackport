@@ -8,6 +8,7 @@ import {
   type DownloadOutcome,
   IDLE_REFRESH,
   type RefreshState,
+  newerState,
   afterDownload,
   defaultDeselected,
   recallRefresh,
@@ -51,26 +52,28 @@ export function useRefresh(local: boolean) {
   const deselectedRef = useRef(deselected);
   deselectedRef.current = deselected;
 
-  // um estado mais novo do servidor nunca é trocado por um que chegou atrasado: o GET e o evento
-  // trazem o corpo inteiro, então basta guardar o último que chegou
+  // um estado mais novo do servidor nunca é trocado por um que chegou atrasado: cada um traz o `seq`
+  // do servidor, e `newerState` descarta o de número menor
+  const accept = useCallback((incoming: RefreshState) => setState((current) => newerState(current, incoming)), []);
+
   const reload = useCallback(async () => {
     if (!local) return;
     try {
-      setState(await api.refreshState());
+      accept(await api.refreshState());
     } catch {
       /* sem conexão: o próximo evento ou a próxima ida à Biblioteca relê */
     }
-  }, [local]);
+  }, [local, accept]);
 
   useEffect(() => {
     if (!local) return;
     void reload();
-    const on = (s: RefreshState | null) => (s ? setState(s) : void reload());
+    const on = (s: RefreshState | null) => (s ? accept(s) : void reload());
     listeners.add(on);
     return () => {
       listeners.delete(on);
     };
-  }, [local, reload]);
+  }, [local, reload, accept]);
 
   useEffect(() => {
     if (state.state === "reading") {
@@ -85,7 +88,7 @@ export function useRefresh(local: boolean) {
     setBusy(what);
     setError("");
     try {
-      setState(await call());
+      accept(await call());
       if (what === "start") {
         setDeselected(defaultDeselected());
         setOutcome(null);
@@ -105,7 +108,7 @@ export function useRefresh(local: boolean) {
     setRetrying(name);
     setError("");
     try {
-      setState(await api.refreshRetry(name));
+      accept(await api.refreshRetry(name));
     } catch (e) {
       setRetrying("");
       setError(apiMessage(e));

@@ -119,6 +119,9 @@ class Refresh:
         self._active = 0
         self._run: _Run | None = None
         self._closed = False
+        # número de cada estado devolvido: só cresce. Começa no relógio para não voltar atrás se o
+        # servidor reiniciar enquanto a tela está aberta.
+        self._seq = time.time_ns() // 1000
         self._unsubscribe = manager.subscribe(self._on_job)
 
     def _on_job(self, event: str, data: dict) -> None:
@@ -157,11 +160,14 @@ class Refresh:
     def snapshot(self) -> dict:
         pending: list[tuple[dict, Path, str]] = []
         with self._mu:
+            self._seq += 1
+            seq = self._seq
             run = self._run
             if run is None or run.root != Path(self._manager.out_root):  # a pasta mudou: a leitura é de outra
-                return {"state": IDLE, "done": 0, "total": 0, "playlists": []}
+                return {"state": IDLE, "done": 0, "total": 0, "playlists": [], "seq": seq}
             links = [e for e in run.entries if e.kind == LINK]
             out = {
+                "seq": seq,
                 "state": run.state,
                 "done": sum(e.state in (OK, ERROR) for e in links),
                 "total": len(links),

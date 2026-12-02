@@ -8,6 +8,7 @@ import {
   defaultDeselected,
   groupPlaylists,
   isSelectable,
+  newerState,
   recallRefresh,
   rememberRefresh,
   resetRefreshMemory,
@@ -272,5 +273,19 @@ describe("memória do que a pessoa fez (fica fora da Biblioteca)", () => {
     expect([...recallRefresh().deselected]).toEqual(["A"]);
     resetRefreshMemory();
     expect(recallRefresh().outcome).toBeNull();
+  });
+});
+
+describe("newerState: o estado atrasado nunca troca o mais novo", () => {
+  const at = (seq: number, done = 0): RefreshState => ({ state: "reading", done, total: 3, playlists: [], seq });
+
+  it("troca quando o que chegou é mais novo ou o mesmo", () => {
+    expect(newerState(at(5), at(6, 1))).toEqual(at(6, 1));
+    expect(newerState(at(5), at(5, 2))).toEqual(at(5, 2));
+  });
+
+  it("ignora o que chegou atrasado e devolve o mesmo objeto", () => {
+    const current = at(9, 2);
+    expect(newerState(current, at(8, 1))).toBe(current);
   });
 });

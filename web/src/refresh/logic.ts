@@ -41,9 +41,16 @@ export interface RefreshState {
   done: number;
   total: number;
   playlists: RefreshPlaylist[];
+  /** número do estado no servidor: só cresce, e quem chegou atrasado tem número menor */
+  seq: number;
 }
 
-export const IDLE_REFRESH: RefreshState = { state: "idle", done: 0, total: 0, playlists: [] };
+export const IDLE_REFRESH: RefreshState = { state: "idle", done: 0, total: 0, playlists: [], seq: 0 };
+
+/** O estado que vale: um que chegou atrasado (número menor) nunca troca o mais novo. */
+export function newerState(current: RefreshState, incoming: RefreshState): RefreshState {
+  return incoming.seq >= current.seq ? incoming : current;
+}
 
 export interface DownloadResult {
   name: string;

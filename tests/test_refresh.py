@@ -165,7 +165,9 @@ def test_reads_one_playlist_at_a_time_and_downloads_nothing(s):
 
 
 def test_idle_before_the_first_run(s):
-    assert s.client.get("/api/refresh").json() == {"state": "idle", "done": 0, "total": 0, "playlists": []}
+    snap = s.client.get("/api/refresh").json()
+    assert snap.pop("seq") > 0
+    assert snap == {"state": "idle", "done": 0, "total": 0, "playlists": []}
 
 
 def test_no_full_path_in_any_answer(s):
@@ -557,6 +559,19 @@ def test_busy_goes_back_to_false_with_a_refresh_event_when_the_job_ends(s):
     while time.time() < deadline and last_busy() is not False:
         time.sleep(0.01)
     assert last_busy() is False
+
+
+def test_every_snapshot_and_event_carries_a_growing_seq(s):
+    three(s)
+    events = []
+    s.manager.subscribe(lambda e, d: events.append((e, d)))
+    first = s.client.get("/api/refresh").json()["seq"]
+    s.run()
+    seqs = [d["seq"] for e, d in events if e == "refresh"]
+    assert seqs and seqs == sorted(seqs) and len(set(seqs)) == len(seqs) and seqs[0] > first
+    assert s.client.get("/api/refresh").json()["seq"] > seqs[-1]
+    s.post("/api/refresh/cancel")
+    assert s.client.get("/api/refresh").json()["seq"] > seqs[-1]
 
 
 # ───────────── pedidos de fora ─────────────

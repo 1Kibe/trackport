@@ -2992,8 +2992,13 @@ button.lyrics-line:focus-visible {
     overscroll-behavior: contain;
     scrollbar-width: thin;
   }
-  :root[data-side] .main {
+  /* a coluna devolve o espaço junto com a saída do cartão ("leaving"), mais rápido que a entrada */
+  .main {
+    transition: margin-right 0.2s cubic-bezier(0.4, 0, 1, 1);
+  }
+  :root[data-side="on"] .main {
     margin-right: 320px;
+    transition: margin-right 0.3s var(--ease-out);
   }
   .side-toggle {
     display: grid;
@@ -3002,6 +3007,13 @@ button.lyrics-line:focus-visible {
 :root[data-nowplaying] .now-side,
 :root[data-mini] .now-side {
   display: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* sem a coluna deslizando: o espaço troca de uma vez e só o cartão esmaece */
+  .main,
+  :root[data-side="on"] .main {
+    transition: none;
+  }
 }
 .ns-head {
   display: flex;
@@ -3342,7 +3354,6 @@ button.lyrics-line:focus-visible {
   gap: 14px;
   /* fundo opaco: a lista rola por trás dos botões, e o texto não pode aparecer através deles */
   background: var(--bg);
-  animation: ac-in 0.2s var(--ease-out);
 }
 /* os botões ficam sempre à vista, mesmo com muitas opções */
 .ac-modal .modal-actions {
@@ -3359,16 +3370,7 @@ button.lyrics-line:focus-visible {
   flex: 1 0 100%;
   margin: 0;
 }
-@keyframes ac-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .ac-modal {
-    animation: none;
-  }
   .ac-opt,
   .swap-notice {
     transition: none;
@@ -4082,6 +4084,35 @@ html {
     [role="button"]
   ):active:not(:disabled, [aria-disabled="true"], [style*="transform"]) {
   scale: var(--press-scale);
+}
+/* Segurar o dedo num controle não seleciona o rótulo nem abre o menu de copiar/compartilhar.
+   Só controles: textos de conteúdo (nomes, erros, caminhos) continuam selecionáveis. */
+:is(
+    button,
+    [role="button"],
+    [role="tab"],
+    [role="slider"],
+    [role="switch"],
+    [role="menuitem"],
+    [role="option"],
+    .btn-primary,
+    .btn-ghost,
+    .tab,
+    .choice,
+    .menu-chip,
+    .chip
+  ) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+/* No toque, as linhas que tocam ou abrem algo também são controles. */
+@media (hover: none) {
+  :is(.track.playable, .side-playlist, .song-menu-item, .ns-next-row) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
 }
 /* Linhas largas: só cor, pois escalar uma lista inteira ficaria estranho. */
 .track.playable:active,

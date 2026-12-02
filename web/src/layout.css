@@ -42,7 +42,12 @@ body {
   gap: 0;
   padding-bottom: 0;
 }
-.topbar:not(:empty) {
+/* o aviso de conexão traz o espaço de baixo dentro da altura animada (App.tsx) */
+.banner-wrap {
+  flex: 1;
+  overflow: hidden;
+}
+.banner-wrap > .banner {
   margin-bottom: var(--gap);
 }
 .view {

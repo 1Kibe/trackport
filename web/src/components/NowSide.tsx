@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { useLibrary } from "../library";
+import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { Icon } from "./Icon";
 import { activeLine, useLyrics } from "./LyricsView";
@@ -36,7 +37,10 @@ function LyricsPreview({ id, onOpen }: { id: string; onOpen: () => void }) {
 export function NowSide({ onOpen, onClose }: { onOpen: (lyrics?: boolean) => void; onClose: () => void }) {
   const p = usePlayer();
   const lib = useLibrary();
-  const song = p.current;
+  // "Parar e fechar o player" zera a música, mas o cartão ainda aparece durante a saída: ele guarda a última
+  const [last, setLast] = useState(p.current);
+  if (p.current && p.current !== last) setLast(p.current);
+  const song = p.current ?? last;
   const glow = useCoverColor(song);
   const [broken, setBroken] = useState("");
   if (!song) return null;
@@ -50,9 +54,8 @@ export function NowSide({ onOpen, onClose }: { onOpen: (lyrics?: boolean) => voi
       aria-label="Tocando agora"
       style={{ "--glow": glow } as React.CSSProperties}
       initial={{ opacity: 0, x: 24 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: 24 }}
-      transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+      animate={{ opacity: 1, x: 0, transition: { duration: 0.3, ease: EASE_OUT } }}
+      exit={{ opacity: 0, x: 24, transition: { duration: 0.2, ease: EASE_IN } }}
     >
       <header className="ns-head">
         <strong className="ns-context" title={p.context || "Tocando agora"}>

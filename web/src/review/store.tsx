@@ -2,6 +2,7 @@
 // abrir o app, atualizada pelos eventos "review" e "review_progress" e relida quando o SSE
 // reconecta. Também guarda qual janela está aberta (escolher, trocar ou detalhes) e liga o player
 // à troca: a música em troca para e fica bloqueada até o servidor terminar.
+import { AnimatePresence } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useLibrary } from "../library";
@@ -192,20 +193,23 @@ export function ReviewProvider({ data, local, children }: { data: ReviewData; lo
     <ReviewContext.Provider value={value}>
       {children}
       <SwapNotices />
-      {dialog?.kind === "queue" && <AudioChoice key="queue" mode="queue" scope={dialog.scope} opener={dialog.opener} onClose={closeDialog} />}
-      {dialog?.kind === "swap" && <AudioChoice key={`swap-${dialog.song.id}`} mode="swap" song={dialog.song} opener={dialog.opener} onClose={closeDialog} />}
-      {dialog?.kind === "batch" && (
-        <AudioBatch key="batch" songs={dialog.songs} options={dialog.options} opener={dialog.opener} onClose={closeDialog} />
-      )}
-      {dialog?.kind === "details" && (
-        <SongDetailsDialog
-          key={dialog.songId}
-          songId={dialog.songId}
-          opener={dialog.opener}
-          onClose={closeDialog}
-          onSwap={local ? (song) => setDialog({ kind: "swap", song, opener: dialog.opener }) : undefined}
-        />
-      )}
+      {/* as janelas saem com animação: o foco volta a quem abriu só depois da saída (useDialog) */}
+      <AnimatePresence>
+        {dialog?.kind === "queue" && <AudioChoice key="queue" mode="queue" scope={dialog.scope} opener={dialog.opener} onClose={closeDialog} />}
+        {dialog?.kind === "swap" && <AudioChoice key={`swap-${dialog.song.id}`} mode="swap" song={dialog.song} opener={dialog.opener} onClose={closeDialog} />}
+        {dialog?.kind === "batch" && (
+          <AudioBatch key="batch" songs={dialog.songs} options={dialog.options} opener={dialog.opener} onClose={closeDialog} />
+        )}
+        {dialog?.kind === "details" && (
+          <SongDetailsDialog
+            key={dialog.songId}
+            songId={dialog.songId}
+            opener={dialog.opener}
+            onClose={closeDialog}
+            onSwap={local ? (song) => setDialog({ kind: "swap", song, opener: dialog.opener }) : undefined}
+          />
+        )}
+      </AnimatePresence>
     </ReviewContext.Provider>
   );
 }

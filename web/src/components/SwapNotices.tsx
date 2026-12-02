@@ -1,12 +1,24 @@
 // Avisos das trocas de áudio que não estão numa janela aberta: andamento e resultado. Assim a
 // pessoa pode fechar a janela de troca e ainda ver o resultado (e só então ele sai do servidor).
+import { useEffect, useState } from "react";
 import { useReview } from "../review/context";
 import { isSwap } from "../review/logic";
 import { noticeSummary } from "../review/swapCard";
 import { Icon } from "./Icon";
 
+function useHash(): string {
+  const [hash, setHash] = useState(() => location.hash);
+  useEffect(() => {
+    const onHash = () => setHash(location.hash);
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  return hash;
+}
+
 export function SwapNotices() {
   const rev = useReview();
+  const hash = useHash();
   // de outro aparelho, só o andamento (a música não toca até terminar): o resultado espera quem pediu a troca
   const swaps = rev.items.filter(
     (i) =>
@@ -18,6 +30,7 @@ export function SwapNotices() {
   );
   if (!swaps.length) return null;
   if (swaps.length > 1) {
+    if (hash.startsWith("#/downloads")) return null; // o cartão de Downloads já mostra cada uma
     // várias trocas (um lote): um aviso só, e cada música fica no cartão de Downloads
     const failed = swaps.some((s) => s.state === "error");
     return (

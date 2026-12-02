@@ -1504,13 +1504,6 @@ h2 {
   flex-direction: column;
   gap: 16px;
 }
-.library-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
 .library-title {
   display: flex;
   flex-direction: column;
@@ -1519,13 +1512,6 @@ h2 {
 }
 .library-title h1 {
   font-size: 28px;
-}
-.library-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
 }
 .search-field {
   display: flex;
@@ -3167,12 +3153,6 @@ button.lyrics-line:focus-visible {
   .np-stage .np-art:not(.is-compact) {
     width: min(100%, 470px, calc(100dvh - 150px));
   }
-}
-
-/* biblioteca: a busca ocupa a largura toda, na linha de baixo das abas */
-.library-bar .search-field {
-  flex: 1 1 100%;
-  min-width: 0;
 }
 
 /* a lista em "Todas" começa no topo do painel: sem a linha de cima do cabeçalho, que é reta e

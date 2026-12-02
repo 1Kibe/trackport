@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import { ActiveMark } from "./ActiveMark";
 import { Icon, type IconName } from "./Icon";
 import { type ChipItem, type ChipRow, menuKeyAction, selectorAria, selectorView } from "./pageHeadLogic";
 
@@ -41,10 +42,11 @@ interface Props {
   id?: string;
 }
 
-/** O botão de um atalho (e do seletor). */
-function Chip({ item, on, onClick }: { item: ChipItem; on: boolean; onClick: () => void }) {
+/** O botão de um atalho. `mark` é o grupo do destaque, que desliza até o atalho escolhido. */
+function Chip({ item, on, mark, onClick }: { item: ChipItem; on: boolean; mark: string; onClick: () => void }) {
   return (
     <button type="button" className={`chip-btn${on ? " on" : ""}${item.fixedWidth ? " chip-fix" : ""}${item.shrink ? " chip-shrink" : ""}`} aria-pressed={on} onClick={onClick}>
+      <ActiveMark on={on} layoutId={mark} className="chip-active" radius={999} />
       {item.icon && <Icon name={item.icon} size={14} className={item.spin ? "spin" : ""} />}
       <span className="chip-text">{item.label}</span>
     </button>
@@ -60,6 +62,8 @@ function ChipsRow({ row }: { row: NonNullable<Props["row"]> }) {
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menuId = useId();
+  // um destaque por linha: o de outra tela (Downloads e Biblioteca) nunca vem deslizando para cá
+  const mark = `chip-active-${useId()}`;
   const view = selectorView(row);
   const real = row.menu.filter((m): m is ChipItem => !!m);
 
@@ -99,7 +103,7 @@ function ChipsRow({ row }: { row: NonNullable<Props["row"]> }) {
   return (
     <div className="chips" ref={wrap}>
       {row.fixed.map((f) => (
-        <Chip key={f.id} item={f} on={f.id === row.selected} onClick={() => row.onPick(f.id)} />
+        <Chip key={f.id} item={f} on={f.id === row.selected} mark={mark} onClick={() => row.onPick(f.id)} />
       ))}
       {real.length > row.fixed.length && (
         <>
@@ -113,6 +117,8 @@ function ChipsRow({ row }: { row: NonNullable<Props["row"]> }) {
             aria-label={selectorAria(row.ariaLabel, view)}
             onClick={() => setOpen((o) => !o)}
           >
+            {/* o escolhido que mora no menu: o destaque vem para o seletor */}
+            <ActiveMark on={view.on} layoutId={mark} className="chip-active" radius={999} />
             {view.icon && <Icon name={view.icon} size={14} className={view.spin ? "chip-icon spin" : "chip-icon"} />}
             <span className="chip-text">{view.text}</span>
             <Icon name="chevronDown" size={16} className="chip-caret" />

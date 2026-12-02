@@ -1872,6 +1872,22 @@ h2 {
   white-space: nowrap;
 }
 
+/* atalhos do cabeçalho (PageHead; o desenho deles está em layout.css): o fundo do escolhido é um
+   elemento só, que desliza até o novo (ActiveMark), e o atalho em si fica com o fundo dos outros */
+.chips .chip-btn.on {
+  background: var(--glass-2);
+  border-color: var(--line-2);
+}
+.chip-active {
+  position: absolute;
+  inset: -1px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.chip-btn > :not(.chip-active, .sr-only) {
+  position: relative;
+}
+
 /* abas do celular */
 .tabbar {
   display: none;
@@ -1923,6 +1939,7 @@ h2 {
     border-radius: 26px;
   }
   .tab {
+    position: relative;
     height: 56px;
     border: 0;
     border-radius: 20px;
@@ -1937,8 +1954,17 @@ h2 {
     font-weight: 500;
   }
   .tab[aria-current="page"] {
-    background: var(--glass-2);
     color: var(--text);
+  }
+  /* o fundo da aba escolhida é um elemento só, que desliza até a nova (ActiveMark) */
+  .tab-active {
+    position: absolute;
+    inset: 0;
+    border-radius: 20px;
+    background: var(--glass-2);
+  }
+  .tab > :not(.tab-active, .sr-only) {
+    position: relative;
   }
   .tab-icon {
     position: relative;
@@ -2814,6 +2840,8 @@ button.lyrics-line:focus-visible {
   gap: 8px;
   padding: 14px 16px 16px;
   min-width: 0;
+  /* entrada e saída (MiniPlayer.tsx): fade com escala a partir do centro */
+  transform-origin: center;
 }
 .mini-desktop .mini {
   background: radial-gradient(
@@ -2855,11 +2883,13 @@ button.lyrics-line:focus-visible {
   background: var(--track);
   overflow: hidden;
 }
+/* a parte tocada cresce com scaleX a partir da esquerda (sem relayout a cada segundo); o canto
+   vem do recorte da barra, porque a escala achataria um raio próprio */
 .mini-progress span {
   display: block;
   height: 100%;
   background: var(--accent);
-  border-radius: 4px;
+  transform-origin: left center;
 }
 .mini-time {
   display: flex;

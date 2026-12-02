@@ -1,4 +1,6 @@
 import { motion, useReducedMotion } from "motion/react";
+import { useEffect, useState } from "react";
+import { isRevealed, onReveal } from "../reveal";
 import "./logo.css";
 
 // Mesmos caminhos de assets/brand/trackport-icon.svg (completo) e trackport-icon-mini.svg
@@ -18,9 +20,15 @@ const MINI = {
 /** Até este tamanho, em pixels, o play e os detalhes do plugue viram borrão. */
 const MINI_UP_TO = 24;
 
-/** Pendrive com play e plugue de fone. Na entrada, o pendrive "encaixa" uma vez. */
+/**
+ * Pendrive com play e plugue de fone. Na entrada, o pendrive "encaixa" uma vez. A interface nasce
+ * escondida até o fundo ficar pronto (reveal.ts): o encaixe espera ela aparecer e conta o atraso a
+ * partir daí, para não acontecer escondido. A abertura não espera o logo.
+ */
 export function Logo({ size = 32 }: { size?: number }) {
   const reduce = useReducedMotion();
+  const [shown, setShown] = useState(isRevealed);
+  useEffect(() => onReveal(() => setShown(true)), []);
   const art = size <= MINI_UP_TO ? MINI : FULL;
   return (
     <svg width={size} height={size} viewBox="0 0 256 256" aria-hidden="true" className="logo">
@@ -28,7 +36,7 @@ export function Logo({ size = 32 }: { size?: number }) {
       {/* entra pelo próprio eixo, inclinado como o desenho */}
       <motion.g
         initial={reduce ? false : { x: -12, y: -23 }}
-        animate={{ x: 0, y: 0 }}
+        animate={shown ? { x: 0, y: 0 } : undefined}
         transition={{ type: "spring", stiffness: 520, damping: 18, delay: 0.25 }}
       >
         <path className="logo-drive" fillRule="evenodd" d={art.drive} />

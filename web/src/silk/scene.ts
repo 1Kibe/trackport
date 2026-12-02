@@ -78,15 +78,26 @@ function opacityOf(el: HTMLElement): number {
 
 const collected: Element[] = [];
 
-/** Áreas que rolam por dentro (Início e Configurações): o vidro de um card não passa da borda delas. */
+/**
+ * Áreas que rolam por dentro (Início, Configurações e, no celular deitado, qualquer tela): o vidro de
+ * um card não passa da borda delas. Só vale para a área que de fato rola agora; o retângulo dela é
+ * lido uma vez por quadro, não uma vez por card.
+ */
 const clips = new WeakMap<Element, Element | null>();
-function clipOf(el: Element): Element | null {
+const clipRects = new Map<Element, DOMRect | null>();
+function clipOf(el: Element): DOMRect | null {
   let c = clips.get(el);
   if (c === undefined) {
     c = el.closest(".view-scroll, .view");
     clips.set(el, c);
   }
-  return c;
+  if (!c) return null;
+  let rect = clipRects.get(c);
+  if (rect === undefined) {
+    rect = c.scrollHeight > c.clientHeight + 1 ? c.getBoundingClientRect() : null;
+    clipRects.set(c, rect);
+  }
+  return rect;
 }
 
 /** Índice do painel coletado mais próximo que contém este (-1 se é de primeiro nível). */
@@ -111,6 +122,7 @@ export function collectPanes(scene: Scene): boolean {
   const vh = window.innerHeight;
   let n = 0;
   let changed = false;
+  clipRects.clear();
   const put = (arr: Float32Array, i: number, v: number) => {
     if (arr[i] !== v) {
       arr[i] = v;
@@ -120,9 +132,8 @@ export function collectPanes(scene: Scene): boolean {
   for (const el of panes) {
     if (n >= MAX_PANES) break;
     let r: { left: number; top: number; width: number; height: number; right: number; bottom: number } = el.getBoundingClientRect();
-    const clip = clipOf(el);
-    if (clip) {
-      const c = clip.getBoundingClientRect();
+    const c = clipOf(el);
+    if (c) {
       const left = Math.max(r.left, c.left);
       const top = Math.max(r.top, c.top);
       const right = Math.min(r.right, c.right);

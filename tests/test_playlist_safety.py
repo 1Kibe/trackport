@@ -281,6 +281,20 @@ def test_removing_songs_never_writes_over_damaged_data(lab):
 # ───────────── .trackport.json que não dá para ler ─────────────
 
 
+def test_a_list_over_a_link_playlist_never_writes_over_data_it_could_not_read(lab, monkeypatch):
+    """Uma lista colada que atualiza uma playlist de link troca a origem, mas nunca grava por cima de um
+    `.trackport.json` que não deu para ler: ele e a ordem ficam como estavam, e o link continua lá."""
+    run_link(lab, 1, 2, 3)
+    before = {n: (lab.folder / n).read_bytes() for n in ("Lista.m3u8", library.META)}
+    with monkeypatch.context() as patch:
+        unreadable(patch, meta_path(lab))
+        snap = lab.run([1, 4], update=True)
+    assert snap["status"] == "done" and snap["warning_code"] == "playlist_not_saved"
+    assert {n: (lab.folder / n).read_bytes() for n in before} == before
+    assert lab.meta()["source"] == LINK and copies(lab.folder) == []
+    assert lab.files() == [name_of(n) for n in (1, 2, 3, 4)]  # a nova entrou; nada saiu
+
+
 def test_a_link_never_writes_over_data_it_could_not_read(lab, monkeypatch):
     lab.not_found = {sid(2)}
     run_link(lab, 1, 2)

@@ -1,4 +1,5 @@
 const nf1 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+const nfInt = new Intl.NumberFormat("pt-BR", { useGrouping: true });
 
 /** 125 → "2:05"; 3725 → "1:02:05" */
 export function clock(seconds: number): string {
@@ -50,5 +51,5 @@ export function quality(bitrate: string): string {
 }
 
 export function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
+  return `${nfInt.format(n)} ${n === 1 ? one : many}`;
 }

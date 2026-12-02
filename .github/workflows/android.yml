@@ -9,6 +9,10 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+  # Provisório: enquanto este arquivo não está na main, o GitHub não aceita workflow_dispatch dele.
+  # O APK de teste sai daqui. Remover antes do pull request do Android.
+  push:
+    branches: [feat/android]
 
 permissions:
   contents: read

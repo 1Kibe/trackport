@@ -62,6 +62,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Rodar a mesma lista de novo, em qualquer ordem, não muda nomes nem baixa nada; "Atualizar", a lista `.m3u8` e as faixas que falharam usam os mesmos nomes do download.
 - Erro de encoding no Windows com a saída redirecionada para arquivo ou pipe.
 - Nomes de arquivo reservados do Windows (`CON`, `NUL`, `COM1`…) e `%` no título não quebram mais o download.
+- Bordas dos painéis de vidro mais regulares, com menos serrilhado nos cantos.
+- Cantos dos painéis de vidro sem linhas: nem na diagonal, nem perto da borda da tela.
 
 ### Segurança
 

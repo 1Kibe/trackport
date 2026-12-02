@@ -26,6 +26,7 @@ import contextlib
 import hashlib
 import json
 import os
+import secrets
 import shutil
 import threading
 import time
@@ -35,7 +36,7 @@ from dataclasses import asdict, fields, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from trackport import downloader, library, matcher, origin, swap
+from trackport import downloader, library, matcher, naming, origin, swap
 from trackport.models import Track
 
 FILE = ".trackport-review.json"
@@ -73,6 +74,10 @@ class Conflict(Exception):
 
 class Unknown(LookupError):
     """Não há pendência com esse id."""
+
+
+class Changed(Exception):
+    """Uma pendência não está mais como na conferência (saiu, entrou de novo, foi resolvida): nada mudou."""
 
 
 # ───────────── identidade ─────────────
@@ -125,6 +130,7 @@ def _valid_entry(pid: object, entry: object) -> bool:
         and _valid_track(entry.get("track"))
         and _all(entry.get("playlists"), str)
         and isinstance(entry.get("slots", {}), dict)
+        and isinstance(entry.get("added", {}), dict)
         and _all(entry.get("options"), dict)
     )
 
@@ -255,10 +261,57 @@ def add(root: Path, t: Track, playlist: str, slot: str, options: list[matcher.Ca
         if playlist not in entry["playlists"]:
             entry["playlists"].append(playlist)
         entry.setdefault("slots", {})[playlist] = slot
+        # muda a cada vez que ela entra nesta playlist: a conferência antes de tirá-la percebe
+        entry.setdefault("added", {})[playlist] = secrets.token_hex(8)
         entry["options"] = [asdict(o) for o in options]
 
     _update(root, change)
     return pid
+
+
+def same_folder(root: Path, a: str, b: str) -> bool:
+    """Os dois nomes são a mesma pasta de playlist: o mesmo texto, ou só maiúsculas e acentos diferentes num
+    sistema que os trata como o mesmo nome (Windows e macOS)."""
+    if a == b:
+        return True
+    if naming.name_key(a) != naming.name_key(b):
+        return False
+    try:
+        return os.path.samefile(Path(root) / a, Path(root) / b)
+    except (OSError, ValueError):
+        return False
+
+
+def _names_in(root: Path, entry: dict, playlist: str) -> list[str]:
+    return [p for p in entry["playlists"] if same_folder(root, p, playlist)]
+
+
+def mark(root: Path, entry: dict, playlist: str) -> tuple:
+    """Como esta pendência espera esta playlist: muda se ela sair dela ou entrar de novo."""
+    slots, added = entry.get("slots") or {}, entry.get("added") or {}
+    names = _names_in(root, entry, playlist)
+    return tuple(sorted((n, str(slots.get(n, "")), str(added.get(n, ""))) for n in names))
+
+
+def slot_in(root: Path, entry: dict, playlist: str) -> str:
+    """O nome planejado para a música nesta playlist (o nome base, se não houver um válido)."""
+    slots = entry.get("slots") or {}
+    for name in _names_in(root, entry, playlist):
+        if isinstance(slots.get(name), str) and slots[name]:
+            return slots[name]
+    return naming.base_name(track_of(entry))
+
+
+def in_playlist(root: Path, playlist: str) -> dict[str, dict]:
+    """As pendências que esperam entrar nesta playlist (id -> entrada). StoreError se o arquivo não pôde
+    ser lido: sem ele, ninguém pode dizer que nenhuma pendência mudou."""
+    with _store_lock:
+        items = _read(root)[0]["items"]
+    return {pid: e for pid, e in items.items() if _names_in(root, e, playlist)}
+
+
+def _same_root(a: Path, b: Path) -> bool:
+    return naming.name_key(os.path.abspath(a)) == naming.name_key(os.path.abspath(b))
 
 
 def remove(root: Path, pid: str) -> bool:
@@ -344,9 +397,10 @@ class ReviewQueue:
         on_resolved: Callable[[Path, str, str], None] | None = None,
         on_discarded: Callable[[Path, str], None] | None = None,
         fetch_audio: Callable[..., tuple[Path | None, dict]] | None = None,
+        on_swapped: Callable[[Path, str], None] | None = None,
     ) -> None:
         self._root, self._bitrate, self._download, self._publish = root, bitrate, download, publish
-        self._on_resolved, self._on_discarded = on_resolved, on_discarded
+        self._on_resolved, self._on_discarded, self._on_swapped = on_resolved, on_discarded, on_swapped
         self._fetch_audio = fetch_audio or downloader.fetch_audio
         # trocas de áudio (só em memória): id da música -> item. Entram na mesma fila das escolhas
         self._swaps: dict[str, dict] = {}
@@ -528,6 +582,44 @@ class ReviewQueue:
             self.notify()
         return removed
 
+    def leave(self, root: Path, playlist: str, wanted: dict[str, tuple]) -> set[str]:
+        """Tira esta playlist das pendências `wanted` (id -> `mark` da conferência) e apaga a que não fica
+        em nenhuma outra; nenhum MP3 é tocado. Devolve as que saíram. Changed, sem mudar nada, se alguma
+        não está mais como na conferência; StoreError se o arquivo não pôde ser lido ou gravado.
+
+        Uma pendência na fila ou baixando não é tocada (continua esperando). A fila é conferida com a trava
+        do arquivo, e a escolha só lê a pendência depois de entrar na fila: quem entra nela depois desta
+        conferência só a encontra já sem esta playlist, e nunca a põe de volta aqui."""
+        root = Path(root)
+
+        def change(data: dict) -> set[str]:
+            items = data["items"]
+            for pid, seen in wanted.items():
+                if pid not in items or mark(root, items[pid], playlist) != seen:
+                    raise Changed(pid)
+            with self._cv:  # ordem das travas: arquivo de pendências, depois a fila
+                busy = {pid for r, pid in self._queued if _same_root(r, root)}
+            gone: set[str] = set()
+            for pid in wanted:
+                if pid in busy:
+                    continue
+                entry = items[pid]
+                for name in _names_in(root, entry, playlist):
+                    entry["playlists"].remove(name)
+                    for key in ("slots", "added"):
+                        (entry.get(key) or {}).pop(name, None)
+                if not entry["playlists"]:  # nenhuma outra playlist precisa dela
+                    del items[pid]
+                gone.add(pid)
+            return gone
+
+        if not wanted:
+            return set()
+        gone = _update(root, change)
+        if gone:
+            self.notify()
+        return gone
+
     def _discard_swap(self, root: Path, song_id: str) -> bool:
         key = (root, SWAP + song_id)
         with self._cv:
@@ -643,6 +735,9 @@ class ReviewQueue:
             message=result.message,
         )
         self._trim_swaps()
+        if self._on_swapped:
+            with contextlib.suppress(Exception):  # a troca já deu certo: só um aviso falhou
+                self._on_swapped(root, name)
 
     def _trim_swaps(self) -> None:
         """Só os últimos resultados ficam na lista (as trocas na fila ou em andamento nunca saem)."""

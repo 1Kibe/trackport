@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 import time
 from pathlib import Path
@@ -43,7 +44,7 @@ def blocking_download(gate: threading.Event):
 
 def manager(tmp_path: Path, download, n: int = 3, workers: int = 2):
     events: list[tuple[str, dict]] = []
-    m = JobManager(tmp_path, resolver=lambda link, api: collection(n), download=download, workers=workers)
+    m = JobManager(tmp_path, resolver=lambda link: collection(n), download=download, workers=workers)
     m.subscribe(lambda e, d: events.append((e, d)))
     return m, events
 
@@ -78,7 +79,7 @@ def test_job_runs_to_completion(tmp_path):
 
 
 def test_resolve_error_fails_job(tmp_path):
-    def bad(link, api):
+    def bad(link):
         raise ValueError("Link não reconhecido: x")
 
     m = JobManager(tmp_path, resolver=bad, download=fake_download)
@@ -139,7 +140,7 @@ def test_listener_errors_are_ignored(tmp_path):
 
 
 def test_unsubscribe(tmp_path):
-    m = JobManager(tmp_path, resolver=lambda link, api: collection(1), download=fake_download)
+    m = JobManager(tmp_path, resolver=lambda link: collection(1), download=fake_download)
     seen = []
     unsubscribe = m.subscribe(lambda e, d: seen.append(e))
     unsubscribe()
@@ -150,7 +151,7 @@ def test_unsubscribe(tmp_path):
 def test_job_fails_cleanly_when_folder_cannot_be_created(tmp_path):
     blocker = tmp_path / "arquivo"
     blocker.write_text("não é pasta")
-    m = JobManager(blocker, resolver=lambda link, api: collection(2), download=fake_download)
+    m = JobManager(blocker, resolver=lambda link: collection(2), download=fake_download)
     job = m.create("x")
     assert m.wait(job.id, 5)
     snap = m.snapshot(job.id)
@@ -173,7 +174,7 @@ def test_fills_missing_spotify_covers(tmp_path):
 
     m = JobManager(
         tmp_path,
-        resolver=lambda link, api: Collection("Lista", tracks),
+        resolver=lambda link: Collection("Lista", tracks),
         download=fake_download,
         cover=cover,
     )
@@ -315,7 +316,7 @@ def test_manager_exposes_the_review_queue_with_its_own_download(tmp_path):
 def test_pending_is_keyed_by_the_real_folder_name(tmp_path):
     m = JobManager(
         tmp_path,
-        resolver=lambda link, api: Collection("Rock: 2024/1", [Track("Faixa 1", ["Art"], duration=100)]),
+        resolver=lambda link: Collection("Rock: 2024/1", [Track("Faixa 1", ["Art"], duration=100)]),
         download=choice_download(),
     )
     job = m.create("x")
@@ -433,7 +434,7 @@ def test_choice_finished_while_the_job_runs_keeps_its_planned_position_even_with
     ]
     m = JobManager(
         tmp_path,
-        resolver=lambda link, api: Collection("Lista", tracks),
+        resolver=lambda link: Collection("Lista", tracks),
         download=tagged_download(gate, "Ultima"),
         workers=3,
     )
@@ -469,7 +470,7 @@ def test_discarded_or_removed_songs_are_not_re_added_by_the_job(tmp_path, monkey
     ]
     m = JobManager(
         tmp_path,
-        resolver=lambda link, api: Collection("Lista", tracks),
+        resolver=lambda link: Collection("Lista", tracks),
         download=tagged_download(gate, "Ultima"),
         workers=3,
     )
@@ -569,7 +570,7 @@ def test_song_chosen_while_another_job_stores_its_pending_is_not_left_pending(tm
     names = {"lista a": "Lista A", "lista b": "Lista B"}
     m = JobManager(
         tmp_path,
-        resolver=lambda link, api: Collection(
+        resolver=lambda link: Collection(
             names[link], [Track("Faixa 1", ["Art"], duration=100, spotify_id="s1")]
         ),
         download=aware_download(calls),
@@ -700,3 +701,76 @@ def test_removing_songs_never_waits_for_a_playlist_with_the_job_lock(tmp_path, m
     job = m.create("https://open.spotify.com/playlist/x", remove_missing=True)
     assert m.wait(job.id, 10)
     assert free == [True] and m.snapshot(job.id)["removed"] == 4
+
+
+# ───────────── tamanho dos arquivos prontos ─────────────
+
+
+def count_stats(monkeypatch) -> list[str]:
+    """Anota cada `stat()` de um MP3, venha de `os` ou de `Path`."""
+    seen: list[str] = []
+    real_os, real_path = os.stat, Path.stat
+
+    def note(path) -> None:
+        if str(path).endswith(".mp3"):
+            seen.append(str(path))
+
+    def os_stat(path, *args, **kw):
+        note(path)
+        return real_os(path, *args, **kw)
+
+    def path_stat(self, *args, **kw):
+        note(self)
+        return real_path(self, *args, **kw)
+
+    monkeypatch.setattr(os, "stat", os_stat)
+    monkeypatch.setattr(Path, "stat", path_stat)
+    return seen
+
+
+def test_the_cost_of_the_size_grows_with_the_tracks_and_not_with_their_square(tmp_path, monkeypatch):
+    totals = {}
+    for n in (20, 40):
+        with monkeypatch.context() as patch:
+            seen = count_stats(patch)
+            m, _ = manager(tmp_path / str(n), fake_download, n=n, workers=1)
+            job = m.create("x")
+            assert m.wait(job.id, 20)
+            totals[n] = len(seen)
+    assert totals[20] > 0 and totals[40] <= totals[20] * 2 + 5, totals
+
+
+def test_asking_about_a_job_does_not_look_at_the_disk(tmp_path, monkeypatch):
+    m, events = manager(tmp_path, fake_download, n=20)
+    job = m.create("x")
+    assert m.wait(job.id, 20)
+    size = sum(p.stat().st_size for p in (tmp_path / "Minha Lista").glob("*.mp3"))
+    with monkeypatch.context() as patch:
+        seen = count_stats(patch)
+        assert m.snapshot(job.id)["summary"]["size"] == size > 0
+        assert m.list_jobs()[0]["summary"]["size"] == size
+        assert seen == []
+    assert events[-1][1]["summary"]["size"] == size
+
+
+def test_the_size_follows_the_choice_of_the_person(tmp_path):
+    m, events = manager(tmp_path, choice_download())
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    assert m.snapshot(job.id)["summary"]["size"] == 20  # dois arquivos de 10 bytes; o outro espera
+    m.review.choose(m.snapshot(job.id)["tracks"][1]["review_id"], "aaaaaaaaaaa")
+    assert m.review.wait_idle(5)
+    assert m.snapshot(job.id)["summary"]["size"] == 30
+    assert [d for e, d in events if e == "job"][-1]["summary"]["size"] == 30
+    assert "size" not in m.snapshot(job.id)["tracks"][0]  # só a soma vai para fora
+    m.close()
+
+
+def test_a_file_that_is_gone_when_the_track_finishes_counts_as_zero(tmp_path):
+    def download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
+        return downloader.OK, name or f"Art - {t.title}"  # diz que baixou, mas não há arquivo
+
+    m, _ = manager(tmp_path, download, n=1)
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    assert m.snapshot(job.id)["status"] == "done" and m.snapshot(job.id)["summary"]["size"] == 0

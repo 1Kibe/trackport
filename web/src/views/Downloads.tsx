@@ -2,6 +2,7 @@ import { motion } from "motion/react";
 import { api } from "../api";
 import { Icon } from "../components/Icon";
 import { LinkForm } from "../components/LinkForm";
+import { ListJobNotes } from "../components/ListJobNotes";
 import { ProgressPanel } from "../components/ProgressPanel";
 import { ReviewNotice } from "../components/ReviewNotice";
 import { TrackList } from "../components/TrackList";
@@ -74,7 +75,7 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
               className="job-tab"
               onClick={() => onSelect(j.id)}
             >
-              {j.name || "Preparando…"}
+              {j.name || (["done", "failed", "cancelled"].includes(j.status) ? "Playlist não lida" : "Preparando…")}
             </button>
           ))}
         </div>
@@ -94,7 +95,7 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
             </div>
             <div className="job-meta">
               <span className="eyebrow">Playlist</span>
-              <h1 id="job-title">{job.name || "Lendo a lista de faixas…"}</h1>
+              <h1 id="job-title">{job.name || (finished ? "Playlist não lida" : "Lendo a lista de faixas…")}</h1>
               {tracks.length > 0 && (
                 <span className="small muted">
                   {plural(tracks.length, "faixa", "faixas")} · {totalDuration(minutes)}
@@ -107,8 +108,8 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
               )}
             </div>
             <span className={`state-chip ${job.status}`}>
-              <span className={`dot ${job.status === "running" ? "pulse" : ""}`} />
-              {STATE_LABEL[job.status]}
+              <span className={`dot ${job.status === "running" || job.reading ? "pulse" : ""}`} />
+              {job.reading && job.status === "resolving" ? "Lendo" : STATE_LABEL[job.status]}
             </span>
             {finished && (
               <motion.button
@@ -129,6 +130,7 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
               <Icon name="alert" size={16} /> {job.error}
             </p>
           )}
+          <ListJobNotes job={job} local={health?.local ?? false} onCreated={onCreated} />
           <ReviewNotice count={mine.length} detail={noticeDetail(job.summary)} onOpen={(el) => rev.openReview(mine.map((i) => i.id), el)} />
           {tracks.length > 0 && <TrackList tracks={tracks} />}
         </section>

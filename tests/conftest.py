@@ -1,9 +1,14 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from unittest import mock
 
 import pytest
+
+# Antes de importar o pacote: qualquer código que resolva a pasta na importação já vê uma temporária.
+os.environ["TRACKPORT_CACHE"] = tempfile.mkdtemp(prefix="trackport-cache-")
 
 from trackport import net
 
@@ -23,9 +28,9 @@ class FakeResponse:
 
 
 @pytest.fixture(autouse=True)
-def isolated_cache(tmp_path_factory, monkeypatch):
-    """Nenhum teste lê ou grava no cache real do usuário (~/.cache/trackport)."""
-    monkeypatch.setenv("TRACKPORT_CACHE", str(tmp_path_factory.mktemp("cache")))
+def isolated_data_dir(tmp_path_factory, monkeypatch):
+    """A pasta de dados do TrackPort nunca é a real: cada teste usa uma temporária."""
+    monkeypatch.setenv("TRACKPORT_CACHE", str(tmp_path_factory.mktemp("trackport-cache")))
 
 
 @pytest.fixture

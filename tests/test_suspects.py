@@ -33,7 +33,7 @@ class Setup:
         monkeypatch.setattr(library, "read_song", read_song)
         self.manager = JobManager(
             self.root,
-            resolver=lambda link, api: Collection("Lista", list(self.tracks)),
+            resolver=lambda link: Collection("Lista", list(self.tracks)),
             download=lambda *a, **k: (downloader.FAILED, "x"),
             fetch_audio=lambda *a: (None, {}),
         )
@@ -42,7 +42,7 @@ class Setup:
                 self.manager,
                 allowed_hosts=["testserver"],
                 static_dir=None,
-                resolver=lambda link, api, **kw: Collection("Lista", list(self.tracks)),
+                resolver=lambda link, **kw: Collection("Lista", list(self.tracks)),
             )
         )
 

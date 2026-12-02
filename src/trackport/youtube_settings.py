@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from trackport.sources.spotify_api import default_cache, write_private_json
+from trackport.datadir import data_dir, write_private_json
 from trackport.sources.youtube import check_browser
 
 KEY = "youtube_cookies_browser"
@@ -18,7 +18,7 @@ KEY = "youtube_cookies_browser"
 
 class YouTubeSettings:
     def __init__(self, base_dir: Path | None = None) -> None:
-        self.file = (Path(base_dir) if base_dir else default_cache().parent) / "settings.json"
+        self.file = (Path(base_dir) if base_dir else data_dir()) / "settings.json"
 
     def _load(self) -> dict:
         try:

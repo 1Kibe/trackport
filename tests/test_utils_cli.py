@@ -43,6 +43,36 @@ def test_redirected_output_does_not_crash_on_unicode():
     assert "▶ ✔ — ok" in r.stdout.decode("utf-8")
 
 
+def test_cli_removes_old_spotify_files_on_start(monkeypatch, tmp_path, capsys):
+    from trackport.models import Collection, Track
+
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    for name in ("spotify_app.json", "spotify_token.json", "settings.json"):
+        (cache / name).write_text("x")
+    monkeypatch.setenv("TRACKPORT_CACHE", str(cache))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "resolve", lambda link: Collection("L", [Track("S", ["A"], duration=1)]))
+    assert cli.main(["--list", "https://open.spotify.com/playlist/x"]) == 0
+    assert sorted(p.name for p in cache.iterdir()) == ["settings.json"]
+
+
+@pytest.mark.parametrize("flag", ["--help", "--version"])
+def test_cli_help_and_version_keep_old_spotify_files(monkeypatch, tmp_path, flag):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    (cache / "spotify_token.json").write_text("x")
+    monkeypatch.setenv("TRACKPORT_CACHE", str(cache))
+    with pytest.raises(SystemExit):
+        cli.main([flag])
+    assert (cache / "spotify_token.json").exists()
+
+
+def test_cli_has_no_spotify_options():
+    help_text = cli.build_parser().format_help()
+    assert "--spotify" not in help_text and "--no-browser" not in help_text
+
+
 def test_cli_version(capsys):
     with pytest.raises(SystemExit) as e:
         cli.main(["--version"])
@@ -54,16 +84,16 @@ def test_cli_list(monkeypatch, capsys, tmp_path):
 
     monkeypatch.chdir(tmp_path)  # não lê um .env de verdade da pasta do projeto
     monkeypatch.setattr(
-        cli, "resolve", lambda link, api: Collection("Lista", [Track("Som", ["Ana"], duration=61)])
+        cli, "resolve", lambda link: Collection("Lista", [Track("Som", ["Ana"], duration=61)])
     )
-    assert cli.main(["--no-spotify-api", "--list", "https://open.spotify.com/playlist/x"]) == 0
+    assert cli.main(["--list", "https://open.spotify.com/playlist/x"]) == 0
     out = capsys.readouterr().out
     assert "Lista — 1 faixas" in out and "Ana - Som (61s)" in out
 
 
 def test_cli_bad_link_returns_error(capsys, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
-    assert cli.main(["--no-spotify-api", "--list", "https://example.com/nada"]) == 1
+    assert cli.main(["--list", "https://example.com/nada"]) == 1
     assert "Link não reconhecido" in capsys.readouterr().err
 
 
@@ -119,7 +149,7 @@ def test_cli_does_not_download_what_needs_a_choice_and_lists_it(monkeypatch, cap
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli.shutil, "which", lambda name: "ffmpeg")
     tracks = [Track("Boa", ["Ana"], duration=61), Track("Duvida", ["Ana"], duration=70)]
-    monkeypatch.setattr(cli, "resolve", lambda link, api, **kw: Collection("Lista", tracks))
+    monkeypatch.setattr(cli, "resolve", lambda link, **kw: Collection("Lista", tracks))
 
     def download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
         if t.title == "Duvida":
@@ -130,7 +160,7 @@ def test_cli_does_not_download_what_needs_a_choice_and_lists_it(monkeypatch, cap
 
     monkeypatch.setattr(cli, "download", download)
     out = tmp_path / "musicas"
-    assert cli.main(["--no-spotify-api", "-o", str(out), "https://open.spotify.com/playlist/x"]) == 0
+    assert cli.main(["-o", str(out), "https://open.spotify.com/playlist/x"]) == 0
     text = capsys.readouterr().out
     assert "1 música(s) para conferir" in text and "Ana - Duvida" in text and "interface" in text
     assert (out / "Lista" / "Ana - Boa.mp3").is_file()
@@ -146,7 +176,7 @@ def test_cli_keeps_going_when_the_pending_cannot_be_stored(monkeypatch, capsys, 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli.shutil, "which", lambda name: "ffmpeg")
     tracks = [Track("Duvida", ["Ana"], duration=70), Track("Boa", ["Ana"], duration=61)]
-    monkeypatch.setattr(cli, "resolve", lambda link, api, **kw: Collection("Lista", tracks))
+    monkeypatch.setattr(cli, "resolve", lambda link, **kw: Collection("Lista", tracks))
 
     def download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
         if t.title == "Duvida":
@@ -161,7 +191,7 @@ def test_cli_keeps_going_when_the_pending_cannot_be_stored(monkeypatch, capsys, 
     monkeypatch.setattr(cli, "download", download)
     monkeypatch.setattr(review, "add", broken)
     out = tmp_path / "musicas"
-    assert cli.main(["--no-spotify-api", "-o", str(out), "https://open.spotify.com/playlist/x"]) == 0
+    assert cli.main(["-o", str(out), "https://open.spotify.com/playlist/x"]) == 0
     text = capsys.readouterr().out
     assert "não consegui guardar para conferir" in text and "disco" not in text
     assert (out / "Lista" / "Ana - Boa.mp3").is_file()

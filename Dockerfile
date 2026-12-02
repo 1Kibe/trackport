@@ -36,6 +36,6 @@ RUN useradd --create-home app && mkdir /music /cache && chown app /music /cache
 USER app
 ENV TRACKPORT_CACHE=/cache
 VOLUME ["/music", "/cache"]
-# 8765: interface (trackport sem link); 8888: retorno do login do Spotify
-EXPOSE 8765 8888
+# 8765: interface (trackport sem link)
+EXPOSE 8765
 ENTRYPOINT ["trackport", "-o", "/music"]

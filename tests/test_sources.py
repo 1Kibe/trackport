@@ -335,8 +335,38 @@ def test_spotify_private_playlist_says_why(fake_get):
     page = FakeResponse()
     page.text = html
     fake_get({"https://open.spotify.com/embed/playlist/abc": page})
-    with pytest.raises(ValueError, match="não está pública"):
+    with pytest.raises(ValueError, match="parece estar privada"):
         resolve("https://open.spotify.com/playlist/abc?si=1&pt=2")
+
+
+LIKED_MESSAGE = "As Músicas Curtidas são privadas. Cole a lista das suas músicas para baixar."
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "liked",
+        "spotify:liked",
+        "https://open.spotify.com/collection/tracks",
+        "https://open.spotify.com/intl-pt/collection/tracks",
+    ],
+)
+def test_spotify_liked_is_private_and_never_requested(link, no_network):
+    with pytest.raises(ValueError) as e:
+        resolve(link)
+    assert str(e.value) == LIKED_MESSAGE
+
+
+def test_spotify_private_playlist_message_is_exact(fake_get):
+    page = FakeResponse()
+    page.text = next_data_html({"props": {"pageProps": {"status": 404, "title": "Spotify"}}})
+    fake_get({"https://open.spotify.com/embed/playlist/abc": page})
+    with pytest.raises(ValueError) as e:
+        resolve("https://open.spotify.com/playlist/abc")
+    assert str(e.value) == (
+        "Sua playlist parece estar privada. Deixe a playlist pública até o download terminar; "
+        "depois, pode voltar para privada."
+    )
 
 
 def test_empty_list_is_an_error(fake_get):

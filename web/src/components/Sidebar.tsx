@@ -1,25 +1,15 @@
-import { AnimatePresence, motion } from "motion/react";
-import { useMemo, useState } from "react";
+import { motion } from "motion/react";
+import { useMemo } from "react";
 import { folderSize, plural, songsSize } from "../format";
 import { FAVORITES, useLibrary } from "../library";
 import { useReview } from "../review/context";
 import { noticeHeadline } from "../review/logic";
 import type { Theme } from "../theme";
-import type { Health, Settings } from "../types";
+import type { Health } from "../types";
 import { SongCover } from "../views/Library";
 import { Icon, type IconName } from "./Icon";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
-
-const HIDE_SPOTIFY = "trackport:hide-spotify-card";
-
-function spotifyHidden(): boolean {
-  try {
-    return localStorage.getItem(HIDE_SPOTIFY) === "1";
-  } catch {
-    return false;
-  }
-}
 
 export type View = "inicio" | "downloads" | "biblioteca" | "config";
 
@@ -37,7 +27,6 @@ interface Props {
   onNavigate: (v: View) => void;
   activeCount: number;
   health: Health | null;
-  settings: Settings | null;
   theme: Theme;
   onToggleTheme: (origin: HTMLElement | null) => void;
 }
@@ -103,18 +92,9 @@ function SidebarPlaylists({ view, onNavigate }: { view: View; onNavigate: (v: Vi
   );
 }
 
-export function Sidebar({ view, onNavigate, activeCount, health, settings, theme, onToggleTheme }: Props) {
+export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggleTheme }: Props) {
   const missing = health && (!health.dependencies.ffmpeg || !health.dependencies.js_runtime);
   const { total: waiting } = useReview();
-  const [hideSpotify, setHideSpotify] = useState(spotifyHidden);
-  const dismissSpotify = () => {
-    setHideSpotify(true);
-    try {
-      localStorage.setItem(HIDE_SPOTIFY, "1");
-    } catch {
-      /* sem armazenamento: some só nesta sessão */
-    }
-  };
   return (
     <aside className="sidebar glass pane" aria-label="Navegação">
       <div className="brand">
@@ -165,24 +145,6 @@ export function Sidebar({ view, onNavigate, activeCount, health, settings, theme
       <SidebarPlaylists view={view} onNavigate={onNavigate} />
 
       <div className="sidebar-foot">
-        <AnimatePresence initial={false}>
-        {settings && !settings.spotify.api && !hideSpotify && (
-          <motion.div className="card-mini pane" exit={{ opacity: 0, height: 0, marginBottom: 0 }} transition={{ duration: 0.2 }}>
-            <div className="card-mini-title">
-              <span className="dot" style={{ background: "#1ED760" }} />
-              Spotify
-              <span className="faint small push">opcional</span>
-              <button type="button" className="card-mini-close" aria-label="Dispensar o aviso do Spotify" title="Dispensar" onClick={dismissSpotify}>
-                <Icon name="close" size={13} />
-              </button>
-            </div>
-            <p className="small muted">Conecte a API para playlists privadas, Curtidas e mais de 100 faixas.</p>
-            <button type="button" className="btn-ghost small-btn" onClick={() => onNavigate("config")}>
-              Configurar <Icon name="arrowRight" size={14} />
-            </button>
-          </motion.div>
-        )}
-        </AnimatePresence>
         {missing && (
           <div className="card-mini warn" role="status">
             <Icon name="alert" size={16} />

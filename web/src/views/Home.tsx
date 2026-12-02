@@ -1,16 +1,11 @@
 import { motion } from "motion/react";
 import { useRef } from "react";
 import { Favorites } from "../components/Favorites";
-import { LinkForm } from "../components/LinkForm";
 import { Icon } from "../components/Icon";
+import { PasteForm } from "../components/PasteForm";
+import { usePlaylistUpdate } from "../components/PlaylistUpdate";
 import { plural } from "../format";
 import type { Job, Settings } from "../types";
-
-const SOURCES = [
-  { name: "Spotify", color: "#1ED760" },
-  { name: "Deezer", color: "#A238FF" },
-  { name: "YouTube Music", color: "#FF3B30" },
-];
 
 const STATUS_TEXT: Record<Job["status"], string> = {
   resolving: "preparando",
@@ -30,7 +25,10 @@ interface Props {
 }
 
 export function Home({ jobs, settings, onCreated, onOpen, onConfigure }: Props) {
-  const linkInput = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const focusField = () => field.current?.focus();
+  // um fluxo só para o campo e para as opções: os avisos e o guia aparecem logo abaixo do campo
+  const update = usePlaylistUpdate(onCreated, { onFocusLink: focusField });
   return (
     <div className="home">
       <section className="hero glass pane">
@@ -40,22 +38,8 @@ export function Home({ jobs, settings, onCreated, onOpen, onConfigure }: Props) 
           Leve a playlist.
         </h1>
         <p className="muted lead">Spotify, Deezer ou YouTube Music em MP3, com capa e tags, salvos direto no seu computador.</p>
-        <LinkForm size="large" onCreated={onCreated} inputRef={linkInput} />
-        <div className="sources small muted">
-          <span>Funciona com</span>
-          {SOURCES.map((s) => (
-            <span key={s.name} className="chip">
-              <span className="dot" style={{ background: s.color }} />
-              {s.name}
-            </span>
-          ))}
-        </div>
-        <Favorites
-          settings={settings}
-          onCreated={onCreated}
-          onConfigure={onConfigure}
-          onFocusLink={() => linkInput.current?.focus()}
-        />
+        <PasteForm update={update} fieldRef={field} />
+        <Favorites settings={settings} update={update} onConfigure={onConfigure} onFocusLink={focusField} />
       </section>
 
       {jobs.length > 0 && (
@@ -78,7 +62,7 @@ export function Home({ jobs, settings, onCreated, onOpen, onConfigure }: Props) 
                     <span className="recent-name">{job.name || job.link}</span>
                     <span className="small muted">
                       {job.summary.total ? `${plural(job.summary.done, "faixa", "faixas")} de ${job.summary.total} · ` : ""}
-                      {STATUS_TEXT[job.status]}
+                      {job.reading && job.status === "resolving" ? "lendo a lista" : STATUS_TEXT[job.status]}
                     </span>
                   </span>
                   <Icon name="arrowRight" size={16} className="faint" />

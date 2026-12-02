@@ -34,17 +34,15 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from trackport import __version__, library, loudness, matcher, origin, review, swap, userdata, ytdlp
 from trackport import folders as fold
+from trackport.errors import LIST_EMPTY, LIST_TOO_LONG, CodedError
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
 from trackport.lyrics import LyricsStore
 from trackport.models import Collection
-from trackport.sources import resolve
+from trackport.sources import check_saved_source, resolve, spotify_list
 from trackport.sources import youtube as yt
-from trackport.sources.spotify_api import SpotifyError
-from trackport.spotify_settings import SpotifySettings
 from trackport.youtube_settings import YouTubeSettings
 
-SPOTIFY_AUTHORIZE = "https://accounts.spotify.com/authorize?"
 FORWARDED_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip")
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -59,6 +57,10 @@ MANUAL_QUERIES = 2  # buscas manuais (texto ou link) ao mesmo tempo
 SUSPECT_SECONDS = 3  # diferença de duração (origem x áudio) acima da qual a música é conferida
 SUSPECT_MAX = 50
 CHECK_TTL = 120  # segundos que a lista conferida vale para o download
+LIST_NAME_MAX = 120  # caracteres do nome de uma playlist de lista colada
+# corpo do pedido da lista colada: o texto (até 1 MB) dentro de um JSON, com folga para os escapes
+LIST_BODY_MAX = 2 * spotify_list.MAX_BYTES + 4096
+BAD_REQUEST = "Pedido inválido"
 
 
 class LinkIn(BaseModel):
@@ -100,11 +102,6 @@ class PlayedIn(BaseModel):
 
 class YouTubeSessionIn(BaseModel):
     browser: str | None = Field(default=None, max_length=32)  # None: desliga
-
-
-class SpotifyCredentialsIn(BaseModel):
-    client_id: str = Field(min_length=1, max_length=64)
-    client_secret: str = Field(default="", max_length=64)
 
 
 def sse(event: str, data: dict) -> str:
@@ -191,7 +188,6 @@ def create_app(
     local: bool = True,
     static_dir: Path | None = STATIC_DIR,
     resolver=resolve,
-    spotify: SpotifySettings | None = None,
     folders: FolderSettings | None = None,
     out_locked: bool = False,
     youtube: YouTubeSettings | None = None,
@@ -214,9 +210,18 @@ def create_app(
     app.state.manager = manager
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 
+    def coded(status: int, code: str, detail: str, headers: dict | None = None) -> JSONResponse:
+        """O único lugar que monta uma resposta com código: `detail` é texto, `code` é estável. As rotas
+        chamam direto; quem levanta CodedError passa pelo tratador abaixo."""
+        return JSONResponse({"detail": detail, "code": code}, status_code=status, headers=headers)
+
+    @app.exception_handler(CodedError)
+    async def coded_error(request: Request, exc: CodedError) -> JSONResponse:
+        return coded(exc.status, exc.code, str(exc))
+
     @app.exception_handler(userdata.UserDataError)
-    async def userdata_unavailable(_request: Request, exc: userdata.UserDataError):
-        return JSONResponse({"detail": str(exc), "code": "userdata_unavailable"}, status_code=503)
+    async def userdata_unavailable(_request: Request, exc: userdata.UserDataError) -> JSONResponse:
+        return coded(503, "userdata_unavailable", str(exc))
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -253,7 +258,7 @@ def create_app(
         return local and not any(h in request.headers for h in FORWARDED_HEADERS)
 
     def require_local(request: Request) -> None:
-        """Ações que mexem em pastas, abrem janelas ou guardam credenciais só valem com o TrackPort
+        """Ações que mexem em pastas, abrem janelas ou mudam configurações só valem com o TrackPort
         neste computador e sem ninguém de fora no caminho."""
         if not from_here(request):
             raise HTTPException(403, "disponível só quando o TrackPort roda neste computador")
@@ -265,8 +270,7 @@ def create_app(
     durations: dict[str, int] = {}
 
     def settings(session: bool = True) -> dict:
-        """session=False: como um pedido de fora vê (sem as sessões do Spotify e do YouTube)."""
-        api = manager.spotify_for(session)
+        """session=False: como um pedido de fora vê (sem a sessão do YouTube)."""
         here = local and session  # neste computador e sem proxy no caminho
         root = Path(manager.out_root).resolve()
         return {
@@ -279,7 +283,6 @@ def create_app(
             "can_pick_folder": here and folders is not None and not out_locked and fold.can_pick_folder(),
             "bitrate": manager.bitrate,
             "workers": manager.workers,
-            "spotify": {"api": bool(api), "user_login": bool(api and api.user_auth)},
             # sessão do navegador para o YouTube: nunca com a interface exposta à rede ou por proxy
             "youtube": {
                 "browser": (manager.youtube_browser or "") if session else "",
@@ -524,20 +527,22 @@ def create_app(
         _open_folder(folder.resolve())
         return {"ok": True}
 
-    @app.post("/api/resolve")
-    def preview(body: LinkIn, request: Request) -> dict:
-        # as sessões (Curtidas e playlists privadas do Spotify e do YouTube) só valem para quem está
-        # neste computador: por um proxy, outra pessoa leria as listas privadas do dono
-        opts = manager.source_options(session=from_here(request))
+    def read_link(link: str, session: bool) -> Collection:
+        """Lê a lista do link. CodedError segue com o código; o texto de um erro desconhecido nunca sai."""
         try:
-            col = resolver(body.link.strip(), manager.spotify_for(from_here(request)), **opts)
+            return resolver(link, **manager.source_options(session))
+        except CodedError:
+            raise
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
-        except SpotifyError as e:  # a mensagem já é para a pessoa, sem o corpo da resposta do Spotify
-            raise HTTPException(502, f"não consegui ler o link: {e}") from None
         except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
             raise HTTPException(502, f"não consegui ler o link: {e.__class__.__name__}") from None
-        return collection_preview(col)
+
+    @app.post("/api/resolve")
+    def preview(body: LinkIn, request: Request) -> dict:
+        # a sessão do YouTube (curtidas e playlists privadas) só vale para quem está
+        # neste computador: por um proxy, outra pessoa leria as listas privadas do dono
+        return collection_preview(read_link(body.link.strip(), from_here(request)))
 
     @app.get("/api/jobs")
     def list_jobs(request: Request) -> list[dict]:
@@ -557,6 +562,7 @@ def create_app(
     @app.post("/api/jobs", status_code=201)
     def create_job(body: JobIn, request: Request) -> dict:
         link = body.link.strip()
+        check_saved_source(link)
         session = from_here(request)
         job = manager.create(
             link,
@@ -565,6 +571,84 @@ def create_app(
             session=session,
         )
         return job_or_404(job.id, request)
+
+    # ───────────── lista colada ─────────────
+
+    async def read_body(request: Request, limit: int) -> bytes | None:
+        """O corpo do pedido, ou None assim que passar de `limit` bytes (o resto nem é lido)."""
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > limit:
+            return None
+        data = bytearray()
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > limit:
+                return None
+        return bytes(data)
+
+    def list_request(raw: bytes) -> tuple[str, str, bool]:
+        """Nome, texto e `update` do pedido. Os erros são 422 com um texto fixo: nunca devolvem a entrada
+        (o 422 padrão do FastAPI devolveria o texto colado)."""
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            raise HTTPException(422, BAD_REQUEST) from None
+        if not isinstance(body, dict):
+            raise HTTPException(422, BAD_REQUEST)
+        name, text, update = body.get("name"), body.get("text"), body.get("update", False)
+        if not isinstance(name, str) or not isinstance(text, str) or not isinstance(update, bool):
+            raise HTTPException(422, BAD_REQUEST)
+        name = name.strip()
+        if not name:
+            raise HTTPException(422, "Dê um nome para a playlist.")
+        if len(name) > LIST_NAME_MAX:
+            raise HTTPException(422, f"O nome da playlist pode ter até {LIST_NAME_MAX} caracteres.")
+        try:
+            name.encode("utf-8")
+        except UnicodeEncodeError:
+            raise HTTPException(422, BAD_REQUEST) from None
+        # pasta escondida: some da Biblioteca e pode ser uma das pastas internas do TrackPort
+        if name.startswith(".") or library.playlist_dir(manager.out_root, name).name.startswith("."):
+            raise HTTPException(422, "O nome da playlist não pode começar com ponto.")
+        return name, text, update
+
+    @app.post("/api/lists", status_code=201)
+    async def create_list(request: Request) -> dict:
+        """Lista colada: só os ids das músicas saem do texto, e o texto nunca volta numa resposta. O corpo
+        é lido aqui, e não pelo FastAPI, para recusar o tamanho antes de carregar tudo."""
+        raw = await read_body(request, LIST_BODY_MAX)
+        if raw is None:
+            raise CodedError(LIST_TOO_LONG, status=413)
+        name, text, update = list_request(raw)
+        try:
+            parsed = await asyncio.to_thread(spotify_list.parse_list, text, spotify_list.MAX_TRACKS)
+        except spotify_list.ListTooLong:
+            raise CodedError(LIST_TOO_LONG, status=413) from None
+        if not parsed.ids:
+            raise CodedError(LIST_EMPTY)
+        ignored = {"duplicates": parsed.duplicates, "invalid": len(parsed.invalid)}
+        job = await asyncio.to_thread(manager.create_list, name, parsed.ids, ignored=ignored, update=update)
+        return job_or_404(job.id, request)
+
+    @app.post("/api/jobs/{job_id}/retry", status_code=201)
+    def retry_list(job_id: str, request: Request) -> dict:
+        """Outro job com a mesma lista colada, para as músicas que não deu para ler."""
+        job_or_404(job_id)
+        job = manager.retry(job_id)
+        if job is None:
+            raise HTTPException(409, "Não há músicas desta lista para tentar de novo")
+        return job_or_404(job.id, request)
+
+    @app.post("/api/jobs/{job_id}/remove-missing")
+    def remove_missing(job_id: str, request: Request) -> dict:
+        """Tira da pasta da playlist as músicas que saíram da lista colada (continuam em "Todas as
+        músicas"). Mexe em arquivos: só deste computador."""
+        job_or_404(job_id)
+        require_local(request)
+        removed = manager.remove_missing(job_id)
+        if removed is None:
+            raise HTTPException(409, "Só dá para tirar músicas de uma lista colada que terminou")
+        return {"removed": removed, "job": job_or_404(job_id, request)}
 
     def find_suspects(root: Path, folder: Path, present: list) -> list[dict]:
         """Músicas que já estão na pasta e cuja duração difere mais de SUSPECT_SECONDS da origem (as duas
@@ -627,15 +711,9 @@ def create_app(
                 raise HTTPException(409, "Essa playlist não guarda o link de origem: cole o link em Início")
         if not link:
             raise HTTPException(400, "informe o link")
+        check_saved_source(link)  # Curtidas e lista colada não se leem de novo pelo link guardado
         session = from_here(request)
-        try:
-            col = resolver(link, manager.spotify_for(session), **manager.source_options(session))
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from None
-        except SpotifyError as e:  # a mensagem já é para a pessoa, sem o corpo da resposta do Spotify
-            raise HTTPException(502, f"não consegui ler o link: {e}") from None
-        except Exception as e:  # noqa: BLE001 — erro do serviço vira resposta legível
-            raise HTTPException(502, f"não consegui ler o link: {e.__class__.__name__}") from None
+        col = read_link(link, session)
         now = time.monotonic()
         for k in [k for k, (t, _) in checked.items() if now - t > CHECK_TTL]:
             del checked[k]
@@ -662,6 +740,7 @@ def create_app(
             "truncated": diff["truncated"],
             # já baixadas, mas com a duração do áudio diferente da da origem (a pessoa decide)
             "suspects": suspects,
+            "limit": col.page_limit,
         }
 
     @app.get("/api/jobs/{job_id}")
@@ -706,75 +785,9 @@ def create_app(
         _open_folder(folder)
         return {"ok": True}
 
-    # ───────────── Spotify: credenciais e login, configurados pela interface ─────────────
-    # Gravar credenciais e entrar com a conta só vale com o TrackPort neste computador e sem
-    # ninguém de fora no caminho: exposto à rede ou atrás de um proxy (cabeçalhos X-Forwarded-*),
-    # outra pessoa poderia trocar as credenciais ou entrar com a conta dela. Exposto, a sessão
-    # salva também não é usada. O segredo nunca é devolvido.
-
-    def spotify_settings(request: Request | None = None) -> SpotifySettings:
-        if spotify is None:
-            raise HTTPException(503, "configuração do Spotify desligada (--no-spotify-api)")
-        if request is not None:
-            require_local(request)
-        return spotify
-
-    def spotify_changed() -> None:
-        assert spotify is not None
-        manager.spotify_api = spotify.build(user_auth=None if local else False)
-        manager.spotify_public = spotify.build(user_auth=False)
-        manager.publish("spotify", spotify.status())
-
-    @app.get("/api/spotify")
-    def spotify_status() -> dict:
-        return spotify_settings().status()
-
-    @app.put("/api/spotify/credentials")
-    def spotify_save(body: SpotifyCredentialsIn, request: Request) -> dict:
-        s = spotify_settings(request)
-        try:
-            s.save(body.client_id, body.client_secret)
-        except (ValueError, SpotifyError) as e:
-            raise HTTPException(400, str(e)) from None
-        except requests.RequestException:
-            raise HTTPException(502, "sem resposta do Spotify para conferir as credenciais") from None
-        spotify_changed()
-        return s.status()
-
-    @app.delete("/api/spotify/credentials")
-    def spotify_clear(request: Request) -> dict:
-        s = spotify_settings(request)
-        s.clear()
-        spotify_changed()
-        return s.status()
-
-    @app.post("/api/spotify/login")
-    def spotify_login(request: Request) -> dict:
-        s = spotify_settings(request)
-        try:
-            url = s.start_login(on_done=spotify_changed)
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from None
-        except SpotifyError as e:
-            raise HTTPException(502, str(e)) from None
-        if not url.startswith(SPOTIFY_AUTHORIZE):
-            raise HTTPException(502, "endereço de login inesperado")
-        manager.publish("spotify", s.status())
-        return {"url": url}
-
-    @app.delete("/api/spotify/login")
-    def spotify_logout(request: Request) -> dict:
-        s = spotify_settings(request)
-        s.logout()
-        spotify_changed()
-        return s.status()
-
     # ───────────── músicas que esperam a escolha da pessoa ─────────────
 
     manual = threading.BoundedSemaphore(MANUAL_QUERIES)
-
-    def coded(status: int, code: str, detail: str, headers: dict | None = None) -> JSONResponse:
-        return JSONResponse({"detail": detail, "code": code}, status_code=status, headers=headers)
 
     def pending_track(pid: str):
         """A faixa da pendência (nunca por caminho); None se o id não é de uma pendência."""

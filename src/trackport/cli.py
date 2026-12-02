@@ -1,7 +1,7 @@
 """Linha de comando do TrackPort.
 
 Pipeline:
-  1. lê a lista de faixas (Spotify pela Web API, opcional, ou pela página embed;
+  1. lê a lista de faixas (Spotify pela página pública, até 100 músicas;
      Deezer pela API pública; YouTube/YouTube Music pelo yt-dlp)
   2. procura cada faixa no YouTube Music (ytmusicapi), escolhendo por duração, artista e título
   3. baixa o áudio com yt-dlp e converte pra MP3 com ffmpeg
@@ -21,7 +21,9 @@ import time
 import requests
 
 from trackport import __version__, downloader, library, matcher, naming, review
+from trackport.datadir import remove_old_spotify_files
 from trackport.downloader import download
+from trackport.errors import MESSAGES, PLAYLIST_NOT_SAVED
 from trackport.folders import FolderSettings, resolve_output
 from trackport.sources import resolve
 from trackport.sources.youtube import BROWSERS, check_browser
@@ -91,34 +93,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=f"navegador da sessão: {', '.join(BROWSERS)}; 'nao' desliga a escolha salva na interface",
     )
-    sp = ap.add_argument_group(
-        "Spotify API (opcional)",
-        "Sem isso, o Spotify é lido pela página embed pública (até ~100 faixas, sem álbum). "
-        "Configure em Configurações, na interface, ou por SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET "
-        "(variável de ambiente ou arquivo .env).",
-    )
-    sp.add_argument(
-        "--spotify-api",
-        action="store_true",
-        help="exige a API (erro se não houver credenciais). Com credenciais, a API já é usada por padrão",
-    )
-    sp.add_argument("--no-spotify-api", action="store_true", help="ignora credenciais e usa a página embed")
-    sp.add_argument(
-        "--spotify-login",
-        action="store_true",
-        help="login do usuário (PKCE): playlists privadas e Músicas Curtidas (link 'liked')",
-    )
-    sp.add_argument(
-        "--no-browser", action="store_true", help="não abre o navegador no login (só imprime o link)"
-    )
     return ap
 
 
 def main(argv: list[str] | None = None) -> int:
     utf8_console()
-    args = build_parser().parse_args(argv)
-
-    load_dotenv()
+    args = build_parser().parse_args(argv)  # --help e --version saem aqui, antes da limpeza
+    load_dotenv()  # antes: o .env pode apontar TRACKPORT_CACHE
+    remove_old_spotify_files()
     folders = FolderSettings()
     out, out_locked = resolve_output(args.out, folders)
     youtube = YouTubeSettings()
@@ -129,31 +111,6 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as e:
         print(f"--youtube-cookies: {e}", file=sys.stderr)
         return 2
-    from trackport.spotify_settings import SpotifySettings
-
-    spotify = None if args.no_spotify_api else SpotifySettings()
-    spotify_api = spotify_public = None
-    if spotify:
-        from trackport.web.server import is_exposed
-
-        # Interface exposta à rede ou a um proxy: a sessão salva (Curtidas, playlists privadas)
-        # não é usada, senão qualquer um que alcança o servidor veria o que é do dono. Na
-        # interface, sem sessão válida o servidor avisa em vez de abrir o login e esperar; com
-        # --spotify-login, faz como no terminal.
-        session = None if args.links or not is_exposed(args.host, args.allow_host) else False
-        spotify_api = spotify.build(
-            user_auth=True if args.spotify_login else session,
-            open_browser=not args.no_browser,
-            interactive=bool(args.links) or args.spotify_login,
-        )
-        if (args.spotify_api or args.spotify_login) and not spotify_api:
-            need = "SPOTIFY_CLIENT_ID" + ("" if args.spotify_login else " e SPOTIFY_CLIENT_SECRET")
-            msg = f"Credenciais do Spotify ausentes: configure na interface ou defina {need}"
-            print(f"{msg} (veja .env.example).", file=sys.stderr)
-            return 2
-        # pedidos de fora deste computador (proxy) usam a API sem a sessão; com --spotify-login, a
-        # sessão vale para todos, como já está documentado
-        spotify_public = spotify_api if args.spotify_login else spotify.build(user_auth=False)
 
     if not args.links:
         if not shutil.which("ffmpeg"):
@@ -168,9 +125,6 @@ def main(argv: list[str] | None = None) -> int:
             port=args.port,
             bitrate=args.bitrate,
             workers=args.jobs,
-            spotify_api=spotify_api,
-            spotify_public=spotify_public,
-            spotify=spotify,
             allow_hosts=args.allow_host,
             youtube=youtube,
             youtube_browser=youtube_browser,
@@ -192,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     for link in args.links:
         try:
             extra = {"youtube_browser": youtube_browser} if youtube_browser else {}
-            col = resolve(link, spotify_api, **extra)
+            col = resolve(link, **extra)
         except (ValueError, RuntimeError, requests.RequestException) as e:
             print(f"✖ {link}: {e}", file=sys.stderr)
             rc = 1
@@ -240,9 +194,11 @@ def main(argv: list[str] | None = None) -> int:
                 key = status.split(":")[0]
                 stats[key] = stats.get(key, 0) + 1
                 print(f"  [{n}/{len(futs)}] {status:14} {name}")
-        with library.playlist_lock(outdir):
-            library.write_playlist(outdir, [saved[i] for i in sorted(saved)])
+        # a lista é um extra: sem ela, os MP3 ficam e os próximos links seguem
+        listed = library.saved(library.write_playlist, outdir, [saved[i] for i in sorted(saved)])
         print(f"  ✔ {stats} em {time.time() - t0:.0f}s → {outdir}")
+        if not listed:
+            print(f"  ⚠ {MESSAGES[PLAYLIST_NOT_SAVED]}")
         if pending:
             print(f"  ⚠ {len(pending)} música(s) para conferir, não baixadas.")
             print("    A escolha é feita na interface (rode trackport sem link):")

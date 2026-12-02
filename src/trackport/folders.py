@@ -22,7 +22,7 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from trackport.sources.spotify_api import default_cache, write_private_json
+from trackport.datadir import data_dir, write_private_json
 
 APP_FOLDER = "TrackPort"
 PICK_TITLE = "Pasta das músicas do TrackPort"
@@ -91,10 +91,10 @@ def default_output_dir() -> Path:
 
 
 class FolderSettings:
-    """Guarda a pasta escolhida pela interface em settings.json, ao lado do token do Spotify."""
+    """Guarda a pasta escolhida pela interface em settings.json, na pasta de dados do TrackPort."""
 
     def __init__(self, base_dir: Path | None = None) -> None:
-        self.file = (Path(base_dir) if base_dir else default_cache().parent) / "settings.json"
+        self.file = (Path(base_dir) if base_dir else data_dir()) / "settings.json"
 
     def _load(self) -> dict:
         try:

@@ -214,6 +214,10 @@ def create_app(
     app.state.manager = manager
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 
+    @app.exception_handler(userdata.UserDataError)
+    async def userdata_unavailable(_request: Request, exc: userdata.UserDataError):
+        return JSONResponse({"detail": str(exc), "code": "userdata_unavailable"}, status_code=503)
+
     @app.middleware("http")
     async def guard(request: Request, call_next):
         if request.method not in SAFE_METHODS:

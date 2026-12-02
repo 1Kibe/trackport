@@ -195,6 +195,11 @@ def lock_key(lib: Path, t: Track) -> tuple[str, str]:
     return naming.name_key(str(lib.resolve())), naming.name_key(downloader.file_name(t))
 
 
+def name_lock_key(lib: Path, name: str) -> tuple[str, str]:
+    """A chave de `songlock` do nome do arquivo de uma música ("Artista - Título.mp3" ou sem o .mp3)."""
+    return naming.name_key(str(lib.resolve())), naming.name_key(Path(name).stem)
+
+
 _lock_key = lock_key  # nome antigo
 
 
@@ -537,7 +542,10 @@ def _same_audio(a: Path, b: Path) -> bool:
 def remove_from_playlist(folder: Path, root: Path, names: list[str]) -> int:
     """Tira as faixas da pasta da playlist (só o link: "Todas as músicas" continua com elas). Se
     a faixa só existir nessa pasta, ela é movida para "Todas as músicas" em vez de apagada. Se lá houver
-    outro áudio com o mesmo nome (a troca de áudio deixa um arquivo diferente como está), ela fica."""
+    outro áudio com o mesmo nome (a troca de áudio deixa um arquivo diferente como está), ela fica.
+
+    Uma música ocupada (troca de áudio, exclusão de playlist) também fica, sem esperar, e sai na próxima
+    atualização: um link a menos no meio de um envio para a Lixeira pareceria um arquivo apagado de vez."""
     lib = all_songs_dir(root)
     removed = 0
     with playlist_lock(folder):
@@ -547,16 +555,17 @@ def remove_from_playlist(folder: Path, root: Path, names: list[str]) -> int:
             path = folder / f"{name}.mp3"
             keep = lib / path.name
             try:
-                if path.is_symlink() or not path.is_file():
-                    continue
-                if os.path.lexists(keep):
-                    if keep.is_symlink() or not keep.is_file() or not _same_audio(path, keep):
+                with songlock.hold_all([name_lock_key(lib, path.name)], wait=False):
+                    if path.is_symlink() or not path.is_file():
                         continue
-                    path.unlink()
-                else:
-                    lib.mkdir(parents=True, exist_ok=True)
-                    os.replace(path, keep)
-            except OSError:
+                    if os.path.lexists(keep):
+                        if keep.is_symlink() or not keep.is_file() or not _same_audio(path, keep):
+                            continue
+                        path.unlink()
+                    else:
+                        lib.mkdir(parents=True, exist_ok=True)
+                        os.replace(path, keep)
+            except (OSError, songlock.Busy):
                 continue
             removed += 1
     return removed

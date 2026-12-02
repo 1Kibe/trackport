@@ -134,7 +134,7 @@ export function App() {
                   onSelect={setSelected}
                 />
               )}
-              {view === "biblioteca" && <Library local={health?.local ?? true} onCreated={onCreated} onDownloads={() => navigate("downloads")} />}
+              {view === "biblioteca" && <Library local={health?.local ?? true} trash={health?.trash ?? false} onCreated={onCreated} onDownloads={() => navigate("downloads")} />}
               {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} theme={theme} onToggleTheme={toggle} />}
             </motion.div>
           </AnimatePresence>

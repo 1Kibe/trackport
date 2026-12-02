@@ -100,11 +100,17 @@ def stats(root: Path) -> dict:
 
 def favorites(root: Path) -> list[str]:
     """Nomes de arquivo das favoritas, a mais nova primeiro."""
+    try:
+        return favorite_names(root)
+    except UserDataError:
+        return []
+
+
+def favorite_names(root: Path) -> list[str]:
+    """Como `favorites`, mas UserDataError se o arquivo existe e não pôde ser lido: para quem decide o que
+    pode sair da biblioteca, "não li" nunca vira "nenhuma favorita"."""
     with _lock:
-        try:
-            data = _read(Path(root) / FAVORITES_FILE, list) or []
-        except UserDataError:
-            return []
+        data = _read(Path(root) / FAVORITES_FILE, list) or []
     return [n for n in data if isinstance(n, str)]
 
 

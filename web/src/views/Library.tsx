@@ -1,18 +1,21 @@
 import { AnimatePresence, motion } from "motion/react";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../api";
+import { DeletePlaylistDialog } from "../components/DeletePlaylistDialog";
 import { Icon } from "../components/Icon";
 import { usePlaylistUpdate } from "../components/PlaylistUpdate";
 import { RefreshCard } from "../components/RefreshCard";
 import { ReviewNotice } from "../components/ReviewNotice";
 import { useSongMenu } from "../components/SongMenu";
 import { COVERS } from "../components/TrackList";
+import { doneText, trashNoticeText } from "../deletePlaylist";
 import { bytes, clock, plural } from "../format";
 import { FAVORITES, useLibrary } from "../library";
 import { usePlayer } from "../player";
 import { useRefresh } from "../refresh/useRefresh";
 import { useReview } from "../review/context";
-import type { Job, LibrarySong } from "../types";
+import type { DeleteResult, Job, LibrarySong } from "../types";
 
 type Tab = "todas" | "playlists" | "favoritas" | "recentes" | "mais";
 
@@ -172,15 +175,122 @@ function matches(song: LibrarySong, q: string) {
   return `${song.title} ${song.artist} ${song.album}`.toLocaleLowerCase("pt-BR").includes(q);
 }
 
+/** Menu ⋯ da playlist aberta: abrir a pasta e excluir (em vermelho). */
+function PlaylistMenu({
+  name,
+  canDelete,
+  onOpenFolder,
+  onDelete,
+}: {
+  name: string;
+  canDelete: boolean;
+  onOpenFolder: () => void;
+  onDelete: (opener: HTMLElement | null) => void;
+}) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setAt(null), []);
+
+  useEffect(() => {
+    if (!at) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        close();
+        button.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", close);
+    };
+  }, [at, close]);
+
+  const items = [
+    { icon: "folder" as const, label: "Abrir pasta", danger: false, run: onOpenFolder },
+    ...(canDelete ? [{ icon: "trash" as const, label: "Excluir playlist…", danger: true, run: () => onDelete(button.current) }] : []),
+  ];
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="btn-ghost icon-only"
+        aria-label={`Mais opções de ${name}`}
+        aria-haspopup="menu"
+        aria-expanded={!!at}
+        title="Mais opções"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setAt({ x: Math.max(8, Math.min(r.right - 230, window.innerWidth - 238)), y: r.bottom + 6 });
+        }}
+      >
+        <Icon name="more" size={18} />
+      </button>
+      {createPortal(
+        <AnimatePresence>
+          {at && (
+            <motion.div
+              className="song-menu-backdrop"
+              onClick={close}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                close();
+              }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.12 }}
+            >
+              <motion.div
+                className="song-menu glass"
+                role="menu"
+                aria-label={`Opções de ${name}`}
+                style={{ left: at.x, top: Math.min(at.y, window.innerHeight - 140) }}
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                transition={{ duration: 0.12 }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <span className="song-menu-title small muted">{name}</span>
+                {items.map((it, i) => (
+                  <button
+                    key={it.label}
+                    type="button"
+                    role="menuitem"
+                    className={`song-menu-item${it.danger ? " is-danger" : ""}`}
+                    autoFocus={i === 0}
+                    onClick={() => {
+                      close();
+                      it.run();
+                    }}
+                  >
+                    <Icon name={it.icon} size={15} /> {it.label}
+                  </button>
+                ))}
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+    </>
+  );
+}
+
 interface Props {
   local: boolean;
+  /** dá para excluir playlists (neste computador, com uma Lixeira que o TrackPort sabe usar) */
+  trash?: boolean;
   /** um download começou (atualizar a playlist): a tela vai para Downloads */
   onCreated: (job: Job) => void;
   /** atalho para a aba Downloads (depois de confirmar o Atualizar tudo) */
   onDownloads?: () => void;
 }
 
-export function Library({ local, onCreated, onDownloads }: Props) {
+export function Library({ local, trash = false, onCreated, onDownloads }: Props) {
   const lib = useLibrary();
   const { data, open, setOpen } = lib;
   const [error, setError] = useState("");
@@ -190,6 +300,9 @@ export function Library({ local, onCreated, onDownloads }: Props) {
   const update = usePlaylistUpdate(onCreated);
   const rev = useReview();
   const refresh = useRefresh(local);
+  const [deleting, setDeleting] = useState<{ name: string; opener: HTMLElement | null } | null>(null);
+  const [deleted, setDeleted] = useState("");
+  const paused = useRef<string | null>(null);
 
   useEffect(() => {
     if (tab === "recentes" || tab === "mais") void lib.reloadStats();
@@ -220,6 +333,33 @@ export function Library({ local, onCreated, onDownloads }: Props) {
   );
 
   const openFolder = (name?: string) => api.openLibrary(name).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+
+  // a música que toca e é desta playlist para antes da exclusão: o arquivo aberto não iria para a Lixeira
+  const beforeDelete = async () => {
+    const current = player.current;
+    if (!deleting || !current || !lib.songsOf(deleting.name).some((s) => s.id === current.id)) return;
+    paused.current = current.id;
+    await player.prepareSwap(current.id);
+  };
+  const afterDelete = () => {
+    if (paused.current) player.finishSwap(paused.current, false);
+    paused.current = null;
+  };
+  const onDeleted = (result: DeleteResult) => {
+    // os ids das músicas que foram para a Lixeira, antes de reler a biblioteca
+    const gone = new Set(result.trashed.map((n) => lib.byFile(`${n}.mp3`)?.id).filter((id): id is string => !!id));
+    if (gone.size) player.dropSongs(gone);
+    setDeleting(null);
+    setDeleted(doneText(result));
+    setOpen(null);
+    setTab("playlists");
+    void lib.reload();
+  };
+  const dismissNotice = () =>
+    api
+      .dismissTrashNotice()
+      .then(() => lib.reload())
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
 
   if (!data) {
     return (
@@ -297,15 +437,63 @@ export function Library({ local, onCreated, onDownloads }: Props) {
                 {refresh.state.state === "reading" ? "Conferindo…" : "Atualizar tudo"}
               </button>
             )}
-            {local && !isFav && (
-              <button type="button" className="btn-ghost" onClick={() => openFolder(playlist?.name)}>
+            {local && !open && (
+              <button type="button" className="btn-ghost" onClick={() => openFolder()}>
                 <Icon name="folder" size={16} /> Abrir pasta
               </button>
+            )}
+            {local && playlist && (
+              <PlaylistMenu
+                name={playlist.name}
+                canDelete={trash}
+                onOpenFolder={() => openFolder(playlist.name)}
+                onDelete={(opener) => {
+                  setDeleted("");
+                  setDeleting({ name: playlist.name, opener });
+                }}
+              />
             )}
           </div>
         )}
       </div>
 
+      {local && data.trash_notice && (
+        <section className="failed-note glass trash-notice" role="status">
+          <div className="failed-head">
+            <Icon name="alert" size={16} className="tone-warn" />
+            <span className="small">{trashNoticeText(data.trash_notice)}</span>
+          </div>
+          <div className="form-actions">
+            {data.trash_notice.kept > 0 && (
+              <button
+                type="button"
+                className="btn-ghost small-btn"
+                onClick={() => api.openTrashSafety().catch((e) => setError(e instanceof Error ? e.message : String(e)))}
+              >
+                <Icon name="folder" size={14} /> Abrir pasta de segurança
+              </button>
+            )}
+            <button type="button" className="btn-ghost small-btn" onClick={() => void dismissNotice()}>
+              Entendi
+            </button>
+          </div>
+        </section>
+      )}
+      {deleted && (
+        <p className="small tone-ok deleted-note" role="status">
+          <Icon name="check" size={14} /> {deleted}
+        </p>
+      )}
+      {deleting && (
+        <DeletePlaylistDialog
+          name={deleting.name}
+          opener={deleting.opener}
+          onClose={() => setDeleting(null)}
+          onBefore={beforeDelete}
+          onAfter={afterDelete}
+          onDone={onDeleted}
+        />
+      )}
       {playlist && playlist.failed.length > 0 && (
         <section className="failed-note glass">
           <div className="failed-head">

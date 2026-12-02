@@ -365,6 +365,9 @@ class Refresh:
         manager = self._manager
         if manager.playlist_busy(entry.folder, entry.link):
             return self._result(name, "busy")
+        # a playlist saiu (foi para a Lixeira) depois da leitura: baixar a recriaria
+        if not entry.folder.is_dir() or entry.folder.is_symlink():
+            return self._result(name, "skipped", "not_found")
         with self._mu:
             col, summary, read_at = entry.col, entry.summary, entry.read_at
         if col is None or self._clock() - read_at >= self._ttl:

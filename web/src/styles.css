@@ -2685,13 +2685,14 @@ button.lyrics-line:focus-visible {
   margin: 0;
   min-height: 100vh;
   display: flex;
-  background: radial-gradient(120% 90% at 20% 0%, #2a2470 0%, #0b0d2a 55%, #05061a 100%);
+  /* as cores vêm da combinação escolhida (background/store.ts grava --mini-*); sem elas, as de sempre */
+  background: radial-gradient(120% 90% at 20% 0%, var(--mini-dark-0, #2a2470) 0%, var(--mini-dark-1, #0b0d2a) 55%, var(--mini-dark-2, #05061a) 100%);
   color: var(--text);
   font-family: var(--font);
   overflow: hidden;
 }
 :root[data-theme="light"] .mini-body {
-  background: radial-gradient(120% 90% at 20% 0%, #ffffff 0%, #e2dcf5 60%, #d6cdf0 100%);
+  background: radial-gradient(120% 90% at 20% 0%, var(--mini-light-0, #ffffff) 0%, var(--mini-light-1, #e2dcf5) 60%, var(--mini-light-2, #d6cdf0) 100%);
 }
 .mini {
   flex: 1;
@@ -2702,7 +2703,19 @@ button.lyrics-line:focus-visible {
   min-width: 0;
 }
 .mini-desktop .mini {
-  background: radial-gradient(120% 90% at 20% 0%, rgba(42, 36, 112, 0.6) 0%, rgba(5, 6, 26, 0.2) 100%);
+  background: radial-gradient(
+    120% 90% at 20% 0%,
+    color-mix(in srgb, var(--mini-dark-0, #2a2470) 60%, transparent) 0%,
+    color-mix(in srgb, var(--mini-dark-2, #05061a) 20%, transparent) 100%
+  );
+}
+/* no claro o véu continua escuro, com o matiz da escolha do tema claro (e não a do escuro) */
+:root[data-theme="light"] .mini-desktop .mini {
+  background: radial-gradient(
+    120% 90% at 20% 0%,
+    color-mix(in srgb, var(--mini-veil-light-0, #2a2470) 60%, transparent) 0%,
+    color-mix(in srgb, var(--mini-veil-light-1, #05061a) 20%, transparent) 100%
+  );
 }
 .mini-stage {
   position: relative;

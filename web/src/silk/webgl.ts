@@ -18,6 +18,9 @@ uniform vec2 R;
 uniform vec2 S;
 uniform float T;
 uniform float L;
+uniform vec4 DK[4];
+uniform vec4 LT[4];
+uniform vec2 K;
 vec2 hash2(vec2 p) {
   p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
   return -1.0 + 2.0 * fract(sin(p) * 43758.5453);
@@ -46,17 +49,17 @@ vec3 silk(vec2 px, float o) {
   vec2 w = vec2(fbm(p + 1.7 * q + vec2(1.7, 9.2) + 0.5 * s, o), fbm(p + 1.7 * q + vec2(8.3, 2.8) - 0.4 * s, o));
   float f = fbm(p + 1.6 * w, o);
   float b = clamp(0.48 + 1.3 * f + 0.8 * (uv.y - 0.45) + 0.35 * (uv.x - 0.5), 0.0, 1.0);
-  vec3 c0 = mix(vec3(0.008, 0.01, 0.06), vec3(0.74, 0.77, 0.97), L);
-  vec3 c1 = mix(vec3(0.05, 0.06, 0.31), vec3(0.85, 0.81, 0.99), L);
-  vec3 c2 = mix(vec3(0.36, 0.15, 0.54), vec3(0.91, 0.84, 0.96), L);
-  vec3 c3 = mix(vec3(0.92, 0.70, 0.22), vec3(1.0, 0.89, 0.58), L);
+  vec3 c0 = mix(DK[0].rgb, LT[0].rgb, L);
+  vec3 c1 = mix(DK[1].rgb, LT[1].rgb, L);
+  vec3 c2 = mix(DK[2].rgb, LT[2].rgb, L);
+  vec3 c3 = mix(DK[3].rgb, LT[3].rgb, L);
   vec3 c = mix(c0, c1, smoothstep(0.04, 0.4, b));
   c = mix(c, c2, smoothstep(0.38, 0.72, b));
   c = mix(c, c3, smoothstep(0.68, 0.98, b));
   float k = smoothstep(0.45, 0.95, length(w));
-  c += 0.05 * (1.0 - L) * vec3(0.9, 0.7, 0.35) * k;
+  c += 0.05 * (1.0 - L) * K.x * vec3(0.9, 0.7, 0.35) * k;
   c = mix(c, vec3(1.0), L * 0.62 * k);
-  c = mix(c, c * vec3(0.86, 0.85, 0.98), L * (1.0 - smoothstep(0.0, 0.3, b)));
+  c = mix(c, c * vec3(0.86, 0.85, 0.98), L * K.y * (1.0 - smoothstep(0.0, 0.3, b)));
   return c;
 }
 void main() {
@@ -277,7 +280,7 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement): Renderer | null 
 
   const su = (name: string) => gl.getUniformLocation(silk, name);
   const gu = (name: string) => gl.getUniformLocation(glass, name);
-  const s = { R: su("R"), S: su("S"), T: su("T"), L: su("L") };
+  const s = { R: su("R"), S: su("S"), T: su("T"), L: su("L"), DK: su("DK[0]"), LT: su("LT[0]"), K: su("K") };
   const g = { R: gu("R"), S: gu("S"), T: gu("T"), L: gu("L"), N: gu("N"), F: gu("F"), P: gu("P"), M: gu("M"), B: gu("B") };
 
   return {
@@ -298,6 +301,9 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement): Renderer | null 
       gl.uniform2f(s.S, scene.width, scene.height);
       gl.uniform1f(s.T, scene.time);
       gl.uniform1f(s.L, scene.light);
+      gl.uniform4fv(s.DK, scene.palette.dark);
+      gl.uniform4fv(s.LT, scene.palette.light);
+      gl.uniform2fv(s.K, scene.palette.tint);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       // 2) vidro no canvas, lendo a seda
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);

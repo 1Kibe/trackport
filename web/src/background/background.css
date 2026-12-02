@@ -1,0 +1,229 @@
+/* Cores do fundo fora da Original. Sem WebGPU nem WebGL, vale o degradê de styles.css; aqui ele
+   passa a usar as cores escolhidas (variáveis gravadas no <html> por store.ts), nas mesmas
+   paradas de sempre. --bg também muda: é o que aparece enquanto a interface carrega. Na
+   Original o <html> não ganha atributo nenhum e nada daqui vale. */
+:root[data-theme="dark"][data-bg-dark] {
+  --bg: var(--bg-dark-0);
+  --fallback: linear-gradient(160deg, var(--bg-dark-0) 0%, var(--bg-dark-1) 45%, var(--bg-dark-2) 72%, var(--bg-dark-3) 100%);
+}
+:root[data-theme="light"][data-bg-light] {
+  --bg: var(--bg-light-1);
+  --fallback: linear-gradient(160deg, var(--bg-light-0) 0%, var(--bg-light-1) 40%, var(--bg-light-2) 70%, var(--bg-light-3) 100%);
+}
+
+/* Barra de baixo (celular): é um vidro de CSS, não um painel do shader, e no escuro ela pintava
+   sempre o azul da Original por cima da seda. Aqui a tinta sai da cor Onda da combinação
+   (store.ts grava --bar-dark), na mesma claridade e opacidade de sempre. No claro o vidro é
+   branco e já acompanha o fundo; na Original o <html> não ganha atributo e nada daqui vale. */
+:root[data-theme="dark"][data-bg-dark] .tabbar {
+  background: color-mix(in srgb, var(--bar-dark, #0a0c22) 66%, transparent);
+}
+
+/* ───────────── cartão Cores do fundo (Configurações) ───────────── */
+.bg-options {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.bg-option {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  cursor: pointer;
+}
+/* o rádio cobre o cartão: toque, clique, setas do teclado e leitor de tela usam o de verdade */
+.bg-radio {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.bg-card {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 16px;
+  border: 2px solid var(--line-2);
+  background: var(--glass-2);
+  pointer-events: none;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.bg-option:hover .bg-card {
+  border-color: var(--muted);
+}
+.bg-radio:checked + .bg-card {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.bg-radio:focus-visible + .bg-card {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.bg-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  height: 44px;
+  border-radius: 10px;
+  overflow: hidden;
+  /* contorno para as amostras muito claras ou muito escuras não sumirem no cartão */
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--text) 28%, transparent);
+}
+.bg-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.bg-name .icon {
+  flex: none;
+}
+/* a marca da escolhida fica no canto, para o nome ter o cartão inteiro */
+.bg-check {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.bg-custom {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 20px;
+}
+.bg-color {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "swatch role role"
+    "swatch code pick"
+    "error error error";
+  align-items: center;
+  align-content: start;
+  column-gap: 10px;
+  row-gap: 6px;
+}
+.bg-swatch {
+  grid-area: swatch;
+  align-self: stretch;
+  min-height: 56px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--text) 28%, transparent) inset;
+}
+.bg-role {
+  grid-area: role;
+  font-size: 13px;
+  font-weight: 500;
+}
+.bg-code {
+  grid-area: code;
+  width: 100%;
+}
+.bg-code[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.bg-pick {
+  grid-area: pick;
+  position: relative;
+  display: flex;
+}
+/* o seletor de cor do sistema fica por cima do botão desenhado: um toque abre direto, inclusive
+   onde abrir o seletor por código não funciona */
+.bg-native {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.bg-pick-face {
+  height: 46px;
+}
+.bg-native:hover + .bg-pick-face {
+  background: var(--glass-2);
+}
+.bg-native:focus-visible + .bg-pick-face {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.bg-error {
+  grid-area: error;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bg-error .icon {
+  flex: none;
+}
+.bg-warning {
+  align-items: flex-start;
+}
+.bg-warning .icon {
+  flex: none;
+  margin-top: 2px;
+}
+.bg-restore[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+.bg-restore[aria-disabled="true"]:hover {
+  background: transparent;
+}
+
+@media (max-width: 1100px) {
+  .bg-options {
+    grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .bg-custom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 480px) {
+  .bg-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bg-option.is-custom {
+    grid-column: 1 / -1;
+  }
+  .bg-restore {
+    width: 100%;
+  }
+}
+@media (pointer: coarse) {
+  /* abaixo de 16px, o iPhone amplia a página ao tocar no campo */
+  .bg-code {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bg-card {
+    transition: none;
+  }
+}

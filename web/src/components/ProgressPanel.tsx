@@ -28,6 +28,8 @@ export function ProgressPanel({ job, health, settings }: { job: Job; health: Hea
     { label: "Baixadas", value: `${s.done} / ${s.total}` },
     { label: "Não encontradas", value: String(s.not_found), tone: s.not_found ? "warn" : "" },
     ...(s.review ? [{ label: "Para conferir", value: String(s.review), tone: "warn" }] : []),
+    // lista colada: músicas que o Spotify não respondeu (não viram remoção; dá para tentar de novo)
+    ...(job.unread?.length ? [{ label: "Não lidas", value: String(job.unread.length), tone: "warn" }] : []),
     { label: "Tempo decorrido", value: clock(elapsed) },
     { label: "Restante", value: running && s.eta ? `≈ ${clock(s.eta)}` : "—" },
     { label: "Velocidade", value: running ? speed(s.speed) : "—" },

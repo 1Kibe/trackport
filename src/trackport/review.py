@@ -876,6 +876,17 @@ class ReviewQueue:
                 item.update(state=DOWNLOADING, progress=0.0)
         self.notify()
 
+    def _hold_callback(self, work: _Work) -> Callable[[], None]:
+        """Chamado quando a música pegou a vaga e a trava: dali em diante ela já está baixando, mesmo antes do
+        primeiro progresso. Se "cancelar as da fila" chegou antes, vale o cancelamento (nada foi baixado)."""
+
+        def on_hold() -> None:
+            if self._should_cancel(work)():
+                raise downloader.Cancelled
+            self._started(work)
+
+        return on_hold
+
     def _progress_callback(self, work: _Work) -> Callable[..., None]:
         def on_progress(stage: str, fraction: float | None = None, speed: float | None = None) -> None:
             self._started(work)
@@ -909,6 +920,7 @@ class ReviewQueue:
                 slots=self._slots,
                 kind="review",
                 wait=False,
+                on_hold=self._hold_callback(work),
             )
         except swap.SwapError as e:
             self._swap_update(
@@ -963,6 +975,7 @@ class ReviewQueue:
             should_cancel=self._should_cancel(work),
             slots=self._slots,
             kind="review",
+            on_hold=self._hold_callback(work),
         )
         source = library.all_songs_dir(root) / f"{name}.mp3"
         if status not in (downloader.OK, downloader.SKIPPED) or not source.is_file():

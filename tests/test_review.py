@@ -321,6 +321,8 @@ class Env:
         self.root.mkdir()
         self.calls: list[tuple[str, str]] = []
         self.gate: threading.Event | None = None
+        self.before_progress: threading.Event | None = None  # segura o download antes do 1º progresso
+        self.reached = threading.Event()
         self.fail = False
         self.events: list[tuple[str, dict]] = []
         self.queue = review.ReviewQueue(
@@ -330,6 +332,11 @@ class Env:
     def download(self, t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
         assert not t.video_id  # a escolha nunca vira código de identidade da gravação
         self.calls.append((t.audio_id, t.title))
+        self.reached.set()
+        while self.before_progress is not None and not self.before_progress.is_set():
+            if should_cancel():
+                raise downloader.Cancelled
+            time.sleep(0.01)
         on_progress(downloader.DOWNLOADING, 0.5, 10.0)
         while self.gate is not None and not self.gate.is_set():
             if should_cancel():
@@ -415,6 +422,21 @@ def test_same_choice_in_progress_does_not_download_twice_and_another_is_a_confli
     env.gate.set()
     assert env.queue.wait_idle(5)
     assert env.calls == [("aaaaaaaaaaa", "Faixa")]
+
+
+def test_cancel_queued_does_not_cancel_one_that_already_holds_the_slot_and_locks(env):
+    """Entre pegar a vaga e a trava e o primeiro progresso, o item já está baixando: cancelar as da fila
+    não vale para ele."""
+    a = env.playlist("Lista A")
+    env.before_progress = threading.Event()
+    pid = env.pend()
+    env.queue.choose(pid, "aaaaaaaaaaa")
+    assert env.reached.wait(5)  # dentro do download, antes de qualquer progresso
+    assert env.queue.cancel_queued() == 0
+    env.before_progress.set()
+    assert env.queue.wait_idle(5)
+    assert env.calls == [("aaaaaaaaaaa", "Faixa")]
+    assert review.entries(env.root) == [] and (a / "Art - Faixa.mp3").is_file()
 
 
 def test_one_choice_at_a_time_in_order(env):

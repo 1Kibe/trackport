@@ -249,12 +249,14 @@ def test_identity_is_the_file_that_was_checked(tmp_path):
 # ───────────── arquivos de verdade, gerados pelo ffmpeg (sem rede) ─────────────
 
 FFMPEG = shutil.which("ffmpeg")
+VIDEO = "testsrc=duration=1:size=32x32:rate=5"
 
 
 def ffmpeg(tmp_path: Path, name: str, *args: str) -> Path:
     out = tmp_path / name
     cmd = [FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=3", *args, str(out)]
-    if subprocess.run(cmd, capture_output=True, timeout=60).returncode or not out.exists():
+    # com a máquina ocupada, gerar um vídeo pode demorar: o limite é folgado e os vídeos, mínimos
+    if subprocess.run(cmd, capture_output=True, timeout=300).returncode or not out.exists():
         pytest.skip(f"este ffmpeg não gera {name}")
     return out
 
@@ -280,10 +282,24 @@ def test_real_files_made_by_ffmpeg(tmp_path, name, args, kind):
     ("name", "args"),
     [
         ("a.mp3", ("-c:a", "libmp3lame")),
-        ("v.mp4", ("-f", "lavfi", "-i", "testsrc=duration=3:size=64x64", "-c:v", "mpeg4", "-c:a", "aac")),
+        ("v.mp4", ("-f", "lavfi", "-i", VIDEO, "-c:v", "mpeg4", "-c:a", "aac", "-shortest")),
         (
             "v.webm",
-            ("-f", "lavfi", "-i", "testsrc=duration=3:size=64x64", "-c:v", "libvpx", "-c:a", "libopus"),
+            (
+                "-f",
+                "lavfi",
+                "-i",
+                VIDEO,
+                "-c:v",
+                "libvpx",
+                "-deadline",
+                "realtime",
+                "-cpu-used",
+                "8",
+                "-c:a",
+                "libopus",
+                "-shortest",
+            ),
         ),
         ("a.ogg", ("-c:a", "libopus")),
     ],

@@ -159,7 +159,8 @@ def test_what_is_still_good_in_the_data_is_used_and_the_rest_is_copied(lab):
     assert lab.meta()["order"] == [name_of(n) for n in (1, 9, 3, 4)]
 
 
-def test_the_copy_is_on_the_disk_before_the_new_data(lab, monkeypatch):
+@pytest.mark.parametrize("posix", [False, True], ids=["este-sistema", "posix-simulado"])
+def test_the_copy_is_on_the_disk_before_the_new_data(lab, monkeypatch, posix):
     lab.run([1])
     raw = DAMAGED["cortado"]
     meta_path(lab).write_bytes(raw)
@@ -168,11 +169,15 @@ def test_the_copy_is_on_the_disk_before_the_new_data(lab, monkeypatch):
 
     def sync_fd(fd):
         steps.append("conteúdo")
-        real_fd(fd)
+        if fd is not None:
+            real_fd(fd)
 
     def sync_dir(folder):
         steps.append("nome")
-        real_dir(folder)
+        if posix:  # como no Linux e no macOS: os nomes da pasta também vão para o disco por _sync_fd
+            swap._sync_fd(None)
+        else:
+            real_dir(folder)
 
     def replace(src, dst):
         if Path(dst).name == library.META:
@@ -185,7 +190,10 @@ def test_the_copy_is_on_the_disk_before_the_new_data(lab, monkeypatch):
         patch.setattr(swap, "_sync_dir", sync_dir)
         patch.setattr(library.os, "replace", replace)
         lab.run([1, 2], update=True)
-    assert steps[:3] == ["conteúdo", "nome", "troca"]
+    # a ordem é o que importa, e não quantas vezes cada sistema grava no disco (no Linux e no macOS, a
+    # pasta também passa por _sync_fd): o conteúdo da cópia, depois o nome dela, e só então a troca
+    assert "troca" in steps
+    assert steps.index("conteúdo") < steps.index("nome") < steps.index("troca")
 
 
 @pytest.mark.parametrize("kind", ["link", "list"])

@@ -233,3 +233,14 @@ def test_a_link_is_never_replaced_by_a_write(tmp_path, monkeypatch, file, before
     with pytest.raises(userdata.UserDataError):
         write(tmp_path)
     assert path.read_bytes() == before
+
+
+def test_favorite_names_says_when_the_file_cannot_be_read(tmp_path):
+    # quem precisa decidir o que pode sair da biblioteca não pode tratar "não li" como "nenhuma favorita"
+    assert userdata.favorite_names(tmp_path) == []
+    userdata.set_favorite(tmp_path, "a.mp3", True)
+    assert userdata.favorite_names(tmp_path) == ["a.mp3"]
+    (tmp_path / userdata.FAVORITES_FILE).write_bytes(b"{quebrado")
+    with pytest.raises(userdata.UserDataError):
+        userdata.favorite_names(tmp_path)
+    assert userdata.favorites(tmp_path) == []  # a tela continua sem erro

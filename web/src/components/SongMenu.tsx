@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLibrary } from "../library";
 import { usePlayer } from "../player";
+import { useReview } from "../review/context";
 import type { LibrarySong } from "../types";
 import { Icon } from "./Icon";
 
@@ -10,6 +11,8 @@ interface MenuState {
   song: LibrarySong;
   x: number;
   y: number;
+  /** o botão que abriu o menu: o foco volta a ele quando a janela de Trocar áudio ou Detalhes fecha */
+  opener: HTMLElement | null;
 }
 
 /**
@@ -20,8 +23,13 @@ export function useSongMenu() {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const p = usePlayer();
   const lib = useLibrary();
+  const review = useReview();
 
-  const openAt = useCallback((song: LibrarySong, x: number, y: number) => setMenu({ song, x, y }), []);
+  const openAt = useCallback(
+    (song: LibrarySong, x: number, y: number) =>
+      setMenu({ song, x, y, opener: document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null }),
+    [],
+  );
   const close = useCallback(() => setMenu(null), []);
 
   useEffect(() => {
@@ -45,12 +53,22 @@ export function useSongMenu() {
           label: fav ? "Tirar das favoritas" : "Adicionar às favoritas",
           run: () => void lib.toggleFavorite(menu.song.id),
         },
+        ...(review.local
+          ? [
+              {
+                icon: "repeat" as const,
+                label: "Trocar áudio",
+                run: () => review.openSwap({ id: menu.song.id, title: menu.song.title, artist: menu.song.artist }, menu.opener),
+              },
+            ]
+          : []),
+        { icon: "info" as const, label: "Detalhes", run: () => review.openDetails(menu.song.id, menu.opener) },
       ]
     : [];
 
   // fica dentro da tela
   const left = menu ? Math.min(menu.x, window.innerWidth - 236) : 0;
-  const top = menu ? Math.min(menu.y, window.innerHeight - 170) : 0;
+  const top = menu ? Math.min(menu.y, window.innerHeight - 250) : 0;
 
   const element = createPortal(
     <AnimatePresence>

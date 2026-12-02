@@ -3,11 +3,13 @@ from __future__ import annotations
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 import pytest
 import requests
 from mutagen.id3 import ID3
 
+import fakes
 from test_library import SAME_ORIGIN, client, mp3
 from trackport import downloader, library, loudness, lyrics, matcher, userdata
 from trackport.models import Track
@@ -101,7 +103,7 @@ def test_download_applies_gain_and_survives_failure(tmp_path, monkeypatch):
 
     class FakeYDL:
         def __init__(self, opts):
-            pass
+            self.opts = opts
 
         def __enter__(self):
             return self
@@ -109,12 +111,13 @@ def test_download_applies_gain_and_survives_failure(tmp_path, monkeypatch):
         def __exit__(self, *a):
             return False
 
-        def download(self, urls):
-            mp3(tmp_path / "Y - X.mp3", "X", "Y")
+        def download(self, urls):  # o MP3 sai na pasta temporária que o outtmpl aponta
+            base = self.opts["outtmpl"].removesuffix(".%(ext)s")
+            mp3(Path(base + ".mp3"), "X", "Y")
 
-    monkeypatch.setattr(matcher, "find_video", lambda t: "vid")
+    monkeypatch.setattr(matcher, "find", fakes.sure())
     monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
-    monkeypatch.setattr(downloader.tagger, "tag_mp3", lambda path, t: None)
+    monkeypatch.setattr(downloader.tagger, "tag_mp3", lambda path, t, audio=None: None)
     monkeypatch.setattr(loudness, "measure", lambda path: (-4.0, 0.8))
     t = Track("X", ["Y"])
     assert downloader.download(t, tmp_path, "0") == (downloader.OK, "Y - X")
@@ -130,8 +133,8 @@ def test_download_applies_gain_and_survives_failure(tmp_path, monkeypatch):
 
 
 def test_analyze_missing_skips_files_with_gain(tmp_path, monkeypatch):
-    a = mp3(tmp_path / "a.mp3", "a", "x")
-    b = mp3(tmp_path / "b.mp3", "b", "x")
+    a = mp3(tmp_path / "TrackPort" / library.ALL_SONGS / "a.mp3", "a", "x")
+    b = mp3(tmp_path / "TrackPort" / library.ALL_SONGS / "b.mp3", "b", "x")
     loudness.write_gain(b, -1.0, 0.1)
     measured, progress = [], []
     monkeypatch.setattr(loudness, "measure", lambda p: measured.append(p.name) or (-2.0, 0.3))

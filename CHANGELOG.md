@@ -26,26 +26,46 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Tela Tocando agora com um CD holográfico em shader (vgpu): capa impressa girando, inclinação pelo ponteiro, difração de arco-íris que segue a luz e o lado de dados ao clicar, com a posição do "laser" na música. Na troca de música o disco dá uma volta e troca a impressão de costas. Sem WebGPU, um CD em CSS.
 - Cartão Tocando agora na lateral direita (telas largas), com a prévia da letra na cor da capa.
 - Letras sincronizadas pelo LRCLIB, salvas em `.lrc` ao lado do MP3 para funcionar sem internet.
+- Tamanho de cada playlist na barra lateral, ao lado da quantidade de músicas (por exemplo, `94 · 1,4 GB`).
 - Mini player por cima das outras janelas, no app do Windows e no Chrome/Edge (Picture-in-Picture).
 - Som: volume igualado (ReplayGain medido pelo ffmpeg), transição sem pausa ou crossfade, equalizador e fundo que reage ao grave.
 - Pasta das músicas configurável em Configurações, com o seletor de pastas do sistema; `-o` na linha de comando continua valendo para aquela execução.
+- Escolha do áudio com conferência: o TrackPort compara título, artista, canal e duração de cada resultado. Só baixa sozinho o que é certo; quando há dúvida, a música fica **Para conferir** (sem baixar nem entrar na biblioteca) e as outras seguem. Até 5 opções (até 10 com "Mostrar mais"), mais o que você buscar à mão ou colar como link, ou decidir depois; a escolha é lembrada. Uma busca que falha por inteiro faz a faixa falhar em vez de ser dada como não encontrada.
+- Trocar o áudio de uma música já baixada, com opções, busca e link, só no computador onde o TrackPort está aberto. O áudio novo é preparado antes de mexer em qualquer arquivo e, se algo falhar, tudo volta. Só troca as cópias que são o mesmo arquivo; nome igual com conteúdo diferente e links simbólicos ficam como estão. Título, capa, letra, `.lrc`, nome, favoritas, histórico e posição na playlist não mudam. **Depois de uma troca conferida (hashes do áudio novo em todas as cópias), o áudio antigo é apagado de vez, sem Lixeira, e não dá para recuperá-lo.** Com qualquer dúvida ele fica na pasta `.trackport-audios-antigos` (uma subpasta por troca), que a interface abre por `POST /api/library/open-old-audios`. Se o programa parar no meio de uma troca, a abertura seguinte desfaz o que ficou pela metade, só nas cópias que ainda têm exatamente o áudio novo; uma música apagada depois de uma troca nunca volta.
+- Músicas já baixadas com a duração diferente da origem (mais de 3 s) aparecem na conferência da playlist; dá para conferir ou dizer que está certa (o aviso só volta se o áudio do arquivo mudar). Nunca troca sozinho.
+- Telas da escolha e da troca de áudio: aviso "N músicas esperam sua escolha" com **Conferir** em Downloads e na Biblioteca, contagem no menu lateral e na barra do celular, janela **Qual é o áudio certo?** (uma música por vez, até 10 opções, **Ouvir**, busca e link, **Decidir depois**), **Trocar áudio** e **Detalhes da música** no menu da música, e músicas com duração diferente (**Conferir** e **Está certa**) ao atualizar uma playlist. O player para e solta a música antes de trocá-la e não a toca até a troca terminar; depois, o endereço do áudio muda para nunca usar o arquivo antigo do cache do navegador.
+- Origem gravada em cada MP3: de qual serviço (Spotify, Deezer ou YouTube) e qual código a música veio, e, do áudio baixado, o vídeo, o título, o canal, a duração, se o canal é o do artista e se a escolha foi sua. Detalhes da música pela API (`/api/library/song/{id}`) e resumo do áudio nas músicas concluídas dos downloads. Músicas baixadas antes não têm esse registro e aparecem como "Não registrada". O MP3 não guarda o link colado.
+- Tirar da playlist uma música que saiu da origem não apaga mais um arquivo só porque há outro com o mesmo nome em "Todas as músicas": se o áudio for diferente, ele fica na playlist.
 
 ### Alterado
 
 - A pasta padrão deixou de ser `./Downloads` e passou a ser `Músicas/TrackPort`.
 - Vários artistas ficam separados por ", " na tag de artista (antes, "/").
+- Logo nova: um pendrive com o play e o plugue de fone. É preta no repositório, nos ícones e no tema escuro, e amarela no tema claro. Nos tamanhos pequenos, o desenho é mais simples.
 - A interface aparece de uma vez quando o fundo com o vidro está pronto.
 - API local (FastAPI) com eventos em tempo real (SSE), usada pela interface.
 - Opções `--host`, `--port`, `--no-open` e `--allow-host` para a interface.
-- A interface é compilada sozinha na primeira execução a partir do código-fonte, se o Node.js estiver instalado; a imagem Docker e o pacote já vêm com ela pronta.
+- A interface é compilada sozinha a partir do código-fonte na primeira execução e quando o código dela muda (num `git pull`, por exemplo). As telas anteriores só saem quando as novas estão prontas. Isso acontece se o Node.js estiver instalado; a imagem Docker e o pacote já vêm com ela pronta.
 
 ### Corrigido
 
+- Favoritas, reproduções e "Está certa": se o arquivo existe mas não dá para ler (em uso, sem permissão, corrompido), o TrackPort não o trata mais como vazio nem o sobrescreve; a gravação é recusada com um aviso e o arquivo fica intacto.
+- "Analisar volume" não grava mais as tags direto no MP3: espera a trava da música, grava numa cópia conferida e a coloca pela troca segura de áudio (links físicos mantidos). Falha, queda ou troca de áudio no meio deixam o MP3 original inteiro.
+- "O TrackPort prefere pular a baixar a música errada" não era bem verdade: ele podia baixar um resultado parecido com outro canal, outra versão ou palavras a mais. Agora só baixa o que é certo e espera a sua escolha nos casos de dúvida (nenhuma comparação é perfeita).
+- A conversão para MP3 comprime o áudio de novo, com uma pequena perda que costuma ser difícil de notar; a documentação já não diz que o MP3 "preserva tudo" da fonte, e o TrackPort segue sem anunciar "320 kbps".
 - Quando a API do Spotify recusa uma leitura, a mensagem diz o motivo (app bloqueado porque a conta dona não tem Premium, sessão expirada, sem acesso à lista) em vez de só `SpotifyError`, e nunca mostra o conteúdo da resposta do Spotify.
 - Com credenciais do Spotify salvas, o que é público volta a funcionar quando a API recusa a lista: o TrackPort tenta a página pública.
 - Escolha da faixa não aceita mais um resultado em que nem o artista nem o título batem (antes podia baixar outra música com duração parecida); comparação ignora acentos e pontuação.
+- A mesma música não é mais baixada duas vezes ao mesmo tempo (dois downloads, ou a mesma faixa repetida numa lista): um baixa e os outros esperam e usam o arquivo pronto. Quem espera ainda pode pausar e cancelar, e, se o primeiro falhar ou for cancelado, o próximo tenta.
+- O MP3 só aparece com o nome final quando está pronto (áudio, tags e volume): o download trabalha numa pasta temporária `.trackport-tmp-*` e nunca sobrescreve um arquivo que já exista. Cancelar ou falhar um download não afeta outro, e as sobras de downloads interrompidos há mais de 24 h são apagadas.
+- Gravações diferentes com o mesmo artista e título (versão ao vivo e de estúdio, com durações que diferem em mais de 5 s) ficam em arquivos separados, com a duração no nome, como `Artista - Título (4m12s)`. A mesma gravação com ids diferentes (single e álbum) continua sendo um arquivo só.
+- Nomes muito longos (movimentos de obras clássicas) que só diferem depois de 120 caracteres não viram mais o mesmo arquivo: o nome novo termina com um código curto. Os arquivos que você já tem não são renomeados nem baixados de novo, e um arquivo antigo de nome cortado só é reaproveitado se for mesmo a mesma música.
+- Um arquivo que só muda nas maiúsculas ou na forma como o acento foi gravado (comum no Linux e em arquivos vindos do macOS) é reconhecido com o nome que já tem, em vez de ser baixado de novo.
+- Rodar a mesma lista de novo, em qualquer ordem, não muda nomes nem baixa nada; "Atualizar", a lista `.m3u8` e as faixas que falharam usam os mesmos nomes do download.
 - Erro de encoding no Windows com a saída redirecionada para arquivo ou pipe.
 - Nomes de arquivo reservados do Windows (`CON`, `NUL`, `COM1`…) e `%` no título não quebram mais o download.
+- Bordas dos painéis de vidro mais regulares, com menos serrilhado nos cantos.
+- Cantos dos painéis de vidro sem linhas: nem na diagonal, nem perto da borda da tela.
 
 ### Segurança
 

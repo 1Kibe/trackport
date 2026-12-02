@@ -387,6 +387,44 @@ def test_remove_from_playlist_keeps_the_only_copy(tmp_path):
     assert not only_here.exists() and (lib / "Art - B.mp3").exists()
 
 
+def test_remove_from_playlist_never_deletes_a_different_audio_with_the_same_name(tmp_path):
+    """A troca de áudio preserva um arquivo diferente com o mesmo nome: tirá-lo daqui o apagaria."""
+    lib = library.all_songs_dir(tmp_path)
+    mp3(lib / "Art - A.mp3", "A", "Art")
+    folder = tmp_path / "Lista"
+    other = mp3(folder / "Art - A.mp3", "A", "Art")
+    with open(other, "ab") as f:
+        f.write(b"outro audio")
+    before = other.read_bytes()
+    assert library.remove_from_playlist(folder, tmp_path, ["Art - A"]) == 0
+    assert other.read_bytes() == before and (lib / "Art - A.mp3").is_file()
+
+
+def test_remove_from_playlist_accepts_a_copy_that_only_differs_in_the_tags(tmp_path):
+    """Sem links físicos, o volume pode ter sido gravado só na cópia de "Todas as músicas"."""
+    lib = library.all_songs_dir(tmp_path)
+    shared = mp3(lib / "Art - A.mp3", "A", "Art")
+    folder = tmp_path / "Lista"
+    copy = mp3(folder / "Art - A.mp3", "Título com outro tamanho", "Art")
+    assert copy.read_bytes() != shared.read_bytes()
+    assert library.remove_from_playlist(folder, tmp_path, ["Art - A"]) == 1
+    assert not copy.exists() and shared.is_file()
+
+
+@pytest.mark.parametrize("target", ["folder", "broken link"])
+def test_remove_from_playlist_needs_a_real_song_in_the_library(tmp_path, target):
+    lib = library.all_songs_dir(tmp_path)
+    lib.mkdir(parents=True)
+    keep = lib / "Art - A.mp3"
+    if target == "folder":
+        keep.mkdir()
+    else:
+        symlink_or_skip(keep, tmp_path / "nao existe.mp3")
+    song = mp3(tmp_path / "Lista" / "Art - A.mp3", "A", "Art")
+    assert library.remove_from_playlist(tmp_path / "Lista", tmp_path, ["Art - A"]) == 0
+    assert song.is_file()
+
+
 def test_job_saves_source_and_failures(tmp_path):
     m = JobManager(tmp_path, resolver=lambda link, api: collection(), download=fake_download)
     job = m.create("https://open.spotify.com/playlist/abc")
@@ -773,5 +811,43 @@ def test_remove_from_playlist_rewrites_m3u8(tmp_path):
     assert (lib / "A.mp3").exists() and (lib / "B.mp3").exists()
     assert (folder / "Rock.m3u8").read_text(encoding="utf-8").splitlines() == [
         "#EXTM3U",
+        "../Todas as músicas/B.mp3",
+    ]
+
+
+def test_a_playlist_file_that_is_a_symlink_is_never_read_or_replaced(tmp_path):
+    outside = tmp_path / "segredo.txt"
+    outside.write_text("senha-de-fora\n", encoding="utf-8")
+    folder = tmp_path / "TrackPort" / "Lista"
+    folder.mkdir(parents=True)
+    m3u = folder / "Lista.m3u8"
+    symlink_or_skip(m3u, outside)
+    assert library._m3u_names(folder) == []
+    library.add_to_playlist(folder, "Art - Nova")
+    assert m3u.is_symlink() and outside.read_text(encoding="utf-8") == "senha-de-fora\n"
+
+
+def test_playlist_names_ignore_a_symlink_on_any_system(tmp_path, monkeypatch):
+    """O mesmo sem precisar criar um link (no Windows, isso pede permissão)."""
+    folder = tmp_path / "Lista"
+    folder.mkdir()
+    m3u = folder / "Lista.m3u8"
+    m3u.write_text("#EXTM3U\nsenha-de-fora\n", encoding="utf-8")
+    real = Path.is_symlink
+    monkeypatch.setattr(Path, "is_symlink", lambda p: p == m3u or real(p))
+    assert library._m3u_names(folder) == []
+    library.add_to_playlist(folder, "Art - Nova")
+    assert m3u.read_text(encoding="utf-8") == "#EXTM3U\nsenha-de-fora\n"
+
+
+def test_add_to_playlist_keeps_lines_that_point_to_the_library(tmp_path):
+    lib = library.all_songs_dir(tmp_path)
+    mp3(lib / "A.mp3", "A", "Art")
+    mp3(lib / "B.mp3", "B", "Art")
+    folder = m3u_playlist(tmp_path, "Rock", ["../Todas as músicas/A.mp3"])
+    library.add_to_playlist(folder, "B")  # sem link na pasta: a linha nova também aponta para a biblioteca
+    assert (folder / "Rock.m3u8").read_text(encoding="utf-8").splitlines() == [
+        "#EXTM3U",
+        "../Todas as músicas/A.mp3",
         "../Todas as músicas/B.mp3",
     ]

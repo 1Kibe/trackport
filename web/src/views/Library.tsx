@@ -4,11 +4,13 @@ import { api } from "../api";
 import { ANDROID } from "../android";
 import { Icon } from "../components/Icon";
 import { usePlaylistUpdate } from "../components/PlaylistUpdate";
+import { ReviewNotice } from "../components/ReviewNotice";
 import { useSongMenu } from "../components/SongMenu";
 import { COVERS } from "../components/TrackList";
 import { bytes, clock, plural } from "../format";
 import { FAVORITES, useLibrary } from "../library";
 import { usePlayer } from "../player";
+import { useReview } from "../review/context";
 import type { Job, LibrarySong } from "../types";
 
 type Tab = "todas" | "playlists" | "favoritas" | "recentes" | "mais";
@@ -183,6 +185,7 @@ export function Library({ local, onCreated }: Props) {
   const [query, setQuery] = useState("");
   const player = usePlayer();
   const update = usePlaylistUpdate(onCreated);
+  const rev = useReview();
 
   useEffect(() => {
     if (tab === "recentes" || tab === "mais") void lib.reloadStats();
@@ -305,6 +308,18 @@ export function Library({ local, onCreated }: Props) {
           </ul>
         </section>
       )}
+      {playlist && (
+        <ReviewNotice
+          count={rev.byPlaylist.get(playlist.name) ?? 0}
+          detail="Você pode escolher agora ou depois."
+          onOpen={(el) =>
+            rev.openReview(
+              rev.waiting.filter((i) => i.playlists.includes(playlist.name)).map((i) => i.id),
+              el,
+            )
+          }
+        />
+      )}
       {update.error && (
         <p className="tone-danger small" role="alert">
           <Icon name="alert" size={14} /> {update.error}
@@ -370,6 +385,7 @@ export function Library({ local, onCreated }: Props) {
                           <span className="small muted">
                             {plural(p.songs.length, "música", "músicas")}
                             {p.failed.length > 0 && <span className="tone-warn"> · {plural(p.failed.length, "não encontrada", "não encontradas")}</span>}
+                            {(rev.byPlaylist.get(p.name) ?? 0) > 0 && <span className="tone-warn"> · {plural(rev.byPlaylist.get(p.name) ?? 0, "para conferir", "para conferir")}</span>}
                           </span>
                         </span>
                         <Icon name="arrowRight" size={16} className="faint" />

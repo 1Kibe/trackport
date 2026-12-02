@@ -6,33 +6,46 @@ import type {
   LoudnessStatus,
   Lyrics,
   PlaylistCheck,
+  ReviewItem,
+  ReviewOption,
   Settings,
+  SongDetails,
   SpotifyStatus,
+  SwapOptions,
 } from "./types";
 
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** código curto das rotas de áudio (invalid_link, search_failed, busy, in_use...); vazio nas outras */
+    readonly code = "",
   ) {
     super(message);
   }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers },
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...init?.headers },
+    });
+  } catch {
+    throw new ApiError("Não consegui falar com o TrackPort.", 0);
+  }
   if (!res.ok) {
     let detail = `Erro ${res.status}`;
+    let code = "";
     try {
       const body = await res.json();
       if (typeof body?.detail === "string") detail = body.detail;
+      if (typeof body?.code === "string") code = body.code;
     } catch {
       /* resposta sem JSON */
     }
-    throw new ApiError(detail, res.status);
+    throw new ApiError(detail, res.status, code);
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
@@ -64,6 +77,26 @@ export const api = {
   analyzeLoudness: () => request<LoudnessStatus>("/api/library/loudness", { method: "POST" }),
   openLibrary: (playlist?: string) =>
     request<{ ok: boolean }>("/api/library/open", { method: "POST", body: JSON.stringify({ playlist: playlist ?? null }) }),
+  review: () => request<{ items: ReviewItem[] }>("/api/review"),
+  reviewChoose: (id: string, video_id: string) =>
+    request<{ id: string; state: string }>(`/api/review/${id}/choose`, { method: "POST", body: JSON.stringify({ video_id }) }),
+  reviewSearch: (id: string, query: string) =>
+    request<{ candidates: ReviewOption[] }>(`/api/review/${id}/search`, { method: "POST", body: JSON.stringify({ query }) }),
+  reviewLink: (id: string, link: string) =>
+    request<{ candidate: ReviewOption }>(`/api/review/${id}/link`, { method: "POST", body: JSON.stringify({ link }) }),
+  /** tira o resultado de uma troca (e a pendência só se a pessoa desistir); nunca apaga música */
+  reviewDiscard: (id: string) => request<void>(`/api/review/${id}`, { method: "DELETE" }),
+  songDetails: (id: string) => request<SongDetails>(`/api/library/song/${id}`),
+  swapOptions: (id: string) => request<SwapOptions>(`/api/library/song/${id}/audio`),
+  swapSearch: (id: string, query: string) =>
+    request<{ candidates: ReviewOption[] }>(`/api/library/song/${id}/audio/search`, { method: "POST", body: JSON.stringify({ query }) }),
+  swapLink: (id: string, link: string) =>
+    request<{ candidate: ReviewOption }>(`/api/library/song/${id}/audio/link`, { method: "POST", body: JSON.stringify({ link }) }),
+  swapChoose: (id: string, video_id: string) =>
+    request<{ id: string; state: string }>(`/api/library/song/${id}/audio/choose`, { method: "POST", body: JSON.stringify({ video_id }) }),
+  /** "Está certa": guarda que a duração diferente é esperada; nunca troca nada */
+  confirmAudio: (id: string) => request<{ ok: boolean }>(`/api/library/song/${id}/audio/confirm`, { method: "POST" }),
+  openOldAudios: () => request<{ ok: boolean }>("/api/library/open-old-audios", { method: "POST" }),
   spotify: () => request<SpotifyStatus>("/api/spotify"),
   saveSpotify: (client_id: string, client_secret: string) =>
     request<SpotifyStatus>("/api/spotify/credentials", { method: "PUT", body: JSON.stringify({ client_id, client_secret }) }),

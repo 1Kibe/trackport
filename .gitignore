@@ -31,3 +31,5 @@ android/.gradle/
 android/**/build/
 android/local.properties
 android/app/src/main/jniLibs/
+# pasta de trabalho da compilação (o wheel só lê este arquivo, não o .gitignore de dentro dela)
+src/trackport/web/.static-build/

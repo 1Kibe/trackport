@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { memo, useMemo, useState } from "react";
 import { clock, percent } from "../format";
+import { audioLine } from "../review/logic";
 import { useLibrary } from "../library";
 import { usePlayer } from "../player";
 import type { LibrarySong, TrackState, TrackStatus } from "../types";
@@ -15,6 +16,7 @@ const STATUS: Record<TrackStatus, { label: string; icon: IconName; tone: string;
   done: { label: "Pronto", icon: "check", tone: "ok" },
   skipped: { label: "Já existia", icon: "check", tone: "ok" },
   not_found: { label: "Não encontrada", icon: "alert", tone: "warn" },
+  review: { label: "Para conferir", icon: "search", tone: "warn" },
   failed: { label: "Falhou", icon: "alert", tone: "danger" },
   cancelled: { label: "Cancelada", icon: "close", tone: "faint" },
 };
@@ -54,6 +56,7 @@ const Row = memo(function Row({ track, onPlay, current }: RowProps) {
   const showBar = track.status === "downloading" || track.status === "converting" || track.status === "tagging";
   const fraction = track.status === "downloading" ? track.progress : 1;
   const label = track.status === "downloading" ? `${s.label} ${percent(track.progress)}` : s.label;
+  const audio = audioLine(track.audio);
   return (
     <li className={`track ${track.status === "downloading" ? "is-active" : ""} ${current ? "is-current" : ""}`}>
       {onPlay ? (
@@ -68,6 +71,11 @@ const Row = memo(function Row({ track, onPlay, current }: RowProps) {
       <span className="track-main">
         <span className={`track-title ${track.status === "not_found" ? "muted" : ""}`}>{track.title}</span>
         <span className="track-artist muted">{track.artist}</span>
+        {audio && (
+          <span className="track-audio faint" title={audio}>
+            {audio}
+          </span>
+        )}
       </span>
       <span className="track-album muted">{track.album}</span>
       <span className="track-dur mono faint">{track.duration ? clock(track.duration) : ""}</span>

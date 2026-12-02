@@ -6,6 +6,7 @@ import { PlayerBar } from "./components/PlayerBar";
 import { Icon } from "./components/Icon";
 import { MobileTabs, Sidebar, type View } from "./components/Sidebar";
 import { LibraryProvider } from "./library";
+import { ReviewProvider, useReviewData } from "./review/store";
 import { PlayerProvider } from "./player";
 import { SilkBackground } from "./silk/SilkBackground";
 import { sortedJobs, useJobs } from "./store";
@@ -29,7 +30,8 @@ export function App() {
   const { theme, toggle } = useTheme();
   useEffect(() => syncWindowTheme(theme), [theme]);
   useEffect(() => bridge()?.theme(theme), [theme]);
-  const { jobs, connection } = useJobs();
+  const review = useReviewData();
+  const { jobs, connection } = useJobs({ onReview: review.setList, onReviewProgress: review.progress, onOpen: review.reload });
   const [view, setView] = useState<View>(viewFromHash);
   const [selected, setSelected] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
@@ -71,6 +73,7 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <PlayerProvider>
       <LibraryProvider finished={finishedCount}>
+      <ReviewProvider data={review} local={health?.local ?? false}>
       <SilkBackground theme={theme} />
       <div className="shell">
         <Sidebar
@@ -142,6 +145,7 @@ export function App() {
       <AnimatePresence>{showControls && current && <ControlBar key={current.id} job={current} />}</AnimatePresence>
       <PlayerBar hideSide={view === "downloads"} />
       <MobileTabs view={view} onNavigate={navigate} activeCount={activeCount} />
+      </ReviewProvider>
       </LibraryProvider>
       </PlayerProvider>
     </MotionConfig>

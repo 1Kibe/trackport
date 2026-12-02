@@ -28,6 +28,7 @@ export function ProgressPanel({ job, health, settings }: { job: Job; health: Hea
   const stats = [
     { label: "Baixadas", value: `${s.done} / ${s.total}` },
     { label: "Não encontradas", value: String(s.not_found), tone: s.not_found ? "warn" : "" },
+    ...(s.review ? [{ label: "Para conferir", value: String(s.review), tone: "warn" }] : []),
     { label: "Tempo decorrido", value: clock(elapsed) },
     { label: "Restante", value: running && s.eta ? `≈ ${clock(s.eta)}` : "—" },
     { label: "Velocidade", value: running ? speed(s.speed) : "—" },

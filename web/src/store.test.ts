@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { bytes, clock, percent, quality, totalDuration } from "./format";
+import { bytes, clock, folderSize, percent, quality, songsSize, totalDuration } from "./format";
 import { reduce, sortedJobs } from "./store";
 import type { Job, Summary, TrackState } from "./types";
 
 const summary: Summary = {
-  total: 2, done: 0, not_found: 0, failed: 0, cancelled: 0, active: 0, queued: 2,
+  total: 2, done: 0, not_found: 0, review: 0, failed: 0, cancelled: 0, active: 0, queued: 2,
   progress: 0, elapsed: 0, eta: null, speed: 0, size: 0,
 };
 
 function track(index: number, status: TrackState["status"] = "queued"): TrackState {
-  return { index, title: `T${index}`, artist: "A", album: "", duration: 60, cover_url: "", status, progress: 0, speed: null, error: "", file: "" };
+  return { index, title: `T${index}`, artist: "A", album: "", duration: 60, cover_url: "", status, progress: 0, speed: null, error: "", file: "", review_id: "" };
 }
 
 function job(id: string, created_at: number, tracks?: TrackState[]): Job {
@@ -60,5 +60,33 @@ describe("format", () => {
     expect(percent(0.523)).toBe("52%");
     expect(quality("0")).toContain("VBR V0");
     expect(quality("192")).toBe("MP3 · 192 kbps");
+  });
+});
+
+describe("tamanho da playlist", () => {
+  const MB = 1024 ** 2;
+
+  it("mostra MB sem casas decimais e GB com uma", () => {
+    expect(folderSize(500.4 * MB)).toBe("500 MB");
+    expect(folderSize(1.4 * 1024 * MB)).toBe("1,4 GB");
+  });
+
+  it("passa para GB quando arredondaria para 1024 MB", () => {
+    expect(folderSize(1023.4 * MB)).toBe("1023 MB");
+    expect(folderSize(1023.6 * MB)).toBe("1 GB");
+  });
+
+  it("não arredonda uma pasta pequena para 0 MB", () => {
+    expect(folderSize(0.4 * MB)).toBe("409,6 KB");
+  });
+
+  it("soma cada música uma vez e ignora as que não estão na biblioteca", () => {
+    const byId = new Map([
+      ["a", { size: 3 * MB }],
+      ["b", { size: 5 * MB }],
+      ["c", { size: 7 * MB }],
+    ]);
+    expect(songsSize(["a", "b", "a", "sumiu"], byId)).toBe(8 * MB);
+    expect(songsSize([], byId)).toBe(0);
   });
 });

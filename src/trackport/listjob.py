@@ -8,12 +8,38 @@ gravam levantam OSError, sem mudar nada, se não deu para ler o .m3u8 ou os meta
 
 from __future__ import annotations
 
+import contextlib
 import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from trackport import library, naming
-from trackport.models import Collection
+from trackport import identity, library, naming, review
+from trackport.models import Collection, Track
+
+
+@dataclass(frozen=True)
+class Leaving:
+    """Uma música que espera a escolha do áudio para esta playlist e saiu da lista."""
+
+    pid: str  # a pendência (fica no servidor: nunca vai para fora)
+    name: str  # o nome planejado nesta playlist, que a pessoa vê
+    mark: tuple  # como ela esperava esta playlist na conferência (`review.mark`)
+    in_order: bool  # o nome dela em `order` não é usado por nenhuma música da lista
+
+
+@dataclass(frozen=True)
+class Missing:
+    """O que está na playlist e não na lista: MP3 (pelo nome) e músicas que esperam a escolha do áudio.
+    Para fora vão só os nomes (`names`); dois nomes iguais são duas músicas."""
+
+    files: tuple[str, ...] = ()
+    pending: tuple[Leaving, ...] = ()
+
+    def names(self) -> list[str]:
+        return sorted([*self.files, *(p.name for p in self.pending)], key=str.casefold)
+
+    def __bool__(self) -> bool:
+        return bool(self.files or self.pending)
 
 
 def merge_order(old: list[str], new: list[str]) -> list[str]:
@@ -89,11 +115,59 @@ def write_result(
     return order_saved and data_saved
 
 
-def check(outdir: Path, root: Path, col: Collection, *, complete: bool) -> tuple[list[str], tuple | None]:
-    """(as músicas que estão na playlist e não na lista, a foto da playlist). `complete`: todas as músicas
-    foram lidas e o job não foi cancelado; só então algo "saiu da lista"."""
-    missing = library.compare(outdir, col, root)["removed"] if complete else []
-    return missing, library.playlist_snapshot(outdir)
+def _waiting_photo(root: Path, playlist: str, waiting: dict[str, dict]) -> tuple:
+    return tuple(sorted((pid, review.mark(root, entry, playlist)) for pid, entry in waiting.items()))
+
+
+def photo(outdir: Path, root: Path) -> tuple | None:
+    """A foto da playlist (`library.playlist_snapshot`) com as pendências que esperam entrar nela. None
+    se alguma parte não pôde ser lida: uma foto assim nunca vale como igual a outra."""
+    files = library.playlist_snapshot(outdir)
+    try:
+        waiting = review.in_playlist(root, outdir.name)
+    except review.StoreError:
+        return None
+    return None if files is None else (files, _waiting_photo(root, outdir.name, waiting))
+
+
+def _shown(name: str) -> str:
+    return name.encode("utf-8", "replace").decode("utf-8")
+
+
+def _leaving(
+    outdir: Path, root: Path, col: Collection, planned: list[str], waiting: dict[str, dict]
+) -> tuple[Leaving, ...]:
+    """As pendências desta playlist cuja música não está na lista: nem pelo id, nem como a mesma gravação
+    vinda de outro serviço (mesmo nome e `identity.same_track`)."""
+    ids = {review.track_key(t) for t in col.tracks}
+    by_name: dict[str, list[Track]] = {}
+    for t in col.tracks:
+        by_name.setdefault(naming.name_key(naming.base_name(t)), []).append(t)
+    used = {naming.name_key(n) for n in planned}
+    found = []
+    for pid, entry in waiting.items():
+        track = review.track_of(entry)
+        same_name = by_name.get(naming.name_key(naming.base_name(track)), [])
+        if pid in ids or any(identity.same_track(track, t) for t in same_name):
+            continue
+        name = review.slot_in(root, entry, outdir.name)
+        mark = review.mark(root, entry, outdir.name)
+        found.append(Leaving(pid, _shown(name), mark, naming.name_key(name) not in used))
+    return tuple(found)
+
+
+def check(
+    outdir: Path, root: Path, col: Collection, planned: list[str], *, complete: bool
+) -> tuple[Missing, tuple | None]:
+    """(o que está na playlist e não na lista, a foto da playlist). `complete`: todas as músicas foram
+    lidas e o job não foi cancelado; só então algo "saiu da lista". StoreError se não deu para ler as
+    pendências: sem elas, não há conferência."""
+    files_photo = library.playlist_snapshot(outdir)
+    waiting = review.in_playlist(root, outdir.name)
+    files = tuple(library.compare(outdir, col, root)["removed"]) if complete else ()
+    pending = _leaving(outdir, root, col, planned, waiting) if complete else ()
+    shot = None if files_photo is None else (files_photo, _waiting_photo(root, outdir.name, waiting))
+    return Missing(files, pending), shot
 
 
 def still_there(outdir: Path, name: str) -> bool:
@@ -122,18 +196,40 @@ def _save_order(outdir: Path, order: list[str]) -> None:
 class Removal:
     count: int  # quantas músicas saíram de verdade
     saved: bool  # a ordem e os metadados foram salvos depois
+    left: Missing = Missing()  # o que continua na playlist (em uso, ou esperando uma escolha que já começou)
+    gone: frozenset[str] = frozenset()  # as pendências que saíram desta playlist
 
 
 def remove_names(outdir: Path, root: Path, names: list[str]) -> Removal:
-    """Tira da playlist só estes nomes (a música continua em "Todas as músicas"), e acerta o .m3u8 e
-    os metadados. Depois da primeira retirada, nada mais levanta erro."""
+    """Tira da playlist só estes MP3 (a música continua em "Todas as músicas")."""
+    return remove(outdir, root, Missing(tuple(names)))
+
+
+def remove(outdir: Path, root: Path, missing: Missing, queue: review.ReviewQueue | None = None) -> Removal:
+    """Tira da playlist o que a pessoa confirmou: os MP3 (a música continua em "Todas as músicas") e as
+    pendências (só desta playlist, pela fila de escolhas), e acerta o .m3u8 e os metadados. Antes de mudar
+    qualquer coisa: OSError se a playlist não pôde ser lida, e review.Changed se uma pendência não está
+    mais como na conferência. Depois da primeira retirada, nada mais levanta erro."""
     read = library.load_meta(outdir)
     meta = read.data
     saved = meta.get("order", [])
     current = folder_order(outdir, saved)
-    removed = library.remove_from_playlist(outdir, root, names)
-    gone = {naming.name_key(n) for n in names if not still_there(outdir, n)}
+    gone_pending: set[str] = set()
+    if missing.pending and queue is not None:
+        wanted = {p.pid: p.mark for p in missing.pending}
+        # sem gravar o arquivo de pendências, elas continuam esperando, e em `missing`
+        with contextlib.suppress(review.StoreError):
+            gone_pending = queue.leave(root, outdir.name, wanted)
+    removed = library.remove_from_playlist(outdir, root, list(missing.files))
+    left = Missing(
+        tuple(n for n in missing.files if still_there(outdir, n)),
+        tuple(p for p in missing.pending if p.pid not in gone_pending),
+    )
+    gone = {naming.name_key(n) for n in missing.files if not still_there(outdir, n)}
     order = [n for n in current if naming.name_key(n) not in gone]
+    # sai de `order` só o nome que nenhuma outra música usa: um MP3 que ficou ou uma pendência que espera
+    drop = gone | {naming.name_key(p.name) for p in missing.pending if p.pid in gone_pending and p.in_order}
+    drop -= {naming.name_key(n) for n in order} | _waiting_names(outdir, root, missing, gone_pending)
     order_saved = library.saved(_save_order, outdir, order)
     data_saved = not read.link and read.damaged is None  # sem dados, só falta salvar se havia algo ali
     if meta:
@@ -145,7 +241,19 @@ def remove_names(outdir: Path, root: Path, names: list[str]) -> Removal:
             files=[n for n in meta.get("files", []) if naming.name_key(n) not in gone],
             failed=meta.get("failed", []),
             truncated=bool(meta.get("truncated")),
-            order=[n for n in saved if naming.name_key(n) not in gone] if "order" in meta else None,
+            order=[n for n in saved if naming.name_key(n) not in drop] if "order" in meta else None,
             current=read,
         )
-    return Removal(removed, order_saved and data_saved)
+    count = removed + len(gone_pending)
+    return Removal(count, order_saved and data_saved, left, frozenset(gone_pending))
+
+
+def _waiting_names(outdir: Path, root: Path, missing: Missing, gone: set[str]) -> set[str]:
+    """Os nomes das pendências que ainda esperam esta playlist (para não tirá-los de `order`)."""
+    if not gone:
+        return set()
+    try:
+        waiting = review.in_playlist(root, outdir.name)
+    except review.StoreError:  # sem saber quem ainda espera, nenhum nome de pendência sai
+        return {naming.name_key(p.name) for p in missing.pending}
+    return {naming.name_key(review.slot_in(root, e, outdir.name)) for e in waiting.values()}

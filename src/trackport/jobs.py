@@ -117,7 +117,8 @@ class Job:
     reading: dict | None = None  # lista colada: {done, total, waiting} enquanto lê as músicas; senão None
     unread: list[dict] = field(default_factory=list)  # músicas que não deu para ler: {id, link}
     ignored: dict = field(default_factory=lambda: {"duplicates": 0, "invalid": 0})
-    missing: list[str] = field(default_factory=list)  # na playlist e não na lista (até remove-missing)
+    # na playlist e não na lista (até remove-missing): para fora, só os nomes
+    missing: listjob.Missing = field(default_factory=listjob.Missing)
     # só do servidor, nunca vão para fora: os ids da lista (para "tentar de novo"), a pasta de
     # biblioteca do início do job e a foto da playlist ao fim dele (para conferir antes de tirar músicas)
     ids: list[str] = field(default_factory=list, repr=False)
@@ -173,7 +174,7 @@ class Job:
             "reading": dict(self.reading) if self.reading is not None else None,
             "unread": [dict(u) for u in self.unread],
             "ignored": dict(self.ignored),
-            "missing": list(self.missing),
+            "missing": self.missing.names(),
             "created_at": self.created_at,
             "started_at": self.started_at,
             "finished_at": self.finished_at,
@@ -521,25 +522,44 @@ class JobManager:
             # só agora os dados do job: dois cliques quase juntos passam um de cada vez, e o segundo já
             # encontra a lista vazia e a foto nova que o primeiro deixou
             with self._lock:
-                names, expected = list(job.missing), job.snapshot
-            if not names:
+                missing, expected = job.missing, job.snapshot
+            if not missing:
                 return 0
-            current = library.playlist_snapshot(outdir)
+            current = listjob.photo(outdir, root)
             if current is None or current != expected:
                 raise CodedError(LIST_CHANGED, status=409)
             try:
-                removal = listjob.remove_names(outdir, root, names)
-            except OSError:  # deixou de dar para ler depois da foto: nada saiu
+                removal = listjob.remove(outdir, root, missing, self.review)
+            except (OSError, review.Changed):  # deixou de dar para ler, ou uma pendência mudou: nada saiu
                 raise CodedError(LIST_CHANGED, status=409) from None
-            snapshot = library.playlist_snapshot(outdir)
-            left = [n for n in names if listjob.still_there(outdir, n)]
+            snapshot = listjob.photo(outdir, root)
             with self._lock:
-                job.missing, job.snapshot = left, snapshot
+                job.missing, job.snapshot = removal.left, snapshot
                 job.removed += removal.count
                 if not removal.saved:
                     self._warn_not_saved(job)
+        if removal.gone:
+            self._review_left(root, outdir, removal.gone)
         self._emit_job(job)
         return removal.count
+
+    def _review_left(self, root: Path, outdir: Path, pids: frozenset[str]) -> None:
+        """Essas pendências saíram desta playlist: as faixas que as esperavam nos jobs dela ficam canceladas
+        (nada foi baixado)."""
+        folder = naming.name_key(os.path.abspath(outdir))
+        touched: list[tuple[Job, TrackState]] = []
+        with self._lock:
+            for job in self._jobs.values():
+                if not job.outdir or naming.name_key(os.path.abspath(job.outdir)) != folder:
+                    continue
+                for state in job.tracks:
+                    if state.review_id in pids and state.status == REVIEW:
+                        state.status, state.progress = CANCELLED, 0.0
+                        touched.append((job, state))
+        for job, state in touched:
+            self._emit_track(job, state)
+        for job in {id(j): j for j, _ in touched}.values():
+            self._emit_job(job)
 
     @staticmethod
     def _warn_not_saved(job: Job) -> None:
@@ -801,7 +821,7 @@ class JobManager:
         )
         # sem a conferência, a playlist continua salva: só não há o que tirar dela
         with contextlib.suppress(Exception):
-            missing, snapshot = listjob.check(outdir, root, col, complete=complete)
+            missing, snapshot = listjob.check(outdir, root, col, planned, complete=complete)
             with self._lock:
                 job.missing, job.snapshot = missing, snapshot
         return saved

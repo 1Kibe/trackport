@@ -264,7 +264,7 @@ def test_the_order_of_a_link_playlist_is_kept_by_the_pasted_list(lab):
     link = lab.manager.create(LINK)
     assert lab.manager.wait(link.id, WAIT)
     snap = lab.run([1, 3, 4], update=True)  # a 2 saiu da lista, mas ainda espera a escolha
-    assert snap["missing"] == [] and lab.pending() == [sid(2)]
+    assert snap["missing"] == [name_of(2)] and lab.pending() == [sid(2)]  # sai só se a pessoa confirmar
     assert lab.meta()["order"] == [name_of(n) for n in (1, 2, 3, 4)]
 
 

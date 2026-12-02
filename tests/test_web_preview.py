@@ -337,3 +337,30 @@ def test_lifespan_opens_and_closes_the_previews(tmp_path, monkeypatch):
         assert calls == ["open", "close"]
     finally:
         setup.manager.close()
+
+
+def test_startup_survives_a_previews_folder_inside_the_library(tmp_path, monkeypatch, caplog):
+    setup = Setup(tmp_path, monkeypatch)
+    setup.previews.close()
+    dentro = preview.Previews(
+        setup.root / "previas",  # dentro da biblioteca: open() recusa
+        avoid=lambda: [setup.root],
+        fetch=setup.fetch,
+        on_change=setup.watcher,
+        free_space=lambda path: 10**12,
+    )
+    app = web.create_app(setup.manager, allowed_hosts=["testserver"], static_dir=None, previews=dentro)
+    try:
+        with caplog.at_level("WARNING"), TestClient(app) as client:
+            assert client.get("/api/health", headers=SAME_ORIGIN).status_code == 200
+            assert client.get("/api/preview").json() is None
+            r = client.post(
+                "/api/preview",
+                json={"kind": "review", "id": setup.pid, "video_id": "eeeeeeeeeee"},
+                headers=SAME_ORIGIN,
+            )
+            assert r.status_code == 409
+        assert any("prévias" in rec.getMessage() for rec in caplog.records)
+    finally:
+        dentro.close()
+        setup.manager.close()

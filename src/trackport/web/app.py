@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import os
 import platform
 import re
@@ -224,7 +225,11 @@ def create_app(
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI):
         await asyncio.to_thread(manager.recover)  # troca de áudio que parou no meio: volta o que sumiu
-        await asyncio.to_thread(previews.open)  # limpa as sobras de quem fechou
+        try:
+            await asyncio.to_thread(previews.open)  # limpa as sobras de quem fechou
+        except (preview.PreviewError, OSError) as e:
+            # sem pasta de prévias o Ouvir fica indisponível (a rota responde 409), mas o app sobe
+            logging.getLogger("trackport.web").warning("Pasta das prévias indisponível: %s", e)
         yield
         await asyncio.to_thread(previews.close)
         await asyncio.to_thread(manager.close)  # a fila de escolhas para de forma limpa

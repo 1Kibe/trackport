@@ -33,14 +33,10 @@ const loaders = {
   WGSL: (pointer: number[]) => loadShader(glass, { size: SIZE, pointer }),
   GLSL: (pointer: number[]) => loadShader(webgl, { S: SIZE, F: pointer }),
 };
-/** Desvio da borda e onde o ponto lê o fundo, já com o corte da leitura que sairia da tela. */
+/** Desvio da borda (onde o ponto lê o fundo, com o corte do que sairia da tela, está em glass-read.test.ts). */
 const lensOf = (shader: keyof typeof loaders, pane: Pane, pointer = STILL) => {
-  const call = loaders[shader](pointer);
-  const [lens, refracted] = [call("lens"), call("refracted")];
-  return (p: Point) => {
-    const o = toValues(lens(p, pane.rect, pane.r, pane.inner ?? false));
-    return [o[2], o[3], ...toValues(refracted(o))];
-  };
+  const lens = loaders[shader](pointer)("lens");
+  return (p: Point) => toValues(lens(p, pane.rect, pane.r, pane.inner ?? false)).slice(2);
 };
 const bevelOf = ({ rect, inner }: Pane) => (inner ? 0.137 : 0.22) * Math.min(rect[2], rect[3]);
 const gap = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]));

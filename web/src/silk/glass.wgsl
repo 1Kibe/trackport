@@ -77,6 +77,14 @@ fn visible(rect: vec4f) -> vec4f {
   return vec4f(lo, hi - lo);
 }
 
+// onde o pixel px do painel lê sem desvio: a ampliação é em volta do centro da parte visível (em volta
+// do centro do painel inteiro, um painel mais alto que a tela arrastaria o fundo ao rolar)
+fn still(px: vec2f, rect: vec4f, inner: bool) -> vec2f {
+  let vis = visible(rect);
+  let focus = vis.xy + vis.zw * 0.5;
+  return focus + (px - focus) / select(1.12, 1.05, inner);
+}
+
 // Lente: para o pixel px dentro do painel, devolve onde ele enxerga (xy, já ampliado) e o desvio
 // da borda (zw). inner = painel dentro de outro (lente menor, mais rasa).
 fn lens(px: vec2f, rect: vec4f, radius: f32, inner: bool) -> vec4f {
@@ -89,10 +97,6 @@ fn lens(px: vec2f, rect: vec4f, radius: f32, inner: bool) -> vec4f {
   let influence = 1.0 - smoothstep(0.0, 0.45 * short, length(px - f.xy));
   let pd = px - f.zw * influence;
   let p = pd - center;
-  // a ampliação é em volta do centro da parte visível: em volta do centro do painel inteiro,
-  // um painel mais alto que a tela arrastaria o fundo ao rolar
-  let vis = visible(rect);
-  let focus = vis.xy + vis.zw * 0.5;
   // valores da demo chromatic-aberration do liquidGL: modo "sport" nos painéis (refraction
   // 0.022, bevelDepth 0.13, bevelWidth 0.22, magnify 1.12) e "eco" nas lentes de dentro
   // (0.022, 0.07, 0.137); o desvio é medido em fração da largura da tela
@@ -101,16 +105,25 @@ fn lens(px: vec2f, rect: vec4f, radius: f32, inner: bool) -> vec4f {
   let edge = 1.0 - smoothstep(0.0, bevel, c.z);
   let amount = (edge * 0.022 + pow(edge, 10.0) * select(0.13, 0.07, inner)) * params.size.x;
   let centre_blend = smoothstep(0.15, 0.45, length(p / short));
-  return vec4f(focus + (pd - focus) / select(1.12, 1.05, inner), c.xy * amount * centre_blend);
+  return vec4f(still(pd, rect, inner), c.xy * amount * centre_blend);
 }
 
-// onde ler com o desvio da borda; se a leitura cair fora da tela, volta para a leitura sem
-// desvio (como o liquidGL), em vez de esticar a borda da textura. Quanto ela saiu é a distância em linha
-// reta: com o maior dos dois lados, quem sai por dois lados de uma vez (canto da tela) teria uma dobra
-fn refracted(o: vec4f) -> vec2f {
-  let s = o.xy + o.zw;
-  let oob = length(max(max(-s, s - params.size), vec2f(0.0)));
-  return mix(o.xy, s, 1.0 - smoothstep(0.0, 24.0, oob));
+// Folga de cada lado do painel até a borda da área em que ele pode ler (x e y: esquerda e cima; z e w:
+// direita e baixo), contada de onde a borda do painel lê sem desvio. É a mesma ao longo de todo o lado.
+fn room(rect: vec4f, area: vec4f, inner: bool) -> vec4f {
+  let vis = visible(rect);
+  let slack = vis.zw * 0.5 * (1.0 - 1.0 / select(1.12, 1.05, inner));
+  return max(vec4f(vis.xy - area.xy, area.xy + area.zw - vis.xy - vis.zw) + slack.xyxy, vec4f(1.0));
+}
+
+// Leva a leitura de start (sem desvio) até to: o desvio fica igual até metade da folga daquele lado e,
+// dali em diante, encolhe sem chegar à borda. Assim a leitura não sai da área nem volta de uma vez para a
+// leitura sem desvio, o que marcava uma linha paralela à borda dos painéis perto da borda da tela.
+fn reach(start: vec2f, to: vec2f, space: vec4f) -> vec2f {
+  let d = to - start;
+  let knee = 0.5 * select(space.xy, space.zw, d > vec2f(0.0));
+  let over = max(abs(d) - knee, vec2f(0.0));
+  return start + sign(d) * (min(abs(d), knee) + over * knee / (over + knee));
 }
 
 // tinta leve (multiplicada no escuro, leitosa no claro, só o bastante para o texto ler) e os
@@ -135,34 +148,44 @@ fn outer_glass(px: vec2f, rect: vec4f, style: vec4f, aberration: bool) -> vec3f 
   if (pane_sd(px, rect, style.x) + INSET > EDGE) {
     return back(px);
   }
+  return glass_at(px, rect, style, aberration);
+}
+
+// o vidro de primeiro nível em px, sem o corte da borda: o painel de dentro lê o de fora por aqui, e o
+// que ele lê junto da borda do de fora continua no mesmo vidro em vez de saltar para a seda
+fn glass_at(px: vec2f, rect: vec4f, style: vec4f, aberration: bool) -> vec3f {
   let o = lens(px, rect, style.x, false);
-  let s = refracted(o);
+  let start = still(px, rect, false);
+  let space = room(rect, vec4f(vec2f(0.0), params.size), false);
+  let s = o.xy + o.zw;
   var c: vec3f;
   // sem fosco: o vidro mostra a seda com todo o detalhe; a separação de cores (aberration
-  // 0.75) é proporcional ao desvio, então só aparece na borda
+  // 0.75) é proporcional ao desvio, então só aparece na borda, e cresce aos poucos
   if (aberration && dot(o.zw, o.zw) > 0.25) {
-    let ch = o.zw * 0.75;
-    c = vec3f(back(s - ch).r, back(s).g, back(s + ch).b);
+    let ch = o.zw * 0.75 * smoothstep(0.5, 1.0, length(o.zw));
+    c = vec3f(back(reach(start, s - ch, space)).r, back(reach(start, s, space)).g, back(reach(start, s + ch, space)).b);
   } else {
-    c = back(s);
+    c = back(reach(start, s, space));
   }
   return finish(c, px, rect, false);
 }
 
-// vidro de um painel dentro de outro: refrata o vidro de fora
+// vidro de um painel dentro de outro: refrata o vidro de fora, sem ler além da parte dele que está na tela
 fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f) -> vec3f {
   let o = lens(px, rect, style.x, true);
-  let s = refracted(o);
+  let start = still(px, rect, true);
+  let space = room(rect, visible(prect), true);
+  let s = o.xy + o.zw;
   var c: vec3f;
   if (dot(o.zw, o.zw) > 0.25) {
-    let ch = o.zw * 0.24;
+    let ch = o.zw * 0.24 * smoothstep(0.5, 1.0, length(o.zw));
     c = vec3f(
-      outer_glass(s - ch, prect, pstyle, false).r,
-      outer_glass(s, prect, pstyle, false).g,
-      outer_glass(s + ch, prect, pstyle, false).b,
+      glass_at(reach(start, s - ch, space), prect, pstyle, false).r,
+      glass_at(reach(start, s, space), prect, pstyle, false).g,
+      glass_at(reach(start, s + ch, space), prect, pstyle, false).b,
     );
   } else {
-    c = outer_glass(s, prect, pstyle, false);
+    c = glass_at(reach(start, s, space), prect, pstyle, false);
   }
   return finish(c, px, rect, true);
 }

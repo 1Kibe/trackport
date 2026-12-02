@@ -1,7 +1,8 @@
 // Só para os testes: executa em JavaScript as funções de cálculo do vidro direto do texto do shader
-// (WGSL ou GLSL), para conferir os números da lente sem GPU e sem copiar a fórmula. Entende o que a
-// lente usa: declarações, if, return, contas com vetores, swizzle e as funções de BUILTINS. Qualquer
-// outra coisa vira erro.
+// (WGSL ou GLSL), para conferir os números da lente sem GPU e sem copiar a fórmula. Entende o que o
+// vidro usa: declarações, atribuição, if/else, return, contas com vetores, swizzle e as funções de
+// BUILTINS. Qualquer outra coisa vira erro. Funções do shader podem ser trocadas (`overrides`): a leitura
+// da textura, por exemplo, pode devolver a própria coordenada lida.
 
 type Scalar = number | boolean;
 export type Value = Scalar | Scalar[];
@@ -53,6 +54,7 @@ const BUILTINS: Record<string, (...args: Value[]) => Value> = {
 for (const size of [2, 3, 4]) BUILTINS[`vec${size}`] = BUILTINS[`vec${size}f`] = build(size);
 
 const OPERATORS: [string, (a: number, b: number) => Scalar][][] = [
+  [["&&", (a, b) => Boolean(a) && Boolean(b)]],
   [
     ["<=", (a, b) => a <= b],
     [">=", (a, b) => a >= b],
@@ -69,14 +71,18 @@ const OPERATORS: [string, (a: number, b: number) => Scalar][][] = [
   ],
 ];
 
-export function loadShader(source: string, globals: Record<string, Value>) {
+export function loadShader(
+  source: string,
+  globals: Record<string, Value>,
+  overrides: Record<string, (...args: Value[]) => Value> = {},
+) {
   // params.size (WGSL) vira o nome size, igual aos uniforms soltos do GLSL
   const src = source.replace(/\/\/.*$/gm, "").replace(/\bparams\./g, "");
-  const base: Env = new Map(Object.entries(globals));
+  const base: Env = new Map<string, Value>([["true", true], ["false", false], ...Object.entries(globals)]);
   const functions = new Map<string, (...args: Value[]) => Value>();
 
   function parse(code: string): Stmt[] {
-    const tokens = code.match(/\d+(?:\.\d+)?(?:e-?\d+)?|[A-Za-z_]\w*|[<>=]=|[^\s\w]/g) ?? [];
+    const tokens = code.match(/\d+(?:\.\d+)?(?:e-?\d+)?|[A-Za-z_]\w*|[<>=]=|&&|[^\s\w]/g) ?? [];
     let at = 0;
     const take = (token: string) => tokens[at] === token && ++at > 0;
     const expect = (token: string) => {
@@ -118,7 +124,7 @@ export function loadShader(source: string, globals: Record<string, Value>) {
       }
       while (take(".")) {
         const vector = expr;
-        const parts = [...tokens[at++]].map((c) => "xyzw".indexOf(c));
+        const parts = [...tokens[at++]].map((c) => Math.max("xyzw".indexOf(c), "rgba".indexOf(c)));
         expr = (env) => {
           const value = vector(env) as Scalar[];
           return parts.length === 1 ? value[parts[0]] : parts.map((i) => value[i]);
@@ -147,21 +153,29 @@ export function loadShader(source: string, globals: Record<string, Value>) {
       return (env) => (cond(env) ? yes(env) : no(env));
     }
 
+    function block(): Stmt[] {
+      const body: Stmt[] = [];
+      if (take("{")) while (!take("}")) body.push(statement());
+      else body.push(statement());
+      return body;
+    }
+
     function statement(): Stmt {
       if (take("if")) {
         const cond = primary();
-        const body: Stmt[] = [];
-        if (take("{")) while (!take("}")) body.push(statement());
-        else body.push(statement());
-        return (env) => (cond(env) ? run(body, env) : undefined);
+        const yes = block();
+        const no = take("else") ? block() : [];
+        return (env) => run(cond(env) ? yes : no, env);
       }
       if (take("return")) {
         const value = ternary();
         expect(";");
         return value;
       }
-      at++; // let, float, vec2...
+      if (tokens[at + 1] !== "=") at++; // let, var, float, vec2... (sem isso, é uma atribuição)
       const name = tokens[at++];
+      if (take(":")) at++; // tipo no WGSL
+      if (take(";")) return () => undefined; // declarada sem valor
       expect("=");
       const value = ternary();
       expect(";");
@@ -182,6 +196,7 @@ export function loadShader(source: string, globals: Record<string, Value>) {
   }
 
   function call(name: string) {
+    if (overrides[name]) return overrides[name];
     let fn = functions.get(name);
     if (!fn) {
       const head = src.match(new RegExp(`\\b(?:fn|float|vec[234])\\s+${name}\\(([^)]*)\\)[^{;]*\\{`));

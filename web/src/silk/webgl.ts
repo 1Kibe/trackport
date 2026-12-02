@@ -111,6 +111,11 @@ vec4 visible(vec4 rect) {
   vec2 hi = max(min(rect.xy + rect.zw, S), lo + vec2(1.0));
   return vec4(lo, hi - lo);
 }
+vec2 still(vec2 px, vec4 rect, bool inner) {
+  vec4 vis = visible(rect);
+  vec2 focus = vis.xy + vis.zw * 0.5;
+  return focus + (px - focus) / (inner ? 1.05 : 1.12);
+}
 vec4 lens(vec2 px, vec4 rect, float radius, bool inner) {
   vec2 b = rect.zw * 0.5;
   vec2 center = rect.xy + b;
@@ -118,19 +123,23 @@ vec4 lens(vec2 px, vec4 rect, float radius, bool inner) {
   float influence = 1.0 - smoothstep(0.0, 0.45 * shortSide, length(px - F.xy));
   vec2 pd = px - F.zw * influence;
   vec2 p = pd - center;
-  vec4 vis = visible(rect);
-  vec2 focus = vis.xy + vis.zw * 0.5;
   float bevel = (inner ? 0.137 : 0.22) * shortSide;
   vec3 c = corner(p, b, radius, bevel);
   float edge = 1.0 - smoothstep(0.0, bevel, c.z);
   float amount = (edge * 0.022 + pow(edge, 10.0) * (inner ? 0.07 : 0.13)) * S.x;
   float centreBlend = smoothstep(0.15, 0.45, length(p / shortSide));
-  return vec4(focus + (pd - focus) / (inner ? 1.05 : 1.12), c.xy * amount * centreBlend);
+  return vec4(still(pd, rect, inner), c.xy * amount * centreBlend);
 }
-vec2 refracted(vec4 o) {
-  vec2 s = o.xy + o.zw;
-  float oob = length(max(max(-s, s - S), vec2(0.0)));
-  return mix(o.xy, s, 1.0 - smoothstep(0.0, 24.0, oob));
+vec4 room(vec4 rect, vec4 area, bool inner) {
+  vec4 vis = visible(rect);
+  vec2 slack = vis.zw * 0.5 * (1.0 - 1.0 / (inner ? 1.05 : 1.12));
+  return max(vec4(vis.xy - area.xy, area.xy + area.zw - vis.xy - vis.zw) + slack.xyxy, vec4(1.0));
+}
+vec2 reach(vec2 start, vec2 to, vec4 space) {
+  vec2 d = to - start;
+  vec2 knee = 0.5 * vec2(d.x > 0.0 ? space.z : space.x, d.y > 0.0 ? space.w : space.y);
+  vec2 over = max(abs(d) - knee, vec2(0.0));
+  return start + sign(d) * (min(abs(d), knee) + over * knee / (over + knee));
 }
 vec3 finish(vec3 c0, vec2 px, vec4 rect, bool inner) {
   vec4 dye = inner ? vec4(0.0, 0.0, 0.0, 0.2) : vec4(0.1, 0.11, 0.26, 0.3);
@@ -143,29 +152,36 @@ vec3 finish(vec3 c0, vec2 px, vec4 rect, bool inner) {
   float h = smoothstep(0.4, 0.0, distance(uv, lp1)) * 0.05 + smoothstep(0.5, 0.0, distance(uv, lp2)) * 0.04;
   return c + vec3(h);
 }
-vec3 outerGlass(vec2 px, vec4 rect, vec4 style, bool aberration) {
-  if (paneSd(px, rect, style.x) + INSET > EDGE) return back(px);
+vec3 glassAt(vec2 px, vec4 rect, vec4 style, bool aberration) {
   vec4 o = lens(px, rect, style.x, false);
-  vec2 s = refracted(o);
+  vec2 start = still(px, rect, false);
+  vec4 space = room(rect, vec4(vec2(0.0), S), false);
+  vec2 s = o.xy + o.zw;
   vec3 c;
   if (aberration && dot(o.zw, o.zw) > 0.25) {
-    vec2 ch = o.zw * 0.75;
-    c = vec3(back(s - ch).r, back(s).g, back(s + ch).b);
+    vec2 ch = o.zw * 0.75 * smoothstep(0.5, 1.0, length(o.zw));
+    c = vec3(back(reach(start, s - ch, space)).r, back(reach(start, s, space)).g, back(reach(start, s + ch, space)).b);
   } else {
-    c = back(s);
+    c = back(reach(start, s, space));
   }
   return finish(c, px, rect, false);
 }
+vec3 outerGlass(vec2 px, vec4 rect, vec4 style, bool aberration) {
+  if (paneSd(px, rect, style.x) + INSET > EDGE) return back(px);
+  return glassAt(px, rect, style, aberration);
+}
 vec3 innerGlass(vec2 px, vec4 rect, vec4 style, vec4 prect, vec4 pstyle) {
   vec4 o = lens(px, rect, style.x, true);
-  vec2 s = refracted(o);
+  vec2 start = still(px, rect, true);
+  vec4 space = room(rect, visible(prect), true);
+  vec2 s = o.xy + o.zw;
   vec3 c;
   if (dot(o.zw, o.zw) > 0.25) {
-    vec2 ch = o.zw * 0.24;
-    c = vec3(outerGlass(s - ch, prect, pstyle, false).r, outerGlass(s, prect, pstyle, false).g,
-             outerGlass(s + ch, prect, pstyle, false).b);
+    vec2 ch = o.zw * 0.24 * smoothstep(0.5, 1.0, length(o.zw));
+    c = vec3(glassAt(reach(start, s - ch, space), prect, pstyle, false).r, glassAt(reach(start, s, space), prect, pstyle, false).g,
+             glassAt(reach(start, s + ch, space), prect, pstyle, false).b);
   } else {
-    c = outerGlass(s, prect, pstyle, false);
+    c = glassAt(reach(start, s, space), prect, pstyle, false);
   }
   return finish(c, px, rect, true);
 }

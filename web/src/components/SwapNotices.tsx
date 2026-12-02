@@ -8,7 +8,7 @@ export function SwapNotices() {
   const rev = useReview();
   // de outro aparelho, só o andamento (a música não toca até terminar): o resultado espera quem pediu a troca
   const swaps = rev.items.filter(
-    (i) => isSwap(i) && i.id !== rev.swapDialogFor && (rev.local || i.state === "queued" || i.state === "downloading"),
+    (i) => isSwap(i) && i.id !== rev.swapDialogFor && !rev.hiddenNotices.has(i.id) && (rev.local || i.state === "queued" || i.state === "downloading"),
   );
   if (!swaps.length) return null;
   return (

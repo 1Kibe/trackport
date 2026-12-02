@@ -5,6 +5,7 @@ import { ApiError, api } from "../api";
 import { clock, plural } from "../format";
 import { useReview } from "../review/context";
 import { guideFor, reminders, spotifyPlaylistId } from "../lists/logic";
+import { moreMayExist, songsFromSuspects } from "../review/batch";
 import { noticeHeadline, stillWaiting } from "../review/logic";
 import type { Job, PlaylistCheck } from "../types";
 import { apiMessage } from "./AudioOptions";
@@ -80,6 +81,15 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm, onPasteList }: 
   // a conferência é uma foto: some da lista a música que já foi escolhida
   const pending = rev.loaded ? stillWaiting(rev.items, check?.review ?? []) : (check?.review ?? []);
   const suspects = (check?.suspects ?? []).filter((s) => !dismissed.has(s.song_id));
+  // as que dá para conferir na janela: sem troca em andamento nem já trocadas
+  const openable = suspects.filter((s) => !swapped.has(s.song_id) && !["queued", "downloading", "done"].includes(swapOf(s.song_id)?.state ?? ""));
+  const openBatch = (startId: string | undefined, opener: HTMLElement) =>
+    rev.openBatch(songsFromSuspects(openable), {
+      startId,
+      more: moreMayExist(check?.suspects?.length ?? 0),
+      opener,
+      onConfirmed: (id) => setDismissed((d) => new Set(d).add(id)),
+    });
   const attention = pending.length > 0 || suspects.length > 0;
   const unchanged = !!check && download === 0 && removed === 0 && !attention;
   const onlyAttention = !!check && download === 0 && removed === 0 && attention;
@@ -184,6 +194,13 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm, onPasteList }: 
                   Uma duração diferente pode indicar que o áudio é outro, mas não prova isso. Nada é trocado sozinho:{" "}
                   {rev.local ? "confira, e troque o áudio só se quiser." : "para trocar o áudio, use o computador onde o TrackPort está aberto."}
                 </p>
+                {rev.local && openable.length > 0 && (
+                  <div>
+                    <button type="button" className="btn-ghost small-btn" onClick={(e) => openBatch(undefined, e.currentTarget)}>
+                      Conferir todas
+                    </button>
+                  </div>
+                )}
                 <ul className="suspect-list">
                   {suspects.map((s) => {
                     const swap = swapOf(s.song_id);
@@ -207,7 +224,11 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm, onPasteList }: 
                               <button
                                 type="button"
                                 className="btn-ghost small-btn"
-                                onClick={(e) => rev.openSwap({ id: s.song_id, title: s.title, artist: s.artist }, e.currentTarget)}
+                                onClick={(e) =>
+                                  openable.some((o) => o.song_id === s.song_id)
+                                    ? openBatch(s.song_id, e.currentTarget)
+                                    : rev.openSwap({ id: s.song_id, title: s.title, artist: s.artist }, e.currentTarget)
+                                }
                               >
                                 Conferir
                               </button>

@@ -6,9 +6,11 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { api } from "../api";
 import { useLibrary } from "../library";
 import { usePlayer } from "../player";
-import type { ReviewItem, ReviewProgress } from "../types";
+import type { ReviewItem, ReviewProgress, ReviewTotals } from "../types";
+import { AudioBatch } from "../components/AudioBatch";
 import { AudioChoice } from "../components/AudioChoice";
-import { ReviewContext, type ReviewCtx, type SwapTarget } from "./context";
+import type { BatchSong } from "./batch";
+import { type BatchOptions, ReviewContext, type ReviewCtx, type SwapTarget } from "./context";
 import { SwapNotices } from "../components/SwapNotices";
 import { SongDetailsDialog } from "../components/SongDetailsDialog";
 import { applyProgress, countWaiting, countsByPlaylist, isSwap, mergeReviewList, waitingItems } from "./logic";
@@ -16,13 +18,17 @@ import { applyProgress, countWaiting, countsByPlaylist, isSwap, mergeReviewList,
 type Dialog =
   | { kind: "queue"; scope?: string[]; opener: HTMLElement | null }
   | { kind: "swap"; song: SwapTarget; opener: HTMLElement | null }
-  | { kind: "details"; songId: string; opener: HTMLElement | null };
+  | { kind: "details"; songId: string; opener: HTMLElement | null }
+  | { kind: "batch"; songs: BatchSong[]; options: BatchOptions; opener: HTMLElement | null };
 
 export interface ReviewData {
   items: ReviewItem[];
   loaded: boolean;
+  totals: ReviewTotals | null;
+  trimmed: number;
   reload: () => Promise<void>;
-  setList: (items: ReviewItem[]) => void;
+  /** `meta` vem do evento do servidor; a leitura avulsa não traz e deixa os totais como estavam */
+  setList: (items: ReviewItem[], meta?: { totals: ReviewTotals; trimmed: number }) => void;
   progress: (p: ReviewProgress) => void;
 }
 
@@ -30,6 +36,7 @@ export interface ReviewData {
 export function useReviewData(): ReviewData {
   const [items, setItems] = useState<ReviewItem[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [meta, setMeta] = useState<{ totals: ReviewTotals | null; trimmed: number }>({ totals: null, trimmed: 0 });
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -38,8 +45,9 @@ export function useReviewData(): ReviewData {
     };
   }, []);
 
-  const setList = useCallback((next: ReviewItem[]) => {
+  const setList = useCallback((next: ReviewItem[], fresh?: { totals: ReviewTotals; trimmed: number }) => {
     setItems((prev) => mergeReviewList(prev, next));
+    if (fresh) setMeta((m) => (m.totals && JSON.stringify(m.totals) === JSON.stringify(fresh.totals) && m.trimmed === fresh.trimmed ? m : fresh));
     setLoaded(true); // a lista também chega pelo SSE, mesmo que a primeira leitura falhe
   }, []);
   const progress = useCallback((p: ReviewProgress) => setItems((prev) => applyProgress(prev, p)), []);
@@ -58,18 +66,20 @@ export function useReviewData(): ReviewData {
     void reload(); // ao abrir o app
   }, [reload]);
 
-  return useMemo(() => ({ items, loaded, reload, setList, progress }), [items, loaded, reload, setList, progress]);
+  const { totals, trimmed } = meta;
+  return useMemo(() => ({ items, loaded, totals, trimmed, reload, setList, progress }), [items, loaded, totals, trimmed, reload, setList, progress]);
 }
 
 const activeElement = () => (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null);
 
 export function ReviewProvider({ data, local, children }: { data: ReviewData; local: boolean; children: ReactNode }) {
-  const { items, loaded, reload } = data;
+  const { items, loaded, totals, trimmed, reload } = data;
   const player = usePlayer();
   const lib = useLibrary();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const requesting = useRef(new Set<string>()); // trocas pedidas que ainda não apareceram na lista
   const [tick, setTick] = useState(0); // refaz a conferência do bloqueio quando um pedido termina
+  const [hiddenNotices, setHiddenNotices] = useState<ReadonlySet<string>>(() => new Set());
 
   const waiting = useMemo(() => waitingItems(items), [items]);
   const total = useMemo(() => countWaiting(items), [items]);
@@ -93,7 +103,7 @@ export function ReviewProvider({ data, local, children }: { data: ReviewData; lo
         // sem registro: outra aba pode ter dispensado o resultado, e o arquivo pode já ser o novo
         finishSwap(id, true);
         void reloadLibrary();
-      } else if (it.state === "error") {
+      } else if (it.state === "error" || it.state === "cancelled") {
         finishSwap(id, false);
       }
     }
@@ -111,7 +121,30 @@ export function ReviewProvider({ data, local, children }: { data: ReviewData; lo
     (songId: string, opener?: HTMLElement | null) => setDialog({ kind: "details", songId, opener: opener ?? activeElement() }),
     [],
   );
+  const openBatch = useCallback(
+    (songs: BatchSong[], options: BatchOptions = {}) => setDialog({ kind: "batch", songs, options, opener: options.opener ?? activeElement() }),
+    [],
+  );
+  const hideNotices = useCallback((ids: string[]) => setHiddenNotices((cur) => new Set([...cur, ...ids])), []);
   const closeDialog = useCallback(() => setDialog(null), []);
+
+  const cancelQueued = useCallback(async () => {
+    const res = await api.reviewCancelQueued();
+    void reload();
+    return res.cancelled;
+  }, [reload]);
+  const clearFinished = useCallback(async () => {
+    const res = await api.reviewClear();
+    void reload();
+    return res.cleared;
+  }, [reload]);
+  const retryItem = useCallback(
+    async (id: string) => {
+      await api.reviewRetry(id);
+      void reload();
+    },
+    [reload],
+  );
 
   const startSwap = useCallback(
     async (songId: string, videoId: string) => {
@@ -145,8 +178,14 @@ export function ReviewProvider({ data, local, children }: { data: ReviewData; lo
 
   const swapDialogFor = dialog?.kind === "swap" ? dialog.song.id : null;
   const value = useMemo<ReviewCtx>(
-    () => ({ items, loaded, waiting, total, byPlaylist, local, swapOf, openReview, openSwap, openDetails, closeDialog, reload, startSwap, clearSwap, swapDialogFor }),
-    [items, loaded, waiting, total, byPlaylist, local, swapOf, openReview, openSwap, openDetails, closeDialog, reload, startSwap, clearSwap, swapDialogFor],
+    () => ({
+      items, loaded, totals, trimmed, waiting, total, byPlaylist, local, swapOf, openReview, openSwap, openBatch, hideNotices, hiddenNotices,
+      cancelQueued, clearFinished, retryItem, openDetails, closeDialog, reload, startSwap, clearSwap, swapDialogFor,
+    }),
+    [
+      items, loaded, totals, trimmed, waiting, total, byPlaylist, local, swapOf, openReview, openSwap, openBatch, hideNotices, hiddenNotices,
+      cancelQueued, clearFinished, retryItem, openDetails, closeDialog, reload, startSwap, clearSwap, swapDialogFor,
+    ],
   );
 
   return (
@@ -155,6 +194,9 @@ export function ReviewProvider({ data, local, children }: { data: ReviewData; lo
       <SwapNotices />
       {dialog?.kind === "queue" && <AudioChoice key="queue" mode="queue" scope={dialog.scope} opener={dialog.opener} onClose={closeDialog} />}
       {dialog?.kind === "swap" && <AudioChoice key={`swap-${dialog.song.id}`} mode="swap" song={dialog.song} opener={dialog.opener} onClose={closeDialog} />}
+      {dialog?.kind === "batch" && (
+        <AudioBatch key="batch" songs={dialog.songs} options={dialog.options} opener={dialog.opener} onClose={closeDialog} />
+      )}
       {dialog?.kind === "details" && (
         <SongDetailsDialog
           key={dialog.songId}

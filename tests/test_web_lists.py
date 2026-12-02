@@ -4,12 +4,14 @@ O texto colado nunca volta numa resposta (nem nos erros 413 e 422) e nunca chega
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 from fastapi.testclient import TestClient
 
 from spotify_fakes import http_error, sid, track_of
 from test_list_jobs import LINK, WAIT, Lab, name_of
-from trackport.errors import LIST_EMPTY, LIST_TOO_LONG, MESSAGES, PLAYLIST_EXISTS
+from trackport.errors import LIST_EMPTY, LIST_TOO_LONG, MESSAGES, PLAYLIST_EXISTS, CodedError
 from trackport.sources import spotify_list
 from trackport.web import app as web
 
@@ -125,6 +127,59 @@ def test_hidden_folder_names_are_refused_also_without_the_route(lab, name):
     with pytest.raises(ValueError):
         lab.manager.create_list(name, [sid(1)])
     assert lab.manager.list_jobs() == [] and not any(lab.root.iterdir())
+
+
+def test_creating_a_list_reads_the_disk_without_holding_the_jobs_lock(lab, monkeypatch):
+    """Ler a pasta das músicas pode demorar (disco lento, rede): nunca com a trava geral dos jobs, que
+    segura a API inteira."""
+    from trackport import library
+
+    held: list[bool] = []
+    real_find = library.find_playlist
+
+    def find(root, name):
+        held.append(lab.manager._lock._is_owned())
+        return real_find(root, name)
+
+    monkeypatch.setattr(library, "find_playlist", find)
+    lab.run([1, 2])
+    lab.run([1, 2, 3], update=True)
+    with pytest.raises(CodedError):
+        lab.manager.create_list("Lista", [sid(1)])  # já existe: 409 continua igual
+    assert held and not any(held)
+
+
+def test_two_new_lists_with_the_same_name_at_once_start_only_one(lab, monkeypatch):
+    """A conferência do disco sai da trava, mas a dos jobs continua dentro: duas listas novas com o mesmo
+    nome, coladas juntas, não começam as duas."""
+    from trackport import library
+
+    gate = lab.gate()
+    arrived = threading.Barrier(2, timeout=WAIT)
+    real_find = library.find_playlist
+
+    def find(root, name):
+        found = real_find(root, name)
+        arrived.wait()  # as duas leram o disco antes de qualquer uma criar o job
+        return found
+
+    monkeypatch.setattr(library, "find_playlist", find)
+    lab.hold = lambda t, cancel: gate.wait(WAIT)
+    results: list[object] = []
+
+    def start():
+        try:
+            results.append(lab.manager.create_list("Nova", [sid(1)]))
+        except CodedError as e:
+            results.append(e.code)
+
+    threads = [threading.Thread(target=start) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(WAIT)
+    assert sorted(type(r).__name__ for r in results) == ["Job", "str"]
+    assert PLAYLIST_EXISTS in results
 
 
 @pytest.mark.parametrize(

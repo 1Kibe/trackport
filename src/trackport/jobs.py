@@ -478,16 +478,20 @@ class JobManager:
         }
         job.reading = {"done": 0, "total": len(ids), "waiting": True}
         ctrl = _Control()
+        # o disco é lido fora da trava geral (uma pasta lenta não segura a API inteira); dentro dela, a
+        # conferência dos jobs: duas listas novas com o mesmo nome, coladas juntas, não começam as duas
+        found = library.find_playlist(root, name)
+        folder = found or library.playlist_dir(root, name)
+        key = naming.name_key(folder.name)
+        real = found is not None and found.is_dir() and not found.is_symlink()
+        if found is not None and not (update and real):
+            raise CodedError(PLAYLIST_EXISTS, status=409)
         with self._lock:
-            found = library.find_playlist(root, name)
-            folder = found or library.playlist_dir(root, name)
-            key = naming.name_key(folder.name)
             busy = any(
                 j.outdir and j.status not in JOB_FINISHED and naming.name_key(Path(j.outdir).name) == key
                 for j in self._jobs.values()
             )
-            real = found is not None and found.is_dir() and not found.is_symlink()
-            if (found is not None and not (update and real)) or (busy and not update):
+            if busy and not update:
                 raise CodedError(PLAYLIST_EXISTS, status=409)
             job.outdir, job.existed = str(folder), found is not None
             self._jobs[job.id] = job

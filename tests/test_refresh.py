@@ -4,6 +4,7 @@ Sem rede: o leitor de links e o download são falsos, e o que prende ou falha é
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 import threading
 import time
@@ -537,6 +538,17 @@ def test_real_names_that_safe_name_changes_are_left_out(s, name):
     assert (r["status"], r["reason"]) == ("skipped", "folder_name")
     s.wait_jobs()
     assert s.dirs() == dirs and s.files() == files
+
+
+def test_a_playlist_deleted_after_the_reading_is_not_downloaded_again(s):
+    # o cartão ainda mostra a playlist lida antes; confirmar não recria a pasta que foi para a Lixeira
+    _folder_by_hand(s, "Lista Z", "Z")
+    s.run()
+    shutil.move(str(s.root / "Lista Z"), str(s.root.parent / "lixeira-falsa"))
+    [r] = s.post("/api/refresh/download", names=["Lista Z"]).json()["results"]
+    assert (r["status"], r["reason"], r["job_id"]) == ("skipped", "not_found", "")
+    s.wait_jobs()
+    assert not (s.root / "Lista Z").exists()
 
 
 # ───────────── estado depois de começar o download ─────────────

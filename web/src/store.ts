@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import type { Job, ReviewItem, ReviewProgress, ServerEvent } from "./types";
+import type { PreviewSnap } from "./preview/controller";
+import type { Job, ReviewItem, ReviewProgress, ReviewTotals, ServerEvent } from "./types";
 
 export type JobsState = Record<string, Job>;
 
@@ -41,7 +42,9 @@ export type Connection = "connecting" | "open" | "lost";
 /** Quem mais quer ouvir o mesmo fluxo: a lista de escolhas e trocas de áudio. */
 export interface StreamHandlers {
   /** lista completa de /api/review (evento "review") */
-  onReview?: (items: ReviewItem[]) => void;
+  onReview?: (items: ReviewItem[], meta?: { totals: ReviewTotals; trimmed: number }) => void;
+  /** estado da prévia do Ouvir (só chega a quem usa o TrackPort neste computador) */
+  onPreview?: (snap: PreviewSnap) => void;
   /** progresso leve de uma escolha ou troca (evento "review_progress") */
   onReviewProgress?: (p: ReviewProgress) => void;
   /** a conexão abriu (a primeira vez e cada reconexão): quem guarda estado relê o que perdeu */
@@ -66,7 +69,15 @@ export function useJobs(handlers?: StreamHandlers): { jobs: JobsState; connectio
     };
     source.addEventListener("review", (e) => {
       const data = parse(e);
-      if (data && Array.isArray(data.items)) extra.current?.onReview?.(data.items);
+      if (data && Array.isArray(data.items)) {
+        const t = data.totals;
+        const ok = t && typeof t === "object" && ["queued", "downloading", "done", "cancelled", "error"].every((k) => Number.isFinite(t[k]));
+        extra.current?.onReview?.(data.items, ok ? { totals: t, trimmed: Number.isFinite(data.trimmed) ? data.trimmed : 0 } : undefined);
+      }
+    });
+    source.addEventListener("preview", (e) => {
+      const data = parse(e);
+      if (data && typeof data.id === "string") extra.current?.onPreview?.(data);
     });
     source.addEventListener("review_progress", (e) => {
       const data = parse(e);

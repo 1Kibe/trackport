@@ -169,7 +169,7 @@ def _active(manager) -> list[dict]:
 
 def closing_question(manager) -> str | None:
     """O que perguntar antes de fechar a janela; None se nada está baixando (fecha direto)."""
-    n = len(_active(manager))
+    n = len(_active(manager)) + manager.review.active()  # playlists, escolhas e trocas de áudio
     if not n:
         return None
     text = "1 download em andamento" if n == 1 else f"{n} downloads em andamento"

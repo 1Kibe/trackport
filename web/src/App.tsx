@@ -6,6 +6,7 @@ import { PlayerBar } from "./components/PlayerBar";
 import { Icon } from "./components/Icon";
 import { MobileTabs, Sidebar, type View } from "./components/Sidebar";
 import { LibraryProvider } from "./library";
+import { PreviewProvider, emitPreview } from "./preview/context";
 import { ReviewProvider, useReviewData } from "./review/store";
 import { PlayerProvider } from "./player";
 import { SilkBackground } from "./silk/SilkBackground";
@@ -29,7 +30,7 @@ export function App() {
   const { theme, toggle } = useTheme();
   useEffect(() => syncWindowTheme(theme), [theme]);
   const review = useReviewData();
-  const { jobs, connection } = useJobs({ onReview: review.setList, onReviewProgress: review.progress, onOpen: review.reload });
+  const { jobs, connection } = useJobs({ onReview: review.setList, onReviewProgress: review.progress, onPreview: emitPreview, onOpen: review.reload });
   const [view, setView] = useState<View>(viewFromHash);
   const [selected, setSelected] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
@@ -67,6 +68,7 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <PlayerProvider>
       <LibraryProvider finished={finishedCount}>
+      <PreviewProvider local={health?.local ?? false}>
       <ReviewProvider data={review} local={health?.local ?? false}>
       <SilkBackground theme={theme} />
       <div className="shell">
@@ -139,6 +141,7 @@ export function App() {
       <PlayerBar hideSide={view === "downloads"} />
       <MobileTabs view={view} onNavigate={navigate} activeCount={activeCount} />
       </ReviewProvider>
+      </PreviewProvider>
       </LibraryProvider>
       </PlayerProvider>
     </MotionConfig>

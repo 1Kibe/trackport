@@ -774,3 +774,96 @@ def test_a_file_that_is_gone_when_the_track_finishes_counts_as_zero(tmp_path):
     job = m.create("x")
     assert m.wait(job.id, 5)
     assert m.snapshot(job.id)["status"] == "done" and m.snapshot(job.id)["summary"]["size"] == 0
+
+
+# ───────────── limite único de downloads de áudio ─────────────
+
+
+class Counting:
+    """Download que conta quantos acontecem ao mesmo tempo."""
+
+    def __init__(self, gate: threading.Event | None = None):
+        self.gate = gate
+        self.lock = threading.Lock()
+        self.now = self.peak = 0
+        self.started: list[str] = []
+
+    def __call__(self, t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
+        with self.lock:
+            self.now += 1
+            self.peak = max(self.peak, self.now)
+            self.started.append(t.title)
+        try:
+            on_progress(downloader.DOWNLOADING, 0.1, 10.0)
+            while self.gate is not None and not self.gate.is_set():
+                if should_cancel():
+                    raise downloader.Cancelled
+                time.sleep(0.005)
+            time.sleep(0.01)
+            return downloader.OK, name or f"Art - {t.title}"
+        finally:
+            with self.lock:
+                self.now -= 1
+
+
+def test_two_playlists_together_never_pass_the_jobs_limit(tmp_path):
+    count = Counting()
+    m = JobManager(
+        tmp_path,
+        resolver=lambda link: Collection(
+            link, [Track(f"{link}{i}", ["Art"], duration=100) for i in range(6)]
+        ),
+        download=count,
+        workers=2,
+    )
+    assert m.slots.limit == 2 and m.review._slots is m.slots
+    a, b = m.create("A"), m.create("B")
+    assert m.wait(a.id, 10) and m.wait(b.id, 10)
+    assert count.peak == 2 and len(count.started) == 12 and m.slots.in_use == 0
+    m.close()
+
+
+def test_pausing_a_track_that_waits_for_a_slot_takes_it_out_without_downloading(tmp_path):
+    gate = threading.Event()
+    count = Counting(gate)
+    m = JobManager(
+        tmp_path,
+        resolver=lambda link: Collection(
+            link, [Track(f"{link}{i}", ["Art"], duration=100) for i in range(2)]
+        ),
+        download=count,
+        workers=1,
+    )
+    a = m.create("A")
+    assert wait_until(lambda: count.started == ["A0"])
+    b = m.create("B")
+    assert wait_until(lambda: m.slots.waiting == 1)
+    assert m.pause(b.id)
+    assert wait_until(lambda: m.slots.waiting == 0)  # a faixa pausada saiu da espera pela vaga
+    assert count.started == ["A0"] and m.snapshot(b.id)["status"] == "paused"
+    gate.set()
+    assert m.wait(a.id, 10)
+    assert count.started == ["A0", "A1"]  # a vaga foi para a outra faixa da playlist A, não para a pausada
+    assert m.resume(b.id) and m.wait(b.id, 10)
+    assert count.started[2:] == ["B0", "B1"] and m.slots.in_use == 0
+    m.close()
+
+
+def test_cancelling_a_track_that_waits_for_a_slot(tmp_path):
+    gate = threading.Event()
+    count = Counting(gate)
+    m = JobManager(
+        tmp_path,
+        resolver=lambda link: Collection(link, [Track(f"{link}0", ["Art"], duration=100)]),
+        download=count,
+        workers=1,
+    )
+    a = m.create("A")
+    assert wait_until(lambda: count.started == ["A0"])
+    b = m.create("B")
+    assert wait_until(lambda: m.slots.waiting == 1)
+    assert m.cancel(b.id) and m.wait(b.id, 10)
+    assert m.snapshot(b.id)["status"] == "cancelled" and count.started == ["A0"]
+    gate.set()
+    assert m.wait(a.id, 10) and m.slots.in_use == 0
+    m.close()

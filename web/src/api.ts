@@ -12,6 +12,7 @@ import type {
   SongDetails,
   SwapOptions,
 } from "./types";
+import type { PreviewSnap } from "./preview/controller";
 
 export class ApiError extends Error {
   constructor(
@@ -102,6 +103,15 @@ export const api = {
     request<{ id: string; state: string }>(`/api/library/song/${id}/audio/choose`, { method: "POST", body: JSON.stringify({ video_id }) }),
   /** "Está certa": guarda que a duração diferente é esperada; nunca troca nada */
   confirmAudio: (id: string) => request<{ ok: boolean }>(`/api/library/song/${id}/audio/confirm`, { method: "POST" }),
+  /** Ouvir na janela (só neste computador): prepara uma prévia de uma opção que o servidor já mostrou */
+  previewStart: (kind: "swap" | "review", id: string, video_id: string) =>
+    request<PreviewSnap>("/api/preview", { method: "POST", body: JSON.stringify({ kind, id, video_id }) }),
+  previewStatus: (id: string) => request<PreviewSnap>(`/api/preview/${id}`),
+  previewCancel: (id: string) => request<{ cancelled: boolean }>(`/api/preview/${id}`, { method: "DELETE" }),
+  /** fila de escolhas e trocas (só neste computador) */
+  reviewCancelQueued: () => request<{ cancelled: number }>("/api/review/cancel-queued", { method: "POST" }),
+  reviewClear: () => request<{ cleared: number }>("/api/review/clear", { method: "POST" }),
+  reviewRetry: (id: string) => request<{ id: string; state: string }>(`/api/review/${id}/retry`, { method: "POST" }),
   openOldAudios: () => request<{ ok: boolean }>("/api/library/open-old-audios", { method: "POST" }),
 };
 

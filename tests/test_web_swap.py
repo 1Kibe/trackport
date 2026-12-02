@@ -29,7 +29,7 @@ def wait(pred, timeout=5.0):
 
 
 class Setup:
-    def __init__(self, tmp_path, monkeypatch, local=True):
+    def __init__(self, tmp_path, monkeypatch, local=True, workers=4):
         self.root = tmp_path / "musicas"
         self.lib = library.all_songs_dir(self.root)
         self.gate: threading.Event | None = None
@@ -39,6 +39,7 @@ class Setup:
             resolver=lambda link: Collection("L", []),
             download=lambda *a, **k: (downloader.FAILED, "x"),
             fetch_audio=self.fetch_audio,
+            workers=workers,
         )
         app = web.create_app(self.manager, allowed_hosts=["testserver"], local=local, static_dir=None)
         self.client = TestClient(app)
@@ -322,8 +323,7 @@ def test_swap_progress_event_is_light_and_typed(s):
     s.gate = threading.Event()
     s.post(s.url("/choose"), video_id=VID)
     assert wait(lambda: s.fetched)
-    s.manager.review._last_progress = 0.0
-    s.manager.review.notify_progress()
+    assert wait(lambda: any(e == "review_progress" for e, _ in events))
     s.gate.set()
     assert s.manager.review.wait_idle(5)
     light = [d for e, d in events if e == "review_progress"]
@@ -348,7 +348,15 @@ def test_swap_routes_are_protected_like_the_other_writes(s):
     assert not s.fetched
 
 
-def test_a_swap_does_not_run_while_the_queue_is_busy_with_another(s):
+def test_with_one_download_slot_a_swap_waits_for_the_other(tmp_path, monkeypatch):
+    s = Setup(tmp_path, monkeypatch, workers=1)
+    try:
+        _one_swap_at_a_time(s)
+    finally:
+        s.manager.close()
+
+
+def _one_swap_at_a_time(s):
     s.gate = threading.Event()
     other = s.lib / "Art - Outra.mp3"
     write_song(other, audio=OLD_AUDIO, title="Outra")
@@ -357,7 +365,7 @@ def test_a_swap_does_not_run_while_the_queue_is_busy_with_another(s):
     assert wait(lambda: s.fetched)
     s.post(s.url("/choose", other_id), video_id=OTHER)
     states = {i["id"]: i["state"] for i in s.swap_items()}
-    assert states == {s.sid: "downloading", other_id: "queued"}  # uma troca por vez
+    assert states == {s.sid: "downloading", other_id: "queued"}  # com uma vaga, uma troca por vez
     s.gate.set()
     assert s.manager.review.wait_idle(10)
     assert {i["state"] for i in s.swap_items()} == {"done"}

@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
-import type { ReviewItem } from "../types";
+import type { ReviewItem, ReviewTotals } from "../types";
+import type { BatchSong } from "./batch";
 
 /** A música que a janela de troca vai tratar (só o que a lista da biblioteca ou a conferência sabem). */
 export interface SwapTarget {
@@ -8,8 +9,21 @@ export interface SwapTarget {
   artist: string;
 }
 
+/** Como a janela Conferir abre: já em uma música, avisando a tela de trás de cada "Está certa". */
+export interface BatchOptions {
+  startId?: string;
+  /** a conferência trouxe o limite de músicas: pode haver mais */
+  more?: boolean;
+  onConfirmed?: (songId: string) => void;
+  opener?: HTMLElement | null;
+}
+
 export interface ReviewCtx {
   items: ReviewItem[];
+  /** totais do servidor (certos mesmo com concluídas fora da lista); null até o primeiro evento */
+  totals: ReviewTotals | null;
+  /** quantas concluídas saíram da lista por ela passar do limite */
+  trimmed: number;
   loaded: boolean;
   /** pendências que esperam escolha (sem as trocas) */
   waiting: ReviewItem[];
@@ -21,6 +35,15 @@ export interface ReviewCtx {
   /** abre a janela de escolha; `scope`: só estes ids (uma playlist, um download) */
   openReview: (scope?: string[], opener?: HTMLElement | null) => void;
   openSwap: (song: SwapTarget, opener?: HTMLElement | null) => void;
+  /** abre a janela Conferir (trocar várias músicas) */
+  openBatch: (songs: BatchSong[], options?: BatchOptions) => void;
+  /** as trocas destes ids aparecem só em Downloads, sem aviso solto na tela */
+  hideNotices: (ids: string[]) => void;
+  hiddenNotices: ReadonlySet<string>;
+  /** só neste computador */
+  cancelQueued: () => Promise<number>;
+  clearFinished: () => Promise<number>;
+  retryItem: (id: string) => Promise<void>;
   openDetails: (songId: string, opener?: HTMLElement | null) => void;
   closeDialog: () => void;
   reload: () => Promise<void>;

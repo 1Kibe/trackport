@@ -3596,3 +3596,209 @@ button.lyrics-line:focus-visible {
   display: flex;
   gap: 14px;
 }
+
+/* Ouvir na janela: a barra de tempo fica numa linha abaixo da opção */
+.ac-opt {
+  flex-wrap: wrap;
+}
+.ac-preview {
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-left: 28px;
+}
+.ac-preview p {
+  margin: 0;
+}
+.ac-seek {
+  align-self: stretch;
+}
+.ac-current-audio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.ac-current-audio .ac-seek {
+  align-self: stretch;
+}
+
+/* janela Conferir (trocar várias músicas) */
+.modal.ac-modal.ab-modal {
+  width: min(940px, 100%);
+}
+.ab-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.ab-list {
+  max-height: min(60vh, 520px);
+  overflow: auto;
+}
+.ab-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ab-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: transparent;
+}
+.ab-item:hover {
+  background: var(--glass-2);
+}
+.ab-item.is-active {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+}
+.ab-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ab-item-title {
+  font-weight: 600;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.ab-item-sub {
+  overflow-wrap: anywhere;
+}
+.ab-item .ac-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+.ab-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ab-pos {
+  min-width: 56px;
+  text-align: center;
+}
+.ab-list-toggle {
+  display: none;
+  margin-left: auto;
+}
+.ab-song {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.ab-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.ab-summary,
+.ab-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ab-summary li,
+.ab-results li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+}
+.ab-counter {
+  font-weight: 600;
+}
+@media (max-width: 720px) {
+  /* no celular, uma música por vez: a lista abre pelo botão Lista */
+  .ab-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ab-list {
+    display: none;
+    max-height: 40vh;
+  }
+  .ab-list.is-open {
+    display: block;
+  }
+  .ab-list-toggle {
+    display: inline-flex;
+  }
+}
+
+/* aba Downloads: escolhas e trocas de áudio */
+.swap-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.swap-card-title {
+  margin: 0;
+  font-size: 16px;
+}
+.swap-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.swap-card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 320px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.swap-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+}
+.swap-row-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.swap-row-state {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.swap-row-bar {
+  flex: 1 0 100%;
+}

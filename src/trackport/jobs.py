@@ -30,6 +30,7 @@ from trackport.errors import (
     code_of,
 )
 from trackport.models import Collection, Track
+from trackport.slots import DownloadSlots
 from trackport.sources import LIST_SOURCE, resolve, spotify, spotify_list
 from trackport.sources.spotify_cache import FILE_NAME, TrackCache
 from trackport.sources.spotify_reader import ListReader
@@ -233,6 +234,8 @@ class JobManager:
         self.out_root = Path(out_root)
         self.bitrate = bitrate
         self.workers = max(1, workers)
+        # limite único de downloads de áudio ao mesmo tempo: playlists, escolhas e trocas dividem estas vagas
+        self.slots = DownloadSlots(self.workers)
         # navegador de onde ler a sessão do YouTube (curtidas, playlists privadas); None: sem sessão
         self.youtube_browser = youtube_browser
         self._resolve = resolver
@@ -252,6 +255,7 @@ class JobManager:
             on_discarded=self._review_discarded,
             fetch_audio=fetch_audio,
             on_swapped=self._audio_swapped,
+            slots=self.slots,
         )
         self._jobs: dict[str, Job] = {}
         self._controls: dict[str, _Control] = {}
@@ -925,6 +929,8 @@ class JobManager:
                     self.bitrate,
                     on_progress=on_progress,
                     should_cancel=ctrl.interrupted,
+                    slots=self.slots,
+                    kind="playlist",
                 )
             except downloader.Cancelled:
                 if ctrl.cancelled:

@@ -276,7 +276,7 @@ def test_pending_and_choice_carry_the_origin(tmp_path):
     saved = review._view(tmp_path)["choices"][pid]
     assert saved["video_id"] == VID and saved["source"] == "deezer" and saved["source_id"] == "3135556"
     assert review.choice(tmp_path, t) == VID
-    view = review.ReviewQueue._view(entry, {}, None, 0.0, tmp_path)
+    view = review.ReviewQueue._view(entry, {}, {}, tmp_path)
     assert view["origin"] == {
         "service": "deezer",
         "id": "3135556",
@@ -298,7 +298,7 @@ def test_old_pending_without_origin_loads_and_has_no_origin(tmp_path):
     path.write_text(json.dumps(data), encoding="utf-8")
     [entry] = review.entries(tmp_path)
     assert review.track_of(entry).source == ""
-    assert review.ReviewQueue._view(entry, {}, None, 0.0, tmp_path)["origin"] is None
+    assert review.ReviewQueue._view(entry, {}, {}, tmp_path)["origin"] is None
 
 
 def test_hostile_origin_in_the_review_file_is_not_echoed_as_a_link(tmp_path):
@@ -307,4 +307,4 @@ def test_hostile_origin_in_the_review_file_is_not_echoed_as_a_link(tmp_path):
     t = Track("T", ["A"], duration=100, source="youtube", source_id="x&pt=1")
     review.add(tmp_path, t, "Lista", "A - T", [])
     [entry] = review.entries(tmp_path)
-    assert review.ReviewQueue._view(entry, {}, None, 0.0, tmp_path)["origin"] is None
+    assert review.ReviewQueue._view(entry, {}, {}, tmp_path)["origin"] is None

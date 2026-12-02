@@ -145,6 +145,9 @@ def fetch(
     root: Path,
     playlist: Path | None,
     bitrate: str,
+    *,
+    slots=None,
+    kind: str = "playlist",
     **kw,
 ) -> tuple[str, str]:
     """Baixa a faixa para "Todas as músicas" (ou aproveita a que já está lá) e põe na playlist
@@ -152,10 +155,13 @@ def fetch(
 
     Uma música por vez em cada pasta: quem chega enquanto outra thread baixa a mesma faixa espera
     (ainda atento a pausar e cancelar) e, ao entrar, vê o arquivo pronto. Se o primeiro falhar ou for
-    cancelado, o próximo tenta. Devolve (status, nome do arquivo sem extensão)."""
+    cancelado, o próximo tenta. Devolve (status, nome do arquivo sem extensão).
+
+    `slots` (vagas de download, ver slots.py): a vaga e a trava da música são pegas juntas, e a vaga vale até
+    o fim do download; quem espera continua atento a pausar e cancelar. `kind` diz de quem é a vez."""
     lib = all_songs_dir(root)
     lib.mkdir(parents=True, exist_ok=True)
-    with songlock.hold(lock_key(lib, t), kw.get("should_cancel")):
+    with songlock.hold_all([lock_key(lib, t)], slots=slots, kind=kind, should_cancel=kw.get("should_cancel")):
         name, exists = naming.choose_name(lib, t, playlist)
         if exists and playlist is not None and not os.path.lexists(lib / f"{name}.mp3"):
             # pasta de antes da biblioteca existir

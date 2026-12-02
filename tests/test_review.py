@@ -514,7 +514,7 @@ def test_events_are_coalesced_and_carry_the_list(env):
     env.queue.close()  # termina o que estiver agendado
     full = [d for e, d in env.events if e == "review"]
     assert full and {e for e, _ in env.events} <= {"review", "review_progress"}
-    assert full[-1] == {"items": []}
+    assert full[-1]["items"] == [] and full[-1]["trimmed"] == 0
     assert len(env.events) < 10
 
 

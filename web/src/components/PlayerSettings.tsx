@@ -108,7 +108,7 @@ export function PlayerSettings({ local }: { local: boolean }) {
   const setEq = (key: "bass" | "mid" | "treble", v: number) => p.setSettings({ eq: { ...s.eq, [key]: v }, eqPreset: "manual" });
 
   return (
-    <section className="panel glass pane player-settings">
+    <section className="settings-section player-settings">
       <h2>Player</h2>
       {off && (
         <p className="note small">

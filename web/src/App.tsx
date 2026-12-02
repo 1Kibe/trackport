@@ -118,7 +118,7 @@ export function App() {
           <AnimatePresence mode="wait" initial={false} presenceAffectsLayout={false}>
             <ViewFrame
               key={view}
-              className={view === "config" ? "view view-scroll" : "view"}
+              className="view"
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}

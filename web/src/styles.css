@@ -621,19 +621,10 @@ h2 {
 
 /* downloads */
 .downloads,
-.downloads-empty,
-.settings {
+.downloads-empty {
   display: flex;
   flex-direction: column;
   gap: 20px;
-}
-/* só os cartões de Configurações ficam centralizados (com largura máxima); nos Downloads, o
-   painel do job precisa ocupar a coluna inteira */
-.settings {
-  align-items: center;
-}
-.settings > .panel {
-  width: 100%;
 }
 .empty {
   padding: 48px 24px;
@@ -988,16 +979,10 @@ h2 {
   flex-direction: column;
   gap: 12px;
 }
-.settings .panel {
-  max-width: 760px;
-}
-.settings h1 {
-  font-size: 26px;
-}
-.settings h2 {
+.settings-section h2 {
   font-size: 18px;
 }
-.settings p {
+.settings-section p {
   margin: 0;
 }
 

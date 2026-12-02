@@ -15,7 +15,8 @@ import { Icon } from "./Icon";
 export function ControlBar({ job }: { job: Job | null }) {
   const dock = useDock();
   if (!dock) return null;
-  return createPortal(<AnimatePresence>{job && <Bar key={job.id} job={job} />}</AnimatePresence>, dock);
+  // a mesma barra para qualquer download: trocar de download troca o conteúdo, sem duas barras no dock
+  return createPortal(<AnimatePresence>{job && <Bar key="bar" job={job} />}</AnimatePresence>, dock);
 }
 
 function Bar({ job }: { job: Job }) {

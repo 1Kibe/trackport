@@ -1,9 +1,11 @@
 // Janela "Qual é o áudio certo?": a pessoa escolhe, uma música por vez, o áudio das que o
 // TrackPort não teve certeza ("queue"), ou troca o áudio de uma música já baixada ("swap").
 // Nada é escolhido sozinho e nada baixa antes de a pessoa confirmar.
+import { motion, useIsPresent } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
+import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import { clock } from "../format";
 import { usePlayer } from "../player";
 import { type SwapTarget, useReview } from "../review/context";
@@ -35,9 +37,18 @@ export function DialogShell({ title, sub, opener, onClose, announce, children, c
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useDialog(ref, onClose, opener);
+  // saindo (AnimatePresence no ReviewProvider): não recebe mais cliques
+  const present = useIsPresent();
   return createPortal(
-    <div className="modal-backdrop ac-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div
+    <motion.div
+      className="modal-backdrop ac-backdrop"
+      style={present ? undefined : { pointerEvents: "none" }}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1, transition: { duration: 0.18, ease: EASE_OUT } }}
+      exit={{ opacity: 0, transition: { duration: 0.16, ease: EASE_IN } }}
+    >
+      <motion.div
         ref={ref}
         className={`modal glass ac-modal${className ? ` ${className}` : ""}`}
         role="dialog"
@@ -45,6 +56,9 @@ export function DialogShell({ title, sub, opener, onClose, announce, children, c
         aria-labelledby={titleId}
         tabIndex={-1}
         data-audio-dialog=""
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0, transition: { duration: 0.22, ease: EASE_OUT } }}
+        exit={{ opacity: 0, y: 6, transition: { duration: 0.14, ease: EASE_IN } }}
       >
         <header className="ac-head">
           <div>
@@ -59,8 +73,8 @@ export function DialogShell({ title, sub, opener, onClose, announce, children, c
           {announce}
         </p>
         {children}
-      </div>
-    </div>,
+      </motion.div>
+    </motion.div>,
     document.body,
   );
 }

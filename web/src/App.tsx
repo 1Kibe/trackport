@@ -9,6 +9,7 @@ import { useScrollFade } from "./components/scrollFade";
 import { MobileTabs, SideReveal, Sidebar, type View } from "./components/Sidebar";
 import { useSideMode } from "./components/useSideMode";
 import { LibraryProvider } from "./library";
+import { EASE_IN, EASE_OUT, reducedMotion } from "./motion/tokens";
 import { PreviewProvider, emitPreview } from "./preview/context";
 import { emitRefresh } from "./refresh/useRefresh";
 import { ReviewProvider, useReviewData } from "./review/store";
@@ -28,6 +29,25 @@ const VIEWS: View[] = ["inicio", "downloads", "biblioteca", "config"];
 function viewFromHash(): View {
   const v = location.hash.replace(/^#\/?/, "") as View;
   return VIEWS.includes(v) ? v : "inicio";
+}
+
+/**
+ * Aviso de conexão: cresce de altura zero (o espaço até a tela de baixo vem junto), em vez de empurrar
+ * o conteúdo de uma vez. Com movimento reduzido, só o fade.
+ */
+function bannerMotion() {
+  if (reducedMotion()) {
+    return {
+      initial: { opacity: 0 },
+      animate: { opacity: 1, transition: { duration: 0.15 } },
+      exit: { opacity: 0, transition: { duration: 0.12 } },
+    };
+  }
+  return {
+    initial: { opacity: 0, height: 0 },
+    animate: { opacity: 1, height: "auto", transition: { duration: 0.2, ease: EASE_OUT } },
+    exit: { opacity: 0, height: 0, transition: { duration: 0.14, ease: EASE_IN } },
+  };
 }
 
 /** A área de uma tela: esmaece o conteúdo na borda em que ainda há o que rolar (só vale onde ela rola). */
@@ -104,17 +124,13 @@ export function App() {
           <div className="topbar">
             <AnimatePresence>
               {connection === "lost" && (
-                <motion.div
-                  className="banner glass"
-                  role="alert"
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                >
-                  <Icon name="wifiOff" size={18} />
-                  <span>
-                    Sem conexão com o TrackPort. Ele ainda está rodando? Inicie com <code>uv run trackport</code>.
-                  </span>
+                <motion.div key="lost" className="banner-wrap" {...bannerMotion()}>
+                  <div className="banner glass" role="alert">
+                    <Icon name="wifiOff" size={18} />
+                    <span>
+                      Sem conexão com o TrackPort. Ele ainda está rodando? Inicie com <code>uv run trackport</code>.
+                    </span>
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -127,9 +143,8 @@ export function App() {
               key={view}
               className="view"
               initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.2, ease: EASE_OUT } }}
+              exit={{ opacity: 0, y: -4, transition: { duration: 0.12, ease: EASE_IN } }}
             >
               {view === "inicio" && (
                 <Home

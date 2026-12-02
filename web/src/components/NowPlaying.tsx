@@ -2,6 +2,8 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLibrary } from "../library";
+import { fadeChrome } from "../motion/chromeFade";
+import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import type { HoloDisc } from "../nowplaying/holoDisc";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { useReview } from "../review/context";
@@ -16,6 +18,8 @@ import { COVERS } from "./TrackList";
 
 export const colorsOf = (id: string): [string, string] => COVERS[parseInt(id.slice(0, 4), 16) % COVERS.length] as [string, string];
 
+/** Entrada da tela (s): a interface por trás some de vez quando ela termina. */
+const ENTER = 0.3;
 const glowCache = new Map<string, string>();
 
 /** Cor média da capa (para o brilho atrás dela). Sem capa, a primeira cor do gradiente. */
@@ -245,17 +249,24 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
     if (open) setLyrics(lyricsFirst);
   }, [open, lyricsFirst]);
 
-  // esconde o resto da interface (e tira os painéis dela do vidro do fundo)
+  // o resto da interface esmaece enquanto a tela entra e só some de vez (fora do vidro do fundo) quando
+  // ela termina de entrar; ao fechar, volta junto com a saída da tela
   useEffect(() => {
     if (!show) return;
     const root = document.documentElement;
-    root.dataset.nowplaying = "on";
+    fadeChrome(0);
+    const hide = window.setTimeout(() => (root.dataset.nowplaying = "on"), ENTER * 1000);
+    return () => {
+      window.clearTimeout(hide);
+      delete root.dataset.nowplaying;
+      fadeChrome(1);
+    };
+  }, [show]);
+  useEffect(() => {
+    if (!show) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
-    return () => {
-      delete root.dataset.nowplaying;
-      window.removeEventListener("keydown", onKey);
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [show, onClose]);
 
   return createPortal(
@@ -267,9 +278,8 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
           aria-modal="true"
           aria-label="Tocando agora"
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.25 }}
+          animate={{ opacity: 1, transition: { duration: ENTER, ease: EASE_OUT } }}
+          exit={{ opacity: 0, transition: { duration: 0.22, ease: EASE_IN } }}
         >
           <div className="np-toolbar">
             <div className="np-actions">

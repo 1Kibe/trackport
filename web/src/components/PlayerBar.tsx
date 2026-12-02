@@ -11,6 +11,12 @@ import { NowPlaying } from "./NowPlaying";
 import { NowSide } from "./NowSide";
 
 const SIDE_KEY = "trackport:side-card";
+
+/** Fim da saída do cartão lateral: o espaço dele já voltou para a coluna. */
+function sideExited() {
+  const root = document.documentElement;
+  if (root.dataset.side === "leaving") delete root.dataset.side;
+}
 import { QueuePanel, SleepMenu } from "./QueuePanel";
 
 function Cover({ id, hasCover }: { id: string; hasCover: boolean }) {
@@ -111,15 +117,15 @@ export function PlayerBar({ hideSide = false, hideBar = false }: { hideSide?: bo
     setExpanded(true);
   };
   const sideOn = !!song && side && !hideSide;
-  // o resto da tela abre espaço para o cartão lateral (styles.css)
+  // o resto da tela abre espaço para o cartão lateral (styles.css). Ao esconder, o atributo vira
+  // "leaving": a coluna devolve o espaço junto com a saída do cartão, que continua à vista até o fim
+  // dela (sideExited tira o atributo)
   useEffect(() => {
     const root = document.documentElement;
     if (sideOn) root.dataset.side = "on";
-    else delete root.dataset.side;
-    return () => {
-      delete root.dataset.side;
-    };
+    else if (root.dataset.side) root.dataset.side = "leaving";
   }, [sideOn]);
+  useEffect(() => () => void delete document.documentElement.dataset.side, []);
   const [queueOpen, setQueueOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
   const mini = useMiniPlayer();
@@ -136,7 +142,7 @@ export function PlayerBar({ hideSide = false, hideBar = false }: { hideSide?: bo
   return (
     <>
       <NowPlaying open={expanded} lyricsFirst={lyricsFirst} onClose={() => setExpanded(false)} onMini={mini.supported ? openMini : undefined} />
-      <AnimatePresence>{sideOn && <NowSide key="side" onOpen={open} onClose={() => showSide(false)} />}</AnimatePresence>
+      <AnimatePresence onExitComplete={sideExited}>{sideOn && <NowSide key="side" onOpen={open} onClose={() => showSide(false)} />}</AnimatePresence>
       {mini.element}
       <QueuePanel open={queueOpen} onClose={() => setQueueOpen(false)} />
       {dock &&

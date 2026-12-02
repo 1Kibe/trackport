@@ -9,6 +9,7 @@ import type { LibrarySong } from "../types";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Icon } from "./Icon";
 import { LyricsView } from "./LyricsView";
+import { NpExtras } from "./NpExtras";
 import { Progress } from "./PlayerBar";
 import { QueuePanel } from "./QueuePanel";
 import { COVERS } from "./TrackList";
@@ -176,6 +177,7 @@ export function Info({ song, lyrics }: { song: LibrarySong; lyrics: boolean }) {
           <Icon name={p.repeat === "one" ? "repeatOne" : "repeat"} size={17} />
         </button>
       </div>
+      <NpExtras />
       {lyrics ? (
         <div className="np-lyrics">
           <LyricsView />

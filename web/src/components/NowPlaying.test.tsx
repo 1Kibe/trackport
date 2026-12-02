@@ -33,6 +33,7 @@ vi.mock("../player", () => ({
 vi.mock("./PlayerBar", () => ({ Progress: () => null }));
 vi.mock("./LyricsView", () => ({ LyricsView: () => null }));
 vi.mock("./QueuePanel", () => ({ QueuePanel: () => null }));
+vi.mock("./NpExtras", () => ({ NpExtras: () => null }));
 vi.mock("../library", () => ({ useLibrary: () => ({ favorites: new Set<string>() }) }));
 vi.mock("../review/context", () => ({ useReview: () => ({}) }));
 vi.mock("./TrackList", () => ({ COVERS: [["#111111", "#222222"]] }));

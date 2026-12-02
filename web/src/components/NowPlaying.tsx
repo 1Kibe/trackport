@@ -10,6 +10,7 @@ import { useReview } from "../review/context";
 import type { LibrarySong } from "../types";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Icon } from "./Icon";
+import { IconSwap } from "./IconSwap";
 import { LyricsView } from "./LyricsView";
 import { NpExtras } from "./NpExtras";
 import { Progress } from "./PlayerBar";
@@ -150,35 +151,28 @@ export function Info({ song, lyrics }: { song: LibrarySong; lyrics: boolean }) {
         <button type="button" className={`player-btn ${p.shuffle ? "is-on" : ""}`} aria-label="Aleatório" aria-pressed={p.shuffle} onClick={p.toggleShuffle}>
           <Icon name="shuffle" size={17} />
         </button>
-        <motion.button type="button" className="player-btn" aria-label="Anterior" onClick={p.prev} whileTap={{ scale: 0.9 }}>
+        <button type="button" className="player-btn" aria-label="Anterior" onClick={p.prev}>
           <Icon name="skipBack" size={18} />
-        </motion.button>
-        <motion.button
-          type="button"
-          className="player-btn play-btn np-play"
-          aria-label={p.playing ? "Pausar" : "Tocar"}
-          onClick={p.toggle}
-          whileTap={{ scale: 0.92 }}
-        >
-          <Icon name={p.playing ? "pause" : "play"} size={22} />
-        </motion.button>
-        <motion.button
+        </button>
+        <button type="button" className="player-btn play-btn np-play" aria-label={p.playing ? "Pausar" : "Tocar"} onClick={p.toggle}>
+          <IconSwap off="play" on="pause" active={p.playing} size={22} />
+        </button>
+        <button
           type="button"
           className="player-btn"
           aria-label="Próxima"
           onClick={p.next}
           disabled={p.index >= p.queue.length - 1 && p.repeat !== "all"}
-          whileTap={{ scale: 0.9 }}
         >
           <Icon name="skipForward" size={18} />
-        </motion.button>
+        </button>
         <button
           type="button"
           className={`player-btn ${p.repeat !== "off" ? "is-on" : ""}`}
           aria-label={p.repeat === "off" ? "Repetir: desligado" : p.repeat === "all" ? "Repetir: a fila" : "Repetir: esta música"}
           onClick={p.cycleRepeat}
         >
-          <Icon name={p.repeat === "one" ? "repeatOne" : "repeat"} size={17} />
+          <IconSwap off="repeat" on="repeatOne" active={p.repeat === "one"} size={17} />
         </button>
       </div>
       <NpExtras />
@@ -291,7 +285,7 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
                 title={fav ? "Favorita" : "Favoritar"}
                 onClick={() => void lib.toggleFavorite(song.id)}
               >
-                <Icon name={fav ? "heartFill" : "heart"} size={18} />
+                <IconSwap off="heart" on="heartFill" active={fav} size={18} />
               </button>
               <button type="button" className={`player-btn ${lyrics ? "is-on" : ""}`} aria-label="Letra" aria-pressed={lyrics} title="Letra" onClick={() => setLyrics((v) => !v)}>
                 <Icon name="lyrics" size={18} />

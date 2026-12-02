@@ -1,32 +1,64 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { useLibrary } from "../library";
+import { collapseMotion } from "../motion/collapse";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { Icon } from "./Icon";
+import { IconSwap } from "./IconSwap";
 import { activeLine, useLyrics } from "./LyricsView";
 import { colorsOf, useCoverColor } from "./NowPlaying";
 
-/** Prévia da letra: a linha que está tocando e a próxima (ou o começo, sem sincronia). */
+/**
+ * Prévia da letra: a linha que está tocando e as próximas (ou o começo, sem sincronia). A caixa tem
+ * altura fixa de três linhas e as linhas trocam com crossfade. Na troca de música, enquanto a letra
+ * nova carrega, a caixa fica onde está (sem sumir e voltar); só some, encolhendo, se a música nova
+ * não tiver letra, e só aparece quando a letra chega.
+ */
 function LyricsPreview({ id, onOpen }: { id: string; onOpen: () => void }) {
   const state = useLyrics(id);
   const { time } = usePlayerTime();
-  const lines = state.status === "ok" ? state.lyrics.lines.filter((l) => l.text.trim()) : [];
+  const lines = useMemo(() => (state.status === "ok" ? state.lyrics.lines.filter((l) => l.text.trim()) : []), [state]);
   const synced = state.status === "ok" && state.lyrics.synced;
   const at = useMemo(() => (synced ? activeLine(lines, time) : -1), [synced, lines, time]);
-  if (state.status !== "ok" || state.lyrics.instrumental || lines.length === 0) return null;
-  const shown = synced ? lines.slice(Math.max(0, at), Math.max(0, at) + 3) : lines.slice(0, 3);
+  const has = state.status === "ok" && !state.lyrics.instrumental && lines.length > 0;
+  const [visible, setVisible] = useState(has);
+  if (state.status !== "loading" && visible !== has) setVisible(has);
+  const shown = !has ? [] : synced ? lines.slice(Math.max(0, at), Math.max(0, at) + 3) : lines.slice(0, 3);
+  // o conjunto de linhas troca (com crossfade) quando o texto à vista muda
+  const set = shown.map((l) => l.text).join("\n");
   return (
-    <button type="button" className="ns-lyrics" onClick={onOpen} title="Abrir a letra inteira">
-      <span className="ns-lyrics-title">Prévia da letra</span>
-      <span className="ns-lyrics-lines">
-        {shown.map((l, i) => (
-          <span key={`${at}-${i}`} className={i === 0 && synced && at >= 0 ? "is-now" : ""}>
-            {l.text}
+    <AnimatePresence initial={false}>
+      {visible && (
+        <motion.button
+          key="lyrics"
+          type="button"
+          className="ns-lyrics"
+          onClick={onOpen}
+          title="Abrir a letra inteira"
+          {...collapseMotion({ gap: 14, padY: 16, enter: 0.24, exit: 0.16 })}
+        >
+          <span className="ns-lyrics-title">Prévia da letra</span>
+          <span className="ns-lyrics-lines">
+            <AnimatePresence initial={false}>
+              <motion.span
+                key={set}
+                className="ns-lyrics-set"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0, transition: { duration: 0.22, ease: EASE_OUT } }}
+                exit={{ opacity: 0, y: -8, transition: { duration: 0.14, ease: EASE_IN } }}
+              >
+                {shown.map((l, i) => (
+                  <span key={i} className={i === 0 && synced && at >= 0 ? "is-now" : undefined}>
+                    {l.text}
+                  </span>
+                ))}
+              </motion.span>
+            </AnimatePresence>
           </span>
-        ))}
-      </span>
-    </button>
+        </motion.button>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -96,7 +128,7 @@ export function NowSide({ onOpen, onClose }: { onOpen: (lyrics?: boolean) => voi
           aria-pressed={fav}
           onClick={() => void lib.toggleFavorite(song.id)}
         >
-          <Icon name={fav ? "heartFill" : "heart"} size={18} />
+          <IconSwap off="heart" on="heartFill" active={fav} size={18} />
         </button>
       </div>
       <LyricsPreview id={song.id} onOpen={() => onOpen(true)} />

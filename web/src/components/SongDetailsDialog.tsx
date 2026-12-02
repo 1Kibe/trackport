@@ -8,6 +8,7 @@ import { SERVICE_NAME, detailsAudioLabel, safeExternalUrl } from "../review/logi
 import type { SongDetails } from "../types";
 import { apiMessage } from "./AudioOptions";
 import { DialogShell } from "./AudioChoice";
+import { DialogScreens } from "./DialogScreens";
 import { Icon } from "./Icon";
 
 const NOT_RECORDED = "Não registrada";
@@ -57,105 +58,107 @@ export function SongDetailsDialog({ songId, opener, onClose, onSwap }: Props) {
 
   return (
     <DialogShell title="Detalhes da música" opener={opener} onClose={onClose} announce="">
-      <div className="ac-body">
-        {state.status === "loading" && (
-          <p className="ac-done" role="status">
-            <Icon name="loader" size={18} className="spin" /> Lendo os dados da música…
-          </p>
-        )}
-        {state.status === "error" && (
-          <>
-            <p className="tone-danger" role="alert">
-              <Icon name="alert" size={16} /> {state.error}
+      <DialogScreens screen={state.status}>
+        <div className="ac-body">
+          {state.status === "loading" && (
+            <p className="ac-done" role="status">
+              <Icon name="loader" size={18} className="spin" /> Lendo os dados da música…
             </p>
-            <div className="modal-actions">
-              <button type="button" className="btn-ghost" onClick={onClose}>
-                Fechar
-              </button>
-              <button type="button" className="btn-primary compact" onClick={() => setAttempt((n) => n + 1)} data-autofocus="">
-                Tentar de novo
-              </button>
-            </div>
-          </>
-        )}
-        {d && (
-          <>
-            <section className="ac-song" tabIndex={-1} data-autofocus="">
-              <strong className="ac-song-title">{d.title}</strong>
-              <span className="small muted">
-                {d.artist || "Artista desconhecido"}
-                {d.album ? ` · ${d.album}` : ""}
-                {d.duration > 0 ? ` · ${clock(d.duration)}` : ""}
-              </span>
-            </section>
-
-            <section className="ac-detail" aria-labelledby={originId}>
-              <h3 id={originId} className="ac-sub">
-                Música escolhida em
-              </h3>
-              {origin ? (
-                <>
-                  <p>
-                    <strong>{name}</strong>
-                  </p>
-                  {origin.service !== "youtube" && (
-                    <p className="small muted">
-                      O {name} informa qual é a música. O áudio vem do YouTube Music.
-                    </p>
-                  )}
-                  <OpenLink url={origin.url} label={`Abrir no ${name}`} />
-                </>
-              ) : (
-                <>
-                  <p>
-                    <strong>{NOT_RECORDED}</strong>
-                  </p>
-                  <p className="small muted">{OLD_FILE}</p>
-                </>
-              )}
-            </section>
-
-            <section className="ac-detail" aria-labelledby={audioId}>
-              <h3 id={audioId} className="ac-sub">
-                Áudio baixado de
-              </h3>
-              {audio ? (
-                <>
-                  <p>
-                    <strong>YouTube Music</strong>
-                  </p>
-                  {audio.title && <p className="ac-wrap">{audio.title}</p>}
-                  <p className="small muted ac-wrap">
-                    {audio.channel ? `Canal: ${audio.channel}` : "Canal desconhecido"}
-                    {audio.duration > 0 ? ` · ${clock(audio.duration)}` : ""}
-                  </p>
-                  <p className="small">{detailsAudioLabel(audio)}</p>
-                  <OpenLink url={audio.url} label="Abrir no YouTube Music" />
-                </>
-              ) : (
-                <>
-                  <p>
-                    <strong>{NOT_RECORDED}</strong>
-                  </p>
-                  <p className="small muted">{OLD_FILE}</p>
-                  {onSwap && <p className="small muted">Se trocar o áudio, a origem do novo fica registrada.</p>}
-                </>
-              )}
-            </section>
-
-            <div className="modal-actions">
-              <button type="button" className="btn-ghost" onClick={onClose}>
-                Fechar
-              </button>
-              {onSwap && (
-                <button type="button" className="btn-primary compact" onClick={() => onSwap({ id: d.id, title: d.title, artist: d.artist })}>
-                  <Icon name="repeat" size={15} /> Trocar áudio
+          )}
+          {state.status === "error" && (
+            <>
+              <p className="tone-danger" role="alert">
+                <Icon name="alert" size={16} /> {state.error}
+              </p>
+              <div className="modal-actions">
+                <button type="button" className="btn-ghost" onClick={onClose}>
+                  Fechar
                 </button>
-              )}
-            </div>
-          </>
-        )}
-      </div>
+                <button type="button" className="btn-primary compact" onClick={() => setAttempt((n) => n + 1)} data-autofocus="">
+                  Tentar de novo
+                </button>
+              </div>
+            </>
+          )}
+          {d && (
+            <>
+              <section className="ac-song" tabIndex={-1} data-autofocus="">
+                <strong className="ac-song-title">{d.title}</strong>
+                <span className="small muted">
+                  {d.artist || "Artista desconhecido"}
+                  {d.album ? ` · ${d.album}` : ""}
+                  {d.duration > 0 ? ` · ${clock(d.duration)}` : ""}
+                </span>
+              </section>
+
+              <section className="ac-detail" aria-labelledby={originId}>
+                <h3 id={originId} className="ac-sub">
+                  Música escolhida em
+                </h3>
+                {origin ? (
+                  <>
+                    <p>
+                      <strong>{name}</strong>
+                    </p>
+                    {origin.service !== "youtube" && (
+                      <p className="small muted">
+                        O {name} informa qual é a música. O áudio vem do YouTube Music.
+                      </p>
+                    )}
+                    <OpenLink url={origin.url} label={`Abrir no ${name}`} />
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      <strong>{NOT_RECORDED}</strong>
+                    </p>
+                    <p className="small muted">{OLD_FILE}</p>
+                  </>
+                )}
+              </section>
+
+              <section className="ac-detail" aria-labelledby={audioId}>
+                <h3 id={audioId} className="ac-sub">
+                  Áudio baixado de
+                </h3>
+                {audio ? (
+                  <>
+                    <p>
+                      <strong>YouTube Music</strong>
+                    </p>
+                    {audio.title && <p className="ac-wrap">{audio.title}</p>}
+                    <p className="small muted ac-wrap">
+                      {audio.channel ? `Canal: ${audio.channel}` : "Canal desconhecido"}
+                      {audio.duration > 0 ? ` · ${clock(audio.duration)}` : ""}
+                    </p>
+                    <p className="small">{detailsAudioLabel(audio)}</p>
+                    <OpenLink url={audio.url} label="Abrir no YouTube Music" />
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      <strong>{NOT_RECORDED}</strong>
+                    </p>
+                    <p className="small muted">{OLD_FILE}</p>
+                    {onSwap && <p className="small muted">Se trocar o áudio, a origem do novo fica registrada.</p>}
+                  </>
+                )}
+              </section>
+
+              <div className="modal-actions">
+                <button type="button" className="btn-ghost" onClick={onClose}>
+                  Fechar
+                </button>
+                {onSwap && (
+                  <button type="button" className="btn-primary compact" onClick={() => onSwap({ id: d.id, title: d.title, artist: d.artist })}>
+                    <Icon name="repeat" size={15} /> Trocar áudio
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </DialogScreens>
     </DialogShell>
   );
 }

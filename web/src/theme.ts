@@ -18,6 +18,13 @@ export function prefersReducedMotion(): boolean {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 }
 
+/** Cor do fundo do tema para a barra do navegador; vale para os dois metas, pois o tema do app pode diferir do sistema. */
+function syncThemeColor() {
+  const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  if (!bg) return;
+  document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => (m.content = bg));
+}
+
 /**
  * Tema claro/escuro. A troca acontece num círculo que nasce do botão (View Transitions);
  * sem suporte ou com movimento reduzido, troca com uma transição curta de cor.
@@ -27,6 +34,7 @@ export function useTheme() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    syncThemeColor();
     try {
       localStorage.setItem(KEY, theme);
     } catch {

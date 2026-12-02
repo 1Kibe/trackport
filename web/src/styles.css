@@ -4,6 +4,10 @@
   --on-accent: #12081a;
   --radius: 22px;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
   --font: "Geist Variable", Inter, system-ui, sans-serif;
   --mono: "Geist Mono Variable", ui-monospace, "Cascadia Code", monospace;
   color-scheme: dark;
@@ -332,9 +336,13 @@ h2 {
   text-decoration: none;
   transition: color 0.15s;
 }
-.nav-item:hover,
 .nav-item[aria-current="page"] {
   color: var(--text);
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav-item:hover {
+    color: var(--text);
+  }
 }
 .nav-item > :not(.nav-active) {
   position: relative;
@@ -497,8 +505,10 @@ h2 {
   font-weight: 500;
   transition: background-color 0.15s;
 }
-.btn-ghost:hover {
-  background: var(--glass-2);
+@media (hover: hover) and (pointer: fine) {
+  .btn-ghost:hover {
+    background: var(--glass-2);
+  }
 }
 .btn-ghost.icon-only {
   width: 44px;
@@ -1004,9 +1014,11 @@ h2 {
     background-color 0.2s,
     border-color 0.2s;
 }
-.fav-btn:hover:not(:disabled) {
-  border-color: var(--line-2);
-  background: var(--hi);
+@media (hover: hover) and (pointer: fine) {
+  .fav-btn:hover:not(:disabled) {
+    border-color: var(--line-2);
+    background: var(--hi);
+  }
 }
 .fav-btn:focus-visible {
   outline: 2px solid var(--accent);
@@ -1077,9 +1089,11 @@ h2 {
     background-color 0.2s,
     border-color 0.2s;
 }
-.choice:hover:not(:disabled) {
-  border-color: var(--line-2);
-  background: var(--hi);
+@media (hover: hover) and (pointer: fine) {
+  .choice:hover:not(:disabled) {
+    border-color: var(--line-2);
+    background: var(--hi);
+  }
 }
 .choice:focus-visible {
   outline: 2px solid var(--accent);
@@ -1568,21 +1582,33 @@ h2 {
   cursor: pointer;
   transition: background-color 0.15s;
 }
-.track.playable:hover,
 .track.playable:focus-visible {
   background: var(--glass-2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .track.playable:hover {
+    background: var(--glass-2);
+  }
 }
 .track.playable .n-play {
   display: none;
   color: var(--text);
 }
-.track.playable:hover .n-num,
 .track.playable:focus-visible .n-num {
   display: none;
 }
-.track.playable:hover .n-play,
+@media (hover: hover) and (pointer: fine) {
+  .track.playable:hover .n-num {
+    display: none;
+  }
+}
 .track.playable:focus-visible .n-play {
   display: inline-block;
+}
+@media (hover: hover) and (pointer: fine) {
+  .track.playable:hover .n-play {
+    display: inline-block;
+  }
 }
 .track.is-current .track-title {
   color: var(--accent-text);
@@ -1684,8 +1710,10 @@ h2 {
   flex: none;
   transition: background-color 0.15s;
 }
-.player-btn:hover:not(:disabled) {
-  background: var(--glass-2);
+@media (hover: hover) and (pointer: fine) {
+  .player-btn:hover:not(:disabled) {
+    background: var(--glass-2);
+  }
 }
 .player-btn.play-btn {
   width: 44px;
@@ -1693,9 +1721,11 @@ h2 {
   background: var(--accent);
   color: var(--on-accent);
 }
-.player-btn.play-btn:hover {
-  background: var(--accent);
-  filter: brightness(1.06);
+@media (hover: hover) and (pointer: fine) {
+  .player-btn.play-btn:hover {
+    background: var(--accent);
+    filter: brightness(1.06);
+  }
 }
 .player-progress {
   display: flex;
@@ -1753,9 +1783,9 @@ h2 {
 }
 @media (max-width: 860px) {
   .player-bar {
-    left: 14px;
-    right: 14px;
-    bottom: 96px; /* acima das abas */
+    left: calc(14px + var(--safe-l));
+    right: calc(14px + var(--safe-r));
+    bottom: calc(96px + var(--safe-b)); /* acima das abas */
     max-width: none;
   }
   .player-cover {
@@ -1766,10 +1796,10 @@ h2 {
     display: none;
   }
   :root[data-player] .main {
-    padding-bottom: 290px;
+    padding-bottom: calc(290px + var(--safe-b));
   }
   :root[data-player] .control-bar {
-    bottom: 196px;
+    bottom: calc(196px + var(--safe-b));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1890,13 +1920,13 @@ h2 {
 
 @media (max-width: 860px) {
   .shell {
-    padding: 14px 14px 0;
+    padding: calc(14px + var(--safe-t)) calc(14px + var(--safe-r)) 0 calc(14px + var(--safe-l));
   }
   .sidebar {
     display: none;
   }
   .main {
-    padding-bottom: 170px;
+    padding-bottom: calc(170px + var(--safe-b));
   }
   .side-panels {
     grid-template-columns: 1fr;
@@ -1914,17 +1944,17 @@ h2 {
     justify-content: center;
   }
   .control-bar {
-    left: 14px;
-    right: 14px;
+    left: calc(14px + var(--safe-l));
+    right: calc(14px + var(--safe-r));
     max-width: none;
-    bottom: 96px;
+    bottom: calc(96px + var(--safe-b));
   }
   .tabbar {
     position: fixed;
     z-index: 20;
-    left: 14px;
-    right: 14px;
-    bottom: 14px;
+    left: calc(14px + var(--safe-l));
+    right: calc(14px + var(--safe-r));
+    bottom: calc(14px + var(--safe-b));
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     padding: 6px;
@@ -2189,8 +2219,10 @@ h2 {
   font-size: 13px;
   cursor: pointer;
 }
-.menu-chip:hover {
-  border-color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .menu-chip:hover {
+    border-color: var(--accent);
+  }
 }
 .menu-chip:last-child {
   grid-column: span 3;
@@ -2308,8 +2340,10 @@ h2 {
   height: 30px;
   opacity: 0.6;
 }
-.queue-remove:hover {
-  opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+  .queue-remove:hover {
+    opacity: 1;
+  }
 }
 
 /* ───────────── biblioteca: menu da música, favoritas e barra lateral ───────────── */
@@ -2335,10 +2369,14 @@ h2 {
   opacity: 0;
   transition: opacity 0.15s;
 }
-.track:hover .track-more,
 .track:focus-within .track-more,
 .track-more:focus-visible {
   opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .track:hover .track-more {
+    opacity: 1;
+  }
 }
 @media (hover: none) {
   .track-more {
@@ -2385,10 +2423,15 @@ h2 {
   text-align: left;
   cursor: pointer;
 }
-.song-menu-item:hover,
 .song-menu-item:focus-visible {
   background: var(--glass-2);
   outline: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .song-menu-item:hover {
+    background: var(--glass-2);
+    outline: none;
+  }
 }
 
 .side-playlists {
@@ -2429,9 +2472,13 @@ h2 {
   cursor: pointer;
   transition: background-color 0.15s;
 }
-.side-playlist:hover,
 .side-playlist[aria-current="true"] {
   background: var(--glass-2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .side-playlist:hover {
+    background: var(--glass-2);
+  }
 }
 .side-playlist:focus-visible {
   outline: 2px solid var(--accent);
@@ -2476,13 +2523,21 @@ h2 {
   display: none;
   color: var(--text);
 }
-.track:hover .track-play .n-num,
 .track-play:focus-visible .n-num {
   display: none;
 }
-.track:hover .track-play .n-play,
+@media (hover: hover) and (pointer: fine) {
+  .track:hover .track-play .n-num {
+    display: none;
+  }
+}
 .track-play:focus-visible .n-play {
   display: inline-block;
+}
+@media (hover: hover) and (pointer: fine) {
+  .track:hover .track-play .n-play {
+    display: inline-block;
+  }
 }
 .track-play:focus-visible {
   outline: 2px solid var(--accent);
@@ -2643,8 +2698,10 @@ h2 {
 button.lyrics-line {
   cursor: pointer;
 }
-button.lyrics-line:hover {
-  color: var(--text);
+@media (hover: hover) and (pointer: fine) {
+  button.lyrics-line:hover {
+    color: var(--text);
+  }
 }
 button.lyrics-line:focus-visible {
   outline: 2px solid var(--accent);
@@ -2966,8 +3023,10 @@ button.lyrics-line:focus-visible {
   background: color-mix(in oklab, var(--glow, #3a3f8f) 52%, #120d18);
   transition: filter 0.2s;
 }
-.ns-lyrics:hover {
-  filter: brightness(1.08);
+@media (hover: hover) and (pointer: fine) {
+  .ns-lyrics:hover {
+    filter: brightness(1.08);
+  }
 }
 .ns-lyrics-title {
   font-size: 14px;
@@ -3002,8 +3061,10 @@ button.lyrics-line:focus-visible {
   text-align: left;
   cursor: pointer;
 }
-.ns-next-row:hover {
-  background: var(--hi);
+@media (hover: hover) and (pointer: fine) {
+  .ns-next-row:hover {
+    background: var(--hi);
+  }
 }
 .ns-next-row img,
 .ns-next-row > span:first-child {
@@ -3076,8 +3137,10 @@ button.lyrics-line:focus-visible {
   cursor: pointer;
   transition: color 0.15s, background-color 0.15s;
 }
-.theme-toggle:hover {
-  color: var(--text);
+@media (hover: hover) and (pointer: fine) {
+  .theme-toggle:hover {
+    color: var(--text);
+  }
 }
 .theme-toggle:focus-visible {
   outline: 2px solid var(--accent);
@@ -3091,8 +3154,8 @@ button.lyrics-line:focus-visible {
 /* celular: a barra do player fica mais estreita que as abas, sem encostar nas bordas delas */
 @media (max-width: 860px) {
   .player-bar {
-    left: 26px;
-    right: 26px;
+    left: calc(26px + var(--safe-l));
+    right: calc(26px + var(--safe-r));
   }
 }
 
@@ -3133,12 +3196,12 @@ button.lyrics-line:focus-visible {
     right: 0;
     bottom: 0;
     z-index: 19; /* acima da página, abaixo das abas (20) e do player (21) */
-    height: 120px;
+    height: calc(120px + var(--safe-b));
     pointer-events: none;
     background: linear-gradient(to bottom, transparent, color-mix(in oklab, var(--bg) 86%, transparent) 55%);
   }
   :root[data-player] body::after {
-    height: 210px;
+    height: calc(210px + var(--safe-b));
   }
 }
 @media (min-width: 761px) {
@@ -3367,8 +3430,10 @@ button.lyrics-line:focus-visible {
   background: transparent;
   transition: background-color 0.15s, border-color 0.15s;
 }
-.ac-opt:hover {
-  background: var(--glass-2);
+@media (hover: hover) and (pointer: fine) {
+  .ac-opt:hover {
+    background: var(--glass-2);
+  }
 }
 .ac-opt.is-selected {
   border-color: var(--accent);
@@ -3589,8 +3654,8 @@ button.lyrics-line:focus-visible {
 /* resultado das trocas de áudio fora da janela */
 .swap-notices {
   position: fixed;
-  top: 12px;
-  right: 12px;
+  top: calc(12px + var(--safe-t));
+  right: calc(12px + var(--safe-r));
   z-index: 45;
   display: flex;
   flex-direction: column;
@@ -3675,8 +3740,10 @@ button.lyrics-line:focus-visible {
   border: 1px solid var(--line-2);
   background: transparent;
 }
-.ab-item:hover {
-  background: var(--glass-2);
+@media (hover: hover) and (pointer: fine) {
+  .ab-item:hover {
+    background: var(--glass-2);
+  }
 }
 .ab-item.is-active {
   border-color: var(--accent);
@@ -3952,5 +4019,130 @@ label.refresh-name {
 @media (prefers-reduced-motion: reduce) {
   .refresh-bar .bar-fill {
     transition: none;
+  }
+}
+
+/* ───────────── toque: resposta ao clique, sem destaque do navegador e áreas de 44 px ───────────── */
+:root {
+  --press-ms: 140ms;
+  --press-scale: 0.97;
+}
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  touch-action: manipulation;
+}
+/* Resposta no clique/toque. Usa a propriedade `scale` (não `transform`), então não briga com o
+   whileTap do motion; botões que já têm transform inline ficam de fora para não escalar duas vezes. */
+:is(
+    button,
+    .btn-primary,
+    .btn-ghost,
+    .tab,
+    .choice,
+    .menu-chip,
+    .fav-btn,
+    .song-menu-item,
+    .side-playlist,
+    .ac-opt,
+    .ab-item,
+    .ns-next-row,
+    [role="button"]
+  ):not([style*="transform"]) {
+  transition-property: scale, background-color, border-color, color, opacity, filter;
+  transition-duration: var(--press-ms), 0.15s, 0.2s, 0.15s, 0.15s, 0.2s;
+  transition-timing-function: var(--ease-out);
+}
+:is(
+    button,
+    .btn-primary,
+    .btn-ghost,
+    .tab,
+    .choice,
+    .menu-chip,
+    .fav-btn,
+    .ac-opt,
+    .ab-item,
+    [role="button"]
+  ):active:not(:disabled, [aria-disabled="true"], [style*="transform"]) {
+  scale: var(--press-scale);
+}
+/* Linhas largas: só cor, pois escalar uma lista inteira ficaria estranho. */
+.track.playable:active,
+.song-menu-item:active,
+.side-playlist:active,
+.ns-next-row:active {
+  background: var(--glass-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(button, .btn-primary, .btn-ghost, .tab, .choice, .menu-chip, .fav-btn, .ac-opt, .ab-item, [role="button"]):active:not(
+      :disabled,
+      [aria-disabled="true"],
+      [style*="transform"]
+    ) {
+    scale: 1;
+    opacity: 0.7;
+  }
+}
+
+/* Números que mudam ou ficam em coluna: largura fixa para não tremer. */
+.stats dd,
+.control-line,
+.mini-time,
+.track-dur,
+.track-status,
+.track-n,
+.state-chip,
+.badge,
+.tab-count,
+.ring-value,
+.status,
+.kv {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Celular e telas de toque */
+@media (pointer: coarse), (max-width: 860px) {
+  /* 16 px: o iOS não dá zoom ao focar. O seletor reforçado vence as regras por classe. */
+  input:not(#_):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea:not(#_),
+  select:not(#_) {
+    font-size: 16px;
+  }
+}
+@media (pointer: coarse) {
+  /* Área de toque de pelo menos 44 x 44 sem mudar o desenho: um pseudo-elemento invisível amplia o alvo. */
+  .player-btn,
+  .track-more,
+  .queue-remove,
+  .btn-ghost.small-btn,
+  .fav-btn,
+  .menu-chip,
+  .track-play {
+    position: relative;
+  }
+  .player-btn::before,
+  .track-more::before,
+  .queue-remove::before,
+  .btn-ghost.small-btn::before,
+  .fav-btn::before,
+  .menu-chip::before,
+  .track-play::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  .queue-grip {
+    position: relative;
+  }
+  .queue-grip::before {
+    content: "";
+    position: absolute;
+    inset: -12px -13px;
   }
 }

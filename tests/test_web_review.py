@@ -117,8 +117,12 @@ def test_same_choice_in_progress_is_not_downloaded_twice_and_another_is_409(s):
     assert again.status_code == 202 and again.json()["state"] == "downloading"
     conflict = s.post(f"/api/review/{s.pid}/choose", video_id=OTHER)
     assert conflict.status_code == 409 and conflict.json()["code"] == "conflict"
-    [item] = s.client.get("/api/review").json()["items"]
-    assert item["state"] == "downloading" and item["progress"] == pytest.approx(0.5)
+
+    # o progresso chega depois de o download começar: espera a condição, não só a chamada
+    def progress():
+        return [(i["state"], i["progress"]) for i in s.client.get("/api/review").json()["items"]]
+
+    assert wait(lambda: progress() == [("downloading", 0.5)])
     s.gate.set()
     assert s.manager.review.wait_idle(5)
     assert s.calls == [VID]

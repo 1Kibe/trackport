@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import os
 import platform
 import re
@@ -21,6 +22,7 @@ import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import asdict, replace
 from pathlib import Path
 from urllib.parse import urlparse
@@ -200,6 +202,21 @@ def _open_folder(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(path)])
 
 
+class ClosingStreamingResponse(StreamingResponse):
+    """Resposta em pedaços que fecha o arquivo ao terminar, de qualquer jeito. O `background` do Starlette
+    não roda quando o cliente some no meio do envio, então o fechamento fica aqui, num `finally`."""
+
+    def __init__(self, close: Callable[[], None], *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._close = close
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._close()
+
+
 def create_app(
     manager: JobManager,
     *,
@@ -224,7 +241,11 @@ def create_app(
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI):
         await asyncio.to_thread(manager.recover)  # troca de áudio que parou no meio: volta o que sumiu
-        await asyncio.to_thread(previews.open)  # limpa as sobras de quem fechou
+        try:
+            await asyncio.to_thread(previews.open)  # limpa as sobras de quem fechou
+        except (preview.PreviewError, OSError) as e:
+            # sem pasta de prévias o Ouvir fica indisponível (a rota responde 409), mas o app sobe
+            logging.getLogger("trackport.web").warning("Pasta das prévias indisponível: %s", e)
         yield
         await asyncio.to_thread(previews.close)
         await asyncio.to_thread(manager.close)  # a fila de escolhas para de forma limpa
@@ -908,19 +929,19 @@ def create_app(
             manual.release()
 
     @app.post("/api/review/{pid}/search")
-    def review_search(pid: str, body: ManualSearchIn):
+    def review_search(request: Request, pid: str, body: ManualSearchIn):
         query = body.query.strip()
         if not query:
             return coded(400, "invalid_query", "digite o que buscar")
         out = manual_lookup(pid, lambda t: {"candidates": [asdict(c) for c in matcher.search(query, t)]})
-        if not isinstance(out, JSONResponse):
+        if not isinstance(out, JSONResponse) and from_here(request):  # de fora não se ouve nem se registra
             previews.add(f"review:{pid}", [c["video_id"] for c in out["candidates"]])
         return out
 
     @app.post("/api/review/{pid}/link")
-    def review_link(pid: str, body: ReviewLinkIn):
+    def review_link(request: Request, pid: str, body: ReviewLinkIn):
         out = manual_lookup(pid, lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
-        if not isinstance(out, JSONResponse):
+        if not isinstance(out, JSONResponse) and from_here(request):
             previews.add(f"review:{pid}", [out["candidate"]["video_id"]])
         return out
 
@@ -1090,15 +1111,15 @@ def create_app(
                     background=BackgroundTask(f.close),
                 )
             headers = {**preview.range_headers(r, f.size), "X-Content-Type-Options": "nosniff"}
-            return StreamingResponse(
+            return ClosingStreamingResponse(
+                f.close,
                 f.stream(r.start, r.end),
                 status_code=206 if r.partial else 200,
                 media_type=f.media_type,
                 headers=headers,
-                background=BackgroundTask(f.close),
             )
         except BaseException:
-            f.close()  # nada foi devolvido: quem fecharia é o BackgroundTask
+            f.close()  # nada foi devolvido: quem fecharia é a própria resposta
             raise
 
     @app.get("/api/preview/{preview_id}")

@@ -106,12 +106,16 @@ def hold_all(
     should_cancel: Callable[[], bool] | None = None,
     wait: bool = True,
     poll: float = POLL,
+    on_hold: Callable[[], None] | None = None,
 ) -> Iterator[None]:
     """Vaga de download (se `slots`) e TODAS as travas, juntas. Repete até conseguir: pega a vaga, tenta
     cada trava sem esperar; se alguma está ocupada, devolve tudo e, com `wait=False`, levanta Busy; com
     `wait=True`, espera essa trava ser solta (atento a should_cancel) e tenta de novo. Assim ninguém espera
     uma vaga segurando uma trava, nem uma trava segurando uma vaga. Na saída solta as travas, na ordem
-    inversa, e depois a vaga. Cancelled se should_cancel() ficar verdadeiro enquanto espera."""
+    inversa, e depois a vaga. Cancelled se should_cancel() ficar verdadeiro enquanto espera.
+
+    `on_hold`: chamado assim que a vaga e todas as travas estão na mão, antes de o corpo rodar. Se levantar,
+    nada fica preso (tudo é solto como na saída normal)."""
     keys = list(dict.fromkeys(keys))
     with _guard:
         entries = [_entries.setdefault(k, _Entry()) for k in keys]
@@ -151,6 +155,8 @@ def hold_all(
                     _changed.wait(poll)
                 if should_cancel and should_cancel():
                     raise Cancelled
+        if on_hold is not None:
+            on_hold()
         yield
     finally:
         for e in reversed(got):

@@ -7,7 +7,9 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
+from starlette.requests import ClientDisconnect
 
 from test_preview import AUDIO, FakeFetch, Watcher
 from test_swap import NAME, write_song
@@ -336,4 +338,115 @@ def test_lifespan_opens_and_closes_the_previews(tmp_path, monkeypatch):
             assert client.get("/api/preview").json() is None
         assert calls == ["open", "close"]
     finally:
+        setup.manager.close()
+
+
+def test_startup_survives_a_previews_folder_inside_the_library(tmp_path, monkeypatch, caplog):
+    setup = Setup(tmp_path, monkeypatch)
+    setup.previews.close()
+    dentro = preview.Previews(
+        setup.root / "previas",  # dentro da biblioteca: open() recusa
+        avoid=lambda: [setup.root],
+        fetch=setup.fetch,
+        on_change=setup.watcher,
+        free_space=lambda path: 10**12,
+    )
+    app = web.create_app(setup.manager, allowed_hosts=["testserver"], static_dir=None, previews=dentro)
+    try:
+        with caplog.at_level("WARNING"), TestClient(app) as client:
+            assert client.get("/api/health", headers=SAME_ORIGIN).status_code == 200
+            assert client.get("/api/preview").json() is None
+            r = client.post(
+                "/api/preview",
+                json={"kind": "review", "id": setup.pid, "video_id": "eeeeeeeeeee"},
+                headers=SAME_ORIGIN,
+            )
+            assert r.status_code == 409
+        assert any("prévias" in rec.getMessage() for rec in caplog.records)
+    finally:
+        dentro.close()
+        setup.manager.close()
+
+
+def test_the_file_is_closed_when_the_client_drops_mid_stream(s, monkeypatch):
+    """O cliente some no meio do áudio: o envio falha e o Starlette não roda o `background`. O arquivo
+    precisa fechar mesmo assim, sem esperar a coleta de lixo (o teste segura o iterador de propósito)."""
+    opened, streams = [], []
+    real = s.previews.open_audio
+
+    def spy(token):
+        f = real(token)
+        stream = f.stream
+
+        def keep(*args, **kwargs):
+            it = stream(*args, **kwargs)
+            streams.append(it)  # o iterador continua vivo: nada fecha por coleta de lixo
+            return it
+
+        f.stream = keep
+        opened.append(f)
+        return f
+
+    monkeypatch.setattr(s.previews, "open_audio", spy)
+    s.show_options()
+    snap = s.ready("swap", s.sid, A)
+    path = f"/api/preview/audio/{snap['audio']['token']}"
+
+    async def go():
+        async def receive():
+            await asyncio.Event().wait()  # o cliente não manda mais nada
+
+        async def send(message):
+            if message["type"] == "http.response.body":
+                raise OSError("cliente desconectou")  # o primeiro pedaço não chega
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.4"},
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": b"",
+            "root_path": "",
+            "headers": [(b"host", b"testserver"), (b"range", b"bytes=0-9")],
+            "client": ("127.0.0.1", 50000),
+            "server": ("testserver", 80),
+        }
+        # a resposta é chamada direto: o middleware do app embrulharia o `send`
+        route = next(r for r in s.app.routes if getattr(r, "path", "") == "/api/preview/audio/{token}")
+        response = route.endpoint(Request(scope), token=snap["audio"]["token"])
+        with pytest.raises(ClientDisconnect):
+            await asyncio.wait_for(response(scope, receive, send), 5)
+
+    asyncio.run(go())
+    assert len(opened) == 1 and streams
+    assert opened[0].closed
+    assert s.previews.readers(snap["id"]) == 0
+
+
+@pytest.mark.parametrize("mode", ["not_local", "forwarded"])
+@pytest.mark.parametrize(
+    ("path", "body", "video"),
+    [
+        ("search", {"query": "algo"}, C),
+        ("link", {"link": "https://youtu.be/ddddddddddd"}, D),
+    ],
+)
+def test_review_search_and_link_from_outside_do_not_fill_the_previews_registry(
+    tmp_path, monkeypatch, mode, path, body, video
+):
+    setup = Setup(tmp_path, monkeypatch, local=mode != "not_local")
+    try:
+        headers = dict(SAME_ORIGIN)
+        if mode == "forwarded":
+            headers["x-forwarded-for"] = "203.0.113.9"
+        r = setup.client.post(f"/api/review/{setup.pid}/{path}", json=body, headers=headers)
+        assert r.status_code == 200  # a busca e o link funcionam como antes
+        with pytest.raises(preview.PreviewError) as e:
+            setup.previews.start(f"review:{setup.pid}", video)  # nada foi registrado para ouvir
+        assert e.value.code == preview.errors.NOT_ALLOWED
+    finally:
+        setup.previews.close()
         setup.manager.close()

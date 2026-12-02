@@ -1135,7 +1135,8 @@ h2 {
   }
 }
 
-/* avisos do Spotify logo abaixo do campo: playlist privada e limite de 100 */
+/* avisos do Spotify logo abaixo do campo: playlist privada e limite de 100 (abrem e fecham pela
+   altura, em motion/Collapse.tsx) */
 .list-notice {
   grid-column: 1 / -1;
   display: flex;

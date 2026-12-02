@@ -92,6 +92,20 @@ def files(p: Previews) -> list[str]:
     return sorted(x.name for x in p.folder.owner_dir.iterdir())
 
 
+def settle(p: Previews) -> None:
+    """Espera a faxina terminar. A thread das prévias pode estar apagando o mesmo arquivo neste instante,
+    e o antivírus do Windows pode segurar por milissegundos um arquivo recém-fechado (nova tentativa)."""
+    gate = threading.Event()
+    for _ in range(500):
+        p.maintain()
+        with p._cv:
+            if not p._trash:
+                return
+            for t in p._trash:
+                t.due = min(t.due, p._clock())  # sem esperar o intervalo entre tentativas
+        gate.wait(0.01)
+
+
 def read_all(f) -> bytes:
     try:
         return b"".join(f.stream(0, f.size - 1))
@@ -175,7 +189,7 @@ def test_asking_for_another_cancels_the_previous_and_its_code(env):
     assert e.value.code == errors.NOT_FOUND
     assert reader.closed  # quem estava tocando é cortado
     w.wait(p, two["id"], "ready")
-    p.maintain()
+    settle(p)
     assert len([n for n in files(p) if n.endswith(".audio")]) == 1
 
 
@@ -268,7 +282,7 @@ def test_simultaneous_requests_never_mix_files_or_codes(env):
     assert snap["audio"]["seconds"] == pytest.approx(int(winner["video"]) + 1)
     states = [p.status(got[v])["state"] for v in ids if got[v] != winner["id"]]
     assert states and set(states) == {"cancelled"}
-    p.maintain()
+    settle(p)
     assert len([n for n in files(p) if n.endswith(".audio")]) == 1
 
 
@@ -425,6 +439,7 @@ def test_unused_preview_expires_and_its_file_goes_away(env):
     clock.now += 2 * 60
     p.maintain()
     assert p.status(snap["id"])["code"] == errors.NOT_FOUND
+    settle(p)
     assert not [n for n in files(p) if n.endswith(".audio")]
 
 
@@ -482,7 +497,7 @@ def test_closing_while_a_chunk_is_being_read_waits_for_that_read_only(env, monke
     t.join(10)
     assert reader.closed and len(out["chunks"]) == 1  # o pedaço lido sai; os próximos não
     monkeypatch.setattr(mmod.os, "read", real)
-    p.maintain()
+    settle(p)
     assert not [n for n in files(p) if n.endswith(".audio")]
 
 
@@ -637,7 +652,7 @@ def test_endpoint_serves_ranges_and_releases_the_file(env):
     p.cancel(snap["id"])
     r = client.get(url)
     assert r.status_code == 404 and r.json()["code"] == errors.NOT_FOUND
-    p.maintain()
+    settle(p)
     assert not [n for n in files(p) if n.endswith(".audio")]
 
 

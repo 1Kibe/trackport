@@ -1,15 +1,15 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
-import type { Job, Settings } from "../types";
-import { Icon } from "./Icon";
-import { usePlaylistUpdate } from "./PlaylistUpdate";
+import type { Settings } from "../types";
+import type { usePlaylistUpdate } from "./PlaylistUpdate";
 
 // a lista de curtidas do YouTube Music (privada: precisa da sessão do navegador)
 const YOUTUBE_LIKED = "https://music.youtube.com/playlist?list=LM";
 
 interface Props {
   settings: Settings | null;
-  onCreated: (job: Job) => void;
+  /** o mesmo fluxo do campo do Início: avisos e o guia aparecem logo abaixo dele */
+  update: ReturnType<typeof usePlaylistUpdate>;
   /** leva para Configurações, onde se conecta a conta */
   onConfigure: () => void;
   /** foca o campo de link (o Deezer pede o link do perfil) */
@@ -17,30 +17,35 @@ interface Props {
 }
 
 /**
- * Favoritas de cada serviço, que não têm link para copiar: Curtidas do Spotify (privadas: o servidor explica),
- * favoritas do Deezer (link do perfil) e curtidas do YouTube Music (sessão do navegador).
+ * "Não tem um link?": Curtidas do Spotify e playlist grande ou privada abrem o guia da lista colada
+ * (sem login, sem Premium e sem o limite de 100); favoritas do Deezer (link do perfil) e curtidas do
+ * YouTube Music (sessão do navegador) continuam como antes.
  */
-export function Favorites({ settings, onCreated, onConfigure, onFocusLink }: Props) {
-  const update = usePlaylistUpdate(onCreated);
+export function Favorites({ settings, update, onConfigure, onFocusLink }: Props) {
   const [deezerHelp, setDeezerHelp] = useState(false);
   const youtubeReady = !!settings?.youtube.browser;
   const busy = !!update.busy;
 
   const items = [
     {
-      key: "spotify",
+      key: "spotify-liked",
       label: "Curtidas do Spotify",
       color: "#1ED760",
-      ready: true,
-      hint: "Músicas Curtidas do Spotify",
-      onClick: () => update.run({ link: "liked" }),
+      hint: "Sem login e sem Premium",
+      onClick: () => update.openList({ name: "Músicas Curtidas" }),
+    },
+    {
+      key: "spotify-big",
+      label: "Playlist grande ou privada",
+      color: "#1ED760",
+      hint: "Mais de 100 músicas ou não pública",
+      onClick: () => update.openList({}),
     },
     {
       key: "deezer",
       label: "Favoritas do Deezer",
       color: "#A238FF",
-      ready: true,
-      hint: "Cole o link do seu perfil do Deezer",
+      hint: "Pelo link do seu perfil público",
       onClick: () => {
         setDeezerHelp(true);
         onFocusLink();
@@ -50,30 +55,30 @@ export function Favorites({ settings, onCreated, onConfigure, onFocusLink }: Pro
       key: "youtube",
       label: "Curtidas do YouTube Music",
       color: "#FF3B30",
-      ready: youtubeReady,
-      hint: youtubeReady ? "Baixa suas músicas curtidas" : "Precisa da sessão do navegador: abre Configurações",
+      hint: youtubeReady ? "Suas músicas curtidas" : "Precisa da sessão do navegador: abre Configurações",
       onClick: () => (youtubeReady ? update.run({ link: YOUTUBE_LIKED }) : onConfigure()),
     },
   ];
 
   return (
     <div className="favorites">
-      <span className="small muted">Sem link para copiar? Baixe as favoritas:</span>
-      <div className="favorites-row">
+      <span className="small muted">Não tem um link? O que você quer baixar?</span>
+      <div className="choices">
         {items.map((it) => (
           <motion.button
             key={it.key}
             type="button"
-            className="chip fav-btn"
-            title={it.hint}
+            className="choice"
             disabled={busy}
             onClick={it.onClick}
-            whileTap={{ scale: 0.96 }}
+            whileTap={{ scale: 0.98 }}
             transition={{ type: "spring", stiffness: 400, damping: 30 }}
           >
             <span className="dot" style={{ background: it.color }} />
-            {it.label}
-            {!it.ready && <span className="faint">· configurar</span>}
+            <span className="choice-text">
+              <span className="choice-label">{it.label}</span>
+              <span className="small muted">{it.hint}</span>
+            </span>
           </motion.button>
         ))}
       </div>
@@ -91,17 +96,6 @@ export function Favorites({ settings, onCreated, onConfigure, onFocusLink }: Pro
           </motion.p>
         )}
       </AnimatePresence>
-      {update.busy === "check" && (
-        <p className="small muted" role="status">
-          <Icon name="loader" size={14} className="spin" /> Lendo a lista…
-        </p>
-      )}
-      {update.error && (
-        <p className="tone-danger small" role="alert">
-          <Icon name="alert" size={14} /> {update.error}
-        </p>
-      )}
-      {update.dialog}
     </div>
   );
 }

@@ -24,16 +24,26 @@ interface ShellProps {
   onClose: () => void;
   announce: string;
   children: ReactNode;
+  /** classe a mais na janela (por exemplo, uma largura diferente) */
+  className?: string;
 }
 
 /** A moldura: janela de verdade (foco preso, Esc, foco volta ao botão), tela cheia no celular. */
-export function DialogShell({ title, sub, opener, onClose, announce, children }: ShellProps) {
+export function DialogShell({ title, sub, opener, onClose, announce, children, className }: ShellProps) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useDialog(ref, onClose, opener);
   return createPortal(
     <div className="modal-backdrop ac-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} className="modal glass ac-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} data-audio-dialog="">
+      <div
+        ref={ref}
+        className={`modal glass ac-modal${className ? ` ${className}` : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        data-audio-dialog=""
+      >
         <header className="ac-head">
           <div>
             <h2 id={titleId}>{title}</h2>

@@ -35,6 +35,7 @@ import secrets
 import stat
 import threading
 import time
+import weakref
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
@@ -58,6 +59,7 @@ HISTORY = 32  # prévias de antes que ainda respondem ao status (cancelada, erro
 RETRY_FIRST, RETRY_MAX = 0.5, 30.0  # segundos entre tentativas de apagar um arquivo em uso
 IDLE_WAIT = 5.0  # segundos máximos entre duas faxinas enquanto há algo a vigiar
 CHUNK = 64 * 1024
+RESERVE_SLACK = 1_000_000  # bytes além do limite do áudio que uma prévia em andamento reserva
 
 _TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 _CANCEL_CODES = {errors.CANCELLED, errors.NOT_ALLOWED}
@@ -83,7 +85,7 @@ class RangeNotSatisfiable(Exception):
         self.size = size
 
 
-_RANGE = re.compile(r"bytes=(\d{0,18})-(\d{0,18})")
+_RANGE = re.compile(r"bytes=([0-9]{0,18})-([0-9]{0,18})")
 
 
 def byte_range(header: str | None, size: int) -> ByteRange:
@@ -157,22 +159,10 @@ class PreviewFile:
             if release:
                 self._release()
 
-    def stream(self, start: int, end: int, chunk: int = CHUNK) -> Iterator[bytes]:
+    def stream(self, start: int, end: int, chunk: int = CHUNK) -> _Stream:
         """Os bytes de `start` a `end` (inclusive). Termina antes se a prévia for fechada; sempre fecha o
-        arquivo no fim."""
-        pos = start
-        try:
-            while pos <= end:
-                try:
-                    data = self.read_at(pos, min(chunk, end - pos + 1))
-                except (PreviewError, OSError):
-                    return
-                if not data:
-                    return
-                yield data
-                pos += len(data)
-        finally:
-            self.close()
+        arquivo no fim, inclusive se quem pediu nunca leu nada e soltou o iterador (rede de segurança)."""
+        return _Stream(self, start, end, chunk)
 
     def close(self) -> None:
         with self._lock:
@@ -198,6 +188,40 @@ class PreviewFile:
 
     def __exit__(self, *exc) -> None:
         self.close()
+
+
+class _Stream:
+    """Iterador dos bytes de um pedaço do arquivo. Diferente de um gerador, fechar ou soltar antes do
+    primeiro `next()` também fecha o arquivo: o `finally` de um gerador que nunca começou não roda."""
+
+    def __init__(self, file: PreviewFile, start: int, end: int, chunk: int) -> None:
+        self._gen = self._read(file, start, end, chunk)
+        self._finalizer = weakref.finalize(self, file.close)
+
+    @staticmethod
+    def _read(file: PreviewFile, pos: int, end: int, chunk: int) -> Iterator[bytes]:
+        try:
+            while pos <= end:
+                try:
+                    data = file.read_at(pos, min(chunk, end - pos + 1))
+                except (PreviewError, OSError):
+                    return
+                if not data:
+                    return
+                yield data
+                pos += len(data)
+        finally:
+            file.close()
+
+    def __iter__(self) -> _Stream:
+        return self
+
+    def __next__(self) -> bytes:
+        return next(self._gen)
+
+    def close(self) -> None:
+        self._gen.close()
+        self._finalizer()
 
 
 def _open_checked(path: Path, identity: tuple[int, int, int, int]) -> int:
@@ -274,6 +298,7 @@ class Previews:
         command: list[str] | None = None,
     ) -> None:
         kw = {"free_space": free_space} if free_space is not None else {}
+        kw["reserve"] = max_bytes + RESERVE_SLACK  # o máximo do áudio e uma folga para o último bloco
         self.folder = PreviewFolder(Path(base), avoid=avoid, **kw)
         self._fetch = fetch or (lambda *a, **k: _download(*a, command=command, **k))
         self._inspect = media.inspect
@@ -358,6 +383,11 @@ class Previews:
                 raise PreviewError(errors.NOT_ALLOWED)
         self.open()
         job = _Job(secrets.token_urlsafe(16), key, video_id, Control(self._ready_in, self._clock))
+        with self._cv:
+            closing = self._closing
+        if closing:  # o close() chegou enquanto a pasta abria: ela abriu depois dele e fica a fechar
+            self.folder.close()
+            raise PreviewError(errors.FAILED)
         with self._cv:
             if self._closing:
                 raise PreviewError(errors.FAILED)

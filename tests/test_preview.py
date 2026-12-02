@@ -3,6 +3,7 @@ O download é falso (sem rede e sem processo): cada teste controla quando ele co
 
 from __future__ import annotations
 
+import gc
 import os
 import re
 import threading
@@ -578,6 +579,62 @@ def test_a_listener_that_fails_does_not_stop_previews(tmp_path):
     p.close()
 
 
+def test_a_reader_whose_stream_never_starts_is_closed_when_dropped(env):
+    p, _, _, w = env
+    p.allow(SONG, [A])
+    snap = w.wait(p, p.start(SONG, A)["id"], "ready")
+    f = p.open_audio(snap["audio"]["token"])
+    stream = f.stream(0, f.size - 1)  # o cliente saiu antes do primeiro next()
+    assert p.readers(snap["id"]) == 1
+    del stream
+    gc.collect()
+    assert f.closed and p.readers(snap["id"]) == 0
+
+
+def test_stream_close_before_the_first_chunk_closes_the_reader(env):
+    p, _, _, w = env
+    p.allow(SONG, [A])
+    snap = w.wait(p, p.start(SONG, A)["id"], "ready")
+    f = p.open_audio(snap["audio"]["token"])
+    stream = f.stream(0, f.size - 1)
+    stream.close()
+    assert f.closed and p.readers(snap["id"]) == 0
+
+
+def test_close_during_start_does_not_leave_the_folder_open(tmp_path, monkeypatch):
+    base = tmp_path / "p"
+    p = Previews(base, fetch=FakeFetch(), free_space=lambda x: 10**12)
+    p.allow(SONG, [A])
+    real = p.folder.open
+
+    def open_after_close():
+        p.close()  # o close() chega depois da conferência de `_closing` e antes de a pasta abrir
+        real()
+
+    monkeypatch.setattr(p.folder, "open", open_after_close)
+    with pytest.raises(PreviewError) as e:
+        p.start(SONG, A)
+    assert e.value.code == errors.FAILED
+    assert not list(base.glob("dono-*"))
+    p.close()
+
+
+def test_reserve_follows_max_bytes(tmp_path):
+    w = Watcher()
+    p = Previews(
+        tmp_path / "p",
+        fetch=FakeFetch(),
+        on_change=w,
+        max_bytes=len(AUDIO) + 10,
+        free_space=lambda x: 5_000_000,
+    )
+    p.open()
+    p.allow(SONG, [A])
+    snap = w.wait(p, p.start(SONG, A)["id"], "ready")  # com a reserva fixa de 41 MB: NO_SPACE
+    assert snap["state"] == "ready"
+    p.close()
+
+
 # ───────────── Range ─────────────
 
 
@@ -595,6 +652,7 @@ def test_a_listener_that_fails_does_not_stop_previews(tmp_path):
         ("bytes=0-1,5-6", (0, 99, False)),  # vários pedaços: manda tudo
         ("items=0-5", (0, 99, False)),
         ("bytes=" + "9" * 40 + "-", (0, 99, False)),
+        ("bytes=٣-", (0, 99, False)),  # algarismo que não é 0-9 (\d aceitaria)
     ],
 )
 def test_byte_range(header, expected):

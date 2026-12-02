@@ -4,7 +4,7 @@ import { usePlayer } from "../player";
 import { isRevealed, reveal } from "../reveal";
 import type { Theme } from "../theme";
 import { createFluid } from "./fluid";
-import { due, isScrolling, silkFps } from "./pace";
+import { due, silkFps } from "./pace";
 import { collectPanes, createScene, type Renderer, resetPaneCache } from "./scene";
 import { createWebGLRenderer } from "./webgl";
 
@@ -60,7 +60,6 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     const touch = window.matchMedia("(hover: none) and (pointer: coarse)");
     let focused = document.hasFocus();
     let lastInput = prev;
-    let lastScroll = -Infinity;
     const fluid = createFluid();
     let clock = (prev - start) / 1000; // tempo da seda: anda mais rápido com o grave da música
     let energy = 0;
@@ -106,13 +105,6 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     const onInput = () => {
       lastInput = performance.now();
     };
-    // Rolando (de qualquer elemento: o evento de rolagem não borbulha, por isso a captura em document), o
-    // vidro e a seda passam por cima do ritmo econômico e desenham em todo quadro, com os painéis lidos no
-    // mesmo quadro que desenha; senão o contorno do vidro fica atrás da borda do card.
-    const onScroll = () => {
-      lastScroll = lastInput = performance.now();
-      dirty = true;
-    };
     // Sem foco (outra janela por cima, a cortina de notificações do celular), a seda para no
     // quadro atual; o vidro continua acompanhando a rolagem.
     const onFocus = () => {
@@ -122,7 +114,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     const onBlur = () => {
       focused = false;
     };
-    const INPUTS = ["pointermove", "pointerdown", "wheel", "keydown", "touchstart"] as const;
+    const INPUTS = ["pointermove", "pointerdown", "wheel", "keydown", "touchstart", "scroll"] as const;
     const listen = { passive: true, capture: true } as const;
 
     const fail = () => {
@@ -160,7 +152,6 @@ export function SilkBackground({ theme }: { theme: Theme }) {
         idleMs: now - lastInput,
         reacting: pulse.current.on,
         touch: touch.matches,
-        scrolling: isScrolling(now, lastScroll),
       });
       // parada, a seda não anda: ao voltar, segue de onde estava
       const running = fps > 0;
@@ -231,7 +222,6 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     window.addEventListener("focus", onFocus);
     window.addEventListener("blur", onBlur);
     for (const type of INPUTS) window.addEventListener(type, onInput, listen);
-    document.addEventListener("scroll", onScroll, listen);
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
@@ -244,7 +234,6 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("blur", onBlur);
       for (const type of INPUTS) window.removeEventListener(type, onInput, listen);
-      document.removeEventListener("scroll", onScroll, listen);
       fluid.dispose();
       renderer?.dispose();
     };

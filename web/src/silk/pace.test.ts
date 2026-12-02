@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { due, IDLE_AFTER_MS, isScrolling, SCROLL_HOLD_MS, silkFps } from "./pace";
+import { due, IDLE_AFTER_MS, silkFps } from "./pace";
 
 const base = { reduced: false, focused: true, idleMs: 0, reacting: false, touch: false };
 
@@ -41,28 +41,5 @@ describe("hora do próximo quadro", () => {
 
   it("parada (0 qps) nunca avança", () => {
     expect(due(10_000, 0, 0)).toBe(false);
-  });
-});
-
-describe("rolagem passa por cima do ritmo econômico", () => {
-  it("rolando, desenha em todo quadro, inclusive parado há tempo, no celular e a 120 Hz", () => {
-    for (const p of [base, { ...base, idleMs: 60_000 }, { ...base, touch: true }]) {
-      const fps = silkFps({ ...p, scrolling: true });
-      expect(due(8.3, 0, fps)).toBe(true);
-      expect(due(16.7, 0, fps)).toBe(true);
-    }
-  });
-  it("sem rolagem o ritmo continua econômico", () => {
-    expect(silkFps({ ...base, scrolling: false })).toBe(30);
-    expect(silkFps({ ...base, idleMs: IDLE_AFTER_MS })).toBe(15);
-  });
-  it("sem foco ou com movimento reduzido continua parada", () => {
-    expect(silkFps({ ...base, focused: false, scrolling: true })).toBe(0);
-    expect(silkFps({ ...base, reduced: true, scrolling: true })).toBe(0);
-  });
-  it("vale até cerca de 150 ms depois do último evento de rolagem", () => {
-    expect(isScrolling(1000 + SCROLL_HOLD_MS - 1, 1000)).toBe(true);
-    expect(isScrolling(1000 + SCROLL_HOLD_MS, 1000)).toBe(false);
-    expect(isScrolling(5, -Infinity)).toBe(false);
   });
 });

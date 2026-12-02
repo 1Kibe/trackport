@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePlayer } from "../player";
+import { useMedia } from "../useMedia";
 import { Icon } from "./Icon";
 import { SleepMenu } from "./QueuePanel";
 
@@ -10,8 +11,31 @@ import { SleepMenu } from "./QueuePanel";
  */
 export function NpExtras() {
   const p = usePlayer();
+  const phone = useMedia("(max-width: 860px)"); // o mesmo corte da barra de abas; acima disso a barra do player tem os dois
   const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLDivElement>(null);
   const muted = p.volume === 0;
+
+  // o popover do timer fecha ao clicar fora; o Esc fecha só ele (não a tela Tocando agora)
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!anchor.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", away, true);
+    window.addEventListener("keydown", esc, true);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      window.removeEventListener("keydown", esc, true);
+    };
+  }, [open]);
+
+  if (!phone) return null;
   return (
     <div className="np-extras">
       <button
@@ -34,7 +58,7 @@ export function NpExtras() {
         aria-label="Volume"
         onChange={(e) => p.setVolume(Number(e.target.value))}
       />
-      <div className="menu-anchor">
+      <div className="menu-anchor" ref={anchor}>
         <button
           type="button"
           className={`player-btn np-extra-btn ${p.sleep ? "is-on" : ""}`}

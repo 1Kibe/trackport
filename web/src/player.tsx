@@ -76,6 +76,8 @@ interface PlayerState {
   playNext: (song: LibrarySong) => void;
   addToQueue: (song: LibrarySong) => void;
   removeAt: (index: number) => void;
+  /** tira da fila as músicas que foram para a Lixeira (inclusive a atual, que já estava parada) */
+  dropSongs: (ids: ReadonlySet<string>) => void;
   move: (from: number, to: number) => void;
   jumpTo: (index: number) => void;
   toggle: () => void;
@@ -167,6 +169,20 @@ export function prevStep(time: number, index: number, length: number, repeat: Re
   if (hasHistory) return { kind: "history" };
   if (repeat === "all" && length > 1) return { kind: "index", index: length - 1 };
   return { kind: "restart" };
+}
+
+/**
+ * A fila sem as músicas de `ids` (foram para a Lixeira). A atual continua no lugar certo; se ela saiu, a
+ * seguinte fica no lugar dela, ou nenhuma (-1) se não sobrou música depois. Sem nada para tirar, a mesma fila.
+ */
+export function withoutSongs<T extends { id: string }>(queue: T[], index: number, ids: ReadonlySet<string>): { queue: T[]; index: number } {
+  if (!queue.some((s) => ids.has(s.id))) return { queue, index };
+  const kept = queue.filter((s) => !ids.has(s.id));
+  if (index < 0) return { queue: kept, index: -1 };
+  const before = queue.slice(0, index).filter((s) => !ids.has(s.id)).length;
+  const current = queue[index];
+  if (current && !ids.has(current.id)) return { queue: kept, index: before };
+  return { queue: kept, index: before < kept.length ? before : -1 };
 }
 
 const HISTORY_MAX = 50;
@@ -442,6 +458,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [index, queue],
   );
 
+  const dropSongs = useCallback(
+    (ids: ReadonlySet<string>) => {
+      const out = withoutSongs(queue, index, ids);
+      if (out.queue === queue) return;
+      setQueue(out.queue);
+      setOriginal((o) => o.filter((s) => !ids.has(s.id)));
+      setIndex(out.index);
+    },
+    [index, queue],
+  );
+
   const move = useCallback(
     (from: number, to: number) => {
       if (from === to) return;
@@ -662,6 +689,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       playNext,
       addToQueue,
       removeAt,
+      dropSongs,
       move,
       jumpTo,
       toggle,
@@ -696,6 +724,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       playNext,
       addToQueue,
       removeAt,
+      dropSongs,
       move,
       jumpTo,
       toggle,

@@ -98,6 +98,8 @@ export interface Health {
   version: string;
   local: boolean;
   dependencies: { ffmpeg: boolean; js_runtime: string | null };
+  /** excluir playlist: só neste computador e com uma Lixeira que o TrackPort sabe usar */
+  trash?: boolean;
 }
 
 export interface Settings {
@@ -175,6 +177,49 @@ export interface Library {
   playlists: LibraryPlaylist[];
   /** ids das músicas favoritas, da mais recente para a mais antiga */
   favorites: string[];
+  /** só neste computador: o que a abertura fez com as sobras de uma exclusão interrompida */
+  trash_notice?: TrashNotice | null;
+}
+
+export interface TrashNotice {
+  restored: number;
+  kept: number;
+}
+
+export type DeleteMode = "playlist" | "songs";
+
+/** POST /api/playlists/delete/preview: o que a exclusão faria (sem caminhos) */
+export interface DeletePlan {
+  name: string;
+  songs: number;
+  others: number;
+  /** músicas com outro áudio com o mesmo nome em Todas as músicas */
+  different: number;
+  /** só a playlist: as que só estão nela e entram em Todas as músicas antes */
+  to_library: number;
+  stamp: string;
+  trash: { ok: boolean; code: string; message: string };
+  with_songs: {
+    available: boolean;
+    reason: string;
+    go: { name: string }[];
+    stay: { name: string; reason: string }[];
+    trash: number;
+    lyrics: number;
+    to_library: number;
+  };
+}
+
+/** POST /api/playlists/delete */
+export interface DeleteResult {
+  name: string;
+  mode: DeleteMode;
+  trashed: string[];
+  left: string[];
+  lyrics: number;
+  to_library: number;
+  safety_kept: number;
+  pending_gone: string[];
 }
 
 /** GET /api/library/stats */

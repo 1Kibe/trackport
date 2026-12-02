@@ -3954,3 +3954,54 @@ label.refresh-name {
     transition: none;
   }
 }
+
+/* excluir playlist: o item do menu e o botão de confirmar em vermelho; a lista do que acontece */
+.song-menu-item.is-danger {
+  color: var(--danger);
+}
+.btn-primary.btn-danger {
+  background: var(--danger);
+  color: var(--bg);
+}
+.delete-modal .ac-opt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.delete-lines {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.delete-names {
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  border-radius: 12px;
+  background: var(--glass-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.delete-names::before {
+  content: attr(aria-label);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.delete-name {
+  overflow-wrap: anywhere;
+}
+.trash-notice .form-actions {
+  margin-top: 8px;
+}
+.deleted-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}

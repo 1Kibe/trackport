@@ -1187,3 +1187,34 @@ def test_recover_removes_the_parts_of_a_swap_that_stopped_before_replacing_anyth
     assert other.exists()
     assert old.read_bytes() == (playlist / old.name).read_bytes() == b"antigo"
     assert not backup.exists()
+
+
+def test_two_swaps_creating_the_old_audios_folder_together_both_work(tmp_path, monkeypatch):
+    """Duas trocas começando juntas, sem a pasta dos áudios antigos ainda: as duas a veem ausente e as duas
+    tentam criá-la. A que perde a corrida não pode virar erro, a pasta é uma só e já está lá."""
+    root = tmp_path / "TrackPort"
+    root.mkdir()
+    both_saw_it_missing = threading.Barrier(2, timeout=5)
+    real_lexists = os.path.lexists
+
+    def lexists(path):
+        found = real_lexists(path)
+        if Path(path) == swap.old_audios_dir(root) and not found:
+            both_saw_it_missing.wait()  # só segue quando as duas olharam
+        return found
+
+    monkeypatch.setattr(os.path, "lexists", lexists)
+    results: list[object] = []
+
+    def make():
+        try:
+            results.append(swap._backup_parent(root))
+        except BaseException as e:
+            results.append(e)
+
+    threads = [threading.Thread(target=make) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert results == [swap.old_audios_dir(root)] * 2

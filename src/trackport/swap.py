@@ -513,7 +513,12 @@ def _backup_parent(root: Path, create: bool = True) -> Path:
         if not _real_dir(parent):
             raise OSError("a pasta dos áudios antigos não é uma pasta comum")
     elif create:
-        parent.mkdir()
+        # duas trocas podem criar a pasta juntas: quem perde a corrida só confere que ela já é uma pasta comum
+        try:
+            parent.mkdir()
+        except FileExistsError:
+            if not _real_dir(parent):
+                raise OSError("a pasta dos áudios antigos não é uma pasta comum") from None
     return parent
 
 

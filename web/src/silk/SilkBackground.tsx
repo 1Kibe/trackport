@@ -95,6 +95,8 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       raf = 0;
       if (!document.hidden) {
         dirty = true;
+        // o tempo escondido não conta: a seda e o vidro seguem de onde estavam, sem salto
+        prev = performance.now();
         raf = requestAnimationFrame(frame);
       }
     };

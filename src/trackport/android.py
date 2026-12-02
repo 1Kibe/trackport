@@ -70,6 +70,8 @@ def start(music_dir: str, data_dir: str, native_dir: str, cache_dir: str, token:
     # processos filhos (ffmpeg, runtime JS do yt-dlp) herdam o PATH e o TMPDIR
     os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
     os.environ["TMPDIR"] = cache_dir
+    # quem usa a pasta de dados sem recebê-la (prévias do Ouvir, leitor da lista colada) fica na área do app
+    os.environ["TRACKPORT_CACHE"] = data_dir
     ytdlp.use_quickjs(str(links["qjs"]) if "qjs" in links else None)
 
     port = _free_port()

@@ -44,6 +44,7 @@ def test_link_executables_skips_missing(tmp_path):
 def test_start_serves_with_token(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", os.environ["PATH"])
     monkeypatch.setenv("TMPDIR", os.environ.get("TMPDIR", ""))
+    monkeypatch.setenv("TRACKPORT_CACHE", str(tmp_path / "fora"))
     monkeypatch.setattr(ytdlp, "_quickjs_path", None)
     dirs = {n: tmp_path / n for n in ("music", "data", "native", "cache")}
     for d in dirs.values():
@@ -64,6 +65,7 @@ def test_start_serves_with_token(tmp_path, monkeypatch):
 def test_start_removes_old_spotify_files(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", os.environ["PATH"])
     monkeypatch.setenv("TMPDIR", os.environ.get("TMPDIR", ""))
+    monkeypatch.setenv("TRACKPORT_CACHE", str(tmp_path / "fora"))
     monkeypatch.setattr(ytdlp, "_quickjs_path", None)
     dirs = {n: tmp_path / n for n in ("music", "data", "native", "cache")}
     for d in dirs.values():
@@ -74,3 +76,18 @@ def test_start_removes_old_spotify_files(tmp_path, monkeypatch):
     assert not (dirs["data"] / "spotify_app.json").exists()
     assert not (dirs["data"] / "spotify_token.json").exists()
     assert (dirs["data"] / "settings.json").exists()  # só os dois arquivos do Spotify saem
+
+
+def test_start_keeps_app_files_in_data_dir(tmp_path, monkeypatch):
+    """As prévias do Ouvir e o leitor da lista colada usam a pasta de dados sem recebê-la: no celular
+    ela é a área do app, nunca a ~/.cache do processo."""
+    monkeypatch.setenv("PATH", os.environ["PATH"])
+    monkeypatch.setenv("TMPDIR", os.environ.get("TMPDIR", ""))
+    monkeypatch.setenv("TRACKPORT_CACHE", str(tmp_path / "fora"))
+    monkeypatch.setattr(ytdlp, "_quickjs_path", None)
+    dirs = {n: tmp_path / n for n in ("music", "data", "native", "cache")}
+    for d in dirs.values():
+        d.mkdir()
+    android.start(str(dirs["music"]), str(dirs["data"]), str(dirs["native"]), str(dirs["cache"]), "tk")
+    assert (dirs["data"] / "previas").is_dir()  # criada ao abrir o servidor
+    assert not (tmp_path / "fora").exists()

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bytes, clock, folderSize, percent, quality, songsSize, totalDuration } from "./format";
-import { reduce, sortedJobs } from "./store";
-import type { Job, Summary, TrackState } from "./types";
+import { batcher, type JobsState, reduce, reduceAll, sortedJobs } from "./store";
+import type { Job, ServerEvent, Summary, TrackState } from "./types";
 
 const summary: Summary = {
   total: 2, done: 0, not_found: 0, review: 0, failed: 0, cancelled: 0, active: 0, queued: 2,
@@ -48,6 +48,55 @@ describe("reduce", () => {
 
   it("ordena do mais recente para o mais antigo", () => {
     expect(sortedJobs({ a: job("a", 1), b: job("b", 5) }).map((j) => j.id)).toEqual(["b", "a"]);
+  });
+});
+
+describe("lote de eventos", () => {
+  /** Relógio e temporizador de mentira: `run` avança o tempo e roda o que venceu. */
+  function fakeTime() {
+    let now = 0;
+    const timers: { at: number; fn: () => void }[] = [];
+    return {
+      now: () => now,
+      later: (fn: () => void, ms: number) => {
+        timers.push({ at: now + ms, fn });
+      },
+      run(ms: number) {
+        now += ms;
+        for (const t of timers.filter((t) => t.at <= now)) {
+          timers.splice(timers.indexOf(t), 1);
+          t.fn();
+        }
+      },
+      pending: () => timers.length,
+    };
+  }
+
+  it("o primeiro evento sai logo e os seguintes saem juntos, no máximo um lote por intervalo", () => {
+    const time = fakeTime();
+    const flushed: number[][] = [];
+    const push = batcher<number>((items) => flushed.push(items), 100, time.now, time.later);
+    push(1);
+    time.run(0);
+    expect(flushed).toEqual([[1]]);
+    push(2);
+    push(3);
+    time.run(50);
+    expect(flushed).toEqual([[1]]); // ainda dentro do intervalo
+    push(4);
+    time.run(50);
+    expect(flushed).toEqual([[1], [2, 3, 4]]); // na ordem em que chegaram
+    expect(time.pending()).toBe(0);
+  });
+
+  it("aplicar o lote dá o mesmo estado que aplicar evento por evento", () => {
+    const events: ServerEvent[] = [
+      { type: "job", data: job("a", 1, [track(0), track(1)]) },
+      { type: "track", data: { job_id: "a", track: track(0, "downloading"), summary, status: "running" } },
+      { type: "track", data: { job_id: "a", track: track(1, "done"), summary: { ...summary, done: 1 }, status: "running" } },
+    ];
+    const one = events.reduce(reduce, {} as JobsState);
+    expect(reduceAll({}, events)).toEqual(one);
   });
 });
 

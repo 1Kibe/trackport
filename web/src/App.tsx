@@ -101,7 +101,9 @@ export function App() {
             </AnimatePresence>
           </div>
 
-          <AnimatePresence mode="wait" initial={false}>
+          {/* presenceAffectsLayout: sem ele, cada render daqui redesenharia todos os componentes
+              animados da tela (as linhas da lista de 2000 faixas, a cada evento do download) */}
+          <AnimatePresence mode="wait" initial={false} presenceAffectsLayout={false}>
             <motion.div
               key={view}
               className="view"
@@ -138,7 +140,7 @@ export function App() {
           </AnimatePresence>
         </main>
       </div>
-      <AnimatePresence>{showControls && current && <ControlBar key={current.id} job={current} />}</AnimatePresence>
+      <AnimatePresence presenceAffectsLayout={false}>{showControls && current && <ControlBar key={current.id} job={current} />}</AnimatePresence>
       <PlayerBar hideSide={view === "downloads"} />
       <MobileTabs view={view} onNavigate={navigate} activeCount={activeCount} />
       </ReviewProvider>

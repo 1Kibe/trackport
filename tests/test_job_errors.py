@@ -102,33 +102,58 @@ def test_an_error_while_removing_songs_ends_the_job(lab, monkeypatch, where):
     assert library.playlist_lock_users(lab.folder) == 0  # a trava da playlist foi solta
 
 
-class Failing(jobs.cf.ThreadPoolExecutor):
-    """Um grupo que só aceita um download: no segundo, não há mais threads."""
+RealPool = jobs.cf.ThreadPoolExecutor
+
+
+class Failing(RealPool):
+    """Um grupo que só aceita um download: no segundo, não há mais threads.
+    O erro só vem depois de o primeiro download começar (`first_started`): senão, numa máquina lenta, o
+    descarte dos que não começaram (`cancel_futures`) levaria também o primeiro."""
 
     accepted = 0
+    first_started: threading.Event | None = None
+    failed = threading.Event()  # o segundo download foi recusado
+    shutting_down = threading.Event()  # o job já espera os downloads em andamento terminarem
 
     def submit(self, *args, **kw):
         self.accepted += 1
         if self.accepted > 1:
+            if self.first_started is not None:
+                assert self.first_started.wait(WAIT), "o primeiro download não começou"
+            self.failed.set()
             raise Strange(SECRET)
         return super().submit(*args, **kw)
 
+    def shutdown(self, *args, **kw):
+        self.shutting_down.set()
+        return super().shutdown(*args, **kw)
+
+
+@pytest.fixture
+def failing(monkeypatch):
+    """O grupo `Failing` no lugar do de verdade, com os sinais zerados e o início do primeiro download."""
+    started = threading.Event()
+    monkeypatch.setattr(Failing, "first_started", started)
+    monkeypatch.setattr(Failing, "failed", threading.Event())
+    monkeypatch.setattr(Failing, "shutting_down", threading.Event())
+    monkeypatch.setattr(jobs.cf, "ThreadPoolExecutor", Failing)
+    return started
+
 
 @pytest.mark.parametrize("kind", ["link", "list"])
-def test_an_error_in_the_middle_keeps_what_was_downloaded(lab, monkeypatch, kind):
-    started, gate = threading.Event(), lab.gate()
+def test_an_error_in_the_middle_keeps_what_was_downloaded(lab, monkeypatch, failing, kind):
+    started, gate = failing, lab.gate()
 
     def hold(t, cancel):
         started.set()
         gate.wait(WAIT)
 
     lab.hold = hold
-    with monkeypatch.context() as patch:
-        patch.setattr(jobs.cf, "ThreadPoolExecutor", Failing)
-        job = start(lab, kind, 1, 2, 3)
-        assert started.wait(WAIT)
-        gate.set()
-        snap = ended(lab, job)
+    job = start(lab, kind, 1, 2, 3)
+    assert started.wait(WAIT)
+    gate.set()
+    snap = ended(lab, job)
+    monkeypatch.setattr(jobs.cf, "ThreadPoolExecutor", RealPool)  # o próximo job usa o grupo de verdade
     assert [t["status"] for t in snap["tracks"]] == ["done", "failed", "failed"]
     assert lab.files() == [name_of(1)] == lab.all_songs() and snap["summary"]["size"] > 0
     lab.hold = None
@@ -138,32 +163,31 @@ def test_an_error_in_the_middle_keeps_what_was_downloaded(lab, monkeypatch, kind
 
 
 @pytest.mark.parametrize("end", ["resume", "cancel"])
-def test_pause_and_cancel_still_work_while_the_job_ends_with_an_error(lab, monkeypatch, end):
-    started, free = threading.Event(), threading.Event()
+def test_pause_and_cancel_still_work_while_the_job_ends_with_an_error(lab, failing, end):
+    started, free = failing, threading.Event()
 
     def hold(t, cancel):
         started.set()
         until(lambda: cancel() or free.is_set())
 
     lab.hold = hold
-    with monkeypatch.context() as patch:
-        patch.setattr(jobs.cf, "ThreadPoolExecutor", Failing)
-        job = start(lab, "list", 1, 2)
-        assert started.wait(WAIT)
-        assert lab.manager.pause(job.id)
-        assert until(lambda: lab.manager.snapshot(job.id)["tracks"][0]["status"] == "queued")
-        time.sleep(0.1)
-        assert lab.manager.snapshot(job.id)["status"] == "paused"  # ainda espera a pessoa
-        free.set()
-        if end == "resume":
-            assert lab.manager.resume(job.id)
-            snap = ended(lab, job)
-            assert [t["status"] for t in snap["tracks"]] == ["done", "failed"]
-        else:
-            assert lab.manager.cancel(job.id)
-            snap = ended(lab, job, "cancelled")
-            assert [t["status"] for t in snap["tracks"]] == ["cancelled", "cancelled"]
-            assert snap["error"] == "" and snap["missing"] == []
+    job = start(lab, "list", 1, 2)
+    assert started.wait(WAIT)
+    assert lab.manager.pause(job.id)
+    assert until(lambda: lab.manager.snapshot(job.id)["tracks"][0]["status"] == "queued")
+    # o erro já veio e o job espera o download pausado: só termina quando a pessoa continuar ou cancelar
+    assert Failing.failed.wait(WAIT) and Failing.shutting_down.wait(WAIT)
+    assert lab.manager.snapshot(job.id)["status"] == "paused"  # ainda espera a pessoa
+    free.set()
+    if end == "resume":
+        assert lab.manager.resume(job.id)
+        snap = ended(lab, job)
+        assert [t["status"] for t in snap["tracks"]] == ["done", "failed"]
+    else:
+        assert lab.manager.cancel(job.id)
+        snap = ended(lab, job, "cancelled")
+        assert [t["status"] for t in snap["tracks"]] == ["cancelled", "cancelled"]
+        assert snap["error"] == "" and snap["missing"] == []
 
 
 def test_the_covers_stop_when_the_job_ends_with_an_error(lab, monkeypatch):

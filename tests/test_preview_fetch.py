@@ -279,6 +279,29 @@ def test_exit_code_becomes_the_error(slot, fake, tmp_path, status, code):
     assert e.value.code == code
 
 
+# o processo de verdade, aberto como o servidor abre (`_BOOT`), com a vigia da entrada padrão e o prazo
+# ligados; só o yt-dlp é trocado: grava 1000 bytes e devolve o código pedido no id do vídeo
+REAL = (
+    "import sys; sys.path.insert(0, sys.argv[1]); from trackport.preview import worker; "
+    "worker.run = lambda req: (open(req['name'], 'wb').write(bytes(1000)), int(req['video'][4:7]))[1]; "
+)
+
+
+@pytest.mark.parametrize(("status", "code"), [(0, None), (74, errors.NETWORK)])
+def test_the_real_worker_result_reaches_the_server(slot, tmp_path, monkeypatch, status, code):
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    command = [*fetch.default_command()[:3], "-c", REAL + fetch._BOOT, str(fetch._ROOT)]
+    video = f"code{status:03d}0000"
+    if code is None:
+        run(slot, tmp_path / "s", Control(60), command, video)
+        assert slot.audio.stat().st_size == 1000
+        assert released(slot.audio)
+    else:
+        with pytest.raises(PreviewError) as e:
+            run(slot, tmp_path / "s", Control(60), command, video)
+        assert e.value.code == code
+
+
 # ───────────── cancelar, prazo e tamanho, em qualquer momento ─────────────
 
 

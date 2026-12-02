@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { plural } from "../format";
 import { guideFor, reminders, reminderText, remindsFor, spotifyPlaylistId } from "../lists/logic";
+import { useLibrary } from "../library";
 import type { Job } from "../types";
 import { Icon } from "./Icon";
 import { usePlaylistUpdate } from "./PlaylistUpdate";
@@ -53,6 +54,7 @@ interface Props {
 
 export function ListJobNotes({ job, local, onCreated }: Props) {
   const update = usePlaylistUpdate(onCreated);
+  const library = useLibrary();
   const [busy, setBusy] = useState<"" | "retry" | "remove">("");
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState("");
@@ -93,6 +95,7 @@ export function ListJobNotes({ job, local, onCreated }: Props) {
     setError("");
     try {
       const { removed } = await api.removeMissing(job.id);
+      void library.reload(); // a lateral e a Biblioteca mostram a playlist sem as que saíram
       setConfirming(false);
       setResult(`${plural(removed, "música saiu", "músicas saíram")} da playlist. ${removed === 1 ? "Ela continua" : "Elas continuam"} em Todas as músicas.`);
     } catch (e) {

@@ -3673,7 +3673,13 @@ button.lyrics-line:focus-visible {
   gap: 8px;
   max-width: min(380px, calc(100vw - 24px));
 }
+/* cada aviso entra e sai pela altura num bloco próprio (motion/Collapse.tsx); a folga do bloco, onde
+   fica o gap compensado, não pega o clique de quem está embaixo */
+.swap-notice-slot {
+  pointer-events: none;
+}
 .swap-notice {
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   gap: 4px;

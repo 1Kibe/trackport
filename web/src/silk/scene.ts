@@ -18,6 +18,8 @@ export interface Scene {
   style: Float32Array;
   /** esquerda, topo, direita e base da área que rola em que cada painel está (recorte enorme: nenhuma). */
   clip: Float32Array;
+  /** 1 se o topo (x) e a base (y) da área que rola esmaecem (há mais conteúdo desse lado); 0 corta seco. */
+  fade: Float32Array;
   /** Interação fluida: posição do ponteiro e deslocamento do vidro (px de CSS). Ver fluid.ts. */
   pointer: Float32Array;
   /** As cores da seda nos dois temas (Configurações > Cores do fundo). */
@@ -40,6 +42,7 @@ export function createScene(): Scene {
     panes: new Float32Array(MAX_PANES * 4),
     style: new Float32Array(MAX_PANES * 4),
     clip: new Float32Array(MAX_PANES * 4),
+    fade: new Float32Array(MAX_PANES * 4),
     pointer: new Float32Array(4),
     palette: background.shader(),
   };
@@ -96,6 +99,8 @@ interface Clip {
   top: number;
   right: number;
   bottom: number;
+  fadeTop: boolean;
+  fadeBottom: boolean;
 }
 const clipRects = new Map<Element, Clip | null>();
 function clipOf(el: Element): Clip | null {
@@ -109,13 +114,15 @@ function clipOf(el: Element): Clip | null {
   if (rect === undefined) {
     if (c.scrollHeight > c.clientHeight + 1) {
       const b = c.getBoundingClientRect();
-      // só o lado com mais conteúdo esmaece, como a máscara do DOM (useScrollFade): no outro, o
-      // card inteiro cabe e nada é cortado
+      // o retângulo da área corta o vidro sempre; só a rampa de esmaecimento depende de haver mais
+      // conteúdo daquele lado, como a máscara do DOM (useScrollFade)
       rect = {
         left: b.left,
         right: b.right,
-        top: c.hasAttribute("data-fade-start") ? b.top : -NO_CLIP,
-        bottom: c.hasAttribute("data-fade-end") ? b.bottom : NO_CLIP,
+        top: b.top,
+        bottom: b.bottom,
+        fadeTop: c.hasAttribute("data-fade-start"),
+        fadeBottom: c.hasAttribute("data-fade-end"),
       };
     } else {
       rect = null;
@@ -180,6 +187,8 @@ export function collectPanes(scene: Scene): boolean {
     put(scene.clip, i + 1, c ? c.top : -NO_CLIP);
     put(scene.clip, i + 2, c ? c.right : NO_CLIP);
     put(scene.clip, i + 3, c ? c.bottom : NO_CLIP);
+    put(scene.fade, i, c?.fadeTop ? 1 : 0);
+    put(scene.fade, i + 1, c?.fadeBottom ? 1 : 0);
     n++;
   }
   collected.length = n;

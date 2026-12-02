@@ -44,6 +44,7 @@ export async function createWebGPURenderer(canvas: HTMLCanvasElement): Promise<R
       panes: viewsOf(s.panes),
       style: viewsOf(s.style),
       clip: viewsOf(s.clip),
+      fade: viewsOf(s.fade),
     });
 
     const first = createScene();

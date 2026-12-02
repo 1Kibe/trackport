@@ -50,11 +50,6 @@ body {
   min-height: 0;
   gap: var(--gap);
 }
-/* Início e Configurações ainda são páginas de vários cards: rolam dentro da área, nunca a página */
-.view-scroll {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
 .library,
 .downloads {
   flex: 1;

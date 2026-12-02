@@ -12,9 +12,9 @@ export function fadeEdges(pos: number, client: number, total: number): { start: 
 
 /**
  * Marca `data-fade-start` e `data-fade-end` na área que rola, para o CSS esmaecer só o lado que ainda
- * tem conteúdo (ver `[data-fade-*]` em styles.css). Mexe direto no elemento: rolar não renderiza nada.
+ * tem conteúdo (ver `[data-fade-*]` em scroll.css). Mexe direto no elemento: rolar não renderiza nada.
  */
-export function useScrollFade(ref: RefObject<HTMLElement | null>, axis: "x" | "y" = "y") {
+export function useScrollFade(ref: RefObject<HTMLElement | null>, axis: "x" | "y" = "y", key?: unknown) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -52,5 +52,6 @@ export function useScrollFade(ref: RefObject<HTMLElement | null>, axis: "x" | "y
       el.removeAttribute("data-fade-start");
       el.removeAttribute("data-fade-end");
     };
-  }, [ref, axis]);
+    // `key` muda quando o elemento é trocado (o conteúdo de outra aba, por exemplo): liga de novo nele
+  }, [ref, axis, key]);
 }

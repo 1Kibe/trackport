@@ -4,7 +4,6 @@
    (aparece ao rolar, some depois e não ocupa largura). */
 :root {
   --scroll-fade: 28px; /* igual a FADE em silk/scene.ts e nos shaders */
-  --scroll-pad: 14px;
   --sb-rest: rgba(255, 255, 255, 0.07);
   --sb-area: rgba(255, 255, 255, 0.15);
   --sb-hot: rgba(255, 255, 255, 0.28);
@@ -23,7 +22,7 @@
 
 /* tudo que rola por dentro: o gesto de rolar não passa para a página e a inércia é a do sistema */
 :is(
-    .view-scroll,
+    .settings-body,
     .progress-body,
     .hero-body,
     .recent-grid,
@@ -48,10 +47,6 @@
   -webkit-overflow-scrolling: touch;
 }
 
-/* áreas que contêm cards inteiros: folga para a borda e esmaecimento só no lado com mais conteúdo */
-.view-scroll {
-  padding-block: var(--scroll-pad);
-}
 /* Esmaece só o lado que ainda tem conteúdo. Uma máscara só para os dois lados e os dois eixos: quem rola
    para o lado (a linha das abas) troca --fade-dir para "to right". Cada área zera as variáveis, para uma
    área dentro de outra não herdar o esmaecimento de fora. */
@@ -75,7 +70,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   :is(
-      .view-scroll,
+      .settings-body,
       .progress-body,
       .hero-body,
       .recent-grid,
@@ -101,7 +96,7 @@
     background: transparent;
   }
   :is(
-      .view-scroll,
+      .settings-body,
       .progress-body,
       .hero-body,
       .recent-grid,
@@ -126,7 +121,7 @@
     margin-block: var(--card-r); /* a cápsula nunca entra num canto arredondado */
   }
   :is(
-      .view-scroll,
+      .settings-body,
       .progress-body,
       .hero-body,
       .recent-grid,
@@ -151,7 +146,7 @@
   }
   /* a cápsula imita o item ativo do menu: vidro claro com um fio de luz no contorno */
   :is(
-      .view-scroll,
+      .settings-body,
       .progress-body,
       .hero-body,
       .recent-grid,
@@ -180,7 +175,7 @@
     box-shadow: inset 0 0 0 1px var(--sb-ring);
   }
   :is(
-      .view-scroll,
+      .settings-body,
       .progress-body,
       .hero-body,
       .recent-grid,
@@ -204,7 +199,7 @@
     background-color: var(--sb-area);
   }
   :is(
-      .view-scroll,
+      .settings-body,
       .progress-body,
       .hero-body,
       .recent-grid,
@@ -229,7 +224,7 @@
     box-shadow: inset 0 0 0 1px var(--sb-ring-hot);
   }
   :is(
-      .view-scroll,
+      .settings-body,
       .progress-body,
       .hero-body,
       .recent-grid,
@@ -258,7 +253,7 @@
      desligam todo o ::-webkit-scrollbar no Chromium, por isso ficam atrás do @supports. */
   @supports not selector(::-webkit-scrollbar) {
     :is(
-        .view-scroll,
+        .settings-body,
         .progress-body,
         .hero-body,
         .recent-grid,

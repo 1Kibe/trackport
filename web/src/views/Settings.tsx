@@ -66,6 +66,8 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
   const list = useRef<HTMLDivElement>(null);
   const row = useRef<HTMLDivElement>(null);
   useScrollFade(row, "x");
+  const body = useRef<HTMLDivElement>(null);
+  useScrollFade(body, "y", tab);
   const pick = useCallback((id: TabId) => {
     setTab(id);
     saveTab(id);
@@ -116,6 +118,7 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
       <section className="list-card glass pane settings-card">
         <div
           key={tab}
+          ref={body}
           className="settings-body"
           role="tabpanel"
           id={`${base}-panel-${tab}`}

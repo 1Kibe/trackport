@@ -41,7 +41,8 @@
     .modal,
     .np-overlay,
     .link-field textarea,
-    .downloads .list-card.job
+    .downloads .list-card.job,
+    .downloads .job-body
   ) {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -89,7 +90,8 @@
       .modal,
       .np-overlay,
       .link-field textarea,
-      .downloads .list-card.job
+      .downloads .list-card.job,
+      .downloads .job-body
     )::-webkit-scrollbar {
     width: 14px;
     height: 14px;
@@ -115,7 +117,8 @@
       .modal,
       .np-overlay,
       .link-field textarea,
-      .downloads .list-card.job
+      .downloads .list-card.job,
+      .downloads .job-body
     )::-webkit-scrollbar-track {
     background: transparent;
     margin-block: var(--card-r); /* a cápsula nunca entra num canto arredondado */
@@ -140,7 +143,8 @@
       .modal,
       .np-overlay,
       .link-field textarea,
-      .downloads .list-card.job
+      .downloads .list-card.job,
+      .downloads .job-body
     )::-webkit-scrollbar-button {
     display: none;
   }
@@ -165,7 +169,8 @@
       .modal,
       .np-overlay,
       .link-field textarea,
-      .downloads .list-card.job
+      .downloads .list-card.job,
+      .downloads .job-body
     )::-webkit-scrollbar-thumb {
     min-height: 44px;
     border: 4px solid transparent;
@@ -194,7 +199,8 @@
       .modal,
       .np-overlay,
       .link-field textarea,
-      .downloads .list-card.job
+      .downloads .list-card.job,
+      .downloads .job-body
     ):hover::-webkit-scrollbar-thumb {
     background-color: var(--sb-area);
   }
@@ -218,7 +224,8 @@
       .modal,
       .np-overlay,
       .link-field textarea,
-      .downloads .list-card.job
+      .downloads .list-card.job,
+      .downloads .job-body
     )::-webkit-scrollbar-thumb:hover {
     background-color: var(--sb-hot);
     box-shadow: inset 0 0 0 1px var(--sb-ring-hot);
@@ -243,7 +250,8 @@
       .modal,
       .np-overlay,
       .link-field textarea,
-      .downloads .list-card.job
+      .downloads .list-card.job,
+      .downloads .job-body
     )::-webkit-scrollbar-thumb:active {
     background-color: var(--sb-drag);
     box-shadow: inset 0 0 0 1px var(--sb-ring-hot);
@@ -272,7 +280,8 @@
         .modal,
         .np-overlay,
         .link-field textarea,
-        .downloads .list-card.job
+        .downloads .list-card.job,
+        .downloads .job-body
       ) {
       scrollbar-width: thin;
       scrollbar-color: var(--sb-hot) transparent;

@@ -3802,3 +3802,142 @@ button.lyrics-line:focus-visible {
 .swap-row-bar {
   flex: 1 0 100%;
 }
+
+/* Atualizar tudo: cartão dentro da Biblioteca (não trava a tela) */
+.refresh-card {
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.refresh-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.refresh-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.refresh-head .btn-ghost.icon-only {
+  width: 32px;
+  height: 32px;
+  border-color: transparent;
+}
+.refresh-bar .bar-fill {
+  transition: transform 0.3s ease;
+}
+.refresh-list,
+.refresh-other-list,
+.refresh-names {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.refresh-names {
+  margin-top: 6px;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.refresh-row {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  min-width: 0;
+}
+.refresh-row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.refresh-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+.refresh-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+label.refresh-name {
+  cursor: pointer;
+}
+.refresh-check {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.refresh-check-gap {
+  width: 20px;
+  flex: none;
+}
+.refresh-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.refresh-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.refresh-others {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.refresh-others p {
+  margin: 0;
+}
+.refresh-other {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+}
+.refresh-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.refresh-outcome p {
+  margin: 0;
+}
+.refresh-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+@media (max-width: 640px) {
+  .refresh-actions .btn-primary {
+    width: 100%;
+  }
+  .refresh-row-actions {
+    width: 100%;
+    padding-left: 30px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .refresh-bar .bar-fill {
+    transition: none;
+  }
+}

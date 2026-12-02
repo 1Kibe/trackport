@@ -1,7 +1,7 @@
 // As cores do fundo: as combinações prontas, a Personalizada e o que cada escolha desenha.
 // A seda mistura 4 cores por tema (silk/silk.wgsl e silk/webgl.ts), que chegam daqui.
 import type { Theme } from "../theme";
-import { hexToRgb, normalizeHex, type Rgb } from "./color";
+import { hexToRgb, luminance, normalizeHex, type Rgb, scaleLuminance } from "./color";
 
 export type Four<T> = readonly [T, T, T, T];
 export type PresetId = "original" | "ocean" | "forest" | "sunset";
@@ -59,6 +59,19 @@ export const PRESETS: readonly Preset[] = [
 ];
 
 export const CHOICES: readonly ChoiceId[] = [...PRESETS.map((p) => p.id), "custom"];
+
+/** Opacidade do vidro escuro de styles.css (--glass: rgba(10, 12, 34, 0.66)), que a barra de baixo usa. */
+export const BAR_ALPHA = 0.66;
+/** Claridade desse azul (#0a0c22): a tinta da barra nunca passa daqui, para o texto das abas ler como hoje. */
+export const BAR_TINT_LUMINANCE = luminance([10 / 255, 12 / 255, 34 / 255]);
+
+/**
+ * Tinta da barra de baixo no tema escuro: a cor Onda da combinação, escurecida (sem mudar o matiz)
+ * até a claridade do azul de sempre. Vale também para cores claras da Personalizada.
+ */
+export function barTint(colors: Four<Rgb>): Rgb {
+  return scaleLuminance(colors[1], BAR_TINT_LUMINANCE);
+}
 
 /** A opção escolhida e as cores próprias de um tema (as próprias ficam mesmo sem estar em uso). */
 export interface ThemeColors {

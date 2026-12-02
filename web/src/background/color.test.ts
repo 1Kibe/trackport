@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contrast, hexDraftError, hexToRgb, luminance, normalizeHex, rgbToHex } from "./color";
+import { contrast, hexDraftError, hexToRgb, luminance, normalizeHex, rgbToHex, scaleLuminance } from "./color";
 
 describe("normalizeHex", () => {
   it("aceita só #rrggbb e devolve em minúsculas", () => {
@@ -60,5 +60,29 @@ describe("hexDraftError (código digitado)", () => {
       expect(hexDraftError(draft, true)).toContain("#rrggbb");
     }
     expect(hexDraftError("#1a2b3c", true)).toBeNull();
+  });
+});
+
+describe("scaleLuminance", () => {
+  const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+
+  it("deixa como está a cor que já está dentro do limite", () => {
+    const c = hexToRgb("#0a0c22");
+    expect(scaleLuminance(c, 1)).toEqual(c);
+    expect(scaleLuminance(c, luminance(c))).toEqual(c);
+  });
+
+  it("escurece até o limite sem mudar o matiz (a proporção entre os canais, em luz linear)", () => {
+    const c = hexToRgb("#e0c35a");
+    const out = scaleLuminance(c, 0.01);
+    expect(luminance(out)).toBeCloseTo(0.01, 6);
+    const k = linear(out[0]) / linear(c[0]);
+    expect(linear(out[1]) / linear(c[1])).toBeCloseTo(k, 6);
+    expect(linear(out[2]) / linear(c[2])).toBeCloseTo(k, 6);
+  });
+
+  it("branco e preto não dão conta quebrada", () => {
+    expect(luminance(scaleLuminance([1, 1, 1], 0.004))).toBeCloseTo(0.004, 6);
+    expect(scaleLuminance([0, 0, 0], 0.004)).toEqual([0, 0, 0]);
   });
 });

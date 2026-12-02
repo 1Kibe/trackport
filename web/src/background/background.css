@@ -11,6 +11,14 @@
   --fallback: linear-gradient(160deg, var(--bg-light-0) 0%, var(--bg-light-1) 40%, var(--bg-light-2) 70%, var(--bg-light-3) 100%);
 }
 
+/* Barra de baixo (celular): é um vidro de CSS, não um painel do shader, e no escuro ela pintava
+   sempre o azul da Original por cima da seda. Aqui a tinta sai da cor Onda da combinação
+   (store.ts grava --bar-dark), na mesma claridade e opacidade de sempre. No claro o vidro é
+   branco e já acompanha o fundo; na Original o <html> não ganha atributo e nada daqui vale. */
+:root[data-theme="dark"][data-bg-dark] .tabbar {
+  background: color-mix(in srgb, var(--bar-dark, #0a0c22) 66%, transparent);
+}
+
 /* ───────────── cartão Cores do fundo (Configurações) ───────────── */
 .bg-options {
   display: grid;

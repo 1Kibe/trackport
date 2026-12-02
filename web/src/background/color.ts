@@ -35,10 +35,20 @@ export function rgbToHex(rgb: Rgb): string {
   return `#${byte(rgb[0])}${byte(rgb[1])}${byte(rgb[2])}`;
 }
 
+const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const toGamma = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+
 /** Luminância relativa do WCAG 2. */
 export function luminance(rgb: Rgb): number {
-  const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-  return 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+  return 0.2126 * toLinear(rgb[0]) + 0.7152 * toLinear(rgb[1]) + 0.0722 * toLinear(rgb[2]);
+}
+
+/** Escurece, sem mudar o matiz (em luz linear), até a luminância ser no máximo `max`. */
+export function scaleLuminance(rgb: Rgb, max: number): Rgb {
+  const own = luminance(rgb);
+  if (own <= max) return rgb;
+  const k = max / own;
+  return [toGamma(toLinear(rgb[0]) * k), toGamma(toLinear(rgb[1]) * k), toGamma(toLinear(rgb[2]) * k)];
 }
 
 /** Razão de contraste do WCAG 2, de 1 a 21. */

@@ -2,7 +2,8 @@
 // recebe variáveis no <html>. Mexer no seletor de cor só redesenha o cartão de Configurações,
 // o único que assina as mudanças.
 import type { Theme } from "../theme";
-import { type ChoiceId, type Prefs, resolve, restore, select, setCustomColor, type ThemeColors } from "./palette";
+import { rgbToHex } from "./color";
+import { barTint, type ChoiceId, type Prefs, resolve, restore, select, setCustomColor, type ThemeColors } from "./palette";
 import { loadPrefs, type PrefStorage, safeStorage, saveThemeColors } from "./storage";
 
 /** O que os shaders recebem: 4 cores (vec4) de cada tema e se cada um mantém os tons extras. */
@@ -35,9 +36,14 @@ function toShader(prefs: Prefs): ShaderPalette {
 function paintFallback(root: RootLike, prefs: Prefs) {
   for (const theme of THEMES) {
     const attr = theme === "dark" ? "bgDark" : "bgLight";
-    const { hex, original } = resolve(prefs[theme], theme);
+    const { hex, colors, original } = resolve(prefs[theme], theme);
     if (original) delete root.dataset[attr];
     else root.dataset[attr] = prefs[theme].choice;
+    if (theme === "dark") {
+      // a barra de baixo é um vidro de CSS: no escuro ela precisa da tinta da combinação
+      if (original) root.style.removeProperty("--bar-dark");
+      else root.style.setProperty("--bar-dark", rgbToHex(barTint(colors)));
+    }
     hex.forEach((code, i) => {
       const name = `--bg-${theme}-${i}`;
       if (original) root.style.removeProperty(name);

@@ -489,3 +489,57 @@ def test_volume_key_is_the_guid_of_the_registry():
 def test_supported_says_if_the_system_has_a_trash(tmp_path):
     assert trash.Trash(tmp_path, send=FakeBin(tmp_path / "x").move, system=FakeSystem()).supported
     assert not trash.Trash(tmp_path, system=FakeSystem("unsupported")).supported
+
+
+# ───────────── o mesmo arquivo com dois nomes ─────────────
+
+
+def _same_file_twice(root: Path) -> Path:
+    folder = root / "Lista"
+    first = song(folder / "A - Um.mp3")
+    os.link(first, folder / "A - Outro nome.mp3")
+    return folder
+
+
+def test_two_names_of_the_same_file_go_together(lab):
+    root, bin_ = lab
+    folder = _same_file_twice(root)
+    make(root, bin_.move).send(folder)
+    assert not folder.exists()
+    assert leftovers(root) == []
+
+
+def test_two_names_of_the_same_file_both_come_back_after_a_permanent_delete(lab):
+    root, _ = lab
+    folder = _same_file_twice(root)
+    with pytest.raises(trash.TrashError) as e:
+        make(root, shutil.rmtree).send(folder)
+    assert e.value.code == trash.DELETED and (e.value.restored, e.value.kept) == (2, 0)
+    assert files(folder) == {"A - Um.mp3": DATA, "A - Outro nome.mp3": DATA}
+    assert os.path.samefile(folder / "A - Um.mp3", folder / "A - Outro nome.mp3")
+    assert leftovers(root) == []
+
+
+def test_leftover_of_two_names_of_the_same_file_puts_both_back(lab):
+    root, bin_ = lab
+    folder = _same_file_twice(root)
+
+    def delete_then_close(p):
+        shutil.rmtree(p)
+        raise Crash
+
+    with pytest.raises(Crash):
+        make(root, delete_then_close).send(folder)
+    found = make(root, bin_.move).recover()
+    assert (found.restored, found.kept) == (2, 0)
+    assert files(folder) == {"A - Um.mp3": DATA, "A - Outro nome.mp3": DATA}
+    assert leftovers(root) == []
+
+
+def test_an_unexpected_error_reading_the_disk_refuses_without_trying(lab):
+    root, bin_ = lab
+    path = song(root / "Lista" / "A - Um.mp3")
+    with pytest.raises(trash.TrashError) as e:
+        make(root, bin_.move, FakeSystem("windows", OSError("erro do sistema"))).check([path])
+    assert e.value.code == trash.UNSUPPORTED
+    assert path.exists() and bin_.calls == []

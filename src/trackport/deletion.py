@@ -257,7 +257,8 @@ def _walk(folder: Path) -> tuple[list[list], int]:
             for e in sorted(entries, key=lambda x: x.name):
                 inner = f"{rel}/{e.name}" if rel else e.name
                 lines.append(_stat_line(Path(e.path), inner))
-                if e.is_dir(follow_symlinks=False):
+                # junção do Windows não é link para o Python: não desce nela (a Lixeira a recusa)
+                if e.is_dir(follow_symlinks=False) and not trash._is_link(e.stat(follow_symlinks=False)):
                     stack.append((Path(e.path), inner))
                     continue
                 top = not rel
@@ -409,7 +410,9 @@ def public(found: Survey) -> dict:
         "with_songs": {
             "available": not found.songs_error,
             "reason": found.songs_error,
-            "go": [{"name": s.name} for s in found.songs if not s.keep],
+            "go": [{"name": s.name} for s in going],  # saem de "Todas as músicas"
+            # só existem na playlist: vão com a pasta
+            "with_folder": [{"name": s.name} for s in found.songs if not s.keep and s.lib is None],
             "stay": [{"name": s.name, "reason": s.keep} for s in found.songs if s.keep],
             "trash": len(going),
             "lyrics": sum(s.lyrics is not None for s in going),
@@ -556,21 +559,40 @@ def _run(
         raise DeleteError(e.code, e.message) from None
 
     added = _add(lib, found.adds(mode))
+    stop = False  # depois de um erro inesperado, nada mais vai para a Lixeira
     try:
         bin.send(folder)
     except trash.TrashError as e:
         _undo(added)  # só os links cujo arquivo continua na pasta: o resto fica em "Todas as músicas"
         raise DeleteError(e.code, f"{e.message} {MSG_SAFETY_KEPT}" if e.kept else e.message) from None
+    except Exception:  # noqa: BLE001 — erro inesperado do sistema: vale o que a pasta de segurança garante
+        _undo(added)
+        with contextlib.suppress(Exception):
+            bin.recover()  # o que foi para a Lixeira perde o link de segurança; o que foi apagado volta
+        if os.path.lexists(folder):
+            raise DeleteError(trash.FAILED, trash.MESSAGES[trash.FAILED]) from None
+        stop = True
 
-    going = _recheck(root, folder, going)
+    if not stop:
+        try:
+            going = _recheck(root, folder, going)
+        except Exception:  # noqa: BLE001 — sem conferir de novo, nada mais vai
+            stop = True
     trashed, left = [], []
     lyrics = kept = 0
     for s in going:
+        if stop:
+            left.append(s.name)
+            continue
         try:
             bin.send(s.lib)
         except trash.TrashError as e:
             left.append(s.name)
             kept += e.kept
+            continue
+        except Exception:  # noqa: BLE001 — erro inesperado: esta e as próximas ficam
+            left.append(s.name)
+            stop = True
             continue
         trashed.append(s.name)
         if s.lyrics is not None:
@@ -579,6 +601,8 @@ def _run(
                 lyrics += 1
             except trash.TrashError as e:
                 kept += e.kept
+            except Exception:  # noqa: BLE001 — a letra fica; e nada mais vai
+                stop = True
     return {
         "name": folder.name,
         "mode": mode,
@@ -600,5 +624,5 @@ def _leave_pending(root: Path, folder: Path, queue: review.ReviewQueue | None) -
         waiting = review.in_playlist(root, folder.name)
         wanted = {pid: review.mark(root, entry, folder.name) for pid, entry in waiting.items()}
         return queue.leave(root, folder.name, wanted)
-    except (review.StoreError, review.Changed):
+    except Exception:  # noqa: BLE001 — a pasta já saiu: um erro aqui não desfaz a exclusão
         return set()

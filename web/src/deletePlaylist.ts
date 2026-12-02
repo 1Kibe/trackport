@@ -75,6 +75,24 @@ export function trashNoticeText(n: TrashNotice): string {
   return parts.join(" ");
 }
 
+/**
+ * Manda excluir: `before` (para a música atual, se é desta playlist), o pedido, `done` com o resultado e
+ * `after` sempre, mesmo se `before` ou o pedido falharem (o erro segue para quem chamou).
+ */
+export async function runDelete<T>(steps: {
+  before: () => Promise<void>;
+  request: () => Promise<T>;
+  done: (result: T) => void;
+  after: () => void;
+}): Promise<void> {
+  try {
+    await steps.before();
+    steps.done(await steps.request());
+  } finally {
+    steps.after();
+  }
+}
+
 /** A mensagem depois de excluir. */
 export function doneText(r: DeleteResult): string {
   const parts = [`A playlist ${r.name} foi para a Lixeira.`];

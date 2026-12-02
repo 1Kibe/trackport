@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canConfirm, planLines, stayLabel, trashNoticeText } from "./deletePlaylist";
+import { canConfirm, planLines, runDelete, stayLabel, trashNoticeText } from "./deletePlaylist";
 import { withoutSongs } from "./player";
 import type { DeletePlan } from "./types";
 
@@ -16,6 +16,7 @@ function plan(over: Partial<DeletePlan> = {}, songs: Partial<DeletePlan["with_so
       available: true,
       reason: "",
       go: [{ name: "Art - Um" }, { name: "Art - Dois" }],
+      with_folder: [],
       stay: [{ name: "Art - Três", reason: "favorite" }],
       trash: 2,
       lyrics: 1,
@@ -105,5 +106,39 @@ describe("fila do player sem as músicas que foram para a Lixeira", () => {
     const out = withoutSongs(queue, 0, new Set(["x"]));
     expect(out.queue).toBe(queue);
     expect(out.index).toBe(0);
+  });
+});
+
+describe("excluir playlist: o pedido", () => {
+  const steps = (seen: string[], fail?: "before" | "request") => ({
+    before: async () => {
+      seen.push("antes");
+      if (fail === "before") throw new Error("não parou");
+    },
+    request: async () => {
+      seen.push("pedido");
+      if (fail === "request") throw new Error("recusou");
+      return 1;
+    },
+    done: () => void seen.push("feito"),
+    after: () => void seen.push("depois"),
+  });
+
+  it("na ordem: antes, pedido, feito e depois", async () => {
+    const seen: string[] = [];
+    await runDelete(steps(seen));
+    expect(seen).toEqual(["antes", "pedido", "feito", "depois"]);
+  });
+
+  it("o depois roda mesmo se o antes falhar, e o erro chega a quem pediu", async () => {
+    const seen: string[] = [];
+    await expect(runDelete(steps(seen, "before"))).rejects.toThrow("não parou");
+    expect(seen).toEqual(["antes", "depois"]);
+  });
+
+  it("o depois roda se o pedido falhar", async () => {
+    const seen: string[] = [];
+    await expect(runDelete(steps(seen, "request"))).rejects.toThrow("recusou");
+    expect(seen).toEqual(["antes", "pedido", "depois"]);
   });
 });

@@ -599,3 +599,116 @@ def test_permanent_delete_that_could_not_fully_come_back_says_where_the_rest_is(
     safety = lab.root / trash.SAFETY_DIR
     assert [p.read_bytes() for p in safety.rglob("0*") if p.is_file()] == [b"capa"]
     assert (folder / "capa.jpg").read_bytes() == b"outra" and (lab.lib / "A - Um.mp3").exists()
+
+
+# ───────────── erros inesperados ─────────────
+
+
+def test_playlists_that_cannot_be_read_after_the_folder_went_send_nothing_more(lab, monkeypatch):
+    lab.song("A - Um")
+    folder = lab.playlist("Minha", "A - Um")
+    pending: list[str] = []
+    monkeypatch.setattr(deletion, "_leave_pending", lambda root, f, queue: pending.append(f.name) or set())
+
+    def fail(root):
+        raise OSError("sem leitura")
+
+    def send(path):
+        lab.bin.move(path)
+        if Path(path) == folder:
+            monkeypatch.setattr(library, "playlist_dirs", fail)
+
+    result = lab.delete(folder, deletion.SONGS, bin=lab.trash(send))
+    assert result["trashed"] == [] and result["left"] == ["A - Um"]
+    assert (lab.lib / "A - Um.mp3").exists() and not folder.exists()
+    assert pending == ["Minha"]
+
+
+def test_an_unexpected_error_on_a_song_keeps_it_and_the_next_ones(lab, monkeypatch):
+    for n in ("A - Um", "B - Dois"):
+        lab.song(n)
+    folder = lab.playlist("Minha", "A - Um", "B - Dois")
+    real = trash.Trash._check_one
+
+    def check_one(self, item):
+        if not folder.exists() and Path(item).parent == lab.lib:
+            raise RuntimeError("erro do sistema")
+        return real(self, item)
+
+    monkeypatch.setattr(trash.Trash, "_check_one", check_one)
+    result = lab.delete(folder, deletion.SONGS)
+    assert result["trashed"] == [] and result["left"] == ["A - Um", "B - Dois"]
+    assert (lab.lib / "A - Um.mp3").exists() and (lab.lib / "B - Dois.mp3").exists()
+    assert not folder.exists()
+
+
+def test_an_unexpected_error_before_the_folder_goes_undoes_the_new_links(lab, monkeypatch):
+    lab.song("A - Um")
+    folder = lab.playlist("Minha", "A - Um")
+    write(folder / "Só - Aqui.mp3")
+    real = trash.Trash._check_one
+    seen: list[Path] = []
+
+    def check_one(self, item):
+        seen.append(Path(item))
+        if seen.count(folder) == 2:  # a conferência de dentro do envio
+            raise RuntimeError("erro do sistema")
+        return real(self, item)
+
+    monkeypatch.setattr(trash.Trash, "_check_one", check_one)
+    with pytest.raises(deletion.DeleteError) as e:
+        lab.delete(folder, deletion.PLAYLIST)
+    assert e.value.code == trash.FAILED
+    assert (folder / "Só - Aqui.mp3").exists() and not (lab.lib / "Só - Aqui.mp3").exists()
+
+
+def test_pending_choices_that_cannot_be_read_do_not_break_the_deletion(lab, monkeypatch):
+    lab.song("A - Um")
+    folder = lab.playlist("Minha", "A - Um")
+
+    def fail(root, name):
+        raise OSError("sem leitura")
+
+    monkeypatch.setattr(review, "in_playlist", fail)
+    result = lab.delete(folder, deletion.PLAYLIST, queue=object())
+    assert result["pending_gone"] == [] and not folder.exists()
+
+
+def test_songs_only_in_the_playlist_are_listed_apart_from_those_leaving_all_songs(lab):
+    lab.song("A - Um")
+    folder = lab.playlist("Minha", "A - Um")
+    write(folder / "Só - Aqui.mp3")
+    plan = lab.plan(folder)
+    assert names(plan["with_songs"]["go"]) == ["A - Um"]
+    assert names(plan["with_songs"]["with_folder"]) == ["Só - Aqui"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="junção só existe no Windows")
+def test_a_junction_inside_the_playlist_is_not_walked_and_the_trash_refuses_it(lab):
+    import _winapi
+
+    lab.song("A - Um")
+    folder = lab.playlist("Minha", "A - Um")
+    junction = folder / "volta"
+    _winapi.CreateJunction(str(folder), str(junction))
+    try:
+        assert lab.plan(folder)["others"] == 1
+        with pytest.raises(trash.TrashError) as e:
+            lab.trash().check([folder])
+        assert e.value.code == trash.LINK
+    finally:
+        os.rmdir(junction)
+
+
+def test_an_unexpected_error_after_the_folder_went_resolves_the_safety_links(lab, monkeypatch):
+    lab.song("A - Um")
+    folder = lab.playlist("Minha", "A - Um")
+
+    def broken(self, *args):
+        raise RuntimeError("erro inesperado")
+
+    monkeypatch.setattr(trash.Trash, "_verify", broken)
+    result = lab.delete(folder, deletion.SONGS)
+    assert result["trashed"] == [] and result["left"] == ["A - Um"]
+    assert lab.binned() == ["Minha"] and (lab.lib / "A - Um.mp3").exists()
+    assert not (lab.root / trash.SAFETY_DIR).exists()

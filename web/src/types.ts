@@ -202,7 +202,10 @@ export interface DeletePlan {
   with_songs: {
     available: boolean;
     reason: string;
+    /** saem de Todas as músicas */
     go: { name: string }[];
+    /** só existem na playlist: vão com a pasta */
+    with_folder: { name: string }[];
     stay: { name: string; reason: string }[];
     trash: number;
     lyrics: number;

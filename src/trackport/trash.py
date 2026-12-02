@@ -307,7 +307,12 @@ class Trash:
         except OSError:
             raise TrashError(FAILED) from None
         if kind == "windows":
-            volume = self._system.volume(item)
+            try:
+                volume = self._system.volume(item)
+            except TrashError:
+                raise
+            except Exception:  # noqa: BLE001 — erro do Windows ao ler o disco: não dá para garantir
+                raise TrashError(UNSUPPORTED) from None
             if volume.fs.upper() != "NTFS":
                 raise TrashError(UNSUPPORTED)
             if volume.nuke:
@@ -358,13 +363,23 @@ class Trash:
         folder = self._safety_dir()
         entries = []
         try:
+            # um link de segurança por arquivo: dois nomes do mesmo arquivo (link físico dentro do próprio
+            # item) dividem o link e a contagem esperada
+            first: dict[tuple[int, int], dict] = {}
             for n, f in enumerate(found):
-                entries.append({"path": f.rel, "link": f"{n:06d}", "nlink": os.lstat(f.path).st_nlink + 1})
+                st = os.lstat(f.path)
+                same = first.get((st.st_dev, st.st_ino))
+                if same is None:
+                    same = first[(st.st_dev, st.st_ino)] = {"link": f"{n:06d}", "nlink": st.st_nlink + 1}
+                entries.append({"path": f.rel, **same})
             record = {"version": VERSION, "item": self._rel(item), "files": entries}
             _write_new(folder / MANIFEST, json.dumps(record, ensure_ascii=False))
             for f, entry in zip(found, entries, strict=True):
                 link = folder / entry["link"]
-                _link(f.path, link)
+                if not os.path.lexists(link):
+                    _link(f.path, link)
+                elif not _same(f.path, link):
+                    raise OSError("o arquivo mudou")
                 if os.lstat(link).st_nlink != entry["nlink"]:  # mudou no meio: outro programa mexeu
                     raise OSError("o arquivo mudou")
             again, _ = self._scan(item)
@@ -401,7 +416,7 @@ class Trash:
                 still += 1
             elif links >= entry["nlink"]:
                 moved += 1
-            elif _put_back(link, original, self.root):
+            elif _put_back(link, original, self.root, drop=False):  # o link sai em _drop, depois de todos
                 restored += 1
             else:
                 lost += 1
@@ -440,14 +455,13 @@ class Trash:
         restored = kept = cleaned = 0
         for folder in sorted(p for p in safety.iterdir() if p.is_dir() and not p.is_symlink()):
             manifest = _load(folder / MANIFEST)
-            known: dict[str, Path | None] = {}
+            known: dict[str, list[Path]] = {}  # um link pode ser de dois nomes do mesmo arquivo
             if manifest is not None:
                 item = self._inside(manifest["item"])
                 for entry in manifest["files"]:
-                    target = None
-                    if item is not None:
-                        target = self._inside_of(item, entry["path"])
-                    known[entry["link"]] = target
+                    target = self._inside_of(item, entry["path"]) if item is not None else None
+                    if target is not None:
+                        known.setdefault(entry["link"], []).append(target)
             for path in sorted(folder.iterdir()):
                 if path.name == MANIFEST:
                     continue
@@ -457,9 +471,10 @@ class Trash:
                 if _unlink_extra(path):
                     cleaned += 1
                     continue
-                target = known.get(path.name)
-                if target is not None and _put_back(path, target, self.root):
-                    restored += 1
+                back = sum(_put_back(path, t, self.root, drop=False) for t in known.get(path.name, []))
+                if back:
+                    restored += back
+                    _unlink_extra(path)
                 else:
                     kept += 1
             if all(p.name == MANIFEST for p in folder.iterdir()):
@@ -499,9 +514,10 @@ def _same(a: Path, b: Path) -> bool:
         return False
 
 
-def _put_back(link: Path, original: Path, root: Path) -> bool:
+def _put_back(link: Path, original: Path, root: Path, *, drop: bool = True) -> bool:
     """O arquivo que só existe no link de segurança volta ao lugar de origem, sem gravar por cima de nada e
-    sem passar por um link dentro da biblioteca `root`. O link de segurança sai depois."""
+    sem passar por um link dentro da biblioteca `root`. Com `drop`, o link de segurança sai depois (sem ele,
+    o mesmo link ainda pode voltar para outro nome)."""
     if os.path.lexists(original):
         return False
     try:
@@ -515,7 +531,8 @@ def _put_back(link: Path, original: Path, root: Path) -> bool:
         _link(link, original)
     except OSError:
         return False
-    _unlink_extra(link)
+    if drop:
+        _unlink_extra(link)
     return True
 
 

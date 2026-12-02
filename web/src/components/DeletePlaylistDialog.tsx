@@ -2,7 +2,7 @@
 // playlist com as músicas que só estão nela. Nada é apagado de vez: tudo vai para a Lixeira.
 import { useEffect, useId, useState } from "react";
 import { ApiError, api } from "../api";
-import { canConfirm, planLines, stayLabel } from "../deletePlaylist";
+import { canConfirm, planLines, runDelete, stayLabel } from "../deletePlaylist";
 import { plural } from "../format";
 import type { DeleteMode, DeletePlan, DeleteResult } from "../types";
 import { apiMessage } from "./AudioOptions";
@@ -65,10 +65,13 @@ export function DeletePlaylistDialog({ name, opener, onClose, onBefore, onAfter,
     setBusy(true);
     setError("");
     setNotice("");
-    await onBefore();
     try {
-      const result = await api.deletePlaylist(name, mode, plan.stamp);
-      onDone(result);
+      await runDelete({
+        before: onBefore,
+        request: () => api.deletePlaylist(name, mode, plan.stamp),
+        done: onDone,
+        after: onAfter,
+      });
     } catch (e) {
       const fresh = e instanceof ApiError && e.code === "plan_changed" ? (e.data as { plan?: DeletePlan } | undefined)?.plan : undefined;
       if (fresh) {
@@ -78,7 +81,6 @@ export function DeletePlaylistDialog({ name, opener, onClose, onBefore, onAfter,
         setError(apiMessage(e));
       }
     } finally {
-      onAfter();
       setBusy(false);
     }
   };
@@ -157,6 +159,7 @@ export function DeletePlaylistDialog({ name, opener, onClose, onBefore, onAfter,
             {mode === "songs" && (
               <>
                 <Names items={plan.with_songs.go} label="Saem de Todas as músicas" />
+                <Names items={plan.with_songs.with_folder} label="Só estão nesta playlist: vão com a pasta" />
                 <Names items={plan.with_songs.stay} label="Ficam" />
               </>
             )}

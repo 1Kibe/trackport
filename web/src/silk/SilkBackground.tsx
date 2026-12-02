@@ -4,10 +4,10 @@ import { usePlayer } from "../player";
 import { isRevealed, reveal } from "../reveal";
 import type { Theme } from "../theme";
 import { createFluid } from "./fluid";
+import { due, silkFps } from "./pace";
 import { collectPanes, createScene, type Renderer, resetPaneCache } from "./scene";
 import { createWebGLRenderer } from "./webgl";
 
-const FPS = 30;
 const SCALE = 0.5; // resolução reduzida: o fundo é suave e fica barato
 const LIGHT_EASE_MS = 260; // troca de tema: a seda acompanha a revelação em círculo
 
@@ -23,8 +23,9 @@ function initialMode(): Mode {
 /**
  * Seda em movimento lento atrás da interface, com o vidro líquido dos painéis (`.pane`)
  * desenhado no mesmo shader. Tenta vgpu (WebGPU), cai para WebGL e, sem nenhum dos dois,
- * ficam o degradê e o vidro do CSS. Com movimento reduzido, a seda fica parada e só
- * redesenha quando um painel se move ou o tema muda.
+ * ficam o degradê e o vidro do CSS. Com a pessoa parada, a seda anda com menos quadros (no
+ * mesmo ritmo); com a janela sem foco ou movimento reduzido, ela fica parada e só redesenha
+ * quando um painel se move ou o tema muda (ver `pace.ts`).
  * Cada modo usa um canvas próprio: um canvas que pegou contexto WebGPU não aceita WebGL.
  */
 export function SilkBackground({ theme }: { theme: Theme }) {
@@ -56,6 +57,9 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     let prev = performance.now();
     const start = prev - 45_000; // começa num ponto já "dobrado" da seda
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const touch = window.matchMedia("(hover: none) and (pointer: coarse)");
+    let focused = document.hasFocus();
+    let lastInput = prev;
     const fluid = createFluid();
     let clock = (prev - start) / 1000; // tempo da seda: anda mais rápido com o grave da música
     let energy = 0;
@@ -95,6 +99,22 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       }
     };
 
+    // mouse, toque, rolagem ou tecla: a seda volta aos quadros de quem está mexendo
+    const onInput = () => {
+      lastInput = performance.now();
+    };
+    // Sem foco (outra janela por cima, a cortina de notificações do celular), a seda para no
+    // quadro atual; o vidro continua acompanhando a rolagem.
+    const onFocus = () => {
+      focused = true;
+      lastInput = performance.now();
+    };
+    const onBlur = () => {
+      focused = false;
+    };
+    const INPUTS = ["pointermove", "pointerdown", "wheel", "keydown", "touchstart", "scroll"] as const;
+    const listen = { passive: true, capture: true } as const;
+
     const fail = () => {
       stopped = true;
       cancelAnimationFrame(raf);
@@ -106,7 +126,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     };
 
     // Lê os painéis a cada quadro para o vidro acompanhar rolagem e animações; a seda em si
-    // só avança a 30 fps.
+    // avança no ritmo de `silkFps` (30, 20 no celular, 15 com a pessoa parada, 0 sem foco).
     const frame = (now: number) => {
       if (stopped || document.hidden) return; // escondida: onVisibility religa o laço
       raf = requestAnimationFrame(frame);
@@ -124,14 +144,23 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       if (fading) scene.light += (target - scene.light) * (1 - Math.exp(-dt / LIGHT_EASE_MS));
       else scene.light = target;
       const still = motion.matches;
-      const beat = still ? 0 : bass();
+      const fps = silkFps({
+        reduced: still,
+        focused,
+        idleMs: now - lastInput,
+        reacting: pulse.current.on,
+        touch: touch.matches,
+      });
+      // parada, a seda não anda: ao voltar, segue de onde estava
+      const running = fps > 0;
+      const beat = running ? bass() : 0;
       energy += (beat - energy) * (1 - Math.exp(-dt / 140));
-      clock += (dt / 1000) * (1 + energy * energy * 2.4);
+      if (running) clock += (dt / 1000) * (1 + energy * energy * 2.4);
       // o vidro escorrega com o ponteiro: enquanto isso, desenha em todo quadro
       let flowing = false;
       if (still) fluid.reset(scene);
       else flowing = fluid.update(scene, dt, now);
-      const tick = !still && now - last >= 1000 / FPS;
+      const tick = due(now, last, fps);
       if (!tick && !moved && !fading && !dirty && !flowing) return;
       if (tick) last = now;
       dirty = false;
@@ -188,6 +217,9 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     window.addEventListener("resize", onResize);
     motion.addEventListener("change", onResize);
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("blur", onBlur);
+    for (const type of INPUTS) window.addEventListener(type, onInput, listen);
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
@@ -197,6 +229,9 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       window.removeEventListener("resize", onResize);
       motion.removeEventListener("change", onResize);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onBlur);
+      for (const type of INPUTS) window.removeEventListener(type, onInput, listen);
       fluid.dispose();
       renderer?.dispose();
     };

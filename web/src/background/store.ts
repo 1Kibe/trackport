@@ -3,7 +3,18 @@
 // o único que assina as mudanças.
 import type { Theme } from "../theme";
 import { rgbToHex } from "./color";
-import { barTint, type ChoiceId, miniGradient, type Prefs, resolve, restore, select, setCustomColor, type ThemeColors } from "./palette";
+import {
+  barTint,
+  type ChoiceId,
+  miniGradient,
+  miniVeil,
+  type Prefs,
+  resolve,
+  restore,
+  select,
+  setCustomColor,
+  type ThemeColors,
+} from "./palette";
 import { loadPrefs, type PrefStorage, safeStorage, saveThemeColors } from "./storage";
 
 /** O que os shaders recebem: 4 cores (vec4) de cada tema e se cada um mantém os tons extras. */
@@ -48,6 +59,14 @@ function paintMini(root: StyleRoot, prefs: Prefs) {
       const name = `--mini-${theme}-${i}`;
       if (stops) root.style.setProperty(name, stops[i]);
       else root.style.removeProperty(name);
+    }
+    // o véu do app é escuro nos dois temas: no escuro ele usa as paradas acima; no claro, estas
+    if (theme === "light") {
+      const veil = original ? null : miniVeil(colors).map(rgbToHex);
+      for (let i = 0; i < 2; i++) {
+        if (veil) root.style.setProperty(`--mini-veil-light-${i}`, veil[i]);
+        else root.style.removeProperty(`--mini-veil-light-${i}`);
+      }
     }
   }
 }

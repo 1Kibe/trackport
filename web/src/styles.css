@@ -2444,6 +2444,14 @@ button.lyrics-line:focus-visible {
     color-mix(in srgb, var(--mini-dark-2, #05061a) 20%, transparent) 100%
   );
 }
+/* no claro o véu continua escuro, com o matiz da escolha do tema claro (e não a do escuro) */
+:root[data-theme="light"] .mini-desktop .mini {
+  background: radial-gradient(
+    120% 90% at 20% 0%,
+    color-mix(in srgb, var(--mini-veil-light-0, #2a2470) 60%, transparent) 0%,
+    color-mix(in srgb, var(--mini-veil-light-1, #05061a) 20%, transparent) 100%
+  );
+}
 .mini-stage {
   position: relative;
   flex: 1;

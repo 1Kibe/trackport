@@ -107,6 +107,16 @@ export function miniGradient(colors: Four<Rgb>, theme: Theme): readonly [Rgb, Rg
   return [WHITE, raiseLuminance(colors[2], middle), raiseLuminance(colors[1], end)];
 }
 
+/**
+ * As duas cores do véu do mini player do app do Windows (styles.css, `.mini-desktop .mini`): o canto
+ * de cima e o fim do degradê escuro. O véu é escuro nos dois temas, como sempre; no tema claro ele
+ * continua escuro, mas com o matiz da escolha do tema claro.
+ */
+export function miniVeil(colors: Four<Rgb>): readonly [Rgb, Rgb] {
+  const [top, , end] = miniGradient(colors, "dark");
+  return [top, end];
+}
+
 /** A opção escolhida e as cores próprias de um tema (as próprias ficam mesmo sem estar em uso). */
 export interface ThemeColors {
   choice: ChoiceId;

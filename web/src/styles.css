@@ -866,6 +866,26 @@ h2 {
 .status-icon {
   display: grid;
 }
+/* o ícone novo aparece quando o estado da faixa muda; o anterior sai na hora */
+.status-icon.is-new {
+  animation: status-in 0.18s ease-in-out;
+}
+@keyframes status-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes status-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-icon.is-new {
+    animation-name: status-fade;
+  }
+}
 .bar {
   display: block;
   height: 3px;

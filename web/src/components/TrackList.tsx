@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clock, percent } from "../format";
 import { audioLine } from "../review/logic";
@@ -59,6 +59,10 @@ const Row = memo(function Row({ track, playAt, onPlay, current }: RowProps) {
   const fraction = track.status === "downloading" ? track.progress : 1;
   const label = track.status === "downloading" ? `${s.label} ${percent(track.progress)}` : s.label;
   const audio = audioLine(track.audio);
+  // o ícone só anima quando o estado muda: a lista aparece já com os ícones no lugar
+  const [firstStatus] = useState(track.status);
+  const [changed, setChanged] = useState(false);
+  if (!changed && track.status !== firstStatus) setChanged(true);
   return (
     <li className={`track ${track.status === "downloading" ? "is-active" : ""} ${current ? "is-current" : ""}`}>
       {playAt !== undefined ? (
@@ -83,18 +87,10 @@ const Row = memo(function Row({ track, playAt, onPlay, current }: RowProps) {
       <span className="track-dur mono faint">{track.duration ? clock(track.duration) : ""}</span>
       <span className="track-status">
         <span className={`status tone-${s.tone}`} title={track.error || undefined}>
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.span
-              key={track.status}
-              className="status-icon"
-              initial={{ opacity: 0, scale: 0.6 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.6 }}
-              transition={{ duration: 0.18 }}
-            >
-              <Icon name={s.icon} size={16} className={s.spin ? "spin" : s.pulse ? "pulse" : ""} />
-            </motion.span>
-          </AnimatePresence>
+          {/* animação em CSS: com milhares de linhas, um componente animado por linha pesa */}
+          <span key={track.status} className={`status-icon ${changed ? "is-new" : ""}`}>
+            <Icon name={s.icon} size={16} className={s.spin ? "spin" : s.pulse ? "pulse" : ""} />
+          </span>
           <span className="status-label">{label}</span>
         </span>
         {showBar && (

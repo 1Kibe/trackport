@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ReviewItem } from "../types";
-import { cardRows, cardTotals, stateLabel, totalsText, trimmedNotice } from "./swapCard";
+import { cardRows, cardTotals, noticeSummary, stateLabel, totalsText, trimmedNotice } from "./swapCard";
 
 const base: ReviewItem = {
   type: "swap",
@@ -81,5 +81,15 @@ describe("aviso de corte", () => {
     expect(trimmedNotice(1)).toContain("1 concluída");
     expect(trimmedNotice(30)).toContain("30 concluídas");
     expect(trimmedNotice(30)).toMatch(/mais antigas/);
+  });
+});
+
+describe("aviso solto de várias trocas", () => {
+  it("vira um resumo só, sem uma linha por música", () => {
+    expect(noticeSummary(["done", "done", "downloading", "error"])).toBe(
+      "4 trocas de áudio: 1 em andamento, 2 concluídas, 1 com erro",
+    );
+    expect(noticeSummary(["queued", "downloading"])).toBe("2 trocas de áudio: 2 em andamento");
+    expect(noticeSummary(["done", "done", "done"])).toBe("3 trocas de áudio: 3 concluídas");
   });
 });

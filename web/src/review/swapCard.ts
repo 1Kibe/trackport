@@ -51,3 +51,16 @@ export function trimmedNotice(trimmed: number): string {
   if (trimmed <= 0) return "";
   return `${plural(trimmed, "concluída mais antiga saiu", "concluídas mais antigas saíram")} da lista para ela não crescer sem limite. Os totais continuam certos.`;
 }
+
+/** Várias trocas fora de uma janela aberta: um aviso só, com o resumo (os detalhes ficam em Downloads). */
+export function noticeSummary(states: string[]): string {
+  const running = states.filter((s) => s === "queued" || s === "downloading").length;
+  const done = states.filter((s) => s === "done").length;
+  const failed = states.filter((s) => s === "error").length;
+  const parts = [
+    ...(running ? [`${running} em andamento`] : []),
+    ...(done ? [plural(done, "concluída", "concluídas")] : []),
+    ...(failed ? [`${failed} com erro`] : []),
+  ];
+  return `${states.length} trocas de áudio: ${parts.join(", ")}`;
+}

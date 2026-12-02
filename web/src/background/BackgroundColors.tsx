@@ -1,7 +1,10 @@
 // Configurações > Cores do fundo. O fundo muda na hora, sem botão de salvar. Só este cartão
 // assina as cores: mexer no seletor não redesenha o resto da interface.
+import { AnimatePresence, motion } from "motion/react";
 import { useId, useState, useSyncExternalStore } from "react";
 import { Icon } from "../components/Icon";
+import { Collapse } from "../motion/Collapse";
+import { DETAIL, pop } from "../motion/presence";
 import type { Theme } from "../theme";
 import { hexDraftError, normalizeHex } from "./color";
 import { type ChoiceId, type Four, PRESETS, resolve, ROLES } from "./palette";
@@ -27,7 +30,10 @@ interface OptionProps {
   onSelect: (id: ChoiceId) => void;
 }
 
-/** Uma opção: o rádio de verdade fica escondido, e o cartão mostra as 4 cores e o nome. */
+/**
+ * Uma opção: o rádio de verdade fica escondido, e o cartão mostra as 4 cores e o nome. A marca da
+ * escolhida aparece com um zoom curto; a da anterior some no mesmo ritmo, mais rápido.
+ */
 function Option({ group, id, name, colors, checked, onSelect }: OptionProps) {
   return (
     <label className={`bg-option ${id === "custom" ? "is-custom" : ""}`}>
@@ -42,11 +48,13 @@ function Option({ group, id, name, colors, checked, onSelect }: OptionProps) {
           {id === "custom" && <Pencil />}
           <span>{name}</span>
         </span>
-        {checked && (
-          <span className="bg-check">
-            <Icon name="check" size={14} />
-          </span>
-        )}
+        <AnimatePresence initial={false}>
+          {checked && (
+            <motion.span key="check" className="bg-check" {...pop(DETAIL, 0.6)}>
+              <Icon name="check" size={14} />
+            </motion.span>
+          )}
+        </AnimatePresence>
       </span>
     </label>
   );
@@ -185,13 +193,18 @@ export function BackgroundColors({ theme }: { theme: Theme }) {
           onSelect={select}
         />
       </fieldset>
-      {pref.choice === "custom" && (
-        <div className="bg-custom" role="group" aria-label="Cores da Personalizada">
-          {current.hex.map((code, i) => (
-            <ColorRow key={`${theme}-${i}`} theme={theme} index={i} code={code} />
-          ))}
-        </div>
-      )}
+      {/* as 4 cores da Personalizada abrem pela altura; o que vem embaixo desce junto */}
+      <AnimatePresence initial={false}>
+        {pref.choice === "custom" && (
+          <Collapse key="custom">
+            <div className="bg-custom" role="group" aria-label="Cores da Personalizada">
+              {current.hex.map((code, i) => (
+                <ColorRow key={`${theme}-${i}`} theme={theme} index={i} code={code} />
+              ))}
+            </div>
+          </Collapse>
+        )}
+      </AnimatePresence>
       <Warning risk={readingRisk(current, theme)} />
       <div className="form-actions">
         {/* aria-disabled em vez de disabled: o foco continua no botão depois de restaurar */}

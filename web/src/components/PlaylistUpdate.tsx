@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ApiError, api } from "../api";
 import { clock, plural } from "../format";
+import { Collapse } from "../motion/Collapse";
+import { DIALOG, enterWith, exitWith } from "../motion/presence";
 import { useReview } from "../review/context";
 import { guideFor, reminders, spotifyPlaylistId } from "../lists/logic";
 import { moreMayExist, songsFromSuspects } from "../review/batch";
@@ -11,6 +13,7 @@ import type { Job, PlaylistCheck } from "../types";
 import { apiMessage } from "./AudioOptions";
 import { Icon } from "./Icon";
 import { ListImport, type ListImportOptions } from "./ListImport";
+import { useDialog } from "./useDialog";
 
 const SHOW = 6; // faixas listadas em cada grupo antes do "e mais N"
 
@@ -37,6 +40,8 @@ const label = (t: { title: string; artist: string }) => (t.artist ? `${t.artist}
 
 interface DialogProps {
   check: PlaylistCheck | null;
+  /** quem pediu a conferência: o foco volta para ele quando a janela fecha */
+  opener: HTMLElement | null;
   busy: boolean;
   error: string;
   onCancel: () => void;
@@ -45,26 +50,45 @@ interface DialogProps {
   onPasteList: () => void;
 }
 
-/** Confirmação ao atualizar uma playlist que mudou na origem: novas, que falharam antes e removidas. */
-function UpdateDialog({ check, busy, error, onCancel, onConfirm, onPasteList }: DialogProps) {
-  const first = useRef<HTMLButtonElement>(null);
+/**
+ * Confirmação ao atualizar uma playlist que mudou na origem: novas, que falharam antes e removidas.
+ * Entra em 0,22 s e sai mais rápido. Fica no body, fora dos painéis: um ancestral com transform ou
+ * backdrop-filter prenderia o "fixed".
+ */
+function UpdateDialog({ check, onCancel, ...rest }: DialogProps) {
+  return createPortal(
+    <AnimatePresence>
+      {check && (
+        <motion.div
+          key="update"
+          className="modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1, transition: enterWith(DIALOG) }}
+          exit={{ opacity: 0, transition: exitWith(DIALOG) }}
+          onClick={(e) => e.target === e.currentTarget && onCancel()}
+        >
+          <UpdateBox check={check} onCancel={onCancel} {...rest} />
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  );
+}
+
+/**
+ * A janela em si. `useDialog`: o foco entra (no botão principal), fica preso nela, Esc fecha, o resto
+ * da página fica inerte e, ao fechar, o foco volta para quem abriu.
+ */
+function UpdateBox({ check, opener, busy, error, onCancel, onConfirm, onPasteList }: DialogProps & { check: PlaylistCheck }) {
   const box = useRef<HTMLDivElement>(null);
+  useDialog(box, onCancel, opener);
   const rev = useReview();
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
   // trocas que terminaram, mesmo que o resultado já tenha sido dispensado
   const [swapped, setSwapped] = useState<Set<string>>(() => new Set());
   const [confirming, setConfirming] = useState("");
   const [confirmError, setConfirmError] = useState("");
-  // redesenhos (eventos do servidor) mudam o onCancel, mas não devem mover o foco
-  const cancel = useRef(onCancel);
-  cancel.current = onCancel;
-  useEffect(() => {
-    if (!check) return;
-    first.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && cancel.current();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [check]);
+  // outra conferência na mesma janela aberta: começa do zero
   useEffect(() => {
     setDismissed(new Set());
     setSwapped(new Set());
@@ -72,27 +96,27 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm, onPasteList }: 
   }, [check]);
   const { swapOf } = rev;
   useEffect(() => {
-    const done = (check?.suspects ?? []).map((s) => s.song_id).filter((id) => swapOf(id)?.state === "done");
+    const done = (check.suspects ?? []).map((s) => s.song_id).filter((id) => swapOf(id)?.state === "done");
     if (done.length) setSwapped((cur) => (done.every((id) => cur.has(id)) ? cur : new Set([...cur, ...done])));
   }, [check, swapOf]);
 
-  const download = check ? check.added.length + check.retry.length : 0;
-  const removed = check?.removed.length ?? 0;
+  const download = check.added.length + check.retry.length;
+  const removed = check.removed.length;
   // a conferência é uma foto: some da lista a música que já foi escolhida
-  const pending = rev.loaded ? stillWaiting(rev.items, check?.review ?? []) : (check?.review ?? []);
-  const suspects = (check?.suspects ?? []).filter((s) => !dismissed.has(s.song_id));
+  const pending = rev.loaded ? stillWaiting(rev.items, check.review ?? []) : (check.review ?? []);
+  const suspects = (check.suspects ?? []).filter((s) => !dismissed.has(s.song_id));
   // as que dá para conferir na janela: sem troca em andamento nem já trocadas
   const openable = suspects.filter((s) => !swapped.has(s.song_id) && !["queued", "downloading", "done"].includes(swapOf(s.song_id)?.state ?? ""));
   const openBatch = (startId: string | undefined, opener: HTMLElement) =>
     rev.openBatch(songsFromSuspects(openable), {
       startId,
-      more: moreMayExist(check?.suspects?.length ?? 0),
+      more: moreMayExist(check.suspects?.length ?? 0),
       opener,
       onConfirmed: (id) => setDismissed((d) => new Set(d).add(id)),
     });
   const attention = pending.length > 0 || suspects.length > 0;
-  const unchanged = !!check && download === 0 && removed === 0 && !attention;
-  const onlyAttention = !!check && download === 0 && removed === 0 && attention;
+  const unchanged = download === 0 && removed === 0 && !attention;
+  const onlyAttention = download === 0 && removed === 0 && attention;
 
   const confirmRight = async (id: string) => {
     setConfirming(id);
@@ -108,197 +132,190 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm, onPasteList }: 
     }
   };
 
-  // no body, fora dos painéis: um ancestral com transform ou backdrop-filter prenderia o "fixed"
-  return createPortal(
-    <AnimatePresence>
-      {check && (
-        <motion.div
-          className="modal-backdrop"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          onClick={(e) => e.target === e.currentTarget && onCancel()}
-        >
-          <motion.div
-            ref={box}
-            tabIndex={-1}
-            className="modal glass"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="update-title"
-            initial={{ opacity: 0, y: 12, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.98 }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <span className="eyebrow">Playlist</span>
-            <h2 id="update-title">
-              {unchanged ? `${check.name} já está atualizada` : onlyAttention ? `${check.name}: nada novo para baixar` : `${check.name} mudou`}
-            </h2>
-            <p className="muted small">
-              {unchanged
-                ? `As ${plural(check.kept, "faixa", "faixas")} da origem já estão na pasta.`
-                : onlyAttention
-                  ? "Nenhuma música nova na origem, mas há o que conferir."
-                  : `${plural(check.kept, "faixa continua igual", "faixas continuam iguais")}.`}
-            </p>
+  return (
+    <motion.div
+      ref={box}
+      tabIndex={-1}
+      className="modal glass"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="update-title"
+      initial={{ opacity: 0, y: 12, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1, transition: enterWith(DIALOG) }}
+      exit={{ opacity: 0, y: 8, scale: 0.98, transition: exitWith(DIALOG) }}
+    >
+      <span className="eyebrow">Playlist</span>
+      <h2 id="update-title">
+        {unchanged ? `${check.name} já está atualizada` : onlyAttention ? `${check.name}: nada novo para baixar` : `${check.name} mudou`}
+      </h2>
+      <p className="muted small">
+        {unchanged
+          ? `As ${plural(check.kept, "faixa", "faixas")} da origem já estão na pasta.`
+          : onlyAttention
+            ? "Nenhuma música nova na origem, mas há o que conferir."
+            : `${plural(check.kept, "faixa continua igual", "faixas continuam iguais")}.`}
+      </p>
 
-            {check.added.length > 0 && (
-              <section className="update-group">
-                <strong className="tone-ok small">
-                  <Icon name="download" size={14} /> {plural(check.added.length, "nova", "novas")} para baixar
-                </strong>
-                <List items={check.added.map(label)} />
-              </section>
-            )}
-            {check.retry.length > 0 && (
-              <section className="update-group">
-                <strong className="tone-warn small">
-                  <Icon name="alert" size={14} /> {plural(check.retry.length, "falhou", "falharam")} da outra vez: vou
-                  tentar de novo
-                </strong>
-                <List items={check.retry.map(label)} />
-              </section>
-            )}
-            {removed > 0 && (
-              <section className="update-group">
-                <strong className="tone-danger small">
-                  <Icon name="trash" size={14} /> {plural(removed, "saiu", "saíram")} da playlist na origem
-                </strong>
-                <List items={check.removed} />
-                <p className="faint small">
-                  Remover tira só da pasta da playlist: as músicas continuam em Todas as músicas.
-                </p>
-              </section>
-            )}
-            {pending.length > 0 && (
-              <section className="update-group">
-                <strong className="tone-warn small">
-                  <Icon name="headphones" size={14} /> {noticeHeadline(pending.length)}
-                </strong>
-                <List items={pending.map(label)} />
+      {check.added.length > 0 && (
+        <section className="update-group">
+          <strong className="tone-ok small">
+            <Icon name="download" size={14} /> {plural(check.added.length, "nova", "novas")} para baixar
+          </strong>
+          <List items={check.added.map(label)} />
+        </section>
+      )}
+      {check.retry.length > 0 && (
+        <section className="update-group">
+          <strong className="tone-warn small">
+            <Icon name="alert" size={14} /> {plural(check.retry.length, "falhou", "falharam")} da outra vez: vou
+            tentar de novo
+          </strong>
+          <List items={check.retry.map(label)} />
+        </section>
+      )}
+      {removed > 0 && (
+        <section className="update-group">
+          <strong className="tone-danger small">
+            <Icon name="trash" size={14} /> {plural(removed, "saiu", "saíram")} da playlist na origem
+          </strong>
+          <List items={check.removed} />
+          <p className="faint small">
+            Remover tira só da pasta da playlist: as músicas continuam em Todas as músicas.
+          </p>
+        </section>
+      )}
+      {pending.length > 0 && (
+        <section className="update-group">
+          <strong className="tone-warn small">
+            <Icon name="headphones" size={14} /> {noticeHeadline(pending.length)}
+          </strong>
+          <List items={pending.map(label)} />
+          <div>
+            <button type="button" className="btn-ghost small-btn" onClick={(e) => rev.openReview(pending.map((p) => p.id), e.currentTarget)}>
+              Conferir
+            </button>
+          </div>
+        </section>
+      )}
+      <AnimatePresence initial={false}>
+        {suspects.length > 0 && (
+          <Collapse key="suspects">
+            <section className="update-group">
+              <strong className="tone-warn small">
+                <Icon name="alert" size={14} /> {plural(suspects.length, "música com duração diferente da origem", "músicas com duração diferente da origem")}
+              </strong>
+              <p className="faint small">
+                Uma duração diferente pode indicar que o áudio é outro, mas não prova isso. Nada é trocado sozinho:{" "}
+                {rev.local ? "confira, e troque o áudio só se quiser." : "para trocar o áudio, use o computador onde o TrackPort está aberto."}
+              </p>
+              {rev.local && openable.length > 0 && (
                 <div>
-                  <button type="button" className="btn-ghost small-btn" onClick={(e) => rev.openReview(pending.map((p) => p.id), e.currentTarget)}>
-                    Conferir
+                  <button type="button" className="btn-ghost small-btn" onClick={(e) => openBatch(undefined, e.currentTarget)}>
+                    Conferir todas
                   </button>
                 </div>
-              </section>
-            )}
-            {suspects.length > 0 && (
-              <section className="update-group">
-                <strong className="tone-warn small">
-                  <Icon name="alert" size={14} /> {plural(suspects.length, "música com duração diferente da origem", "músicas com duração diferente da origem")}
-                </strong>
-                <p className="faint small">
-                  Uma duração diferente pode indicar que o áudio é outro, mas não prova isso. Nada é trocado sozinho:{" "}
-                  {rev.local ? "confira, e troque o áudio só se quiser." : "para trocar o áudio, use o computador onde o TrackPort está aberto."}
-                </p>
-                {rev.local && openable.length > 0 && (
-                  <div>
-                    <button type="button" className="btn-ghost small-btn" onClick={(e) => openBatch(undefined, e.currentTarget)}>
-                      Conferir todas
-                    </button>
-                  </div>
-                )}
-                <ul className="suspect-list">
+              )}
+              <ul className="suspect-list">
+                <AnimatePresence initial={false}>
                   {suspects.map((s) => {
                     const swap = swapOf(s.song_id);
                     const done = swapped.has(s.song_id);
+                    // "Está certa" tira a linha: ela fecha pela altura e as de baixo sobem
                     return (
-                      <li key={s.song_id} className="suspect">
-                        <span className="suspect-text">
-                          <strong className="small">{label(s)}</strong>
-                          <span className="small muted">
-                            Na origem: {clock(s.source_duration)} · No arquivo: {clock(s.file_duration)}
+                      <Collapse as="li" key={s.song_id}>
+                        <div className="suspect">
+                          <span className="suspect-text">
+                            <strong className="small">{label(s)}</strong>
+                            <span className="small muted">
+                              Na origem: {clock(s.source_duration)} · No arquivo: {clock(s.file_duration)}
+                            </span>
+                            {(done || swap) && (
+                              <span className="small tone-accent">
+                                {done ? "Áudio trocado" : swap?.state === "error" ? "A troca não deu certo" : "Trocando o áudio…"}
+                              </span>
+                            )}
                           </span>
-                          {(done || swap) && (
-                            <span className="small tone-accent">
-                              {done ? "Áudio trocado" : swap?.state === "error" ? "A troca não deu certo" : "Trocando o áudio…"}
+                          {!done && (
+                            <span className="suspect-actions">
+                              {rev.local && (
+                                <button
+                                  type="button"
+                                  className="btn-ghost small-btn"
+                                  onClick={(e) =>
+                                    openable.some((o) => o.song_id === s.song_id)
+                                      ? openBatch(s.song_id, e.currentTarget)
+                                      : rev.openSwap({ id: s.song_id, title: s.title, artist: s.artist }, e.currentTarget)
+                                  }
+                                >
+                                  Conferir
+                                </button>
+                              )}
+                              <button type="button" className="btn-ghost small-btn" disabled={confirming === s.song_id} onClick={() => confirmRight(s.song_id)}>
+                                Está certa
+                              </button>
                             </span>
                           )}
-                        </span>
-                        {!done && (
-                          <span className="suspect-actions">
-                            {rev.local && (
-                              <button
-                                type="button"
-                                className="btn-ghost small-btn"
-                                onClick={(e) =>
-                                  openable.some((o) => o.song_id === s.song_id)
-                                    ? openBatch(s.song_id, e.currentTarget)
-                                    : rev.openSwap({ id: s.song_id, title: s.title, artist: s.artist }, e.currentTarget)
-                                }
-                              >
-                                Conferir
-                              </button>
-                            )}
-                            <button type="button" className="btn-ghost small-btn" disabled={confirming === s.song_id} onClick={() => confirmRight(s.song_id)}>
-                              Está certa
-                            </button>
-                          </span>
-                        )}
-                      </li>
+                        </div>
+                      </Collapse>
                     );
                   })}
-                </ul>
-                {confirmError && (
-                  <p className="tone-danger small" role="alert">
-                    <Icon name="alert" size={14} /> {confirmError}
-                  </p>
-                )}
-              </section>
-            )}
-            {(check.truncated || check.limit === 100) && (
-              <p className="faint small">
-                A página pública do Spotify mostra só as primeiras 100 faixas: as que passam disso não são dadas como
-                removidas. Para comparar a lista inteira,{" "}
-                <button type="button" className="link-btn" disabled={busy} onClick={onPasteList}>
-                  cole a lista completa
-                </button>
-                .
-              </p>
-            )}
-            {error && (
-              <p className="tone-danger small" role="alert">
-                <Icon name="alert" size={14} /> {error}
-              </p>
-            )}
-
-            <div className="modal-actions">
-              {unchanged || onlyAttention ? (
-                <button ref={first} type="button" className="btn-primary compact" onClick={onCancel}>
-                  Fechar
-                </button>
-              ) : (
-                <>
-                  <button type="button" className="btn-ghost" onClick={onCancel} disabled={busy}>
-                    Cancelar
-                  </button>
-                  {removed > 0 ? (
-                    <>
-                      <button ref={first} type="button" className="btn-ghost" disabled={busy} onClick={() => onConfirm(false)}>
-                        Não, manter
-                      </button>
-                      <button type="button" className="btn-primary compact" disabled={busy} onClick={() => onConfirm(true)}>
-                        {busy ? <Icon name="loader" size={15} className="spin" /> : <Icon name="check" size={15} />} Sim,
-                        remover
-                      </button>
-                    </>
-                  ) : (
-                    <button ref={first} type="button" className="btn-primary compact" disabled={busy} onClick={() => onConfirm(false)}>
-                      {busy ? <Icon name="loader" size={15} className="spin" /> : <Icon name="download" size={15} />} Baixar{" "}
-                      {download}
-                    </button>
-                  )}
-                </>
+                </AnimatePresence>
+              </ul>
+              {confirmError && (
+                <p className="tone-danger small" role="alert">
+                  <Icon name="alert" size={14} /> {confirmError}
+                </p>
               )}
-            </div>
-          </motion.div>
-        </motion.div>
+            </section>
+          </Collapse>
+        )}
+      </AnimatePresence>
+      {(check.truncated || check.limit === 100) && (
+        <p className="faint small">
+          A página pública do Spotify mostra só as primeiras 100 faixas: as que passam disso não são dadas como
+          removidas. Para comparar a lista inteira,{" "}
+          <button type="button" className="link-btn" disabled={busy} onClick={onPasteList}>
+            cole a lista completa
+          </button>
+          .
+        </p>
       )}
-    </AnimatePresence>,
-    document.body,
+      {error && (
+        <p className="tone-danger small" role="alert">
+          <Icon name="alert" size={14} /> {error}
+        </p>
+      )}
+
+      <div className="modal-actions">
+        {unchanged || onlyAttention ? (
+          <button data-autofocus="" type="button" className="btn-primary compact" onClick={onCancel}>
+            Fechar
+          </button>
+        ) : (
+          <>
+            <button type="button" className="btn-ghost" onClick={onCancel} disabled={busy}>
+              Cancelar
+            </button>
+            {removed > 0 ? (
+              <>
+                <button data-autofocus="" type="button" className="btn-ghost" disabled={busy} onClick={() => onConfirm(false)}>
+                  Não, manter
+                </button>
+                <button type="button" className="btn-primary compact" disabled={busy} onClick={() => onConfirm(true)}>
+                  {busy ? <Icon name="loader" size={15} className="spin" /> : <Icon name="check" size={15} />} Sim,
+                  remover
+                </button>
+              </>
+            ) : (
+              <button data-autofocus="" type="button" className="btn-primary compact" disabled={busy} onClick={() => onConfirm(false)}>
+                {busy ? <Icon name="loader" size={15} className="spin" /> : <Icon name="download" size={15} />} Baixar{" "}
+                {download}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </motion.div>
   );
 }
 
@@ -398,18 +415,19 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void, options: Update
   // playlist nova que chegou ao limite de 100: a escolha vem antes de baixar
   const [limited, setLimited] = useState<PlaylistCheck | null>(null);
   const [list, setList] = useState<(ListImportOptions & { opener: HTMLElement | null }) | null>(null);
+  // quem pediu a conferência: o foco volta para ele quando a janela do que mudou fecha
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
   const focusLink = useRef(options.onFocusLink);
   focusLink.current = options.onFocusLink;
 
   const message = (e: unknown) => (e instanceof ApiError ? e.message : "Não consegui falar com o TrackPort.");
 
   const openList = (opts: ListImportOptions = {}) => {
-    const active = document.activeElement;
     setPrivateTarget(null);
     setLimited(null);
     setCheck(null);
     setError("");
-    setList({ ...opts, opener: active instanceof HTMLElement ? active : null });
+    setList({ ...opts, opener: focused() });
   };
 
   const start = async (link: string, removeMissing: boolean) => {
@@ -429,7 +447,8 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void, options: Update
     }
   };
 
-  const run = async (target: Target) => {
+  /** `from`: quem recebe o foco de volta quando a janela fechar (por padrão, o que está em foco agora) */
+  const run = async (target: Target, from: HTMLElement | null = focused()) => {
     setBusy("check");
     setError("");
     setPrivateTarget(null);
@@ -443,6 +462,7 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void, options: Update
       }
       if (!c.exists) return await start(c.link, false);
       setCheck(c);
+      setOpener(from);
       return true;
     } catch (e) {
       setBusy("");
@@ -464,27 +484,35 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void, options: Update
     void run(privateTarget);
   };
 
+  // os avisos do Spotify abrem e fecham pela altura, logo abaixo do campo
   const dialog = (
     <>
-      {privateTarget && (
-        <PrivateNotice
-          saved={"playlist" in privateTarget}
-          busy={!!busy}
-          onRetry={retryPrivate}
-          onPaste={() => openList("playlist" in privateTarget ? { name: privateTarget.playlist, update: true } : {})}
-          onClose={() => setPrivateTarget(null)}
-        />
-      )}
-      {limited && (
-        <LimitNotice
-          busy={!!busy}
-          onDownload={() => void start(limited.link, false)}
-          onPaste={() => openList({ name: limited.name })}
-          onClose={() => setLimited(null)}
-        />
-      )}
+      <AnimatePresence initial={false}>
+        {privateTarget && (
+          <Collapse key="private">
+            <PrivateNotice
+              saved={"playlist" in privateTarget}
+              busy={!!busy}
+              onRetry={retryPrivate}
+              onPaste={() => openList("playlist" in privateTarget ? { name: privateTarget.playlist, update: true } : {})}
+              onClose={() => setPrivateTarget(null)}
+            />
+          </Collapse>
+        )}
+        {limited && (
+          <Collapse key="limit">
+            <LimitNotice
+              busy={!!busy}
+              onDownload={() => void start(limited.link, false)}
+              onPaste={() => openList({ name: limited.name })}
+              onClose={() => setLimited(null)}
+            />
+          </Collapse>
+        )}
+      </AnimatePresence>
       <UpdateDialog
         check={check}
+        opener={opener}
         busy={busy === "start"}
         error={check ? error : ""}
         onCancel={() => {
@@ -507,7 +535,8 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void, options: Update
           }}
           onUseLink={(link) => {
             setList(null);
-            if (link) void run({ link });
+            // o botão clicado sai com a janela da lista: o foco volta para quem abriu a lista
+            if (link) void run({ link }, list.opener);
             else requestAnimationFrame(() => focusLink.current?.());
           }}
         />
@@ -516,6 +545,12 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void, options: Update
   );
 
   return { run, openList, busy, error: check ? "" : error, clearError: () => setError(""), dialog };
+}
+
+/** O elemento em foco agora, se houver. */
+function focused(): HTMLElement | null {
+  const active = document.activeElement;
+  return active instanceof HTMLElement ? active : null;
 }
 
 /** O localStorage, se o navegador deixar usar (pode estar bloqueado). */

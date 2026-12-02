@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
+import { Collapse } from "../motion/Collapse";
 import type { Settings } from "../types";
+import { Icon } from "./Icon";
 import type { usePlaylistUpdate } from "./PlaylistUpdate";
 
 // a lista de curtidas do YouTube Music (privada: precisa da sessão do navegador)
@@ -19,7 +21,8 @@ interface Props {
 /**
  * "Não tem um link?": Curtidas do Spotify e playlist grande ou privada abrem o guia da lista colada
  * (sem login, sem Premium e sem o limite de 100); favoritas do Deezer (link do perfil) e curtidas do
- * YouTube Music (sessão do navegador) continuam como antes.
+ * YouTube Music (sessão do navegador) continuam como antes. A explicação do Deezer abre pela altura
+ * e fecha no X ou ao escolher outra opção.
  */
 export function Favorites({ settings, update, onConfigure, onFocusLink }: Props) {
   const [deezerHelp, setDeezerHelp] = useState(false);
@@ -70,7 +73,10 @@ export function Favorites({ settings, update, onConfigure, onFocusLink }: Props)
             type="button"
             className="choice"
             disabled={busy}
-            onClick={it.onClick}
+            onClick={() => {
+              if (it.key !== "deezer") setDeezerHelp(false);
+              it.onClick();
+            }}
             whileTap={{ scale: 0.98 }}
             transition={{ type: "spring", stiffness: 400, damping: 30 }}
           >
@@ -82,18 +88,19 @@ export function Favorites({ settings, update, onConfigure, onFocusLink }: Props)
           </motion.button>
         ))}
       </div>
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {deezerHelp && (
-          <motion.p
-            className="faint small fav-help"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          >
-            No Deezer, abra o seu perfil (no site: clique na sua foto e em Meu perfil) e cole o endereço da página no
-            campo acima, algo como <code>deezer.com/br/profile/123456</code>. O perfil precisa estar público.
-          </motion.p>
+          <Collapse key="deezer">
+            <div className="fav-help">
+              <p className="faint small">
+                No Deezer, abra o seu perfil (no site: clique na sua foto e em Meu perfil) e cole o endereço da página no
+                campo acima, algo como <code>deezer.com/br/profile/123456</code>. O perfil precisa estar público.
+              </p>
+              <button type="button" className="btn-ghost icon-only" aria-label="Fechar a ajuda do Deezer" onClick={() => setDeezerHelp(false)}>
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+          </Collapse>
         )}
       </AnimatePresence>
     </div>

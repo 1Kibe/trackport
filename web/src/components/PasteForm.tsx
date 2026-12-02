@@ -2,7 +2,9 @@ import { AnimatePresence, motion } from "motion/react";
 import { type RefObject, useId, useLayoutEffect, useMemo, useState } from "react";
 import { detectSource } from "../api";
 import { classifyPaste, modKeys, pageTextMessage } from "../lists/logic";
+import { Collapse } from "../motion/Collapse";
 import { Icon } from "./Icon";
+import { SourceChip } from "./LinkForm";
 import type { usePlaylistUpdate } from "./PlaylistUpdate";
 
 const SPOTIFY = { name: "Spotify", color: "#1ED760" };
@@ -106,21 +108,7 @@ export function PasteForm({ update, fieldRef }: Props) {
           aria-invalid={!!error}
           aria-describedby={`${id}-hint ${error ? `${id}-error` : ""}`}
         />
-        <AnimatePresence>
-          {source && (
-            <motion.span
-              key={source.name}
-              className="source-chip"
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              transition={{ duration: 0.15 }}
-            >
-              <span className="dot" style={{ background: source.color }} />
-              {source.name}
-            </motion.span>
-          )}
-        </AnimatePresence>
+        <SourceChip source={source} />
       </div>
       <motion.button
         type="submit"
@@ -138,16 +126,22 @@ export function PasteForm({ update, fieldRef }: Props) {
           ? `${paste.parsed.ids.length} músicas encontradas`
           : "Spotify, Deezer ou YouTube Music. Links de playlist do Spotify trazem até 100 músicas."}
       </p>
-      <div className="form-error" role="alert" id={`${id}-error`}>
-        <AnimatePresence>
-          {error && (
-            <motion.p initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-              <Icon name="alert" size={16} /> {error}
-            </motion.p>
-          )}
-        </AnimatePresence>
+      {/* O erro e os avisos do Spotify ficam numa coluna flex, na linha de sempre do erro (vazia, sem
+          altura): abrem e fecham pela altura sem o gap pular, o que na grade não dá. */}
+      <div className="form-notes">
+        <div className="form-error" role="alert" id={`${id}-error`}>
+          <AnimatePresence initial={false}>
+            {error && (
+              <Collapse key="error">
+                <p>
+                  <Icon name="alert" size={16} /> {error}
+                </p>
+              </Collapse>
+            )}
+          </AnimatePresence>
+        </div>
+        {update.dialog}
       </div>
-      {update.dialog}
     </form>
   );
 }

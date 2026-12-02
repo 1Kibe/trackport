@@ -82,6 +82,18 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       resetPaneCache();
       dirty = true;
     };
+    // Página escondida (outra aba, janela minimizada, app do celular em segundo plano ou tela
+    // apagada): o laço de quadros para de vez, sem depender de o navegador pausá-lo. A música
+    // continua; o fundo volta a desenhar quando a página aparece.
+    const onVisibility = () => {
+      if (stopped || !renderer) return;
+      cancelAnimationFrame(raf);
+      raf = 0;
+      if (!document.hidden) {
+        dirty = true;
+        raf = requestAnimationFrame(frame);
+      }
+    };
 
     const fail = () => {
       stopped = true;
@@ -96,11 +108,10 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     // Lê os painéis a cada quadro para o vidro acompanhar rolagem e animações; a seda em si
     // só avança a 30 fps.
     const frame = (now: number) => {
-      if (stopped) return;
+      if (stopped || document.hidden) return; // escondida: onVisibility religa o laço
       raf = requestAnimationFrame(frame);
       const dt = now - prev;
       prev = now;
-      if (document.hidden) return;
       const moved = collectPanes(scene);
       // as cores mudaram em Configurações: redesenha na hora, mesmo com a seda parada
       const palette = background.shader();
@@ -176,6 +187,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     observer.observe(canvas);
     window.addEventListener("resize", onResize);
     motion.addEventListener("change", onResize);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
@@ -184,6 +196,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       observer.disconnect();
       window.removeEventListener("resize", onResize);
       motion.removeEventListener("change", onResize);
+      document.removeEventListener("visibilitychange", onVisibility);
       fluid.dispose();
       renderer?.dispose();
     };

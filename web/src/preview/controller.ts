@@ -50,13 +50,22 @@ export const currentKey = (songId: string) => `current:${songId}`;
 
 const FALLBACK = "Não consegui preparar a prévia. Ouça no YouTube Music.";
 
+/** Prazo da tela para "Preparando…". O servidor desiste em 60 s e avisa; sem nenhuma resposta dele até
+ * aqui (pedido que não volta, servidor fechado), a tela desiste sozinha. */
+export const PREPARE_LIMIT_MS = 75_000;
+const TOO_SLOW = "A prévia demorou demais. Tente de novo ou ouça no YouTube Music.";
+
 export class PreviewController {
   state: PreviewState = IDLE;
   private seq = 0;
+  private since = 0;
   private retired = new Set<string>();
   private listeners = new Set<() => void>();
 
-  constructor(private readonly api: PreviewApi) {}
+  constructor(
+    private readonly api: PreviewApi,
+    private readonly now: () => number = () => Date.now(),
+  ) {}
 
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
@@ -86,6 +95,7 @@ export class PreviewController {
   async play(target: Target): Promise<void> {
     this.retire();
     const mine = ++this.seq;
+    this.since = this.now();
     this.set({ phase: "preparing", target, id: null, stage: null });
     let snap: PreviewSnap;
     try {
@@ -158,10 +168,18 @@ export class PreviewController {
     }
   }
 
-  /** Enquanto prepara, pergunta ao servidor (rede de segurança do evento). Depois de pronta ou com erro, nada. */
+  /** Enquanto prepara, pergunta ao servidor (rede de segurança do evento) e confere o prazo da tela: sem
+   * resposta até lá, vira erro e a prévia é cancelada. Depois de pronta ou com erro, nada. */
   async poll(): Promise<void> {
     const s = this.state;
-    if (s.phase !== "preparing" || !s.id) return;
+    if (s.phase !== "preparing") return;
+    if (this.now() - this.since >= PREPARE_LIMIT_MS) {
+      this.retire();
+      this.seq += 1; // a resposta atrasada do pedido é cancelada e ignorada
+      this.set({ phase: "error", target: s.target, code: "timeout", message: TOO_SLOW, link: null });
+      return;
+    }
+    if (!s.id) return;
     const id = s.id;
     try {
       const snap = await this.api.status(id);

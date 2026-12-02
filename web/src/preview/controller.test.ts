@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { type PreviewApi, PreviewController, type PreviewSnap, listenMode } from "./controller";
+import { PREPARE_LIMIT_MS, type PreviewApi, PreviewController, type PreviewSnap, listenMode } from "./controller";
 
 const snap = (id: string, over: Partial<PreviewSnap> = {}): PreviewSnap => ({
   id,
@@ -150,6 +150,56 @@ describe("áudio pronto que o navegador não toca", () => {
     ctl.receive(snap("p1", { state: "ready", audio: ready }));
     ctl.fail("Não consegui tocar esse áudio aqui. Ouça no YouTube Music.");
     expect(ctl.state).toMatchObject({ phase: "error", message: "Não consegui tocar esse áudio aqui. Ouça no YouTube Music." });
+  });
+});
+
+describe("prazo da tela: 'Preparando…' nunca fica girando para sempre", () => {
+  function clocked() {
+    const clock = { now: 1_000 };
+    const { api } = fake();
+    const ctl = new PreviewController(api, () => clock.now);
+    return { api, ctl, clock };
+  }
+  const late = "A prévia demorou demais. Tente de novo ou ouça no YouTube Music.";
+
+  it("o pedido nunca volta: no prazo vira erro com o motivo, e a resposta atrasada é cancelada", async () => {
+    const { api, ctl, clock } = clocked();
+    let release: (s: PreviewSnap) => void = () => {};
+    api.start.mockImplementationOnce(() => new Promise<PreviewSnap>((r) => (release = r)));
+    const p = ctl.play(target("aaaaaaaaaaa"));
+    clock.now += PREPARE_LIMIT_MS - 1;
+    await ctl.poll();
+    expect(ctl.state.phase).toBe("preparing");
+    clock.now += 1;
+    await ctl.poll();
+    expect(ctl.state).toMatchObject({ phase: "error", code: "timeout", message: late });
+    expect(ctl.state.phase === "error" && ctl.state.target?.videoId).toBe("aaaaaaaaaaa");
+    release(snap("late", { video: "aaaaaaaaaaa" }));
+    await p;
+    expect(api.cancel).toHaveBeenCalledWith("late");
+    expect(ctl.state.phase).toBe("error");
+  });
+
+  it("o servidor parou de responder (consultas falhando): no prazo vira erro e a prévia é cancelada", async () => {
+    const { api, ctl, clock } = clocked();
+    api.status.mockRejectedValue(new Error("sem servidor"));
+    await ctl.play(target("aaaaaaaaaaa"));
+    clock.now += PREPARE_LIMIT_MS;
+    await ctl.poll();
+    expect(ctl.state).toMatchObject({ phase: "error", code: "timeout", message: late });
+    expect(api.cancel).toHaveBeenCalledWith("p1");
+    ctl.receive(snap("p1", { state: "ready", audio: ready })); // o que chegar depois não vale mais
+    expect(ctl.state.phase).toBe("error");
+  });
+
+  it("o prazo conta de novo a cada Ouvir", async () => {
+    const { ctl, clock } = clocked();
+    await ctl.play(target("aaaaaaaaaaa"));
+    clock.now += PREPARE_LIMIT_MS - 10;
+    await ctl.play(target("bbbbbbbbbbb"));
+    clock.now += 20;
+    await ctl.poll();
+    expect(ctl.state).toMatchObject({ phase: "preparing", id: "p2" });
   });
 });
 

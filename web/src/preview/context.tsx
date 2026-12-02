@@ -72,8 +72,9 @@ export function PreviewProvider({ local, children }: { local: boolean; children:
     return () => void listeners.delete(fn);
   }, [ctl]);
 
-  // enquanto prepara, pergunta ao servidor de vez em quando (o evento é o caminho principal); nunca depois de pronta
-  const waiting = state.phase === "preparing" && !!state.id;
+  // enquanto prepara, pergunta ao servidor de vez em quando (o evento é o caminho principal) e confere o prazo
+  // da tela, mesmo antes de o pedido voltar; nunca depois de pronta
+  const waiting = state.phase === "preparing";
   useEffect(() => {
     if (!waiting) return;
     const timer = window.setInterval(() => void ctl.poll(), 1500);

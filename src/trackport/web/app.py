@@ -49,7 +49,7 @@ from trackport import (
     ytdlp,
 )
 from trackport import folders as fold
-from trackport.errors import LIST_EMPTY, LIST_TOO_LONG, CodedError
+from trackport.errors import LIST_EMPTY, LIST_TOO_LONG, PLAYLIST_BUSY, CodedError
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
 from trackport.lyrics import LyricsStore
@@ -648,12 +648,16 @@ def create_app(
         link = body.link.strip()
         check_saved_source(link)
         session = from_here(request)
-        job = manager.create(
+        job = manager.create_unless_busy(
             link,
-            collection=take_checked(link, session),
-            remove_missing=body.remove_missing,
-            session=session,
+            None,
+            take_checked(link, session),
+            body.remove_missing,
+            session,
+            check_link=True,
         )
+        if job is None:  # a mesma playlist já está atualizando (inclusive pelo Atualizar tudo)
+            raise CodedError(PLAYLIST_BUSY, status=409)
         return job_or_404(job.id, request)
 
     # ───────────── lista colada ─────────────

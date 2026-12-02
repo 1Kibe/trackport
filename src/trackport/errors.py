@@ -17,6 +17,7 @@ LIST_TOO_LONG = "list_too_long"
 PLAYLIST_EXISTS = "playlist_exists"
 LIST_CHANGED = "list_changed"
 LIST_UNREADABLE = "list_unreadable"
+PLAYLIST_BUSY = "playlist_busy"
 PLAYLIST_NOT_SAVED = "playlist_not_saved"  # aviso, e não erro: o job termina bem (`warning_code`)
 
 MESSAGES = {
@@ -34,6 +35,7 @@ MESSAGES = {
         "Não consegui ler nenhuma das músicas. O Spotify pode estar recusando os pedidos: "
         "espere um pouco e tente de novo."
     ),
+    PLAYLIST_BUSY: "Esta playlist já está atualizando. Acompanhe em Downloads.",
     PLAYLIST_NOT_SAVED: (
         "As músicas baixadas continuam na pasta, mas não deu para salvar a ordem ou os dados da playlist. "
         "Um arquivo pode estar em uso, sem permissão ou ser um link, que o TrackPort não altera. Confira "

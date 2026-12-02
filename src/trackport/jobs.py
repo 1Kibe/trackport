@@ -414,14 +414,14 @@ class JobManager:
         assert job is not None
         return job
 
-    def _playlist_busy(self, folder: Path, link: str = "") -> bool:
+    def _playlist_busy(self, folder: Path | None, link: str = "") -> bool:
         """Chamado com a trava dos jobs. Um job que ainda não terminou usa a pasta (pelo nome, sem diferenciar
         maiúsculas nem acentos) ou, antes de saber a pasta, lê o mesmo link."""
-        key = naming.name_key(folder.name)
+        key = naming.name_key(folder.name) if folder is not None else None
         return any(
             j.status not in JOB_FINISHED
             and (
-                (j.outdir and naming.name_key(Path(j.outdir).name) == key)
+                (key is not None and j.outdir and naming.name_key(Path(j.outdir).name) == key)
                 or (link and j.kind == "link" and j.link == link)
             )
             for j in self._jobs.values()
@@ -440,13 +440,15 @@ class JobManager:
         collection: Collection | None = None,
         remove_missing: bool = False,
         session: bool = True,
+        check_link: bool = False,
     ) -> Job | None:
         """Como `create`, mas com `busy_folder` (a pasta da playlist) a conferência de "já há download dela" e
-        o registro do job acontecem juntos, sem brecha: None se ela já está em uso."""
+        o registro do job acontecem juntos, sem brecha: None se ela já está em uso. `check_link`: sem pasta
+        ainda, confere só pelo link."""
         job = Job(id=uuid.uuid4().hex[:12], link=link)
         ctrl = _Control()
         with self._lock:
-            if busy_folder is not None and self._playlist_busy(busy_folder, link):
+            if (busy_folder is not None or check_link) and self._playlist_busy(busy_folder, link):
                 return None
             self._jobs[job.id] = job
             self._controls[job.id] = ctrl

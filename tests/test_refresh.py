@@ -584,6 +584,27 @@ def test_every_snapshot_and_event_carries_a_growing_seq(s):
     assert s.client.get("/api/refresh").json()["seq"] > seqs[-1]
 
 
+def test_creating_a_job_for_a_playlist_already_updating_is_409_with_a_stable_code(s):
+    a, _, _ = three(s)
+    s.sources[a] = Collection("Lista A", tracks("T1", HOLD))
+    first = s.manager.create(a)  # presa no download
+    deadline = time.time() + 5
+    while time.time() < deadline and not s.manager.snapshot(first.id)["tracks"]:
+        time.sleep(0.01)
+    jobs = len(s.manager.list_jobs())
+    r = s.post("/api/jobs", link=a)
+    assert (
+        r.status_code == 409 and r.json()["code"] == "playlist_busy" and "atualizando" in r.json()["detail"]
+    )
+    assert len(s.manager.list_jobs()) == jobs
+    other = s.post("/api/jobs", link=LINK + "B")  # outra playlist segue normal
+    assert other.status_code == 201
+    s.dl_gate.set()
+    s.wait_jobs()
+    assert s.post("/api/jobs", link=a).status_code == 201  # terminou: pode de novo
+    s.wait_jobs()
+
+
 # ───────────── pedidos de fora ─────────────
 
 ROUTES = [

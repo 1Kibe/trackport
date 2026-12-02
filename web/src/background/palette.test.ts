@@ -61,6 +61,16 @@ describe("resolve", () => {
   it("Personalizada sem cores guardadas volta para a Original", () => {
     expect(resolve({ choice: "custom", custom: null }, "dark").original).toBe(true);
   });
+
+  it("só a Personalizada com cores guardadas é custom (é a única que avisa sobre a leitura)", () => {
+    expect(resolve(untouched, "dark").custom).toBe(false);
+    for (const p of PRESETS) {
+      expect(resolve({ choice: p.id, custom: null }, "dark").custom).toBe(false);
+      expect(resolve({ choice: p.id, custom: ["#111111", "#222222", "#333333", "#444444"] }, "light").custom).toBe(false);
+    }
+    expect(resolve({ choice: "custom", custom: null }, "dark").custom).toBe(false);
+    expect(resolve({ choice: "custom", custom: ["#111111", "#222222", "#333333", "#444444"] }, "dark").custom).toBe(true);
+  });
 });
 
 describe("select", () => {

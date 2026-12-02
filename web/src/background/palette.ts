@@ -99,11 +99,11 @@ function toRgb(hex: Four<string>): Four<Rgb> {
 /** O que a escolha de um tema desenha de verdade. */
 export function resolve(pref: ThemeColors, theme: Theme): Resolved {
   if (pref.choice === "custom" && pref.custom) {
-    return { colors: toRgb(pref.custom), hex: pref.custom, original: false };
+    return { colors: toRgb(pref.custom), hex: pref.custom, original: false, custom: true };
   }
   const preset = presetById(pref.choice);
   const original = preset.id === "original";
-  return { colors: original ? ORIGINAL_RGB[theme] : toRgb(preset.hex[theme]), hex: preset.hex[theme], original };
+  return { colors: original ? ORIGINAL_RGB[theme] : toRgb(preset.hex[theme]), hex: preset.hex[theme], original, custom: false };
 }
 
 // As três mudanças abaixo devolvem o mesmo objeto quando não há nada a mudar.
@@ -120,6 +120,8 @@ export function setCustomColor(pref: ThemeColors, theme: Theme, index: number, v
   const current = resolve(pref, theme).hex;
   if (pref.choice === "custom" && current[index] === code) return pref;
   const next = [...current] as [string, string, string, string];
+  /** Personalizada com cores guardadas: a única que passa pelo aviso de leitura. */
+  custom: boolean;
   next[index] = code;
   return { choice: "custom", custom: next };
 }

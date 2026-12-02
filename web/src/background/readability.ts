@@ -86,9 +86,12 @@ export interface ReadingRisk {
  * também abaixo do que a Original chega a dar ali, contando o brilho do vidro no mais forte (a
  * Original já varia tanto quanto isso sozinha). Devolve o ponto em que a perda é maior, ou null.
  * Só o primeiro critério avisaria na própria Original, cujo ponto mais claro já fica perto de 2:1.
+ *
+ * Só a Personalizada é medida. A Original e as outras combinações prontas são aprovadas como estão,
+ * com as cores vivas, e nunca avisam, em nenhum tema.
  */
 export function readingRisk(resolved: Resolved, theme: Theme): ReadingRisk | null {
-  if (resolved.original) return null;
+  if (!resolved.custom) return null;
   const typical = worstHighlight(theme, GLASS_HIGHLIGHT.typical);
   const strongest = worstHighlight(theme, GLASS_HIGHLIGHT.strongest);
   let worst: { b: number; value: number; original: number; loss: number } | null = null;

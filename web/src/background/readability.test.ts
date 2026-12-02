@@ -43,23 +43,41 @@ describe("aviso de leitura", () => {
     expect(risk("dark", custom("#02030f", "#0d0f4f", "#5e2890", "#ebb338"))).toBeNull();
   });
 
-  it("nas combinações aprovadas, avisa no escuro e não avisa no claro", () => {
+  // As combinações prontas são aprovadas como estão: mantêm as cores vivas e nunca mostram o aviso,
+  // em nenhum tema. Só a Personalizada avisa.
+  it("nenhuma combinação pronta avisa, em nenhum tema", () => {
     const found = PRESETS.flatMap((p) =>
       (["dark", "light"] as const).flatMap((theme) => (risk(theme, { choice: p.id, custom: null }) ? [`${p.name}/${theme}`] : [])),
     );
-    expect(found).toEqual(["Oceano/dark", "Floresta/dark", "Pôr do sol/dark"]);
+    expect(found).toEqual([]);
   });
 
+  it("as prontas não avisam nem quando a Personalizada guardada avisaria", () => {
+    const bad: Four<string> = ["#ffffff", "#808080", "#808080", "#ffffff"];
+    expect(risk("dark", custom(...bad))).not.toBeNull();
+    for (const p of PRESETS) {
+      expect(risk("dark", { choice: p.id, custom: bad })).toBeNull();
+      expect(risk("light", { choice: p.id, custom: bad })).toBeNull();
+    }
+  });
+
+  // As mesmas cores, escritas na Personalizada, seguem medidas como antes: o aviso da Personalizada
+  // não mudou, só deixou de valer para as prontas.
   it.each([
     ["ocean", 3.77, 5.43],
     ["forest", 4.44, 6.04],
     ["sunset", 4.36, 5.65],
-  ] as const)("%s no escuro: o pior ponto fica entre Transição e Brilho", (choice, got, original) => {
-    const r = risk("dark", { choice, custom: null });
+  ] as const)("as cores de %s na Personalizada, no escuro: o pior ponto fica entre Transição e Brilho", (id, got, original) => {
+    const hex = PRESETS.find((p) => p.id === id)!.hex.dark;
+    const r = risk("dark", custom(...hex));
     expect(r).not.toBeNull();
     expect(names(r!)).toEqual(["Transição", "Brilho"]);
     expect(r!.contrast).toBeCloseTo(got, 1);
     expect(r!.original).toBeCloseTo(original, 1);
+  });
+
+  it("as cores das prontas do tema claro, na Personalizada, também não avisam", () => {
+    for (const p of PRESETS) expect(risk("light", custom(...p.hex.light))).toBeNull();
   });
 
   it("no escuro, avisa quando uma cor clara fica atrás do texto claro", () => {

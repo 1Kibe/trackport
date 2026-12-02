@@ -6,6 +6,7 @@ import { Icon } from "../components/Icon";
 import { PageHead } from "../components/PageHead";
 import { PlayerSettings } from "../components/PlayerSettings";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { useScrollFade } from "../components/scrollFade";
 import { readStoredTab, SETTINGS_TAB_KEY, tabIndexFor, tabKeyAction } from "../components/tabsLogic";
 import { YouTubeSetup } from "../components/YouTubeSetup";
 import { quality } from "../format";
@@ -63,6 +64,8 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
   const [tab, setTab] = useState<TabId>(loadTab);
   const base = useId();
   const list = useRef<HTMLDivElement>(null);
+  const row = useRef<HTMLDivElement>(null);
+  useScrollFade(row, "x");
   const pick = useCallback((id: TabId) => {
     setTab(id);
     saveTab(id);
@@ -86,7 +89,7 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
   return (
     <div className="settings">
       <PageHead eyebrow="Ajustes" title="Configurações">
-        <div className="tabs-scroll">
+        <div className="tabs-scroll" ref={row}>
           <div className="tabs" role="tablist" aria-label="Seções das configurações" ref={list} onKeyDown={onKey}>
             {TABS.map((t) => (
               <button

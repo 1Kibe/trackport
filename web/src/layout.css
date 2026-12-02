@@ -982,12 +982,14 @@ body {
     height: 100cqh;
   }
 }
-/* a linha das abas é uma só e rola para o lado quando não cabe */
+/* a linha das abas é uma só e rola para o lado quando não cabe.
+   Fica dentro do espaçamento do card (nada é cortado na borda) e esmaece só a ponta
+   que ainda tem abas (data-fade-start / data-fade-end, de useScrollFade). */
 .tabs-scroll {
+  --fade-dir: to right; /* a máscara de scroll.css, no eixo de lado */
+  --scroll-fade: 32px;
   flex: none;
-  margin-inline: -14px;
-  padding-inline: 14px;
-  scroll-padding-inline: 14px;
+  scroll-padding-inline: 32px;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -1032,13 +1034,6 @@ body {
 @media (hover: hover) and (pointer: fine) {
   .tab-btn:hover {
     color: var(--text);
-  }
-}
-@media (max-width: 380px) {
-  .tabs-scroll {
-    margin-inline: -12px;
-    padding-inline: 12px;
-    scroll-padding-inline: 12px;
   }
 }
 /* só o conteúdo da aba rola */

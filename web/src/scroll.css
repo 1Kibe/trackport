@@ -52,17 +52,25 @@
 .view-scroll {
   padding-block: var(--scroll-pad);
 }
-[data-fade-start]:not([data-fade-end]) {
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--scroll-fade));
-  mask-image: linear-gradient(to bottom, transparent, #000 var(--scroll-fade));
+/* Esmaece só o lado que ainda tem conteúdo. Uma máscara só para os dois lados e os dois eixos: quem rola
+   para o lado (a linha das abas) troca --fade-dir para "to right". Cada área zera as variáveis, para uma
+   área dentro de outra não herdar o esmaecimento de fora. */
+[data-fade-start],
+[data-fade-end] {
+  --fade-c0: #000;
+  --fade-s: 0px;
+  --fade-c1: #000;
+  --fade-e: 0px;
+  -webkit-mask-image: linear-gradient(var(--fade-dir, to bottom), var(--fade-c0), #000 var(--fade-s), #000 calc(100% - var(--fade-e)), var(--fade-c1));
+  mask-image: linear-gradient(var(--fade-dir, to bottom), var(--fade-c0), #000 var(--fade-s), #000 calc(100% - var(--fade-e)), var(--fade-c1));
 }
-[data-fade-end]:not([data-fade-start]) {
-  -webkit-mask-image: linear-gradient(to top, transparent, #000 var(--scroll-fade));
-  mask-image: linear-gradient(to top, transparent, #000 var(--scroll-fade));
+[data-fade-start] {
+  --fade-c0: transparent;
+  --fade-s: var(--scroll-fade);
 }
-[data-fade-start][data-fade-end] {
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--scroll-fade), #000 calc(100% - var(--scroll-fade)), transparent);
-  mask-image: linear-gradient(to bottom, transparent, #000 var(--scroll-fade), #000 calc(100% - var(--scroll-fade)), transparent);
+[data-fade-end] {
+  --fade-c1: transparent;
+  --fade-e: var(--scroll-fade);
 }
 
 @media (hover: hover) and (pointer: fine) {

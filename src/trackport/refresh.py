@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from trackport import library
+from trackport import library, naming
 from trackport.errors import CodedError
 from trackport.jobs import JobManager
 from trackport.models import Collection
@@ -332,6 +332,12 @@ class Refresh:
             return self._result(name, "skipped", "not_link")
         if entry.state != OK:
             return self._result(name, "skipped", "not_read")
+        # o job calcula a pasta pelo nome da lista (`safe_name`): se esse nome não cai na pasta que existe
+        # (dois pontos, interrogação, nome longo), o download criaria uma playlist nova: fica de fora
+        if naming.name_key(library.playlist_dir(run.root, entry.folder.name).name) != naming.name_key(
+            entry.folder.name
+        ):
+            return self._result(name, "skipped", "folder_name")
         manager = self._manager
         if manager.playlist_busy(entry.folder, entry.link):
             return self._result(name, "busy")

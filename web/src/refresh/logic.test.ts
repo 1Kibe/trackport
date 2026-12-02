@@ -212,6 +212,13 @@ describe("afterDownload", () => {
     ]);
   });
 
+  it("nome de pasta que não serve para baixar tem texto próprio", () => {
+    const out = afterDownload(before, new Set(), res([r("A", "skipped", { reason: "folder_name" })]));
+    expect(out.problems).toEqual([
+      { name: "A", text: "O nome desta pasta não pode ser usado para baixar. Atualize pela própria playlist." },
+    ]);
+  });
+
   it("a marca de desmarcada se mantém para as que não foram iniciadas", () => {
     const out = afterDownload(before, new Set(["B"]), res([r("A", "started")]));
     expect([...out.deselected]).toEqual(["B", "A"]);

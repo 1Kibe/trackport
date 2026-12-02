@@ -4,6 +4,7 @@ Sem rede: o leitor de links e o download são falsos, e o que prende ou falha é
 from __future__ import annotations
 
 import os
+import sys
 import threading
 import time
 import unicodedata
@@ -19,6 +20,7 @@ from trackport.errors import PRIVATE_PLAYLIST, CodedError
 from trackport.jobs import JobManager
 from trackport.models import Collection, Track
 from trackport.sources import LIST_SOURCE
+from trackport.utils import safe_name as real_safe_name
 from trackport.web import app as web
 
 SAME_ORIGIN = {"origin": "http://testserver"}
@@ -471,6 +473,42 @@ def test_names_that_only_differ_in_case_or_accents_do_not_make_a_new_folder(s, n
     s.post("/api/refresh/download", names=["Lista Á"])
     s.wait_jobs()
     assert s.dirs() == dirs and (s.root / "Lista Á" / "Art - Novo.mp3").is_file()
+
+
+def _folder_by_hand(s: Setup, name: str, letter: str) -> str:
+    """Pasta de playlist criada fora do TrackPort, com o nome exato e o link guardado."""
+    link = LINK + letter
+    write_song(s.root / name / "Art - T1.mp3")
+    library.write_meta(s.root / name, source=link, name=name, files=["Art - T1"], failed=[], truncated=False)
+    s.sources[link] = Collection(name, tracks("T1", "Novo"))
+    return link
+
+
+def test_a_folder_name_that_would_change_does_not_start_a_job_that_makes_another_folder(s, monkeypatch):
+    # No Windows um nome com ":" nem existe; o `safe_name` que troca o "#" faz o mesmo papel
+    _folder_by_hand(s, "Rock # 2020", "A")
+    monkeypatch.setattr(library, "safe_name", lambda n, limit=120: real_safe_name(n.replace("#", "_"), limit))
+    dirs, files, jobs = s.dirs(), s.files(), len(s.manager.list_jobs())
+    assert [p["name"] for p in s.run()["playlists"]] == ["Rock # 2020"]
+    res = s.post("/api/refresh/download", names=["Rock # 2020"]).json()
+    [r] = res["results"]
+    assert (r["status"], r["reason"], r["job_id"]) == ("skipped", "folder_name", "")
+    s.wait_jobs()
+    assert s.dirs() == dirs and s.files() == files and len(s.manager.list_jobs()) == jobs
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="o Windows não aceita ':' no nome da pasta")
+@pytest.mark.parametrize(
+    "name", ["Rock: 2020", "Mix?", "L" * 130], ids=["dois pontos", "interrogacao", "longo"]
+)
+def test_real_names_that_safe_name_changes_are_left_out(s, name):
+    _folder_by_hand(s, name, "A")
+    dirs, files = s.dirs(), s.files()
+    s.run()
+    [r] = s.post("/api/refresh/download", names=[name]).json()["results"]
+    assert (r["status"], r["reason"]) == ("skipped", "folder_name")
+    s.wait_jobs()
+    assert s.dirs() == dirs and s.files() == files
 
 
 # ───────────── pedidos de fora ─────────────

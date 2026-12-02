@@ -46,7 +46,7 @@ export const IDLE_REFRESH: RefreshState = { state: "idle", done: 0, total: 0, pl
 export interface DownloadResult {
   name: string;
   status: "started" | "busy" | "changed" | "skipped" | "error";
-  reason: "" | "not_found" | "not_link" | "not_read" | "nothing";
+  reason: "" | "not_found" | "not_link" | "not_read" | "nothing" | "folder_name";
   job_id: string;
   changed: boolean;
   playlist: LinkPlaylist | null;
@@ -155,6 +155,7 @@ const SKIP_TEXT: Record<string, string> = {
   not_link: "Esta playlist não tem link guardado.",
   not_read: "Esta playlist não foi conferida.",
   nothing: "Não há nada para baixar nesta playlist.",
+  folder_name: "O nome desta pasta não pode ser usado para baixar. Atualize pela própria playlist.",
 };
 
 export interface AfterDownload {

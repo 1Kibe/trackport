@@ -17,7 +17,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
-    /** código curto das rotas de áudio (invalid_link, search_failed, busy, in_use...); vazio nas outras */
+    /** código estável da resposta (private_playlist, liked_needs_list, invalid_link, busy...); vazio sem código */
     readonly code = "",
   ) {
     super(message);
@@ -56,6 +56,13 @@ export const api = {
     request<Job>("/api/jobs", { method: "POST", body: JSON.stringify({ link, remove_missing: removeMissing }) }),
   checkPlaylist: (target: { link: string } | { playlist: string }) =>
     request<PlaylistCheck>("/api/playlists/check", { method: "POST", body: JSON.stringify(target) }),
+  /** lista colada: o servidor lê só os ids das músicas e nunca devolve o texto */
+  createList: (name: string, text: string, update = false) =>
+    request<Job>("/api/lists", { method: "POST", body: JSON.stringify({ name, text, update }) }),
+  /** outro job com a mesma lista, para as músicas que não deu para ler */
+  retryList: (id: string) => request<Job>(`/api/jobs/${id}/retry`, { method: "POST" }),
+  /** tira da playlist as músicas que saíram da lista (continuam em Todas as músicas) */
+  removeMissing: (id: string) => request<{ removed: number; job: Job }>(`/api/jobs/${id}/remove-missing`, { method: "POST" }),
   pause: (id: string) => request<Job>(`/api/jobs/${id}/pause`, { method: "POST" }),
   resume: (id: string) => request<Job>(`/api/jobs/${id}/resume`, { method: "POST" }),
   cancel: (id: string) => request<{ ok: boolean }>(`/api/jobs/${id}/cancel`, { method: "POST" }),

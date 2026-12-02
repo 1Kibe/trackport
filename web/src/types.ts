@@ -76,6 +76,21 @@ export interface Job {
   /** faixas tiradas da pasta da playlist porque saíram dela na origem */
   removed?: number;
   tracks?: TrackState[];
+  /** código estável do erro (vazio se não houver): a interface escolhe o guia por ele */
+  error_code?: string;
+  /** aviso de um job que terminou bem, mas sem salvar a playlist (`playlist_not_saved`) */
+  warning?: string;
+  warning_code?: string;
+  /** "list": lista colada; "link": todo o resto */
+  kind?: "link" | "list";
+  /** lista colada lendo as músicas; `waiting`: esperando outra lista terminar de ser lida */
+  reading?: { done: number; total: number; waiting: boolean } | null;
+  /** músicas da lista que não deu para ler (links públicos, montados só com o id) */
+  unread?: { id: string; link: string }[];
+  /** linhas que a leitura ignorou */
+  ignored?: { duplicates: number; invalid: number };
+  /** músicas que estão na playlist e não na lista colada: só saem se a pessoa confirmar */
+  missing?: string[];
 }
 
 export interface Health {
@@ -141,6 +156,8 @@ export interface PlaylistCheck {
   review?: { id: string; title: string; artist: string }[];
   /** já baixadas, com duração diferente da origem em mais de 3 s */
   suspects?: Suspect[];
+  /** 100 quando a página pública do Spotify chegou ao limite (a playlist pode ter mais); senão 0 */
+  limit?: number;
 }
 
 export interface Suspect {

@@ -14,6 +14,7 @@ Windows (NTFS), no macOS (APFS/HFS+) e no Linux.
 from __future__ import annotations
 
 import contextlib
+import fnmatch
 import hashlib
 import json
 import os
@@ -23,7 +24,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from trackport import downloader, loudness, naming, songlock
@@ -135,8 +136,18 @@ def _copy_in(src: Path, dest: Path) -> None:
 
 
 def _mp3s(folder: Path) -> list[Path]:
-    """Os MP3 da pasta, sem links simbólicos."""
-    return [p for p in folder.glob("*.mp3") if not p.is_symlink() and p.is_file()]
+    """Os MP3 da pasta, sem links simbólicos. Uma pasta que não dá para listar conta como vazia.
+    O tipo de cada arquivo vem junto da listagem: sem uma consulta ao disco por arquivo, que no
+    Windows e no celular pesa com milhares de músicas."""
+    try:
+        with os.scandir(folder) as entries:
+            return [
+                folder / e.name
+                for e in entries
+                if fnmatch.fnmatch(e.name, "*.mp3") and not e.is_symlink() and e.is_file()
+            ]
+    except OSError:
+        return []
 
 
 def fetch(
@@ -710,7 +721,8 @@ class LibraryIndex:
             return {
                 "root": str(root),
                 "all_songs_dir": str(lib),
-                "songs": [asdict(s) for s in songs],
+                # só valores simples: uma cópia rasa basta (o asdict copia fundo, campo a campo)
+                "songs": [dict(vars(s)) for s in songs],
                 "playlists": playlists,
             }
 

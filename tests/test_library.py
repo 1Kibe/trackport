@@ -162,6 +162,33 @@ def test_scan_reads_a_replaced_file_that_kept_the_same_date_and_size(tmp_path):
     assert index.scan(tmp_path)["songs"][0]["title"] == "Aim"
 
 
+def test_scan_with_cache_reads_each_file_once(tmp_path, monkeypatch):
+    """Com o cache quente, listar a biblioteca consulta cada arquivo uma vez só: no Windows (e no
+    celular) cada consulta ao disco custa caro, e a lista é relida sempre que um download termina."""
+    lib = library.all_songs_dir(tmp_path)
+    pl = tmp_path / "Lista"
+    index = library.LibraryIndex()
+    calls = []
+    real = os.stat
+
+    def warm_scan_calls(count: int) -> int:
+        for i in range(count):
+            library.place(mp3(lib / f"Artista - Música {i}.mp3", f"Música {i}", "Artista"), pl)
+        first = index.scan(tmp_path)
+        calls.clear()
+        monkeypatch.setattr(os, "stat", lambda *a, **k: calls.append(a[0]) or real(*a, **k))
+        again = index.scan(tmp_path)
+        monkeypatch.setattr(os, "stat", real)
+        assert again == first
+        assert len(again["songs"]) == count
+        return len(calls)
+
+    small = warm_scan_calls(20)
+    big = warm_scan_calls(40)
+    # cada música nova (na pasta de todas e na playlist) acrescenta uma consulta, não cinco
+    assert big - small <= 20, f"{small} consultas com 20 músicas e {big} com 40"
+
+
 def test_folder_only_opens_listed_playlists(tmp_path):
     mp3(tmp_path / "Calma" / "A - B.mp3", "B", "A")
     index = library.LibraryIndex()

@@ -200,6 +200,23 @@ def test_restore_never_writes_over_a_new_file(lab):
     assert len(kept) == 1  # o único exemplar continua guardado
 
 
+def test_a_file_that_still_exists_elsewhere_is_not_counted_as_kept(lab):
+    # apagado de vez e com o lugar ocupado, mas o mesmo arquivo continua em outra pasta: nada fica guardado
+    root, _ = lab
+    path = song(root / "Lista" / "A - Um.mp3")
+    os.link(path, root / "A - Um.mp3")
+
+    def delete_and_replace(p):
+        os.remove(p)
+        Path(p).write_bytes(b"NOVO")
+
+    with pytest.raises(trash.TrashError) as e:
+        make(root, delete_and_replace).send(path)
+    assert e.value.code == trash.DELETED and e.value.restored == 0 and e.value.kept == 0
+    assert (root / "A - Um.mp3").read_bytes() == DATA
+    assert leftovers(root) == []
+
+
 def test_safety_link_failure_refuses_before_trying(lab, monkeypatch):
     root, bin_ = lab
     folder = playlist(root)

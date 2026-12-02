@@ -57,6 +57,7 @@ MSG_LIBRARY = (
 MSG_FAVORITES = "Não consegui ler as favoritas: não dá para saber quais músicas precisam ficar."
 MSG_PLAYLISTS = "Não consegui ler todas as playlists: não dá para saber quais músicas precisam ficar."
 MSG_ALL_SONGS = "Não consegui ler Todas as músicas."
+MSG_SAFETY_KEPT = "Alguns arquivos ficaram guardados na pasta de segurança da biblioteca."
 
 LOCK_WAIT = 5.0  # segundos esperando as músicas ficarem livres antes de desistir
 
@@ -375,6 +376,20 @@ def _others(
     return names, inodes, codes
 
 
+def _recheck(root: Path, folder: Path, going: list[_Song]) -> list[_Song]:
+    """Opção SONGS, com a pasta já na Lixeira: confere de novo as favoritas e as outras playlists, que podem
+    ter mudado desde a conferência (a pasta pode demorar a ir). Só vai o que continua só desta playlist; se
+    não deu para ler as favoritas ou uma playlist, nada mais vai."""
+    if not going:
+        return []
+    again = Survey(folder, songs=[_Song(s.lib, lib=s.lib) for s in going if s.lib is not None])
+    _decide(root, folder, again)
+    if again.songs_error:
+        return []
+    still = {a.path for a in again.songs if not a.keep}
+    return [s for s in going if s.lib in still]
+
+
 def _same_dir(a: Path, b: Path) -> bool:
     try:
         return os.path.samefile(a, b)
@@ -545,8 +560,9 @@ def _run(
         bin.send(folder)
     except trash.TrashError as e:
         _undo(added)  # só os links cujo arquivo continua na pasta: o resto fica em "Todas as músicas"
-        raise DeleteError(e.code, e.message) from None
+        raise DeleteError(e.code, f"{e.message} {MSG_SAFETY_KEPT}" if e.kept else e.message) from None
 
+    going = _recheck(root, folder, going)
     trashed, left = [], []
     lyrics = kept = 0
     for s in going:

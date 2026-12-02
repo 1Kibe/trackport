@@ -328,6 +328,7 @@ def test_permanent_delete_by_the_system_is_undone(lab):
     with pytest.raises(deletion.DeleteError) as e:
         lab.delete(folder, deletion.SONGS, bin=lab.trash(shutil.rmtree))
     assert e.value.code == trash.DELETED
+    assert "pasta de segurança" not in e.value.message  # tudo voltou: nada ficou guardado
     assert {p.name: p.read_bytes() for p in folder.iterdir()} == before
     assert (lab.lib / "A - Um.mp3").exists()
 
@@ -499,3 +500,102 @@ def test_recovery_never_runs_in_the_middle_of_a_deletion(lab):
     lab.delete(folder, deletion.PLAYLIST, busy=busy)
     assert seen == [False]
     assert done.wait(5)
+
+
+# ───────────── ao mesmo tempo que outras ações ─────────────
+
+
+def test_a_busy_song_stays_in_the_other_playlist_until_the_next_update(lab):
+    lab.song("A - Um")
+    other = lab.playlist("Outra", "A - Um")
+    key = swap._lock_keys(lab.lib, None, "A - Um.mp3")[0]
+    with songlock.hold(key):
+        assert library.remove_from_playlist(other, lab.root, ["A - Um"]) == 0
+    assert (other / "A - Um.mp3").exists()
+    assert library.remove_from_playlist(other, lab.root, ["A - Um"]) == 1
+    assert not (other / "A - Um.mp3").exists() and (lab.lib / "A - Um.mp3").exists()
+
+
+def test_updating_another_playlist_during_the_send_does_not_look_like_a_permanent_delete(lab):
+    # a outra playlist tira a mesma música no meio do envio: o link a menos não pode parecer "apagado de vez"
+    lab.song("A - Um")
+    folder = lab.playlist("Minha", "A - Um")
+    other = lab.playlist("Outra", "A - Um")
+    removed: list[int] = []
+
+    def send(path):
+        update = threading.Thread(
+            target=lambda: removed.append(library.remove_from_playlist(other, lab.root, ["A - Um"]))
+        )
+        update.start()
+        update.join(5)
+        lab.bin.move(path)
+
+    result = lab.delete(folder, deletion.PLAYLIST, bin=lab.trash(send))
+    assert result["name"] == "Minha"
+    assert removed == [0]
+    assert not folder.exists() and lab.binned() == ["Minha"]
+    assert (other / "A - Um.mp3").exists()
+
+
+def test_a_song_made_favorite_during_the_deletion_stays(lab):
+    for n in ("A - Um", "B - Dois"):
+        lab.song(n)
+    folder = lab.playlist("Minha", "A - Um", "B - Dois")
+
+    def send(path):
+        lab.bin.move(path)
+        if Path(path) == folder:
+            userdata.set_favorite(lab.root, "A - Um.mp3", True)
+
+    result = lab.delete(folder, deletion.SONGS, bin=lab.trash(send))
+    assert result["trashed"] == ["B - Dois"] and result["left"] == []
+    assert (lab.lib / "A - Um.mp3").exists() and not (lab.lib / "B - Dois.mp3").exists()
+
+
+def test_a_song_added_to_another_playlist_during_the_deletion_stays(lab):
+    for n in ("A - Um", "B - Dois"):
+        lab.song(n)
+    folder = lab.playlist("Minha", "A - Um", "B - Dois")
+
+    def send(path):
+        lab.bin.move(path)
+        if Path(path) == folder:
+            lab.playlist("Nova", "B - Dois")
+
+    result = lab.delete(folder, deletion.SONGS, bin=lab.trash(send))
+    assert result["trashed"] == ["A - Um"]
+    assert (lab.lib / "B - Dois.mp3").exists()
+
+
+def test_nothing_more_goes_when_the_favorites_stop_being_readable_during_the_deletion(lab):
+    lab.song("A - Um")
+    folder = lab.playlist("Minha", "A - Um")
+
+    def send(path):
+        lab.bin.move(path)
+        if Path(path) == folder:
+            (lab.root / userdata.FAVORITES_FILE).write_bytes(b"\xff\xfe nao e json")
+
+    result = lab.delete(folder, deletion.SONGS, bin=lab.trash(send))
+    assert result["trashed"] == []
+    assert (lab.lib / "A - Um.mp3").exists() and not folder.exists()
+
+
+def test_permanent_delete_that_could_not_fully_come_back_says_where_the_rest_is(lab):
+    lab.song("A - Um")
+    folder = lab.playlist("Minha", "A - Um")
+    (folder / "capa.jpg").write_bytes(b"capa")  # só existe aqui
+
+    def nuke_and_take_the_place(path):
+        shutil.rmtree(path)
+        Path(path).mkdir()
+        (Path(path) / "capa.jpg").write_bytes(b"outra")  # outro arquivo ocupa o lugar: este não volta
+
+    with pytest.raises(deletion.DeleteError) as e:
+        lab.delete(folder, deletion.PLAYLIST, bin=lab.trash(nuke_and_take_the_place))
+    assert e.value.code == trash.DELETED
+    assert "pasta de segurança" in e.value.message
+    safety = lab.root / trash.SAFETY_DIR
+    assert [p.read_bytes() for p in safety.rglob("0*") if p.is_file()] == [b"capa"]
+    assert (folder / "capa.jpg").read_bytes() == b"outra" and (lab.lib / "A - Um.mp3").exists()

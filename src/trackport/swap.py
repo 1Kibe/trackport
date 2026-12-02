@@ -309,8 +309,7 @@ def run(
 def _lock_keys(lib: Path, track: Track | None, name: str) -> list:
     """As chaves de `songlock` de uma música: a do nome base e a do nome do arquivo, em ordem fixa. Sem a
     faixa (o MP3 antigo já foi apagado), só a do nome do arquivo."""
-    folder_key = naming.name_key(str(lib.resolve()))
-    keys = {(folder_key, naming.name_key(Path(name).stem))}
+    keys = {library.name_lock_key(lib, name)}
     if track is not None:
         keys.add(library.lock_key(lib, track))
     return sorted(keys)

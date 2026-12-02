@@ -379,23 +379,23 @@ class Trash:
             error = None
         except Exception as e:  # noqa: BLE001 — o motivo do sistema não interessa: o que vale é a conferência
             error = e
-        moved, still, restored, kept = self._verify(folder, item, entries)
-        self._drop(folder, entries, item)
-        if restored or kept:
+        moved, still, restored, lost = self._verify(folder, item, entries)
+        kept = self._drop(folder, entries, item)  # o que existe em outro lugar não fica guardado
+        if restored or lost:
             raise TrashError(DELETED, restored=restored, kept=kept)
         if error is not None or still:
             raise TrashError(PARTIAL if moved else FAILED)
 
     def _verify(self, folder: Path, item: Path, entries: list[dict]) -> tuple[int, int, int, int]:
-        """(foram para a Lixeira, continuam no lugar, voltaram, só na pasta de segurança)."""
-        moved = still = restored = kept = 0
+        """(foram para a Lixeira, continuam no lugar, voltaram, apagados de vez sem poder voltar)."""
+        moved = still = restored = lost = 0
         for entry in entries:
             link = folder / entry["link"]
             original = item / entry["path"] if entry["path"] else item
             try:
                 links = os.lstat(link).st_nlink
             except OSError:
-                kept += 1  # não deveria acontecer; o registro fica para a abertura
+                lost += 1  # não deveria acontecer; o registro fica para a abertura
                 continue
             if _same(original, link):
                 still += 1
@@ -404,23 +404,25 @@ class Trash:
             elif _put_back(link, original, self.root):
                 restored += 1
             else:
-                kept += 1
-        return moved, still, restored, kept
+                lost += 1
+        return moved, still, restored, lost
 
-    def _drop(self, folder: Path, entries: list[dict], item: Path) -> None:
-        """Tira os links de segurança cujo arquivo ainda tem outro link; o que sobrar fica com o registro."""
-        left = False
+    def _drop(self, folder: Path, entries: list[dict], item: Path) -> int:
+        """Tira os links de segurança cujo arquivo ainda tem outro link; o que sobrar fica com o registro.
+        Quantos ficaram."""
+        left = 0
         for entry in entries:
             link = folder / entry["link"]
             if not os.path.lexists(link):
                 continue
             if not _unlink_extra(link):
-                left = True
+                left += 1
         if not left:
             with contextlib.suppress(OSError):
                 (folder / MANIFEST).unlink()
             _rmdir(folder)
             _rmdir(self.safety)
+        return left
 
     # abertura
 

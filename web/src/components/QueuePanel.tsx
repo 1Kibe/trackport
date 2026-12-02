@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, Reorder, useIsPresent } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { clock } from "../format";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
@@ -8,6 +8,21 @@ import { Icon } from "./Icon";
 import { createQueueKeys, movedTo } from "./queueKeys";
 import { COVERS } from "./TrackList";
 import { useDialog } from "./useDialog";
+
+/**
+ * Acima disto a fila não anima a entrada e a saída de cada linha: com milhares de músicas, o
+ * AnimatePresence e a animação própria de cada linha mais que dobravam a trava ao tirar uma música.
+ * O arraste e o deslize das outras linhas (layout do Reorder) continuam.
+ */
+export const ROW_MOTION_LIMIT = 200;
+
+/** Entrada e saída de uma linha da fila (só em filas até ROW_MOTION_LIMIT). */
+const ROW_MOTION = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1, transition: { duration: 0.2, ease: EASE_OUT } },
+  exit: { opacity: 0, x: 24, transition: { duration: 0.14, ease: EASE_IN } },
+};
+const ROW_TRANSITION = { layout: { duration: 0.25, ease: EASE_OUT } };
 
 /**
  * Fila ("A seguir"): a música atual em destaque e as próximas, que dá para arrastar para mudar a
@@ -39,6 +54,7 @@ function QueueSheet({ onClose }: { onClose: () => void }) {
     setOrder(keys);
   }
   const dragging = useRef(false);
+  const rowMotion = order.length <= ROW_MOTION_LIMIT;
 
   const commit = (next: readonly string[], key: string) => {
     const m = movedTo(keys, next, key);
@@ -96,7 +112,7 @@ function QueueSheet({ onClose }: { onClose: () => void }) {
             className="queue-list"
           >
             {/* quem sai da fila esmaece no lugar enquanto as de baixo sobem (transform, pelo layout) */}
-            <AnimatePresence mode="popLayout" initial={false}>
+            <RowPresence on={rowMotion}>
               {order.map((key) => {
                 const qi = at.get(key);
                 const song = qi === undefined ? undefined : p.queue[qi];
@@ -110,10 +126,8 @@ function QueueSheet({ onClose }: { onClose: () => void }) {
                     value={key}
                     data-key={key}
                     className={`queue-item ${isCurrent ? "is-current" : ""} ${played ? "is-played" : ""}`}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1, transition: { duration: 0.2, ease: EASE_OUT } }}
-                    exit={{ opacity: 0, x: 24, transition: { duration: 0.14, ease: EASE_IN } }}
-                    transition={{ layout: { duration: 0.25, ease: EASE_OUT } }}
+                    {...(rowMotion ? ROW_MOTION : null)}
+                    transition={ROW_TRANSITION}
                     onDragStart={() => {
                       dragging.current = true;
                     }}
@@ -146,11 +160,22 @@ function QueueSheet({ onClose }: { onClose: () => void }) {
                   </Reorder.Item>
                 );
               })}
-            </AnimatePresence>
+            </RowPresence>
           </Reorder.Group>
         )}
       </motion.aside>
     </motion.div>
+  );
+}
+
+/** Presença das linhas da fila: só com `on` (fila curta); senão as linhas entram e saem na hora. */
+function RowPresence({ on, children }: { on: boolean; children: ReactNode }) {
+  return on ? (
+    <AnimatePresence mode="popLayout" initial={false}>
+      {children}
+    </AnimatePresence>
+  ) : (
+    <>{children}</>
   );
 }
 

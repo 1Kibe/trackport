@@ -217,6 +217,13 @@ describe("afterDownload", () => {
     ]);
   });
 
+  it("playlist de arquivo ilegível tem texto próprio, e não o de sem link", () => {
+    const out = afterDownload(before, new Set(), res([r("A", "skipped", { reason: "unreadable" })]));
+    expect(out.problems).toEqual([
+      { name: "A", text: "Não consegui ler o arquivo desta playlist. Confira se ele está em uso ou sem permissão." },
+    ]);
+  });
+
   it("nome de pasta que não serve para baixar tem texto próprio", () => {
     const out = afterDownload(before, new Set(), res([r("A", "skipped", { reason: "folder_name" })]));
     expect(out.problems).toEqual([
@@ -253,6 +260,15 @@ describe("playlist com o download começado", () => {
     const g = groupPlaylists([p, link("B")]);
     expect(g.attention.map((x) => x.name)).toEqual(["A"]);
     expect(g.upToDate.map((x) => x.name)).toEqual(["B"]);
+  });
+});
+
+describe("playlist com arquivo ilegível", () => {
+  it("fica num grupo próprio: nunca é marcável, nem vai para sem link", () => {
+    const g = groupPlaylists([{ name: "X", kind: "unreadable" }, { name: "Y", kind: "no_link" }, link("A")]);
+    expect(g.unreadable.map((p) => p.name)).toEqual(["X"]);
+    expect(g.noLink.map((p) => p.name)).toEqual(["Y"]);
+    expect(isSelectable({ name: "X", kind: "unreadable" })).toBe(false);
   });
 });
 

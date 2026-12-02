@@ -32,7 +32,11 @@ export interface LinkPlaylist {
 }
 
 /** Sem link guardado, ou feita com lista colada: nunca são lidas. */
-export type OtherPlaylist = { name: string; kind: "no_link" } | { name: string; kind: "pasted_list" };
+export type OtherPlaylist =
+  | { name: string; kind: "no_link" }
+  | { name: string; kind: "pasted_list" }
+  /** o arquivo da playlist existe e não deu para ler: não é o mesmo que sem link guardado */
+  | { name: string; kind: "unreadable" };
 
 export type RefreshPlaylist = LinkPlaylist | OtherPlaylist;
 
@@ -55,7 +59,7 @@ export function newerState(current: RefreshState, incoming: RefreshState): Refre
 export interface DownloadResult {
   name: string;
   status: "started" | "busy" | "changed" | "skipped" | "error";
-  reason: "" | "not_found" | "not_link" | "not_read" | "nothing" | "folder_name";
+  reason: "" | "not_found" | "not_link" | "not_read" | "nothing" | "folder_name" | "unreadable";
   job_id: string;
   changed: boolean;
   playlist: LinkPlaylist | null;
@@ -143,13 +147,15 @@ export interface Groups {
   unread: LinkPlaylist[];
   noLink: OtherPlaylist[];
   pasted: OtherPlaylist[];
+  unreadable: OtherPlaylist[];
 }
 
 export function groupPlaylists(playlists: RefreshPlaylist[]): Groups {
-  const g: Groups = { attention: [], upToDate: [], unread: [], noLink: [], pasted: [] };
+  const g: Groups = { attention: [], upToDate: [], unread: [], noLink: [], pasted: [], unreadable: [] };
   for (const p of playlists) {
     if (p.kind === "no_link") g.noLink.push(p);
     else if (p.kind === "pasted_list") g.pasted.push(p);
+    else if (p.kind === "unreadable") g.unreadable.push(p);
     else if (p.state === "waiting" || p.state === "reading") g.unread.push(p);
     else if (needsAttention(p)) g.attention.push(p);
     else g.upToDate.push(p);
@@ -164,6 +170,7 @@ const SKIP_TEXT: Record<string, string> = {
   not_link: "Esta playlist não tem link guardado.",
   not_read: "Esta playlist não foi conferida.",
   nothing: "Não há nada para baixar nesta playlist.",
+  unreadable: "Não consegui ler o arquivo desta playlist. Confira se ele está em uso ou sem permissão.",
   folder_name: "O nome desta pasta não pode ser usado para baixar. Atualize pela própria playlist.",
 };
 

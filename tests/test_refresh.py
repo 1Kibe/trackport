@@ -304,6 +304,22 @@ def test_unlinked_and_pasted_lists_are_separate_and_never_read(s):
     assert s.reads == [a]
 
 
+def test_unreadable_playlist_file_is_its_own_kind_and_never_read(s):
+    a = s.make("Lista A", "A", "T1")
+    s.make("Lista B", "B", "T1")
+    write_song(s.root / "Sem link" / "Art - Solta.mp3")
+    meta = s.root / "Lista A" / library.META
+    meta.unlink()
+    meta.mkdir()  # existe, mas não dá para ler como arquivo (OSError, e não "ausente")
+    snap = s.run()
+    kinds = {p["name"]: p["kind"] for p in snap["playlists"]}
+    assert kinds == {"Lista A": "unreadable", "Lista B": "link", "Sem link": "no_link"}
+    assert snap["total"] == 1 and a not in s.reads
+    assert set(s.by_name(snap)["Lista A"]) == {"name", "kind"}
+    [r] = s.post("/api/refresh/download", names=["Lista A"]).json()["results"]
+    assert (r["status"], r["reason"]) == ("skipped", "unreadable")
+
+
 def test_symlinked_playlist_folder_is_left_out(s, tmp_path):
     s.make("Lista A", "A", "T1")
     outside = tmp_path / "fora"

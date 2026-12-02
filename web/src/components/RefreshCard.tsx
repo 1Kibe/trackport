@@ -148,7 +148,7 @@ export function RefreshCard({ state: r, local, onOpenPlaylist, onPasteList, onDo
   const chosen = new Set(r.selected);
   const pct = state.total ? state.done / state.total : 0;
   const downloading = r.busy === "download";
-  const nothingToShow = !reading && groups.attention.length + groups.upToDate.length + groups.noLink.length + groups.pasted.length === 0;
+  const nothingToShow = !reading && groups.attention.length + groups.upToDate.length + groups.noLink.length + groups.pasted.length + groups.unreadable.length === 0;
   const anySelectable = state.playlists.some(isSelectable);
   const nothingNew = state.state === "done" && !anySelectable && groups.attention.every((p) => p.state !== "error" && !p.busy) && groups.upToDate.length + groups.attention.length > 0;
 
@@ -223,6 +223,11 @@ export function RefreshCard({ state: r, local, onOpenPlaylist, onPasteList, onDo
         title="Feitas com uma lista colada"
         text="O TrackPort não guarda a lista. Para ver o que mudou, cole a lista de novo."
         action={(name) => onPasteList(name)}
+      />
+      <Others
+        list={groups.unreadable}
+        title="Arquivo da playlist ilegível"
+        text="Não consegui ler o arquivo que guarda o link desta playlist. Ele pode estar em uso ou sem permissão. Confira e use Atualizar tudo de novo."
       />
       <Others
         list={groups.noLink}

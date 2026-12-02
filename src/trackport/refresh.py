@@ -26,7 +26,7 @@ from trackport.sources import check_saved_source
 log = logging.getLogger("trackport.refresh")
 
 IDLE, READING, DONE, CANCELLED = "idle", "reading", "done", "cancelled"
-LINK, NO_LINK, PASTED_LIST = "link", "no_link", "pasted_list"
+LINK, NO_LINK, PASTED_LIST, UNREADABLE = "link", "no_link", "pasted_list", "unreadable"
 WAITING, OK, ERROR = "waiting", "ok", "error"
 READ_FAILED = "read_failed"
 CLOSE_WAIT = 2.0  # segundos que o fechamento espera uma leitura em andamento
@@ -196,9 +196,10 @@ class Refresh:
         found = []
         for folder in library.playlist_dirs(root):
             try:
-                source = str(library.read_meta(folder).get("source", "")).strip()
-            except OSError:
-                source = ""
+                source = str(library.load_meta(folder).data.get("source", "")).strip()
+            except OSError:  # o arquivo existe e não deu para ler: não é o mesmo que "sem link guardado"
+                found.append(_Entry(folder.name, UNREADABLE, folder))
+                continue
             found.append(_Entry(folder.name, _kind(source), folder, source))
         return found
 
@@ -349,6 +350,8 @@ class Refresh:
     def _download_one(self, run: _Run | None, entry: _Entry | None, name: str) -> dict:
         if entry is None or run is None:
             return self._result(name, "skipped", "not_found")
+        if entry.kind == UNREADABLE:
+            return self._result(name, "skipped", "unreadable")
         if entry.kind != LINK:
             return self._result(name, "skipped", "not_link")
         if entry.state != OK:

@@ -30,9 +30,22 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from trackport import __version__, library, loudness, matcher, origin, review, swap, userdata, ytdlp
+from trackport import (
+    __version__,
+    datadir,
+    library,
+    loudness,
+    matcher,
+    origin,
+    preview,
+    review,
+    swap,
+    userdata,
+    ytdlp,
+)
 from trackport import folders as fold
 from trackport.errors import LIST_EMPTY, LIST_TOO_LONG, CodedError
 from trackport.folders import FolderSettings
@@ -90,6 +103,12 @@ class ReviewLinkIn(BaseModel):
 
 class OutputDirIn(BaseModel):
     path: str | None = Field(default=None, max_length=1024)  # None: volta para Músicas/TrackPort
+
+
+class PreviewIn(BaseModel):
+    kind: str
+    id: str
+    video_id: str
 
 
 class FolderIn(BaseModel):
@@ -192,11 +211,22 @@ def create_app(
     out_locked: bool = False,
     youtube: YouTubeSettings | None = None,
     youtube_locked: bool = False,
+    previews: preview.Previews | None = None,
 ) -> FastAPI:
+    if previews is None:
+        # prévia do Ouvir: pasta própria, nunca dentro da biblioteca; o evento só vale para quem está aqui
+        previews = preview.Previews(
+            datadir.data_dir() / "previas",
+            avoid=lambda: [Path(manager.out_root)],
+            on_change=lambda snap: manager.publish("preview", snap),
+        )
+
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI):
         await asyncio.to_thread(manager.recover)  # troca de áudio que parou no meio: volta o que sumiu
+        await asyncio.to_thread(previews.open)  # limpa as sobras de quem fechou
         yield
+        await asyncio.to_thread(previews.close)
         await asyncio.to_thread(manager.close)  # a fila de escolhas para de forma limpa
 
     app = FastAPI(
@@ -314,6 +344,7 @@ def create_app(
         except (ValueError, OSError) as e:
             raise HTTPException(400, str(e)) from None
         manager.out_root = path
+        previews.forget_all()  # as opções mostradas eram da pasta de antes
         folders.save(path if body.path else None)
         threading.Thread(target=sync_library, args=(path,), name="library-sync", daemon=True).start()
         manager.publish("settings", settings(session=False))  # vai para todos os conectados
@@ -539,7 +570,7 @@ def create_app(
             raise HTTPException(502, f"não consegui ler o link: {e.__class__.__name__}") from None
 
     @app.post("/api/resolve")
-    def preview(body: LinkIn, request: Request) -> dict:
+    def resolve_link(body: LinkIn, request: Request) -> dict:
         # a sessão do YouTube (curtidas e playlists privadas) só vale para quem está
         # neste computador: por um proxy, outra pessoa leria as listas privadas do dono
         return collection_preview(read_link(body.link.strip(), from_here(request)))
@@ -854,11 +885,17 @@ def create_app(
         query = body.query.strip()
         if not query:
             return coded(400, "invalid_query", "digite o que buscar")
-        return manual_lookup(pid, lambda t: {"candidates": [asdict(c) for c in matcher.search(query, t)]})
+        out = manual_lookup(pid, lambda t: {"candidates": [asdict(c) for c in matcher.search(query, t)]})
+        if not isinstance(out, JSONResponse):
+            previews.add(f"review:{pid}", [c["video_id"] for c in out["candidates"]])
+        return out
 
     @app.post("/api/review/{pid}/link")
     def review_link(pid: str, body: ReviewLinkIn):
-        return manual_lookup(pid, lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
+        out = manual_lookup(pid, lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
+        if not isinstance(out, JSONResponse):
+            previews.add(f"review:{pid}", [out["candidate"]["video_id"]])
+        return out
 
     # ───────────── trocar o áudio de uma música da biblioteca ─────────────
 
@@ -903,6 +940,7 @@ def create_app(
         out = lookup_track(track, options)
         if isinstance(out, JSONResponse):
             return out
+        previews.allow(f"swap:{song_id}", [o["video_id"] for o in out["options"]])
         return {
             "song": {
                 "id": song_id,
@@ -925,10 +963,13 @@ def create_app(
         query = body.query.strip()
         if not query:
             return coded(400, "invalid_query", "digite o que buscar")
-        return lookup_track(
+        out = lookup_track(
             got[1],
             lambda t: {"candidates": [asdict(c) for c in matcher.search(query, replace(t, video_id=""))]},
         )
+        if not isinstance(out, JSONResponse):
+            previews.add(f"swap:{song_id}", [c["video_id"] for c in out["candidates"]])
+        return out
 
     @app.post("/api/library/song/{song_id}/audio/link")
     def song_audio_link(request: Request, song_id: str, body: ReviewLinkIn):
@@ -936,7 +977,10 @@ def create_app(
         got = swap_target(song_id)
         if isinstance(got, JSONResponse):
             return got
-        return lookup_track(got[1], lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
+        out = lookup_track(got[1], lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
+        if not isinstance(out, JSONResponse):
+            previews.add(f"swap:{song_id}", [out["candidate"]["video_id"]])
+        return out
 
     @app.post("/api/library/song/{song_id}/audio/choose", status_code=202)
     def song_audio_choose(request: Request, song_id: str, body: ChooseIn):
@@ -974,6 +1018,75 @@ def create_app(
         durations.pop(song_id, None)
         return {"ok": True}
 
+    # ───────────── prévia do Ouvir (áudio temporário, só neste computador) ─────────────
+
+    @app.post("/api/preview")
+    def preview_start(request: Request, body: PreviewIn):
+        require_local(request)
+        if body.kind not in ("swap", "review"):
+            return coded(400, "invalid_kind", "tipo inválido")
+        if not re.fullmatch(r"[0-9a-f]{16}", body.id):
+            return coded(400, "invalid_id", "música inválida")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{11}", body.video_id):
+            return coded(400, "invalid_video_id", "vídeo inválido")
+        key = f"{body.kind}:{body.id}"
+        if body.kind == "review":
+            # as opções guardadas da pendência já foram mostradas pelo evento `review`
+            entry = review.get(Path(manager.out_root), body.id)
+            ids = [o.get("video_id") for o in (entry or {}).get("options", []) if isinstance(o, dict)]
+            previews.add(key, [i for i in ids if isinstance(i, str)])  # soma: não apaga busca e link
+        try:
+            return previews.start(key, body.video_id)
+        except preview.PreviewError as e:
+            return coded(403 if e.code == preview.errors.NOT_ALLOWED else 409, e.code, e.message)
+
+    @app.get("/api/preview")
+    def preview_current(request: Request):
+        require_local(request)
+        return previews.current()
+
+    # o código do áudio vai no caminho, nunca na query (não fica em log nem em histórico)
+    @app.get("/api/preview/audio/{token}")
+    def preview_audio(request: Request, token: str):
+        require_local(request)
+        try:
+            f = previews.open_audio(token)
+        except preview.PreviewError as e:
+            return coded(404, e.code, e.message)
+        try:
+            try:
+                r = preview.byte_range(request.headers.get("range"), f.size)
+            except preview.RangeNotSatisfiable:
+                return Response(
+                    status_code=416,
+                    headers={"Content-Range": f"bytes */{f.size}", "X-Content-Type-Options": "nosniff"},
+                    background=BackgroundTask(f.close),
+                )
+            headers = {**preview.range_headers(r, f.size), "X-Content-Type-Options": "nosniff"}
+            return StreamingResponse(
+                f.stream(r.start, r.end),
+                status_code=206 if r.partial else 200,
+                media_type=f.media_type,
+                headers=headers,
+                background=BackgroundTask(f.close),
+            )
+        except BaseException:
+            f.close()  # nada foi devolvido: quem fecharia é o BackgroundTask
+            raise
+
+    @app.get("/api/preview/{preview_id}")
+    def preview_status(request: Request, preview_id: str):
+        require_local(request)
+        try:
+            return previews.status(preview_id)
+        except preview.PreviewError as e:
+            return coded(404, e.code, e.message)
+
+    @app.delete("/api/preview/{preview_id}")
+    def preview_cancel(request: Request, preview_id: str) -> dict:
+        require_local(request)
+        return {"cancelled": previews.cancel(preview_id)}
+
     @app.get("/api/events")
     async def events(request: Request) -> StreamingResponse:
         queue: asyncio.Queue[tuple[str, dict]] = asyncio.Queue(maxsize=2000)
@@ -1004,6 +1117,8 @@ def create_app(
                     except asyncio.TimeoutError:
                         yield ": keep-alive\n\n"
                         continue
+                    if event == "preview" and not here:
+                        continue  # a prévia é só de quem está neste computador
                     yield sse(event, view(event, data))
             finally:
                 unsubscribe()

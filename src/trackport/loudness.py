@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import contextlib
 import re
+import shutil
 import subprocess
+import tempfile
 import time
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -86,6 +88,87 @@ def apply(path: Path) -> bool:
     return True
 
 
+def apply_to_library(path: Path, should_stop: Callable[[], bool] | None = None) -> bool:
+    """Mede e grava o ganho numa música que JÁ está em "Todas as músicas", sem tocar no arquivo no lugar.
+
+    A medição (lenta) roda sem trava. Depois, com a trava da música (a mesma da troca de áudio), confere
+    se o arquivo continua o mesmo, grava as tags numa cópia na pasta temporária, confere a cópia e usa a
+    troca segura de `swap` (links físicos das playlists, gravação no disco, recuperação) para pô-la no
+    lugar. Se o arquivo mudou durante a medição (por exemplo, uma troca de áudio), nada é gravado: o
+    volume medido seria do áudio antigo. Qualquer falha deixa o MP3 original inteiro. Nunca levanta."""
+    from trackport import downloader, library, songlock, swap
+
+    try:
+        lib = path.parent
+        root = lib.parent
+        name = path.name
+        if lib != library.all_songs_dir(root) or path.is_symlink() or not path.is_file():
+            return False
+        swap.ensure_recovered(root)
+        swap._check_file(name, path)
+        seen = swap._signature(path)
+        found = measure(path)
+        if not found:
+            return False
+        track = swap.track_from_file(path)
+        with contextlib.ExitStack() as stack:
+            for key in swap._lock_keys(lib, track, name):
+                stack.enter_context(songlock.hold(key, should_stop))
+            swap._check_file(name, path)
+            if swap._signature(path) != seen or has_gain(path):
+                return False  # mudou enquanto media (ou outro já mediu): o número não vale
+            work = Path(tempfile.mkdtemp(prefix=downloader.TMP_PREFIX, dir=lib))
+            try:
+                ready = work / name
+                shutil.copyfile(path, ready)
+                write_gain(ready, *found)
+                if not _only_gain_changed(path, ready):
+                    return False
+                swap._sync_file(ready)
+                swap._swap_files(root, lib, name, path, ready, seen)
+            finally:
+                downloader.remove_tmp(work)
+    except Exception:  # noqa: BLE001 — SwapError, Cancelled, disco cheio, arquivo em uso...: fica como estava
+        return False
+    return True
+
+
+def _only_gain_changed(old: Path, new: Path) -> bool:
+    """A cópia tem o ganho, e o resto é o que `write_gain` deve gravar: as mesmas tags, com a capa e a
+    letra inteiras, e o mesmo áudio."""
+    from mutagen.id3 import ID3, ID3NoHeaderError
+
+    try:
+        a = ID3(old)
+    except ID3NoHeaderError:
+        a = ID3()
+    start = a.size
+    a.update_to_v23()  # a cópia é gravada em v2.3 (o ano vira TYER/TDAT)...
+    b = ID3(new, translate=False)  # ...e é lida sem voltar para v2.4
+    gain = {f"TXXX:{GAIN_TAG}", f"TXXX:{PEAK_TAG}"}
+    if not gain <= set(b) or _frames(a, gain) != _frames(b, gain):
+        return False
+    return _audio(old, start) == _audio(new, b.size)
+
+
+def _frames(tags, skip: set[str]) -> dict[str, dict]:
+    from mutagen.id3 import TextFrame
+
+    found = {}
+    for key in set(tags) - skip:
+        data = {k: v for k, v in vars(tags[key]).items() if k != "encoding"}
+        if isinstance(tags[key], TextFrame):  # o v2.3 junta vários valores com ", "
+            data["text"] = ", ".join(str(t) for t in data["text"])
+        found[key] = data
+    return found
+
+
+def _audio(path: Path, start: int) -> bytes:
+    """O áudio, sem o ID3v1 do fim (128 bytes), que o mutagen atualiza quando já existe."""
+    data = path.read_bytes()[start:]
+    return data[:-128] if data[-128:-125] == b"TAG" else data
+
+
 def has_gain(path: Path) -> bool:
     from mutagen.id3 import ID3
 
@@ -101,7 +184,8 @@ def analyze_missing(
     interval: float = 0.3,
 ) -> int:
     """Mede as faixas que ainda não têm ganho. Avisa o progresso (feitas, total) no máximo algumas
-    vezes por segundo, mais o aviso final. Devolve quantas ganharam a tag."""
+    vezes por segundo, mais o aviso final. Devolve quantas ganharam a tag. Só mexe em músicas de
+    "Todas as músicas"; o arquivo nunca é regravado no lugar (ver `apply_to_library`)."""
     todo = [p for p in paths if not p.is_symlink() and p.is_file() and not has_gain(p)]
     notify = on_progress or (lambda done, total: None)
     stop = should_stop or (lambda: False)
@@ -110,7 +194,7 @@ def analyze_missing(
     for i, path in enumerate(todo, 1):
         if stop():
             break
-        written += apply(path)
+        written += apply_to_library(path, stop)
         if time.monotonic() - last >= interval and i < len(todo):
             last = time.monotonic()
             notify(i, len(todo))

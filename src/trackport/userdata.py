@@ -24,31 +24,67 @@ LIST_MAX = 50
 _lock = threading.Lock()
 
 
-def _read(path: Path):
+class UserDataError(OSError):
+    """O arquivo existe, mas não deu para ler, entender ou gravar: nada foi gravado e ele ficou como está."""
+
+
+_LABELS = {STATS_FILE: "reproduções", FAVORITES_FILE: "favoritas", AUDIO_OK_FILE: "confirmações de áudio"}
+
+
+def _refuse(path: Path, action: str) -> UserDataError:
+    label = _LABELS.get(path.name, "dados")
+    return UserDataError(
+        f"Não foi possível {action} o arquivo de {label}. Ele foi mantido como está, e esta mudança não foi "
+        "salva. Veja se ele está em uso, sem permissão ou corrompido (um link também não é aceito)."
+    )
+
+
+def _read(path: Path, kinds: type | tuple[type, ...]):
+    """Conteúdo do arquivo; None só se ele não existe. Se existe mas não dá para ler ou entender, ou
+    se é um link (que não é seguido nem trocado), levanta UserDataError: nunca vira "vazio"."""
     if path.is_symlink():
-        return None
+        raise _refuse(path, "ler")
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        raw = path.read_bytes()
+    except FileNotFoundError:
         return None
+    except OSError:
+        raise _refuse(path, "ler") from None
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError):  # inclui texto que não é UTF-8
+        raise _refuse(path, "entender") from None
+    if not isinstance(data, kinds):
+        raise _refuse(path, "entender")
+    return data
 
 
 def _save(path: Path, data) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _write_atomic(path, json.dumps(data, ensure_ascii=False))
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _write_atomic(path, json.dumps(data, ensure_ascii=False))
+    except OSError:
+        raise _refuse(path, "gravar") from None
+
+
+def _stats_data(root: Path) -> dict:
+    data = _read(Path(root) / STATS_FILE, dict) or {}
+    if not isinstance(data.get("plays", {}), dict) or not isinstance(data.get("recent", []), list):
+        raise _refuse(Path(root) / STATS_FILE, "entender")
+    plays = data.get("plays", {})
+    return {"plays": plays, "recent": [n for n in data.get("recent", []) if isinstance(n, str)]}
 
 
 def _stats(root: Path) -> dict:
-    data = _read(Path(root) / STATS_FILE)
-    data = data if isinstance(data, dict) else {}
-    plays = data.get("plays") if isinstance(data.get("plays"), dict) else {}
-    recent = data.get("recent") if isinstance(data.get("recent"), list) else []
-    return {"plays": plays, "recent": [n for n in recent if isinstance(n, str)]}
+    try:
+        return _stats_data(root)
+    except UserDataError:  # leitura nunca derruba a tela; só a gravação é recusada
+        return {"plays": {}, "recent": []}
 
 
 def record_play(root: Path, name: str) -> None:
     with _lock:
-        data = _stats(root)
+        data = _stats_data(root)
         entry = data["plays"].get(name)
         count = entry.get("count", 0) if isinstance(entry, dict) else 0
         data["plays"][name] = {"count": int(count) + 1, "last": time.time()}
@@ -65,14 +101,17 @@ def stats(root: Path) -> dict:
 def favorites(root: Path) -> list[str]:
     """Nomes de arquivo das favoritas, a mais nova primeiro."""
     with _lock:
-        data = _read(Path(root) / FAVORITES_FILE)
-    return [n for n in data if isinstance(n, str)] if isinstance(data, list) else []
+        try:
+            data = _read(Path(root) / FAVORITES_FILE, list) or []
+        except UserDataError:
+            return []
+    return [n for n in data if isinstance(n, str)]
 
 
 def set_favorite(root: Path, name: str, on: bool) -> list[str]:
     with _lock:
-        data = _read(Path(root) / FAVORITES_FILE)
-        names = [n for n in data if isinstance(n, str)] if isinstance(data, list) else []
+        data = _read(Path(root) / FAVORITES_FILE, list) or []
+        names = [n for n in data if isinstance(n, str)]
         names = [n for n in names if n != name]
         if on:
             names.insert(0, name)
@@ -83,17 +122,18 @@ def set_favorite(root: Path, name: str, on: bool) -> list[str]:
 def audio_confirmed(root: Path) -> dict[str, str]:
     """Nome do arquivo -> impressão do áudio (`library.audio_signature`) que a pessoa confirmou."""
     with _lock:
-        data = _read(Path(root) / AUDIO_OK_FILE)
-    if not isinstance(data, dict):
-        return {}
+        try:
+            data = _read(Path(root) / AUDIO_OK_FILE, dict) or {}
+        except UserDataError:
+            return {}
     return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)}
 
 
 def confirm_audio(root: Path, name: str, signature: str) -> None:
     """Guarda que o áudio desse arquivo está certo. Só vale enquanto o áudio for o mesmo."""
     with _lock:
-        data = _read(Path(root) / AUDIO_OK_FILE)
-        data = {k: v for k, v in data.items() if isinstance(v, str)} if isinstance(data, dict) else {}
+        data = _read(Path(root) / AUDIO_OK_FILE, dict) or {}
+        data = {k: v for k, v in data.items() if isinstance(v, str)}
         data.pop(name, None)
         data[name] = signature
         while len(data) > AUDIO_OK_MAX:

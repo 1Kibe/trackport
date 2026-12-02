@@ -215,6 +215,10 @@ def create_app(
     async def coded_error(request: Request, exc: CodedError) -> JSONResponse:
         return coded(exc.status, exc.code, str(exc))
 
+    @app.exception_handler(userdata.UserDataError)
+    async def userdata_unavailable(_request: Request, exc: userdata.UserDataError) -> JSONResponse:
+        return coded(503, "userdata_unavailable", str(exc))
+
     @app.middleware("http")
     async def guard(request: Request, call_next):
         if request.method not in SAFE_METHODS:

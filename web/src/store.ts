@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import type { PreviewSnap } from "./preview/controller";
+import type { RefreshState } from "./refresh/logic";
 import type { Job, ReviewItem, ReviewProgress, ReviewTotals, ServerEvent } from "./types";
 
 export type JobsState = Record<string, Job>;
@@ -45,6 +46,8 @@ export interface StreamHandlers {
   onReview?: (items: ReviewItem[], meta?: { totals: ReviewTotals; trimmed: number }) => void;
   /** estado da prévia do Ouvir (só chega a quem usa o TrackPort neste computador) */
   onPreview?: (snap: PreviewSnap) => void;
+  /** progresso do Atualizar tudo (só chega a quem usa o TrackPort neste computador) */
+  onRefresh?: (state: RefreshState) => void;
   /** progresso leve de uma escolha ou troca (evento "review_progress") */
   onReviewProgress?: (p: ReviewProgress) => void;
   /** a conexão abriu (a primeira vez e cada reconexão): quem guarda estado relê o que perdeu */
@@ -78,6 +81,10 @@ export function useJobs(handlers?: StreamHandlers): { jobs: JobsState; connectio
     source.addEventListener("preview", (e) => {
       const data = parse(e);
       if (data && typeof data.id === "string") extra.current?.onPreview?.(data);
+    });
+    source.addEventListener("refresh", (e) => {
+      const data = parse(e);
+      if (data && typeof data.state === "string" && typeof data.seq === "number" && Array.isArray(data.playlists)) extra.current?.onRefresh?.(data);
     });
     source.addEventListener("review_progress", (e) => {
       const data = parse(e);

@@ -9,6 +9,7 @@ import {
   readEstimate,
   reminderText,
   reminders,
+  remindsFor,
   spotifyPlaylistId,
 } from "./logic";
 
@@ -205,6 +206,25 @@ describe("lembrete de voltar a playlist para privada", () => {
     const garbage = memory();
     garbage.setItem("trackport.private-reminders", "{não é json");
     expect(reminders(garbage).has(id(1))).toBe(false);
+  });
+
+  it("só vale para o download que começou depois do aviso, terminou sem falhar e tem músicas", () => {
+    const store = memory();
+    const r = reminders(store);
+    r.add(id(1), 1_000_000); // passou pelo aviso nesse instante (ms)
+    const job = (status: string, created: number, total = 5, done = 5) => ({
+      link: `https://open.spotify.com/playlist/${id(1)}?pt=x`,
+      status,
+      created_at: created,
+      summary: { total, done },
+    });
+    expect(remindsFor(job("done", 1_000), r)).toBe(true);
+    expect(remindsFor(job("cancelled", 1_000, 5, 2), r)).toBe(true);
+    expect(remindsFor(job("failed", 1_000, 0, 0), r)).toBe(false); // o próprio job que falhou por ser privada
+    expect(remindsFor(job("done", 1_000, 0, 0), r)).toBe(false);
+    expect(remindsFor(job("running", 1_000), r)).toBe(false);
+    expect(remindsFor(job("done", 500), r)).toBe(false); // baixada antes do aviso
+    expect(remindsFor({ ...job("done", 1_000), link: `https://open.spotify.com/playlist/${id(2)}` }, r)).toBe(false);
   });
 
   it("texto do fim do download", () => {

@@ -75,7 +75,7 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
               className="job-tab"
               onClick={() => onSelect(j.id)}
             >
-              {j.name || "Preparando…"}
+              {j.name || (["done", "failed", "cancelled"].includes(j.status) ? "Playlist não lida" : "Preparando…")}
             </button>
           ))}
         </div>
@@ -95,7 +95,7 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
             </div>
             <div className="job-meta">
               <span className="eyebrow">Playlist</span>
-              <h1 id="job-title">{job.name || "Lendo a lista de faixas…"}</h1>
+              <h1 id="job-title">{job.name || (finished ? "Playlist não lida" : "Lendo a lista de faixas…")}</h1>
               {tracks.length > 0 && (
                 <span className="small muted">
                   {plural(tracks.length, "faixa", "faixas")} · {totalDuration(minutes)}

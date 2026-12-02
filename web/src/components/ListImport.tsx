@@ -71,7 +71,7 @@ function Steps({ both }: { both: boolean }) {
       <li className="lg-step">
         <Drawing step={1} />
         <span className="lg-step-title">1. Clique em uma música</span>
-        <span className="small muted">num espaço vazio da linha</span>
+        <span className="small muted">num espaço vazio</span>
       </li>
       <li className="lg-step">
         <Drawing step={2} />
@@ -282,16 +282,14 @@ export function ListImport({ name: startName = "", update = false, text: startTe
       )}
       {showField && field}
       <Help onOpenFile={openFile} />
-      <div className="modal-actions">
-        <button type="button" className="btn-ghost" onClick={onClose}>
-          Fechar
-        </button>
-        {canContinue && showField && (
+      {/* Continuar só aparece com músicas válidas; fechar fica no X e no Esc */}
+      {canContinue && showField && (
+        <div className="modal-actions">
           <button type="button" className={answer.kind === "ok" ? "btn-primary compact" : "btn-ghost"} onClick={() => setStep("confirm")}>
             Continuar <Icon name="arrowRight" size={15} />
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 

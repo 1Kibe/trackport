@@ -407,6 +407,10 @@ h2 {
   grid-template-columns: 1fr auto;
   gap: 10px;
 }
+/* o campo e os avisos nunca alargam a coluna (no celular, o selo do serviço empurrava o campo para fora) */
+.link-form > * {
+  min-width: 0;
+}
 .link-field {
   display: flex;
   align-items: center;
@@ -1022,7 +1026,7 @@ h2 {
 }
 
 /* Início: o campo aceita um link ou uma lista colada (cresce até umas 5 linhas) */
-.link-field.multi {
+.link-form .link-field.multi {
   height: auto;
   min-height: 60px;
 }
@@ -1030,7 +1034,7 @@ h2 {
   flex: 1;
   min-width: 0;
   max-height: 132px;
-  padding: 19px 0;
+  padding: 18px 0; /* uma linha: 58 px, dentro dos 60 do campo com a borda */
   border: 0;
   outline: none;
   resize: none;
@@ -1131,11 +1135,21 @@ h2 {
   flex-wrap: wrap;
   gap: 8px;
 }
-.list-notice-actions .btn-ghost {
-  height: 46px;
+.list-notice-actions .btn-ghost,
+.list-notice .list-notice-actions .btn-primary {
+  height: 46px; /* dentro do formulário grande do Início, o botão principal teria 60 px */
 }
 
 /* lista colada no Downloads: leitura, não lidas, as que saíram da lista e o guia pelo código */
+.job-notes {
+  margin: 0 22px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.job-notes:empty {
+  display: none;
+}
 .list-reading {
   margin: 0;
   display: flex;
@@ -1160,13 +1174,21 @@ h2 {
   flex-direction: column;
   gap: 8px;
 }
-.list-confirm p {
+.list-confirm p,
+.list-result {
   margin: 0;
+}
+.list-result:focus {
+  outline: none;
 }
 
 /* lista colada: guia (passos com desenhos) e confirmação, numa janela pequena */
 .modal.ac-modal.lg-modal {
   width: min(520px, 100%);
+  gap: 10px;
+}
+.lg-modal .ac-body {
+  gap: 10px;
 }
 .lg-steps {
   list-style: none;
@@ -1190,7 +1212,7 @@ h2 {
 }
 .lg-draw {
   width: 100%;
-  max-width: 132px;
+  max-width: 108px;
   height: auto;
   border-radius: 12px;
   border: 1px solid var(--line-2);
@@ -1240,6 +1262,9 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.lg-choice .btn-ghost {
+  height: 46px; /* a mesma altura do botão escolhido */
 }
 .lg-field {
   display: flex;

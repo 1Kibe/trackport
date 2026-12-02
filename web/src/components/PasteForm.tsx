@@ -29,11 +29,34 @@ export function PasteForm({ update, fieldRef }: Props) {
   const busy = !!update.busy;
   const error = notice || update.error;
 
+  // o campo cresce com o texto; vazio, com o texto de exemplo (que quebra em duas linhas no celular).
+  // Mede de novo quando a largura muda (a abertura anima o painel, e a primeira medida pode sair menor).
   useLayoutEffect(() => {
     const el = fieldRef.current;
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`;
+    let width = -1;
+    const fit = () => {
+      width = el.clientWidth;
+      el.style.height = "auto";
+      const empty = !el.value;
+      if (empty) el.value = el.placeholder; // só para medir: volta vazio antes de desenhar
+      const height = el.scrollHeight;
+      if (empty) el.value = "";
+      el.style.height = `${Math.min(height, MAX_HEIGHT)}px`;
+    };
+    fit();
+    const observer = new ResizeObserver(() => el.clientWidth !== width && fit());
+    observer.observe(el);
+    // a fonte da interface pode chegar depois da primeira medida e mudar a quebra das linhas
+    const fonts = document.fonts;
+    fonts?.addEventListener("loadingdone", fit);
+    let alive = true;
+    void fonts?.ready.then(() => alive && fit());
+    return () => {
+      alive = false;
+      observer.disconnect();
+      fonts?.removeEventListener("loadingdone", fit);
+    };
   }, [text, fieldRef]);
 
   async function submit() {

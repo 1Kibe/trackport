@@ -153,31 +153,60 @@ interface KeyValue {
   setItem(key: string, value: string): void;
 }
 
-/** As playlists que passaram pelo aviso de privada, guardadas pelo id (sobrevive a recarregar a página). */
+interface Mark {
+  id: string;
+  /** quando a pessoa passou pelo aviso (ms) */
+  at: number;
+}
+
+/**
+ * As playlists que passaram pelo aviso de privada: o id e quando (sobrevive a recarregar a página).
+ * Nada mais é guardado: nem o link, nem o `pt=`.
+ */
 export function reminders(storage: KeyValue | null) {
-  const read = (): string[] => {
+  const read = (): Mark[] => {
     try {
       const value = JSON.parse(storage?.getItem(KEY) ?? "[]");
-      return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && ONLY_ID.test(v)) : [];
+      if (!Array.isArray(value)) return [];
+      return value.filter((v): v is Mark => typeof v?.id === "string" && ONLY_ID.test(v.id) && Number.isFinite(v.at));
     } catch {
       return [];
     }
   };
-  const write = (ids: string[]) => {
+  const write = (marks: Mark[]) => {
     try {
-      storage?.setItem(KEY, JSON.stringify(ids.slice(-MAX_REMINDERS)));
+      storage?.setItem(KEY, JSON.stringify(marks.slice(-MAX_REMINDERS).map(({ id, at }) => ({ id, at }))));
     } catch {
       /* sem espaço ou bloqueado: o lembrete só não sobrevive a recarregar */
     }
   };
   return {
-    has: (id: string) => read().includes(id),
-    add: (id: string) => {
+    has: (id: string) => read().some((m) => m.id === id),
+    /** quando a pessoa passou pelo aviso desta playlist (ms), ou null */
+    since: (id: string) => read().find((m) => m.id === id)?.at ?? null,
+    add: (id: string, at = Date.now()) => {
       if (!ONLY_ID.test(id)) return;
-      write([...read().filter((v) => v !== id), id]);
+      write([...read().filter((m) => m.id !== id), { id, at }]);
     },
-    remove: (id: string) => write(read().filter((v) => v !== id)),
+    remove: (id: string) => write(read().filter((m) => m.id !== id)),
   };
+}
+
+// o download começa um pouco antes ou depois do clique, e os relógios do celular e do computador podem diferir
+const CLOCK_SLACK = 120_000;
+
+/**
+ * O lembrete aparece no download desta playlist que começou depois do aviso de privada e terminou sem
+ * falhar, com músicas: nunca no próprio job que falhou por ela estar privada, nem num download de antes.
+ */
+export function remindsFor(
+  job: { link: string; status: string; created_at: number; summary: { total: number } },
+  marks: ReturnType<typeof reminders>,
+): boolean {
+  if ((job.status !== "done" && job.status !== "cancelled") || job.summary.total === 0) return false;
+  const id = spotifyPlaylistId(job.link);
+  const at = id ? marks.since(id) : null;
+  return at !== null && job.created_at * 1000 >= at - CLOCK_SLACK;
 }
 
 /** O lembrete no fim do download, só para quem passou pelo aviso de playlist privada. */

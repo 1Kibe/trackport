@@ -1,10 +1,10 @@
 // O que um download mostra além das faixas: a leitura da lista colada, as músicas que não deu para
 // ler (com Tentar de novo), as que saíram da lista (só saem da playlist se a pessoa confirmar), o
 // aviso de playlist não salva, o guia certo para o código do erro e o lembrete de playlist privada.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { plural } from "../format";
-import { guideFor, reminders, reminderText, spotifyPlaylistId } from "../lists/logic";
+import { guideFor, reminders, reminderText, remindsFor, spotifyPlaylistId } from "../lists/logic";
 import type { Job } from "../types";
 import { Icon } from "./Icon";
 import { usePlaylistUpdate } from "./PlaylistUpdate";
@@ -58,12 +58,21 @@ export function ListJobNotes({ job, local, onCreated }: Props) {
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
   const [, setTick] = useState(0); // redesenha depois de dispensar o lembrete
+  // o botão clicado some com a troca: o foco vai para "Cancelar" (o mais seguro) e, no fim, para o resultado
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const resultRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (confirming) cancelRef.current?.focus();
+  }, [confirming]);
+  useEffect(() => {
+    if (result) resultRef.current?.focus();
+  }, [result]);
   const finished = FINISHED.includes(job.status);
   const unread = job.unread ?? [];
   const missing = job.missing ?? [];
   const guide = job.status === "failed" ? guideFor(job.error_code ?? "") : null;
   const playlistId = spotifyPlaylistId(job.link);
-  const remind = finished && !!playlistId && reminders(storage()).has(playlistId);
+  const remind = remindsFor(job, reminders(storage()));
 
   const message = (e: unknown) => (e instanceof ApiError ? e.message : "Não consegui falar com o TrackPort.");
 
@@ -95,7 +104,7 @@ export function ListJobNotes({ job, local, onCreated }: Props) {
   };
 
   return (
-    <>
+    <div className="job-notes">
       {job.reading && (
         <p className="small muted list-reading" role="status">
           <Icon name="loader" size={14} className="spin" /> {readingText(job.reading)}
@@ -112,6 +121,20 @@ export function ListJobNotes({ job, local, onCreated }: Props) {
       )}
       {guide && (
         <div className="list-actions">
+          {guide === "private" && (
+            <button
+              type="button"
+              className="btn-ghost small-btn"
+              disabled={!!update.busy}
+              onClick={() => {
+                // passou pelo aviso de playlist privada: no fim, o lembrete de voltar para privada
+                if (playlistId) reminders(storage()).add(playlistId);
+                void update.run({ link: job.link });
+              }}
+            >
+              {update.busy ? <Icon name="loader" size={14} className="spin" /> : <Icon name="repeat" size={14} />} Tentar de novo
+            </button>
+          )}
           <button
             type="button"
             className="btn-ghost small-btn"
@@ -134,7 +157,7 @@ export function ListJobNotes({ job, local, onCreated }: Props) {
               type="button"
               className="btn-ghost small-btn push"
               onClick={() => {
-                reminders(storage()).remove(playlistId);
+                if (playlistId) reminders(storage()).remove(playlistId);
                 setTick((n) => n + 1);
               }}
             >
@@ -173,10 +196,10 @@ export function ListJobNotes({ job, local, onCreated }: Props) {
                 Todas as músicas.
               </p>
               <div className="list-notice-actions">
-                <button type="button" className="btn-ghost small-btn" disabled={!!busy} onClick={() => setConfirming(false)}>
+                <button ref={cancelRef} type="button" className="btn-ghost small-btn" disabled={!!busy} onClick={() => setConfirming(false)}>
                   Cancelar
                 </button>
-                <button type="button" className="btn-ghost small-btn" disabled={!!busy} onClick={remove} data-autofocus="">
+                <button type="button" className="btn-ghost small-btn" disabled={!!busy} onClick={remove}>
                   {busy === "remove" ? <Icon name="loader" size={14} className="spin" /> : <Icon name="check" size={14} />} Sim, tirar
                 </button>
               </div>
@@ -191,7 +214,7 @@ export function ListJobNotes({ job, local, onCreated }: Props) {
         </section>
       )}
       {result && (
-        <p className="small tone-ok" role="status">
+        <p ref={resultRef} tabIndex={-1} className="small tone-ok list-result" role="status">
           <Icon name="check" size={14} /> {result}
         </p>
       )}
@@ -206,6 +229,6 @@ export function ListJobNotes({ job, local, onCreated }: Props) {
         </p>
       )}
       {update.dialog}
-    </>
+    </div>
   );
 }

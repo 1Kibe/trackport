@@ -49,7 +49,8 @@ def parse_embed(html: str, kind: str = "playlist", strict: bool = False) -> Coll
     sources = (entity.get("coverArt") or {}).get("sources") or []
     if sources:
         cover = max(sources, key=lambda s: s.get("width") or 0).get("url", "")
-    items = entity.get("trackList") or find_key(data, "trackList") or []
+    # a página de uma música pode trazer outra lista (recomendações): ali só vale a entity do tipo música
+    items = [] if kind == "track" else entity.get("trackList") or find_key(data, "trackList") or []
     album_name = name if entity.get("type") == "album" else ""
     tracks = []
     for i, t in enumerate(items, 1):

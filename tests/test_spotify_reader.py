@@ -478,6 +478,51 @@ def test_the_origin_is_the_requested_id_whatever_the_page_says(fake_get, cache):
     assert "source" not in cache.path.read_text("utf-8")  # o id já está no arquivo: não se repete
 
 
+def test_a_song_page_with_another_list_never_becomes_the_wrong_song(fake_get, cache):
+    """A página de uma música pode trazer outra lista (recomendações, por exemplo): só a entity do tipo
+    música vale. Senão, o título errado seria gravado no cache com o id pedido."""
+    from conftest import FakeResponse, next_data_html
+    from trackport.sources.spotify_reader import read_track
+
+    one = sid(7)
+    other_list = [
+        {"title": "Errada", "subtitle": "Outro", "uri": f"spotify:track:{sid(8)}", "duration": 1000}
+    ]
+    entity = {
+        "type": "track",
+        "name": "Certa",
+        "id": one,
+        "artists": [{"name": "Artista"}],
+        "duration": 65000,
+    }
+    page = {
+        "props": {"pageProps": {"state": {"data": {"entity": entity}}, "related": {"trackList": other_list}}}
+    }
+    response = FakeResponse()
+    response.text = next_data_html(page)
+    fake_get({f"https://open.spotify.com/embed/track/{one}": response})
+    got = read_track(one)
+    assert (got.title, got.artists, got.duration) == ("Certa", ["Artista"], 65)
+    cache.put(one, got)
+    assert cache.get(one).title == "Certa"
+    # a mesma regra para um link de música colado no Início
+    assert [t.title for t in spotify.parse_embed(response.text, "track").tracks] == ["Certa"]
+    # sem a entity da música, a outra lista não vale como música: a página fica sem música
+    page["props"]["pageProps"]["state"]["data"]["entity"] = {"type": "artist", "name": "Alguém"}
+    response.text = next_data_html(page)
+    assert read_track(one) is None
+    # numa playlist, a lista continua valendo mesmo fora da entity (como antes)
+    playlist = {
+        "props": {
+            "pageProps": {
+                "state": {"data": {"entity": {"type": "playlist", "name": "P"}}},
+                "x": {"trackList": other_list},
+            }
+        }
+    }
+    assert [t.title for t in spotify.parse_embed(next_data_html(playlist), "playlist").tracks] == ["Errada"]
+
+
 def test_read_track_returns_none_for_a_page_without_a_track(fake_get):
     from conftest import FakeResponse, next_data_html
 

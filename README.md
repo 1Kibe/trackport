@@ -25,7 +25,7 @@ Qualquer pessoa pode usar: basta clonar o repositório e rodar um comando, no Wi
 
 - **Interface visual** que abre no navegador e pode ser instalada como app: progresso de cada faixa em tempo real, pausar, continuar e cancelar, tema claro e escuro.
 - **Spotify, Deezer e YouTube Music**: playlists, álbuns e faixas avulsas.
-- **Sem chave de API nem login**: o Spotify é lido pela página pública, então a playlist precisa estar pública (até 100 músicas por playlist).
+- **Sem chave de API nem login**: o Spotify é lido pela página pública, então a playlist precisa estar pública (até 100 músicas por playlist). Para playlists maiores, privadas ou as Curtidas, cole a lista de músicas copiada do app do Spotify, sem esse limite.
 - **Escolha cuidadosa da faixa**: compara duração, artista e título, e evita versões ao vivo, covers, karaokê, remix, 8D, slowed e afins quando a original não é uma delas. Se não achar a música certa, avisa em vez de baixar outra.
 - **Tags completas** (ID3 v2.3): título, artistas, álbum, nº da faixa, ISRC e capa em alta resolução.
 - **Biblioteca organizada**: uma pasta com todas as músicas e uma pasta por playlist (com lista `.m3u8` na ordem certa), sem ocupar espaço duas vezes. Na interface, a tela Biblioteca mostra todas as músicas e cada playlist, com busca.
@@ -94,7 +94,7 @@ Músicas/TrackPort/
 
 Cada playlist recebe um link físico (hardlink) para os arquivos de "Todas as músicas": eles aparecem como arquivos normais nas duas pastas, mas o espaço em disco conta uma vez só. Se o link não for possível (outro disco, pendrive), o arquivo é copiado.
 
-A playlist mudou na origem? Em Biblioteca, abra a playlist e clique em **Atualizar** (ou cole o link de novo em Início). O TrackPort compara a lista com a pasta e mostra o que mudou: as novas são baixadas, as que não foram encontradas da outra vez são tentadas de novo, e para as que saíram ele pergunta se deve tirá-las da pasta da playlist. Tirar não apaga a música: ela continua em "Todas as músicas". O link de origem e as faixas que falharam ficam guardados num `.trackport.json` dentro da pasta da playlist. Sem a API do Spotify, a página pública mostra só as 100 primeiras faixas; nesse caso nada é dado como removido.
+A playlist mudou na origem? Em Biblioteca, abra a playlist e clique em **Atualizar** (ou cole o link de novo em Início). O TrackPort compara a lista com a pasta e mostra o que mudou: as novas são baixadas, as que não foram encontradas da outra vez são tentadas de novo, e para as que saíram ele pergunta se deve tirá-las da pasta da playlist. Tirar não apaga a música: ela continua em "Todas as músicas". O link de origem e as faixas que falharam ficam guardados num `.trackport.json` dentro da pasta da playlist. A página pública do Spotify mostra só as 100 primeiras faixas; nesse caso nada é dado como removido, e a tela oferece colar a lista completa. Uma playlist que veio de uma [lista colada](#lista-colada) se atualiza colando a lista inteira de novo.
 
 Prefere o terminal? Passe o link direto: `uv run trackport "https://open.spotify.com/playlist/..."`.
 
@@ -102,7 +102,7 @@ Prefere o terminal? Passe o link direto: `uv run trackport "https://open.spotify
 
 ### Interface
 
-`uv run trackport` sem link sobe o TrackPort em `http://127.0.0.1:8765` (só este computador acessa) e abre o navegador. Cole o link, acompanhe cada faixa em tempo real, pause, continue ou cancele, e abra a pasta quando terminar. Na **Biblioteca** ficam todas as suas músicas e cada playlist, com capa e busca, e um player rápido: clique numa música para ouvir (espaço pausa; as teclas de mídia do teclado funcionam); em **Configurações** você escolhe a pasta das músicas (o botão "Escolher…" abre o seletor de pastas do sistema) e conecta o Spotify. `Ctrl+C` no terminal encerra.
+`uv run trackport` sem link sobe o TrackPort em `http://127.0.0.1:8765` (só este computador acessa) e abre o navegador. Cole um link (ou uma [lista de músicas do Spotify](#lista-colada)), acompanhe cada faixa em tempo real, pause, continue ou cancele, e abra a pasta quando terminar. Na **Biblioteca** ficam todas as suas músicas e cada playlist, com capa e busca, e um player rápido: clique numa música para ouvir (espaço pausa; as teclas de mídia do teclado funcionam); em **Configurações** você escolhe a pasta das músicas (o botão "Escolher…" abre o seletor de pastas do sistema). `Ctrl+C` no terminal encerra.
 
 ### Player
 
@@ -165,9 +165,9 @@ Links aceitos:
 
 ### Favoritas e curtidas
 
-Nenhum dos três serviços dá um link para copiar das favoritas. Em Início, a linha **Sem link para copiar? Baixe as favoritas** tem um botão para cada um:
+Nenhum dos três serviços dá um link para copiar das favoritas. Em Início, **Não tem um link? O que você quer baixar?** tem uma opção para cada caso:
 
-- **Curtidas do Spotify**: são privadas e o TrackPort não lê a conta do Spotify, então esse botão só avisa isso. Playlists que você já baixou antes continuam na Biblioteca.
+- **Curtidas do Spotify** e **Playlist grande ou privada**: abrem o guia da [lista colada](#lista-colada). O TrackPort não lê a conta do Spotify; você copia a lista no app e cola aqui, sem login, sem Premium e sem o limite de 100. Playlists que você já baixou antes continuam na Biblioteca.
 - **Favoritas do Deezer**: cole o link do seu perfil (no site, clique na sua foto e em Meu perfil; algo como `deezer.com/br/profile/123456`). A API pública do Deezer lê as favoritas sem login, desde que o perfil seja público.
 - **Curtidas do YouTube Music**: a lista é privada, então o yt-dlp precisa da sua sessão. Em Configurações, escolha o navegador onde você entrou no YouTube (ou use `--youtube-cookies firefox` no terminal). O yt-dlp lê os cookies desse navegador só para listar as faixas; os downloads não usam, e o TrackPort guarda só o nome do navegador. No Windows, use o Firefox: Chrome, Edge e outros baseados no Chromium protegem os cookies e o yt-dlp não consegue lê-los. Com a interface exposta à rede (`--host 0.0.0.0` ou `--allow-host`) ou atrás de um proxy reverso, a sessão nunca é usada. No Docker não há navegador, então essa opção não funciona.
 
@@ -190,9 +190,25 @@ As músicas ficam em `./musicas/`, com `Todas as músicas/` e uma pasta por play
 
 O TrackPort lê o Spotify só pela página pública (a mesma de incorporação), sem chave de API, sem credenciais e sem login. Isso vale para playlists, álbuns e faixas.
 
-- A playlist precisa estar **pública** até o download terminar; depois, pode voltar para privada. Se ela estiver privada, o TrackPort avisa.
-- A página pública traz **até 100 músicas por playlist** e, nas playlists, não informa o álbum.
-- As **Músicas Curtidas** são privadas e não são lidas.
+- A playlist precisa estar **pública** até o download terminar; depois, pode voltar para privada. Se ela parecer privada, o TrackPort explica o que fazer, oferece tentar de novo ou colar a lista e, no fim do download, lembra que já dá para deixá-la privada de novo.
+- A página pública traz **até 100 músicas por playlist** e, nas playlists, não informa o álbum. Com 100 músicas, o TrackPort pergunta antes de baixar se você quer só essas ou colar a lista completa.
+- As **Músicas Curtidas** são privadas e não são lidas pelo link: use a lista colada.
+
+### Lista colada
+
+Para playlists com mais de 100 músicas, playlists privadas e as Curtidas, copie a lista no app do Spotify e cole no TrackPort (só na interface):
+
+1. No app do computador, abra a lista e clique uma vez em uma música, num espaço vazio da linha (fora do nome e do artista).
+2. Aperte `Ctrl+A` (no Mac, `⌘A`) para selecionar todas e `Ctrl+C` (`⌘C`) para copiar. Cada música vira um link.
+3. Cole no campo do Início (ou no guia de **Curtidas do Spotify**), dê um nome à playlist e confirme. No celular, mande a lista para você por mensagem ou e-mail e cole lá; um arquivo `.txt` também serve.
+
+Como funciona:
+
+- Do texto, o TrackPort só aproveita os links de música (`open.spotify.com/[intl-xx/]track/…` e `spotify:track:…`). Linhas repetidas e linhas que não são músicas ficam de fora e aparecem na contagem, e **nada do que você colou é acessado**: o endereço lido é montado só com o código de cada música. Limite: 10.000 músicas e 1 MB de texto.
+- Cada música é lida na página pública dela, duas por vez e uma lista por vez, esperando mais quando o Spotify recusa (respeitando o `Retry-After`). Leva por volta de 0,7 s por música: 238 músicas, uns 3 minutos. Dá para pausar e cancelar durante a leitura. Se o Spotify bloquear 10 vezes seguidas, a leitura para e o resto fica para tentar de novo.
+- O que já foi lido fica em `spotify_tracks.json`, na pasta de dados (`~/.cache/trackport`, ou a de `TRACKPORT_CACHE`): colar de novo lê só as músicas novas. O texto colado não é guardado.
+- Música que não pôde ser lida aparece em **Não lidas**, com **Tentar de novo**, e **nunca** é tratada como removida.
+- Para atualizar, clique em **Atualizar** na playlist e cole a lista **inteira** de novo: as novas são baixadas, e as que saíram da lista só saem da pasta da playlist depois que você confirmar (só no computador onde o TrackPort está aberto). Elas continuam em "Todas as músicas".
 
 Versões anteriores guardavam as credenciais e o login do Spotify em `spotify_app.json` e `spotify_token.json`, na pasta de dados (`~/.cache/trackport`, ou a de `TRACKPORT_CACHE`). Na primeira vez que a versão nova abre, ela apaga esses dois arquivos, e só eles. As variáveis `SPOTIFY_*` do `.env` não são mais usadas e podem ser apagadas.
 
@@ -206,7 +222,7 @@ link ─► lista de faixas ─► busca no YouTube Music ─► comparação �
 
 | Origem | Como a lista é lida |
 |---|---|
-| Spotify | Página pública `open.spotify.com/embed/…`, sem chave de API nem login. A capa de cada faixa vem do oEmbed público |
+| Spotify | Página pública `open.spotify.com/embed/…`, sem chave de API nem login. A capa de cada faixa vem do oEmbed público. Na lista colada, a página pública de cada música, montada só com o código dela |
 | Deezer | API pública `api.deezer.com`, com paginação |
 | YouTube / YouTube Music | `yt-dlp`, sem baixar nada para listar |
 
@@ -270,9 +286,11 @@ A fonte do YouTube tem por volta de 130–160 kbps (Opus/AAC). Converter para MP
 | `A música está em uso` ao trocar o áudio | No Windows, outro programa (ou o próprio player) está com o arquivo aberto. Pare a música e tente de novo; nada foi mudado. |
 | Pasta `.trackport-audios-antigos` na pasta das músicas | Guarda o áudio antigo de uma troca que não pôde ser apagada com segurança (arquivo em uso, cópia que mudou, dúvida na conferência). O TrackPort tenta limpá-la de novo na próxima abertura; você também pode apagá-la quando tiver certeza de que o áudio novo está bom. |
 | Erros do YouTube (`Sign in to confirm`, formatos ausentes, 403) | Atualize o yt-dlp: `uv sync --upgrade-package yt-dlp`. Confira também se o Deno (ou Node 20+) está instalado. |
-| Spotify com só 100 faixas ou sem álbum | É o limite da página pública do Spotify (veja [Spotify](#spotify)). |
-| `Sua playlist parece estar privada` | Deixe a playlist pública no Spotify até o download terminar; depois, pode voltar para privada. |
-| `As Músicas Curtidas são privadas` | O TrackPort não lê as Músicas Curtidas. |
+| Spotify com só 100 faixas ou sem álbum | É o limite da página pública do Spotify. Para trazer todas, cole a lista (veja [Lista colada](#lista-colada)). |
+| `Sua playlist parece estar privada` | Deixe a playlist pública no Spotify até o download terminar; depois, pode voltar para privada. Ou cole a lista. |
+| `As Músicas Curtidas são privadas` | O TrackPort não lê as Músicas Curtidas pelo link: cole a lista delas (veja [Lista colada](#lista-colada)). |
+| `Cole a lista inteira de novo para atualizar esta playlist` | A playlist veio de uma lista colada: copie a lista de novo no app do Spotify e cole inteira. |
+| Lista colada com músicas em **Não lidas** | O Spotify não respondeu por elas. Espere um pouco e use **Tentar de novo**; elas nunca são tiradas da playlist por isso. |
 | `Interface não compilada` ao abrir | Instale o Node.js 20+ e rode `uv run trackport` de novo, ou compile à mão: `cd web`, `npm ci`, `npm run build`. |
 | `O TrackPort abre com as telas anteriores` | A interface mudou, mas não deu para atualizá-la. O motivo aparece logo acima: sem Node.js 20+ ou internet, erro na compilação ou outro TrackPort aberto (feche-o). Resolva e abra de novo; as telas anteriores continuam funcionando. |
 
@@ -318,6 +336,7 @@ Veja o [guia de contribuição](CONTRIBUTING.md) e o [histórico de mudanças](C
 
 - [x] Linha de comando com Spotify, Deezer e YouTube Music
 - [x] Spotify pela página pública, sem API nem login (até 100 músicas por playlist)
+- [x] Lista colada do Spotify, sem o limite de 100 (playlists grandes, privadas e Curtidas), com guias na tela
 - [x] **Interface visual**: app web local, instalável como app (PWA) no Windows, macOS e Linux, que abre com um único comando
 - [x] Progresso por faixa em tempo real, pausar, continuar e cancelar pela interface
 - [x] Pasta das músicas pela interface, biblioteca com todas as músicas e listas `.m3u8` por playlist

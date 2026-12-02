@@ -3702,6 +3702,12 @@ button.lyrics-line:focus-visible {
 .ac-current-audio .ac-seek {
   align-self: stretch;
 }
+.ac-current-audio p {
+  margin: 0;
+}
+.ac-song .ac-current-audio {
+  margin-top: 8px;
+}
 
 /* janela Conferir (trocar várias músicas) */
 .modal.ac-modal.ab-modal {

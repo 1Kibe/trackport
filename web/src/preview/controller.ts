@@ -2,6 +2,7 @@
 // resposta atrasada de um pedido trocado é cancelada e ignorada, e o estado vem do evento `preview` (ou de
 // consultas curtas enquanto prepara). Testada em controller.test.ts.
 import { isVideoId } from "../review/logic";
+import { AUDIO_PATH } from "../swapGuard";
 
 /** O estado de uma prévia como o servidor devolve (POST/GET /api/preview e evento `preview`). */
 export interface PreviewSnap {
@@ -35,7 +36,7 @@ export type PreviewState =
   | { phase: "idle" }
   | { phase: "preparing"; target: Target; id: string | null; stage: string | null }
   | { phase: "ready"; target: Target | null; id: string | null; url: string; seconds: number }
-  | { phase: "error"; target: Target | null; code: string; message: string; link: string | null };
+  | { phase: "error"; target: Target | null; code: string; message: string; link: string | null; url?: string };
 
 export const IDLE: PreviewState = { phase: "idle" };
 
@@ -119,11 +120,14 @@ export class PreviewController {
     this.apply(snap, target);
   }
 
-  /** Toca o áudio atual da música pela rota da biblioteca; a prévia do servidor, se havia, é cancelada. */
+  /** Toca o áudio atual da música pela rota da biblioteca; a prévia do servidor, se havia, é cancelada.
+   * Cada Ouvir leva uma marca nova no endereço: o navegador guarda o áudio por 1 hora, e depois de uma
+   * troca tocaria o arquivo antigo (o player faz o mesmo com `audioSrc`). */
   playCurrent(songId: string) {
     this.retire();
     this.seq += 1;
-    this.set({ phase: "ready", target: null, id: null, url: `/api/library/audio/${songId}`, seconds: 0 });
+    const url = `${AUDIO_PATH}${encodeURIComponent(songId)}?v=${this.now()}`;
+    this.set({ phase: "ready", target: null, id: null, url, seconds: 0 });
   }
 
   /** Para tudo: cancela a prévia no servidor e volta ao repouso. */
@@ -134,11 +138,12 @@ export class PreviewController {
     this.set(IDLE);
   }
 
-  /** O áudio pronto não tocou no navegador: vira erro, com o link do YouTube Music. */
+  /** O áudio pronto não tocou no navegador: vira erro, com o link do YouTube Music. Guarda o endereço, para
+   * o áudio atual mostrar o aviso junto do botão da própria música. */
   fail(message: string) {
     const s = this.state;
     if (s.phase !== "ready") return;
-    this.set({ phase: "error", target: s.target, code: "unsupported", message, link: null });
+    this.set({ phase: "error", target: s.target, code: "unsupported", message, link: null, url: s.url });
   }
 
   /** Um estado novo do servidor (evento `preview` ou consulta). */

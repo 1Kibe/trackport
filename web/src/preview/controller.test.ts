@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { PREPARE_LIMIT_MS, type PreviewApi, PreviewController, type PreviewSnap, listenMode } from "./controller";
+import { songIdOfUrl } from "../swapGuard";
 
 const snap = (id: string, over: Partial<PreviewSnap> = {}): PreviewSnap => ({
   id,
@@ -209,6 +210,37 @@ describe("áudio atual da música", () => {
     await ctl.play(target("aaaaaaaaaaa"));
     ctl.playCurrent("0123456789abcdef");
     expect(api.cancel).toHaveBeenCalledWith("p1");
-    expect(ctl.state).toMatchObject({ phase: "ready", url: "/api/library/audio/0123456789abcdef" });
+    expect(ctl.state.phase === "ready" && songIdOfUrl(ctl.state.url)).toBe("0123456789abcdef");
+  });
+
+  it("cada Ouvir pede o arquivo de novo: depois de uma troca, o cache não toca o áudio antigo", () => {
+    const clock = { now: 1_000 };
+    const ctl = new PreviewController(fake().api, () => clock.now);
+    ctl.playCurrent("0123456789abcdef");
+    const first = ctl.state.phase === "ready" ? ctl.state.url : "";
+    ctl.stop();
+    clock.now += 1;
+    ctl.playCurrent("0123456789abcdef");
+    const second = ctl.state.phase === "ready" ? ctl.state.url : "";
+    expect(first).toMatch(/^\/api\/library\/audio\/0123456789abcdef\?v=/);
+    expect(second).not.toBe(first);
+    expect(songIdOfUrl(second)).toBe("0123456789abcdef");
+  });
+
+  it("Ouvir uma opção para o áudio atual (uma prévia por vez)", async () => {
+    const { ctl } = fake();
+    ctl.playCurrent("0123456789abcdef");
+    const p = ctl.play(target("aaaaaaaaaaa"));
+    expect(ctl.state).toMatchObject({ phase: "preparing", target: { videoId: "aaaaaaaaaaa" } });
+    await p;
+    expect(ctl.state.phase).toBe("preparing");
+  });
+
+  it("se o arquivo não toca, o erro guarda de qual música era", () => {
+    const { ctl } = fake();
+    ctl.playCurrent("0123456789abcdef");
+    ctl.fail("Não consegui tocar esse áudio aqui.");
+    expect(ctl.state).toMatchObject({ phase: "error", target: null });
+    expect(ctl.state.phase === "error" && songIdOfUrl(ctl.state.url ?? "")).toBe("0123456789abcdef");
   });
 });

@@ -42,10 +42,11 @@ export interface PreviewCtx {
   seek: (seconds: number) => void;
 }
 
-const Ctx = createContext<PreviewCtx | null>(null);
+/** O estado da prévia para os controles do Ouvir (exportado para os testes de componente). */
+export const PreviewContext = createContext<PreviewCtx | null>(null);
 
 export function usePreview(): PreviewCtx {
-  const c = useContext(Ctx);
+  const c = useContext(PreviewContext);
   if (!c) throw new Error("usePreview fora do PreviewProvider");
   return c;
 }
@@ -124,7 +125,7 @@ export function PreviewProvider({ local, children }: { local: boolean; children:
     setClock({ playing: !el.paused && !el.ended, time: el.currentTime || 0, duration: Number.isFinite(el.duration) && el.duration > 0 ? el.duration : seconds });
 
   return (
-    <Ctx.Provider value={value}>
+    <PreviewContext.Provider value={value}>
       {children}
       <audio
         ref={audio}
@@ -136,6 +137,6 @@ export function PreviewProvider({ local, children }: { local: boolean; children:
         onDurationChange={(e) => sync(e.currentTarget)}
         onError={(e) => e.currentTarget.getAttribute("src") && ctl.fail("Não consegui tocar esse áudio aqui. Ouça no YouTube Music.")}
       />
-    </Ctx.Provider>
+    </PreviewContext.Provider>
   );
 }

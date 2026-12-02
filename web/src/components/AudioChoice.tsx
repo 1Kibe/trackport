@@ -65,7 +65,20 @@ export function DialogShell({ title, sub, opener, onClose, announce, children, c
   );
 }
 
-function SongBox({ title, artist, duration, headingRef }: { title: string; artist: string; duration: number; headingRef?: React.Ref<HTMLDivElement> }) {
+function SongBox({
+  title,
+  artist,
+  duration,
+  headingRef,
+  children,
+}: {
+  title: string;
+  artist: string;
+  duration: number;
+  headingRef?: React.Ref<HTMLDivElement>;
+  /** o "Ouvir o áudio atual", quando a música já tem arquivo */
+  children?: React.ReactNode;
+}) {
   return (
     <section className="ac-song" aria-label="Na sua playlist" ref={headingRef} tabIndex={-1} data-autofocus="">
       <span className="eyebrow">Na sua playlist</span>
@@ -74,6 +87,7 @@ function SongBox({ title, artist, duration, headingRef }: { title: string; artis
         {artist || "Artista desconhecido"}
         {duration > 0 ? ` · ${clock(duration)}` : ""}
       </span>
+      {children}
     </section>
   );
 }
@@ -561,14 +575,15 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
   const nothingNew = !options.some((o) => !o.current); // só o áudio atual, que não pode ser escolhido
   return (
     <div className="ac-body">
-      <SongBox title={data.song.title || song.title} artist={data.song.artist || song.artist} duration={data.song.source_duration || data.song.duration} />
+      <SongBox title={data.song.title || song.title} artist={data.song.artist || song.artist} duration={data.song.source_duration || data.song.duration}>
+        {rev.local && <ListenCurrent songId={song.id} label={data.song.title || song.title} />}
+      </SongBox>
       {data.current && (
         <p className="small muted ac-current">
           <strong>Áudio atual:</strong> {data.current.title || "sem título"} · Canal: {data.current.channel || "desconhecido"}
           {data.current.duration > 0 ? ` · ${clock(data.current.duration)}` : ""}
         </p>
       )}
-      {rev.local && <ListenCurrent songId={song.id} label={data.song.title || song.title} />}
       <h3 className="ac-sub" id={groupLabel}>
         {noOptions ? "Não achei opções para escolher" : nothingNew ? "Só achei o áudio atual" : "Escolha o novo áudio"}
       </h3>

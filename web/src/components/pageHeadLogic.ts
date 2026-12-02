@@ -60,7 +60,9 @@ export function menuKeyAction(key: string, at: number, count: number): MenuKeyRe
     case "Tab":
       return { close: "keep", stop: false };
     default:
-      return { stop: false };
+      // letras e números (o "m" muta o player): com o menu em foco, não são atalhos da janela
+      // (o espaço fica de fora: é ele que aciona o item em foco)
+      return { stop: key.length === 1 && key !== " " };
   }
 }
 

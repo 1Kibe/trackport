@@ -25,6 +25,7 @@ export function NpExtras() {
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
+      e.stopImmediatePropagation();
       setOpen(false);
     };
     document.addEventListener("pointerdown", away, true);

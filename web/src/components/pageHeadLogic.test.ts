@@ -58,8 +58,10 @@ describe("menuKeyAction (teclado do menu do seletor)", () => {
     expect(menuKeyAction("Tab", 1, 4)).toEqual({ close: "keep", stop: false });
   });
 
-  it("outras teclas passam", () => {
-    expect(menuKeyAction("a", 1, 4)).toEqual({ stop: false });
+  it("letras não viram atalho do player (o m silenciava) e as teclas sem função passam", () => {
+    expect(menuKeyAction("m", 1, 4)).toEqual({ stop: true });
+    expect(menuKeyAction("F5", 1, 4)).toEqual({ stop: false });
+    expect(menuKeyAction(" ", 1, 4)).toEqual({ stop: false }); // o espaço aciona o item em foco
   });
 });
 

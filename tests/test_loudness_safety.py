@@ -229,6 +229,24 @@ def test_file_edited_during_measurement_is_not_written(lib, monkeypatch):
     assert lib.stray() == []
 
 
+def test_rewrite_with_same_size_and_restored_mtime_is_not_written(lib, monkeypatch):
+    path = lib.lib / NAME
+    before = path.stat()
+
+    def measure(p):
+        write_song(p, audio=mp3_audio(0x33))  # outro programa regravou o arquivo
+        strip_gain(p)
+        with open(p, "r+b") as f:  # mesmo tamanho que o original, para só o conteúdo mudar
+            f.truncate(before.st_size)
+        os.utime(p, ns=(before.st_atime_ns, before.st_mtime_ns))  # e a data de antes
+        return -7.0, 0.1
+
+    monkeypatch.setattr(loudness, "measure", measure)
+    assert not run(lib)
+    assert loudness.read_gain(ID3(path))[0] is None
+    assert lib.stray() == []
+
+
 def test_waits_for_song_lock_and_cancel_leaves_file_alone(lib):
     keys = swap._lock_keys(lib.lib, swap.track_from_file(lib.lib / NAME), NAME)
     ready, release = threading.Event(), threading.Event()

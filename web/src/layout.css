@@ -54,7 +54,6 @@ body {
 .view-scroll {
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-bottom: 2px;
 }
 .library,
 .downloads {
@@ -667,6 +666,18 @@ body {
   .control-bar .dock-inner {
     padding: 8px 8px 8px 14px;
   }
+}
+
+/* Downloads: a lista de músicas nunca fica com menos de 3 linhas (60 px cada). Se o card não tem
+   altura para o resumo e as 3 linhas, o resumo rola junto com a lista, dentro do card. */
+.downloads .list-card.job {
+  overflow-y: auto;
+}
+.downloads .list-card.job .track-block {
+  min-height: 216px;
+}
+.downloads .list-card.job .track-scroll {
+  min-height: 180px;
 }
 
 /* telas baixas: o resumo do download rola junto com a lista, dentro do card. Assim sobra

@@ -124,6 +124,13 @@ export class PreviewController {
     this.set(IDLE);
   }
 
+  /** O áudio pronto não tocou no navegador: vira erro, com o link do YouTube Music. */
+  fail(message: string) {
+    const s = this.state;
+    if (s.phase !== "ready") return;
+    this.set({ phase: "error", target: s.target, code: "unsupported", message, link: null });
+  }
+
   /** Um estado novo do servidor (evento `preview` ou consulta). */
   receive(snap: PreviewSnap) {
     if (this.retired.has(snap.id)) return;

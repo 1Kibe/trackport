@@ -143,6 +143,16 @@ describe("estado vindo do servidor", () => {
   });
 });
 
+describe("áudio pronto que o navegador não toca", () => {
+  it("vira erro com o motivo, e nunca fica 'tocando' sem som", async () => {
+    const { ctl } = fake();
+    await ctl.play(target("aaaaaaaaaaa"));
+    ctl.receive(snap("p1", { state: "ready", audio: ready }));
+    ctl.fail("Não consegui tocar esse áudio aqui. Ouça no YouTube Music.");
+    expect(ctl.state).toMatchObject({ phase: "error", message: "Não consegui tocar esse áudio aqui. Ouça no YouTube Music." });
+  });
+});
+
 describe("áudio atual da música", () => {
   it("toca pela rota da biblioteca e cancela a prévia que estava tocando", async () => {
     const { api, ctl } = fake();

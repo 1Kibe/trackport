@@ -64,7 +64,7 @@ def test_turn_alternates_between_kinds_and_otherwise_follows_arrival():
     threads = []
     for kind, label in (("playlist", "P1"), ("playlist", "P2"), ("review", "R1"), ("review", "R2")):
         threads.append(start(work, kind, label))
-        assert wait(lambda n=len(threads): slots.waiting == n)
+        assert wait(lambda: slots.waiting == len(threads))
     slots.release()
     for t in threads:
         t.join(5)

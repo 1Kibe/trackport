@@ -24,7 +24,9 @@
 /* tudo que rola por dentro: o gesto de rolar não passa para a página e a inércia é a do sistema */
 :is(
     .view-scroll,
-    .side-panels,
+    .progress-body,
+    .hero-body,
+    .recent-grid,
     .track-scroll,
     .job-details-body,
     .job-notes,
@@ -47,8 +49,7 @@
 }
 
 /* áreas que contêm cards inteiros: folga para a borda e esmaecimento só no lado com mais conteúdo */
-.view-scroll,
-.downloads-grid .side-panels {
+.view-scroll {
   padding-block: var(--scroll-pad);
 }
 [data-fade-start]:not([data-fade-end]) {
@@ -67,7 +68,9 @@
 @media (hover: hover) and (pointer: fine) {
   :is(
       .view-scroll,
-      .side-panels,
+      .progress-body,
+      .hero-body,
+      .recent-grid,
       .track-scroll,
       .job-details-body,
       .job-notes,
@@ -91,7 +94,9 @@
   }
   :is(
       .view-scroll,
-      .side-panels,
+      .progress-body,
+      .hero-body,
+      .recent-grid,
       .track-scroll,
       .job-details-body,
       .job-notes,
@@ -114,7 +119,9 @@
   }
   :is(
       .view-scroll,
-      .side-panels,
+      .progress-body,
+      .hero-body,
+      .recent-grid,
       .track-scroll,
       .job-details-body,
       .job-notes,
@@ -137,7 +144,9 @@
   /* a cápsula imita o item ativo do menu: vidro claro com um fio de luz no contorno */
   :is(
       .view-scroll,
-      .side-panels,
+      .progress-body,
+      .hero-body,
+      .recent-grid,
       .track-scroll,
       .job-details-body,
       .job-notes,
@@ -164,7 +173,9 @@
   }
   :is(
       .view-scroll,
-      .side-panels,
+      .progress-body,
+      .hero-body,
+      .recent-grid,
       .track-scroll,
       .job-details-body,
       .job-notes,
@@ -186,7 +197,9 @@
   }
   :is(
       .view-scroll,
-      .side-panels,
+      .progress-body,
+      .hero-body,
+      .recent-grid,
       .track-scroll,
       .job-details-body,
       .job-notes,
@@ -209,7 +222,9 @@
   }
   :is(
       .view-scroll,
-      .side-panels,
+      .progress-body,
+      .hero-body,
+      .recent-grid,
       .track-scroll,
       .job-details-body,
       .job-notes,
@@ -236,7 +251,9 @@
   @supports not selector(::-webkit-scrollbar) {
     :is(
         .view-scroll,
-        .side-panels,
+        .progress-body,
+        .hero-body,
+        .recent-grid,
         .track-scroll,
         .job-details-body,
         .job-notes,

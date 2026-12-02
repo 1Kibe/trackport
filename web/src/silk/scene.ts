@@ -106,7 +106,7 @@ const clipRects = new Map<Element, Clip | null>();
 function clipOf(el: Element): Clip | null {
   let c = clips.get(el);
   if (c === undefined) {
-    c = el.closest(".view-scroll, .view, .side-panels");
+    c = el.closest(".view-scroll, .view");
     clips.set(el, c);
   }
   if (!c) return null;

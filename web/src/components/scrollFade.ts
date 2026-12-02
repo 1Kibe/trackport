@@ -31,11 +31,24 @@ export function useScrollFade(ref: RefObject<HTMLElement | null>, axis: "x" | "y
     update();
     el.addEventListener("scroll", update, { passive: true });
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
-    observer?.observe(el);
-    for (const child of Array.from(el.children)) observer?.observe(child);
+    const watch = () => {
+      observer?.observe(el);
+      for (const child of Array.from(el.children)) observer?.observe(child);
+    };
+    watch();
+    // item novo na lista (um download que começou, um aviso abaixo do campo): mede de novo
+    const added =
+      typeof MutationObserver === "undefined"
+        ? null
+        : new MutationObserver(() => {
+            watch();
+            update();
+          });
+    added?.observe(el, { childList: true });
     return () => {
       el.removeEventListener("scroll", update);
       observer?.disconnect();
+      added?.disconnect();
       el.removeAttribute("data-fade-start");
       el.removeAttribute("data-fade-end");
     };

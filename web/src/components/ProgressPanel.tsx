@@ -82,38 +82,41 @@ export function JobDetails({ job, settings }: { job: Job; settings: Settings | n
 export function ProgressPanel({ job, settings }: { job: Job; settings: Settings | null }) {
   const s = job.summary;
   const elapsed = useElapsed(job);
-  const ref = useRef<HTMLElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   useScrollFade(ref);
+  // Um card só, que fica parado: em janela baixa rola o que está dentro dele. Card que se move com a
+  // rolagem deixa o vidro do fundo um quadro atrás da borda (a rolagem do navegador anda antes do canvas).
   return (
-    <aside ref={ref} className="side-panels" aria-label="Progresso geral">
-      <section className="panel glass pane">
-        <h2 className="eyebrow">Progresso</h2>
-        <div className="ring">
-          <svg viewBox="0 0 128 128" role="img" aria-label={`${percent(s.progress)} concluído`}>
-            <circle cx="64" cy="64" r="54" className="ring-track" />
-            <motion.circle
-              cx="64"
-              cy="64"
-              r="54"
-              className="ring-fill"
-              strokeDasharray={C}
-              initial={false}
-              animate={{ strokeDashoffset: C * (1 - s.progress) }}
-              transition={{ type: "spring", stiffness: 60, damping: 20 }}
-            />
-          </svg>
-          <div className="ring-label">
-            <span className="ring-value mono">{percent(s.progress)}</span>
-            <span className="small muted">
-              {s.done} de {s.total} faixas
-            </span>
+    <aside className="side-panels" aria-label="Progresso geral">
+      <section className="panel glass pane progress-card">
+        <div ref={ref} className="progress-body">
+          <h2 className="eyebrow">Progresso</h2>
+          <div className="ring">
+            <svg viewBox="0 0 128 128" role="img" aria-label={`${percent(s.progress)} concluído`}>
+              <circle cx="64" cy="64" r="54" className="ring-track" />
+              <motion.circle
+                cx="64"
+                cy="64"
+                r="54"
+                className="ring-fill"
+                strokeDasharray={C}
+                initial={false}
+                animate={{ strokeDashoffset: C * (1 - s.progress) }}
+                transition={{ type: "spring", stiffness: 60, damping: 20 }}
+              />
+            </svg>
+            <div className="ring-label">
+              <span className="ring-value mono">{percent(s.progress)}</span>
+              <span className="small muted">
+                {s.done} de {s.total} faixas
+              </span>
+            </div>
+          </div>
+          <Stats job={job} elapsed={elapsed} />
+          <div className="progress-format">
+            <Format settings={settings} />
           </div>
         </div>
-        <Stats job={job} elapsed={elapsed} />
-      </section>
-
-      <section className="panel glass pane compact">
-        <Format settings={settings} />
       </section>
     </aside>
   );

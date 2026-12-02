@@ -1,5 +1,6 @@
 // O que o fundo desenha a cada quadro: a seda e, por cima dela, o vidro líquido dos painéis.
 // Os painéis são os elementos com a classe `pane`; o shader recebe o retângulo de cada um.
+import { background, type ShaderPalette } from "../background/store";
 
 /** Precisa bater com o tamanho dos arrays em silk.wgsl e webgl.ts. */
 export const MAX_PANES = 12;
@@ -17,6 +18,8 @@ export interface Scene {
   style: Float32Array;
   /** Interação fluida: posição do ponteiro e deslocamento do vidro (px de CSS). Ver fluid.ts. */
   pointer: Float32Array;
+  /** As cores da seda nos dois temas (Configurações > Cores do fundo). */
+  palette: ShaderPalette;
 }
 
 export interface Renderer {
@@ -35,6 +38,7 @@ export function createScene(): Scene {
     panes: new Float32Array(MAX_PANES * 4),
     style: new Float32Array(MAX_PANES * 4),
     pointer: new Float32Array(4),
+    palette: background.shader(),
   };
 }
 

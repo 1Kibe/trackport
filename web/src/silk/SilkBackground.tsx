@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { background } from "../background/store";
 import { usePlayer } from "../player";
 import { isRevealed, reveal } from "../reveal";
 import type { Theme } from "../theme";
@@ -101,6 +102,12 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       prev = now;
       if (document.hidden) return;
       const moved = collectPanes(scene);
+      // as cores mudaram em Configurações: redesenha na hora, mesmo com a seda parada
+      const palette = background.shader();
+      if (palette !== scene.palette) {
+        scene.palette = palette;
+        dirty = true;
+      }
       const target = lightTarget.current;
       const fading = Math.abs(target - scene.light) > 0.001;
       if (fading) scene.light += (target - scene.light) * (1 - Math.exp(-dt / LIGHT_EASE_MS));

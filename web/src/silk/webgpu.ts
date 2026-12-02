@@ -4,12 +4,12 @@
 // WebGPU, ou algo falhar, a função levanta erro e o componente troca para WebGL num canvas novo.
 import { effect, frame, init, sampler, surface, target } from "vgpu";
 import glassShader from "./glass.wgsl";
-import { createScene, MAX_PANES, type Renderer, type Scene } from "./scene";
+import { createScene, type Renderer, type Scene } from "./scene";
 import silkShader from "./silk.wgsl";
 
 /** Fatias de 4 floats que o vgpu aceita como array<vec4f>, sem copiar a cada quadro. */
 function vec4s(arr: Float32Array): Float32Array[] {
-  return Array.from({ length: MAX_PANES }, (_, i) => arr.subarray(i * 4, i * 4 + 4));
+  return Array.from({ length: arr.length / 4 }, (_, i) => arr.subarray(i * 4, i * 4 + 4));
 }
 
 export async function createWebGPURenderer(canvas: HTMLCanvasElement): Promise<Renderer> {
@@ -27,7 +27,14 @@ export async function createWebGPURenderer(canvas: HTMLCanvasElement): Promise<R
       if (!v) views.set(arr, (v = vec4s(arr)));
       return v;
     };
-    const silkParams = (s: Scene) => ({ time: s.time, light: s.light, size: [s.width, s.height] });
+    const silkParams = (s: Scene) => ({
+      time: s.time,
+      light: s.light,
+      size: [s.width, s.height],
+      dark_colors: viewsOf(s.palette.dark),
+      light_colors: viewsOf(s.palette.light),
+      tint: s.palette.tint,
+    });
     const glassParams = (s: Scene) => ({
       time: s.time,
       light: s.light,

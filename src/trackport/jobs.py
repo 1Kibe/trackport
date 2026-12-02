@@ -464,9 +464,11 @@ class JobManager:
         update: a playlist pode já existir; sem ele, um nome que já existe é 409 `playlist_exists`.
         O texto colado não chega até aqui: só os ids."""
         name = name.strip()
-        if not name or not ids or not all(spotify_list.is_valid_id(i) for i in ids):
-            raise ValueError("lista inválida")
         root = Path(self.out_root)
+        # nome de pasta escondida: some da Biblioteca e pode ser uma das pastas internas do TrackPort
+        hidden = name.startswith(".") or library.playlist_dir(root, name).name.startswith(".")
+        if not name or hidden or not ids or not all(spotify_list.is_valid_id(i) for i in ids):
+            raise ValueError("lista inválida")
         job = Job(id=uuid.uuid4().hex[:12], link=LIST_SOURCE, kind="list", name=name)
         job.ids, job.root = list(ids), str(root)
         counts = ignored or {}

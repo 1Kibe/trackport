@@ -34,12 +34,12 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from trackport import __version__, library, loudness, matcher, origin, review, swap, userdata, ytdlp
 from trackport import folders as fold
-from trackport.errors import CodedError
+from trackport.errors import LIST_EMPTY, LIST_TOO_LONG, CodedError
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
 from trackport.lyrics import LyricsStore
 from trackport.models import Collection
-from trackport.sources import check_saved_source, resolve
+from trackport.sources import check_saved_source, resolve, spotify_list
 from trackport.sources import youtube as yt
 from trackport.youtube_settings import YouTubeSettings
 
@@ -57,6 +57,10 @@ MANUAL_QUERIES = 2  # buscas manuais (texto ou link) ao mesmo tempo
 SUSPECT_SECONDS = 3  # diferença de duração (origem x áudio) acima da qual a música é conferida
 SUSPECT_MAX = 50
 CHECK_TTL = 120  # segundos que a lista conferida vale para o download
+LIST_NAME_MAX = 120  # caracteres do nome de uma playlist de lista colada
+# corpo do pedido da lista colada: o texto (até 1 MB) dentro de um JSON, com folga para os escapes
+LIST_BODY_MAX = 2 * spotify_list.MAX_BYTES + 4096
+BAD_REQUEST = "Pedido inválido"
 
 
 class LinkIn(BaseModel):
@@ -567,6 +571,84 @@ def create_app(
             session=session,
         )
         return job_or_404(job.id, request)
+
+    # ───────────── lista colada ─────────────
+
+    async def read_body(request: Request, limit: int) -> bytes | None:
+        """O corpo do pedido, ou None assim que passar de `limit` bytes (o resto nem é lido)."""
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > limit:
+            return None
+        data = bytearray()
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > limit:
+                return None
+        return bytes(data)
+
+    def list_request(raw: bytes) -> tuple[str, str, bool]:
+        """Nome, texto e `update` do pedido. Os erros são 422 com um texto fixo: nunca devolvem a entrada
+        (o 422 padrão do FastAPI devolveria o texto colado)."""
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            raise HTTPException(422, BAD_REQUEST) from None
+        if not isinstance(body, dict):
+            raise HTTPException(422, BAD_REQUEST)
+        name, text, update = body.get("name"), body.get("text"), body.get("update", False)
+        if not isinstance(name, str) or not isinstance(text, str) or not isinstance(update, bool):
+            raise HTTPException(422, BAD_REQUEST)
+        name = name.strip()
+        if not name:
+            raise HTTPException(422, "Dê um nome para a playlist.")
+        if len(name) > LIST_NAME_MAX:
+            raise HTTPException(422, f"O nome da playlist pode ter até {LIST_NAME_MAX} caracteres.")
+        try:
+            name.encode("utf-8")
+        except UnicodeEncodeError:
+            raise HTTPException(422, BAD_REQUEST) from None
+        # pasta escondida: some da Biblioteca e pode ser uma das pastas internas do TrackPort
+        if name.startswith(".") or library.playlist_dir(manager.out_root, name).name.startswith("."):
+            raise HTTPException(422, "O nome da playlist não pode começar com ponto.")
+        return name, text, update
+
+    @app.post("/api/lists", status_code=201)
+    async def create_list(request: Request) -> dict:
+        """Lista colada: só os ids das músicas saem do texto, e o texto nunca volta numa resposta. O corpo
+        é lido aqui, e não pelo FastAPI, para recusar o tamanho antes de carregar tudo."""
+        raw = await read_body(request, LIST_BODY_MAX)
+        if raw is None:
+            raise CodedError(LIST_TOO_LONG, status=413)
+        name, text, update = list_request(raw)
+        try:
+            parsed = await asyncio.to_thread(spotify_list.parse_list, text, spotify_list.MAX_TRACKS)
+        except spotify_list.ListTooLong:
+            raise CodedError(LIST_TOO_LONG, status=413) from None
+        if not parsed.ids:
+            raise CodedError(LIST_EMPTY)
+        ignored = {"duplicates": parsed.duplicates, "invalid": len(parsed.invalid)}
+        job = await asyncio.to_thread(manager.create_list, name, parsed.ids, ignored=ignored, update=update)
+        return job_or_404(job.id, request)
+
+    @app.post("/api/jobs/{job_id}/retry", status_code=201)
+    def retry_list(job_id: str, request: Request) -> dict:
+        """Outro job com a mesma lista colada, para as músicas que não deu para ler."""
+        job_or_404(job_id)
+        job = manager.retry(job_id)
+        if job is None:
+            raise HTTPException(409, "Não há músicas desta lista para tentar de novo")
+        return job_or_404(job.id, request)
+
+    @app.post("/api/jobs/{job_id}/remove-missing")
+    def remove_missing(job_id: str, request: Request) -> dict:
+        """Tira da pasta da playlist as músicas que saíram da lista colada (continuam em "Todas as
+        músicas"). Mexe em arquivos: só deste computador."""
+        job_or_404(job_id)
+        require_local(request)
+        removed = manager.remove_missing(job_id)
+        if removed is None:
+            raise HTTPException(409, "Só dá para tirar músicas de uma lista colada que terminou")
+        return {"removed": removed, "job": job_or_404(job_id, request)}
 
     def find_suspects(root: Path, folder: Path, present: list) -> list[dict]:
         """Músicas que já estão na pasta e cuja duração difere mais de SUSPECT_SECONDS da origem (as duas

@@ -218,6 +218,8 @@ class Refresh:
         with self._mu:
             self._check_free()
             run = self._run
+            if run is not None and run.root != Path(self._manager.out_root):  # a leitura é de outra pasta
+                run = None
             entry = next((e for e in run.entries if e.name == name and e.kind == LINK), None) if run else None
             if run is None or entry is None:
                 raise RefreshError(404, "playlist não encontrada")

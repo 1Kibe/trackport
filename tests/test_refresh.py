@@ -211,6 +211,16 @@ def test_retry_of_unknown_or_unlinked_playlist_is_404(s):
     assert s.post("/api/refresh/retry", name="../..").status_code == 404
 
 
+def test_retry_after_the_output_folder_changed_is_404_and_reads_nothing(s, tmp_path):
+    three(s)
+    s.run()
+    s.reads.clear()
+    s.manager.out_root = tmp_path / "outra"
+    assert s.post("/api/refresh/retry", name="Lista B").status_code == 404
+    assert s.refresh.wait_idle(5) and s.reads == []
+    assert s.client.get("/api/refresh").json()["state"] == "idle"
+
+
 def test_cancel_stops_between_playlists_and_drops_the_one_being_read(s):
     a, b, _ = three(s)
     s.gates[b] = threading.Event()

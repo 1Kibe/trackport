@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import sys
 import threading
 import time
@@ -91,6 +92,49 @@ TITLE_BAR = {
     "light": {"caption": "#ffffff", "text": "#17131f"},
 }
 
+_HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")  # só ASCII: \d e int() aceitariam algarismos de outros alfabetos
+
+
+def _luminance(code: str) -> float:
+    """Luminância relativa do WCAG 2 de um #rrggbb."""
+
+    def linear(v: float) -> float:
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (linear(int(code[i : i + 2], 16) / 255) for i in (1, 3, 5))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _contrast(a: str, b: str) -> float:
+    la, lb = _luminance(a), _luminance(b)
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+
+def title_bar_colors(name: str, base: object = None) -> dict[str, object]:
+    """Cores da barra de título: ``caption`` (fundo), ``text`` e ``dark`` (botões da janela claros).
+
+    No tema escuro, ``base`` (a cor Base das cores do fundo, mandada pela página) vira o fundo da
+    barra, com o texto claro ou escuro conforme o contraste. Sem ``base``, ou com qualquer coisa que
+    não seja ``#rrggbb``, vale a barra de sempre (é o caso da Original). No tema claro a barra
+    continua branca, com ou sem ``base``.
+    """
+    fixed = TITLE_BAR[name]
+    if name != "dark" or not isinstance(base, str) or not _HEX_COLOR.fullmatch(base):
+        return {**fixed, "dark": name == "dark"}
+    caption = base.lower()
+    light, dark = TITLE_BAR["dark"]["text"], TITLE_BAR["light"]["text"]
+    text = light if _contrast(light, caption) >= _contrast(dark, caption) else dark
+    return {"caption": caption, "text": text, "dark": text == light}
+
+
+def _dwm_set(hwnd: int, attr: int, value: int) -> None:
+    """DwmSetWindowAttribute com um valor inteiro (Windows 10 e 11)."""
+    import ctypes
+    from ctypes import wintypes
+
+    v = wintypes.DWORD(value)
+    ctypes.windll.dwmapi.DwmSetWindowAttribute(wintypes.HWND(hwnd), attr, ctypes.byref(v), ctypes.sizeof(v))
+
 
 class Bridge:
     """Funções que a página da janela pode chamar (window.pywebview.api): o mini player (encolher a
@@ -116,26 +160,18 @@ class Bridge:
         w.resize(*(MINI_SIZE if on else (1280, 840)))
         return True
 
-    def theme(self, name: str) -> bool:
-        """Pinta a barra de título como o tema da interface (Windows 10 e 11)."""
+    def theme(self, name: str, base: object = None) -> bool:
+        """Pinta a barra de título como o tema da interface (Windows 10 e 11). No escuro, ``base``
+        é a cor Base das cores do fundo (ver ``title_bar_colors``); a Original não manda nada."""
         if sys.platform != "win32" or name not in TITLE_BAR:
             return False
-        import ctypes
-        from ctypes import wintypes
-
         hwnd = _find_hwnd("TrackPort")
         if not hwnd:
             return False
-        dwm = ctypes.windll.dwmapi
-
-        def put(attr: int, value: int) -> None:
-            v = wintypes.DWORD(value)
-            dwm.DwmSetWindowAttribute(wintypes.HWND(hwnd), attr, ctypes.byref(v), ctypes.sizeof(v))
-
-        colors = TITLE_BAR[name]
-        put(20, 1 if name == "dark" else 0)  # DWMWA_USE_IMMERSIVE_DARK_MODE: botões e borda
-        put(35, _rgb(colors["caption"]))  # DWMWA_CAPTION_COLOR (Windows 11)
-        put(36, _rgb(colors["text"]))  # DWMWA_TEXT_COLOR (Windows 11)
+        colors = title_bar_colors(name, base)
+        _dwm_set(hwnd, 20, 1 if colors["dark"] else 0)  # DWMWA_USE_IMMERSIVE_DARK_MODE: botões e borda
+        _dwm_set(hwnd, 35, _rgb(str(colors["caption"])))  # DWMWA_CAPTION_COLOR (Windows 11)
+        _dwm_set(hwnd, 36, _rgb(str(colors["text"])))  # DWMWA_TEXT_COLOR (Windows 11)
         return True
 
     def _mini_windows(self, on: bool) -> bool:

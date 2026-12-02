@@ -4,10 +4,12 @@ import { createPortal } from "react-dom";
 import { ApiError, api } from "../api";
 import { clock, plural } from "../format";
 import { useReview } from "../review/context";
+import { guideFor, reminders, spotifyPlaylistId } from "../lists/logic";
 import { noticeHeadline, stillWaiting } from "../review/logic";
 import type { Job, PlaylistCheck } from "../types";
 import { apiMessage } from "./AudioOptions";
 import { Icon } from "./Icon";
+import { ListImport, type ListImportOptions } from "./ListImport";
 
 const SHOW = 6; // faixas listadas em cada grupo antes do "e mais N"
 
@@ -38,10 +40,12 @@ interface DialogProps {
   error: string;
   onCancel: () => void;
   onConfirm: (removeMissing: boolean) => void;
+  /** a página pública mostra só 100: colar a lista completa para comparar tudo */
+  onPasteList: () => void;
 }
 
 /** Confirmação ao atualizar uma playlist que mudou na origem: novas, que falharam antes e removidas. */
-function UpdateDialog({ check, busy, error, onCancel, onConfirm }: DialogProps) {
+function UpdateDialog({ check, busy, error, onCancel, onConfirm, onPasteList }: DialogProps) {
   const first = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const rev = useReview();
@@ -224,10 +228,14 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm }: DialogProps) 
                 )}
               </section>
             )}
-            {check.truncated && (
+            {(check.truncated || check.limit === 100) && (
               <p className="faint small">
                 A página pública do Spotify mostra só as primeiras 100 faixas: as que passam disso não são dadas como
-                removidas. Conecte a API em Configurações para comparar a lista inteira.
+                removidas. Para comparar a lista inteira,{" "}
+                <button type="button" className="link-btn" disabled={busy} onClick={onPasteList}>
+                  cole a lista completa
+                </button>
+                .
               </p>
             )}
             {error && (
@@ -273,16 +281,115 @@ function UpdateDialog({ check, busy, error, onCancel, onConfirm }: DialogProps) 
   );
 }
 
+type Target = { link: string } | { playlist: string };
+
+/**
+ * Playlist que parece privada (tela 1) ou que voltou a ser privada numa atualização (tela 4). Uma ação
+ * principal e uma ou duas frases à vista; o resto fica em "Precisa de ajuda?".
+ */
+function PrivateNotice({ saved, busy, onRetry, onPaste, onClose }: { saved: boolean; busy: boolean; onRetry: () => void; onPaste: () => void; onClose: () => void }) {
+  return (
+    <div className="list-notice" role="alert">
+      <div className="list-notice-head">
+        <Icon name="alert" size={16} className="tone-warn" />
+        <strong>{saved ? "Esta playlist está privada agora." : "Sua playlist parece estar privada. Sem problema!"}</strong>
+        <button type="button" className="btn-ghost icon-only push" aria-label="Fechar aviso" onClick={onClose}>
+          <Icon name="close" size={14} />
+        </button>
+      </div>
+      {saved ? (
+        <p className="small muted">
+          Suas músicas baixadas continuam aqui. Para buscar novas, deixe-a pública até terminar ou cole a lista de novo.
+        </p>
+      ) : (
+        <>
+          <p className="small muted">
+            No Spotify, deixe a playlist pública e toque em <strong>Tentar de novo</strong>. Mantenha pública até o download
+            de tudo terminar; depois, pode voltar para privada.
+          </p>
+          <details className="lg-help">
+            <summary>Precisa de ajuda?</summary>
+            <div className="lg-help-body small">
+              <ol>
+                <li>No Spotify, deixe a playlist pública.</li>
+                <li>Volte aqui e toque em Tentar de novo. Se ainda não funcionar, espere um pouco.</li>
+                <li>Mantenha pública até o download de tudo terminar. Depois, pode voltar para privada.</li>
+              </ol>
+              <p className="muted">Enquanto estiver pública, outras pessoas podem ver a playlist. A página pública mostra até 100 músicas.</p>
+              <p className="muted">Se o link estiver errado, copie de novo. Não achou a opção de deixar pública? Cole a lista.</p>
+            </div>
+          </details>
+        </>
+      )}
+      <div className="list-notice-actions">
+        <button type="button" className="btn-primary compact" disabled={busy} onClick={onRetry}>
+          {busy ? <Icon name="loader" size={15} className="spin" /> : null} Tentar de novo
+        </button>
+        <button type="button" className="btn-ghost" disabled={busy} onClick={onPaste}>
+          {saved ? "Colar a lista" : "Prefiro colar a lista"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A página pública chegou a 100 músicas e a playlist ainda não existe: escolher antes de baixar (tela 3). */
+function LimitNotice({ busy, onDownload, onPaste, onClose }: { busy: boolean; onDownload: () => void; onPaste: () => void; onClose: () => void }) {
+  return (
+    <div className="list-notice" role="alert">
+      <div className="list-notice-head">
+        <Icon name="info" size={16} className="tone-accent" />
+        <strong>O Spotify só mostra até 100 músicas por este link.</strong>
+        <button type="button" className="btn-ghost icon-only push" aria-label="Fechar aviso" onClick={onClose}>
+          <Icon name="close" size={14} />
+        </button>
+      </div>
+      <p className="small muted">Sua playlist pode ter mais.</p>
+      <div className="list-notice-actions">
+        <button type="button" className="btn-ghost" disabled={busy} onClick={onDownload}>
+          {busy ? <Icon name="loader" size={15} className="spin" /> : null} Baixar estas 100
+        </button>
+        <button type="button" className="btn-primary compact" disabled={busy} onClick={onPaste}>
+          Colar a lista completa
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface UpdateOptions {
+  /** "Só o celular" no guia: volta ao campo de link */
+  onFocusLink?: () => void;
+}
+
 /**
  * Fluxo de atualização: confere a lista na origem; playlist nova já começa a baixar, playlist que
  * você já tem mostra o que mudou e pede confirmação (novas, que falharam antes e removidas).
+ * Os avisos do Spotify saem do `code` do erro, nunca do texto: playlist privada, Curtidas e lista
+ * colada (que só se atualiza colando a lista de novo).
  */
-export function usePlaylistUpdate(onCreated: (job: Job) => void) {
+export function usePlaylistUpdate(onCreated: (job: Job) => void, options: UpdateOptions = {}) {
   const [check, setCheck] = useState<PlaylistCheck | null>(null);
   const [busy, setBusy] = useState<"" | "check" | "start">("");
   const [error, setError] = useState("");
+  // aviso de playlist privada: o que estava sendo conferido, para tentar de novo
+  const [privateTarget, setPrivateTarget] = useState<Target | null>(null);
+  // playlist nova que chegou ao limite de 100: a escolha vem antes de baixar
+  const [limited, setLimited] = useState<PlaylistCheck | null>(null);
+  const [list, setList] = useState<(ListImportOptions & { opener: HTMLElement | null }) | null>(null);
+  const focusLink = useRef(options.onFocusLink);
+  focusLink.current = options.onFocusLink;
 
   const message = (e: unknown) => (e instanceof ApiError ? e.message : "Não consegui falar com o TrackPort.");
+
+  const openList = (opts: ListImportOptions = {}) => {
+    const active = document.activeElement;
+    setPrivateTarget(null);
+    setLimited(null);
+    setCheck(null);
+    setError("");
+    setList({ ...opts, opener: active instanceof HTMLElement ? active : null });
+  };
 
   const start = async (link: string, removeMissing: boolean) => {
     setBusy("start");
@@ -290,6 +397,7 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void) {
     try {
       const job = await api.createJob(link, removeMissing);
       setCheck(null);
+      setLimited(null);
       onCreated(job);
       return true;
     } catch (e) {
@@ -300,34 +408,100 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void) {
     }
   };
 
-  const run = async (target: { link: string } | { playlist: string }) => {
+  const run = async (target: Target) => {
     setBusy("check");
     setError("");
+    setPrivateTarget(null);
+    setLimited(null);
     try {
       const c = await api.checkPlaylist(target);
       setBusy("");
+      if (!c.exists && c.limit === 100) {
+        setLimited(c);
+        return true;
+      }
       if (!c.exists) return await start(c.link, false);
       setCheck(c);
       return true;
     } catch (e) {
       setBusy("");
-      setError(message(e));
+      const saved = "playlist" in target ? target.playlist : "";
+      const guide = e instanceof ApiError ? guideFor(e.code) : null;
+      if (guide === "private") setPrivateTarget(target);
+      else if (guide === "liked") openList(saved ? { name: saved, update: true } : { name: "Músicas Curtidas" });
+      else if (guide === "paste_again") openList({ name: saved, update: !!saved });
+      else setError(message(e));
       return false;
     }
   };
 
+  const retryPrivate = () => {
+    if (!privateTarget) return;
+    // passou pelo aviso de playlist privada: no fim do download, o lembrete de voltar para privada
+    const id = "link" in privateTarget ? spotifyPlaylistId(privateTarget.link) : null;
+    if (id) reminders(safeStorage()).add(id);
+    void run(privateTarget);
+  };
+
   const dialog = (
-    <UpdateDialog
-      check={check}
-      busy={busy === "start"}
-      error={check ? error : ""}
-      onCancel={() => {
-        setCheck(null);
-        setError("");
-      }}
-      onConfirm={(remove) => check && start(check.link, remove)}
-    />
+    <>
+      {privateTarget && (
+        <PrivateNotice
+          saved={"playlist" in privateTarget}
+          busy={!!busy}
+          onRetry={retryPrivate}
+          onPaste={() => openList("playlist" in privateTarget ? { name: privateTarget.playlist, update: true } : {})}
+          onClose={() => setPrivateTarget(null)}
+        />
+      )}
+      {limited && (
+        <LimitNotice
+          busy={!!busy}
+          onDownload={() => void start(limited.link, false)}
+          onPaste={() => openList({ name: limited.name })}
+          onClose={() => setLimited(null)}
+        />
+      )}
+      <UpdateDialog
+        check={check}
+        busy={busy === "start"}
+        error={check ? error : ""}
+        onCancel={() => {
+          setCheck(null);
+          setError("");
+        }}
+        onConfirm={(remove) => check && start(check.link, remove)}
+        onPasteList={() => check && openList({ name: check.name, update: true })}
+      />
+      {list && (
+        <ListImport
+          name={list.name}
+          update={list.update}
+          text={list.text}
+          opener={list.opener}
+          onClose={() => setList(null)}
+          onCreated={(job) => {
+            setList(null);
+            onCreated(job);
+          }}
+          onUseLink={(link) => {
+            setList(null);
+            if (link) void run({ link });
+            else requestAnimationFrame(() => focusLink.current?.());
+          }}
+        />
+      )}
+    </>
   );
 
-  return { run, busy, error: check ? "" : error, clearError: () => setError(""), dialog };
+  return { run, openList, busy, error: check ? "" : error, clearError: () => setError(""), dialog };
+}
+
+/** O localStorage, se o navegador deixar usar (pode estar bloqueado). */
+function safeStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }

@@ -3,7 +3,6 @@ sentido no computador (abrir pasta, seletor de pastas, sessão do YouTube pelo n
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -27,7 +26,7 @@ AUTH = {**WITH_COOKIE, **SAME_ORIGIN}
 REFUSED = {"detail": "token ausente ou inválido"}
 
 
-def resolver(link, api, **kw):
+def resolver(link, **kw):
     return collection()
 
 
@@ -182,16 +181,13 @@ def test_prepare_android_mode(tmp_path, monkeypatch):
     out, data = tmp_path / "musicas", tmp_path / "dados"
     out.mkdir()
     data.mkdir()
-    creds = {"client_id": "a" * 32, "client_secret": "b" * 32}
-    (data / "spotify_app.json").write_text(json.dumps(creds), encoding="utf-8")
 
     p = server.prepare(out=out, port=0, android=True, token=TOKEN, data_dir=data)
     assert p.manager.playlist_copies is False  # sem link físico no Android: playlists pelo .m3u8
-    assert p.manager.spotify_api is not None and p.manager.spotify_public is not None  # credenciais salvas
     c = TestClient(p.app, base_url="http://127.0.0.1")
     assert c.get("/api/health").status_code == 403
     assert c.get("/api/health", headers=WITH_COOKIE).json()["android"] is True
-    assert c.get("/api/spotify", headers=WITH_COOKIE).json()["source"] == "interface"
+    assert c.get("/api/spotify", headers=WITH_COOKIE).status_code == 404  # a API do Spotify saiu
     new = tmp_path / "outra pasta"
     r = c.put(
         "/api/settings/output-dir",

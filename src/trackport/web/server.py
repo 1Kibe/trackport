@@ -38,7 +38,7 @@ def pick_port(host: str, preferred: int) -> int:
 def is_exposed(host: str, allow_hosts: list[str] | None) -> bool:
     """True se gente de fora deste computador alcança o servidor: escutando na rede, ou com
     --allow-host (que só faz sentido para quem chega pela rede ou por um proxy reverso). Exposto,
-    o TrackPort não abre pastas, não deixa configurar o Spotify e não usa a sessão salva."""
+    o TrackPort não abre pastas, não deixa mudar as configurações e não usa a sessão salva."""
     return not is_loopback(host) or bool(allow_hosts)
 
 
@@ -79,9 +79,6 @@ def prepare(
     port: int = 8765,
     bitrate: str = "0",
     workers: int = 4,
-    spotify_api=None,
-    spotify_public=None,
-    spotify=None,
     allow_hosts: list[str] | None = None,
     youtube=None,
     youtube_browser: str | None = None,
@@ -92,7 +89,7 @@ def prepare(
 ) -> Prepared:
     """Monta a API e a interface. ValueError se o --host pedir um --allow-host que faltou, ou se o
     modo Android vier sem token. android: app do celular (token obrigatório, playlists pelo .m3u8);
-    data_dir: pasta das configurações (Spotify e settings.json) quando elas não vêm prontas."""
+    data_dir: pasta das configurações (pasta de saída e sessão do YouTube) quando elas não vêm prontas."""
     from trackport import library, swap
     from trackport.jobs import JobManager
     from trackport.web.app import create_app
@@ -102,17 +99,10 @@ def prepare(
     hosts = allowed_hosts_for(host, allow_hosts or [])
     if data_dir is not None:
         from trackport.folders import FolderSettings
-        from trackport.spotify_settings import SpotifySettings
         from trackport.youtube_settings import YouTubeSettings
 
         folders = folders if folders is not None else FolderSettings(data_dir)
         youtube = youtube if youtube is not None else YouTubeSettings(data_dir)
-        if spotify is None:
-            spotify = SpotifySettings(data_dir)
-            # credenciais e login salvos numa abertura anterior já valem nesta, como no terminal
-            if spotify_api is None:
-                spotify_api = spotify.build(user_auth=None if local else False)
-                spotify_public = spotify.build(user_auth=False)
     if not ensure_built():
         print("  Interface não compilada: instale o Node.js 20+ ou rode `npm ci && npm run build` em web/.")
     port = pick_port(host, port)
@@ -122,8 +112,6 @@ def prepare(
         out,
         bitrate=bitrate,
         workers=workers,
-        spotify_api=spotify_api,
-        spotify_public=spotify_public,
         youtube_browser=youtube_browser if local else None,
         playlist_copies=not android,  # no Android não há link físico: a playlist fica no .m3u8
     )
@@ -131,7 +119,6 @@ def prepare(
         manager,
         allowed_hosts=hosts,
         local=local,
-        spotify=spotify,
         folders=folders,
         out_locked=out_locked,
         youtube=youtube,
@@ -163,7 +150,7 @@ def serve(*, open_browser: bool = True, **options) -> int:
     if not p.local:
         print("  Atenção: a interface está acessível de fora. Use HTTPS (proxy reverso) fora de casa.")
         print(f"  Endereços aceitos: {', '.join(p.hosts)}")
-        print("  Assim, a configuração do Spotify pela interface fica desligada (use o .env).")
+        print("  Assim, as configurações pela interface ficam desligadas.")
     print("  Ctrl+C para sair.\n")
     if open_browser:
         threading.Timer(0.8, webbrowser.open, args=(p.url,)).start()

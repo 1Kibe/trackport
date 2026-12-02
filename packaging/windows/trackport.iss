@@ -69,7 +69,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; perfil da janela e log; músicas, configurações e o login do Spotify ficam
+; perfil da janela e log; músicas e configurações ficam
 Type: filesandordirs; Name: "{localappdata}\TrackPort\webview"
 Type: files; Name: "{localappdata}\TrackPort\trackport*.log"
 

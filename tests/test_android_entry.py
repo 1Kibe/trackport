@@ -59,3 +59,18 @@ def test_start_serves_with_token(tmp_path, monkeypatch):
     assert get(url)[0] == 403
     assert os.environ["TMPDIR"] == str(dirs["cache"])
     assert os.environ["PATH"].split(os.pathsep)[0] == str(dirs["data"] / "bin")
+
+
+def test_start_removes_old_spotify_files(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", os.environ["PATH"])
+    monkeypatch.setenv("TMPDIR", os.environ.get("TMPDIR", ""))
+    monkeypatch.setattr(ytdlp, "_quickjs_path", None)
+    dirs = {n: tmp_path / n for n in ("music", "data", "native", "cache")}
+    for d in dirs.values():
+        d.mkdir()
+    for name in ("spotify_app.json", "spotify_token.json", "settings.json"):
+        (dirs["data"] / name).write_text("{}", encoding="utf-8")
+    android.start(str(dirs["music"]), str(dirs["data"]), str(dirs["native"]), str(dirs["cache"]), "tk")
+    assert not (dirs["data"] / "spotify_app.json").exists()
+    assert not (dirs["data"] / "spotify_token.json").exists()
+    assert (dirs["data"] / "settings.json").exists()  # só os dois arquivos do Spotify saem

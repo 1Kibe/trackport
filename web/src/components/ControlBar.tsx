@@ -23,11 +23,27 @@ export function ControlBar({ job }: { job: Job }) {
     }
   };
 
+  // lista colada lendo as músicas: dá para pausar e cancelar também durante a leitura
+  const reading = job.reading ?? null;
   const detail = paused
-    ? "as faixas em andamento voltam para a fila"
-    : job.status === "resolving"
-      ? "lendo a lista de faixas"
-      : `${speed(s.speed)}${s.eta ? ` · faltam ≈ ${clock(s.eta)}` : ""}`;
+    ? reading
+      ? "a leitura continua de onde parou"
+      : "as faixas em andamento voltam para a fila"
+    : reading
+      ? reading.waiting && reading.done === 0
+        ? "esperando outra lista terminar de ser lida"
+        : "lendo as músicas da lista colada"
+      : job.status === "resolving"
+        ? "lendo a lista de faixas"
+        : `${speed(s.speed)}${s.eta ? ` · faltam ≈ ${clock(s.eta)}` : ""}`;
+  const title = paused
+    ? "Pausado"
+    : reading
+      ? `Lendo ${reading.done} de ${reading.total}`
+      : job.status === "resolving"
+        ? "Preparando"
+        : `${s.done} de ${s.total} faixas`;
+  const fraction = reading ? (reading.total ? reading.done / reading.total : 0) : s.progress;
 
   return (
     <motion.div
@@ -41,14 +57,14 @@ export function ControlBar({ job }: { job: Job }) {
     >
       <div className="control-text">
         <div className="control-line">
-          <strong>{paused ? "Pausado" : job.status === "resolving" ? "Preparando" : `${s.done} de ${s.total} faixas`}</strong>
+          <strong>{title}</strong>
           <span className="muted ellipsis">{detail}</span>
         </div>
         <span className="bar thick" aria-hidden="true">
-          <motion.span className="bar-fill" initial={false} animate={{ scaleX: s.progress }} transition={{ type: "spring", stiffness: 80, damping: 22 }} />
+          <motion.span className="bar-fill" initial={false} animate={{ scaleX: fraction }} transition={{ type: "spring", stiffness: 80, damping: 22 }} />
         </span>
       </div>
-      {job.status !== "resolving" && (
+      {(job.status !== "resolving" || reading) && (
         <motion.button
           type="button"
           className="btn-ghost"

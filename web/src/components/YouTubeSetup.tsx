@@ -32,7 +32,7 @@ export function YouTubeSetup({ settings, onChange }: { settings: Settings; onCha
 
   return (
     <section className="panel glass pane youtube">
-      <div className="spotify-head">
+      <div className="setup-head">
         <h2>YouTube Music</h2>
         <span className="chip">
           <span className="dot" style={{ background: yt.browser ? "var(--ok)" : "var(--faint)" }} />

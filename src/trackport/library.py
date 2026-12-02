@@ -17,6 +17,7 @@ import contextlib
 import hashlib
 import json
 import os
+import secrets
 import shutil
 import tempfile
 import threading
@@ -79,6 +80,22 @@ def playlist_dir(root: Path, name: str) -> Path:
     return Path(root) / folder
 
 
+def find_playlist(root: Path, name: str) -> Path | None:
+    """O que já existe na biblioteca com o nome de pasta desta playlist (o mesmo `playlist_dir`, e
+    maiúsculas e acentos compostos não diferenciam: o Windows e o macOS os tratam como o mesmo nome).
+    Pode ser uma pasta, um link simbólico ou um arquivo."""
+    target = naming.name_key(playlist_dir(root, name).name)
+    try:
+        with os.scandir(root) as entries:
+            return next((Path(e.path) for e in entries if naming.name_key(e.name) == target), None)
+    except OSError:
+        return None
+
+
+def playlist_exists(root: Path, name: str) -> bool:
+    return find_playlist(root, name) is not None
+
+
 def place(src: Path, dest_dir: Path, *, copy: bool = True) -> Path:
     """Põe o arquivo em dest_dir como link físico (sem ocupar espaço de novo) ou, se não der e
     copy=True, como cópia. Não mexe se já houver algo com esse nome.
@@ -125,32 +142,20 @@ def _mp3s(folder: Path) -> list[Path]:
 _LIB_PREFIX = f"../{ALL_SONGS}/"  # como o .m3u8 aponta para "Todas as músicas"
 
 
-def _m3u_entries(folder: Path) -> list[str]:
-    """Linhas do .m3u8 da playlist que valem, na ordem. Só vale "Nome.mp3" ou "../Todas as
-    músicas/Nome.mp3": qualquer outra linha com caminho é ignorada. Um link simbólico no lugar do
-    .m3u8 nunca é seguido: as linhas seriam de um arquivo de fora."""
-    m3u = folder / f"{folder.name}.m3u8"
-    if m3u.is_symlink():
-        return []
+def _lib_names(folder: Path) -> list[str]:
+    """Nomes de arquivo do .m3u8 que valem para achar a música em "Todas as músicas": só "Nome.mp3" ou
+    "../Todas as músicas/Nome.mp3". Qualquer outra linha com caminho é ignorada. Vazio se não deu para ler."""
     try:
-        lines = m3u.read_text(encoding="utf-8").splitlines()
+        entries = _load_entries(folder)
     except OSError:
         return []
-    entries = []
-    for line in lines:
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
+    names = []
+    for line in entries:
         name = line.removeprefix(_LIB_PREFIX)
         if "/" in name or "\\" in name or ":" in name or not name.lower().endswith(".mp3"):
             continue
-        entries.append(line)
-    return entries
-
-
-def _m3u_names(folder: Path) -> list[str]:
-    """Nomes de arquivo do .m3u8 da playlist, na ordem."""
-    return [e.removeprefix(_LIB_PREFIX) for e in _m3u_entries(folder)]
+        names.append(name)
+    return names
 
 
 def members(folder: Path, root: Path) -> list[Path]:
@@ -164,7 +169,7 @@ def members(folder: Path, root: Path) -> list[Path]:
         return sorted(files, key=lambda p: (order.get(p.name, len(order)), p.name.casefold()))
     lib = all_songs_dir(root)
     found = []
-    for name in dict.fromkeys(_m3u_names(folder)):
+    for name in dict.fromkeys(_lib_names(folder)):
         path = lib / name
         if path.parent == lib and not path.is_symlink() and path.is_file():  # nunca fora da pasta
             found.append(path)
@@ -223,8 +228,9 @@ def cleanup_temp(root: Path) -> int:
 
 
 def write_playlist(playlist: Path, names: list[str], root: Path | None = None) -> Path | None:
-    """Lista .m3u8 na ordem da playlist, com caminhos relativos (abre em qualquer player). A faixa
-    que só está em "Todas as músicas" (playlist sem links físicos) entra apontando para lá."""
+    """Lista .m3u8 na ordem da playlist, com caminhos relativos (abre em qualquer player). None sem músicas.
+    A faixa que só está em "Todas as músicas" (playlist sem links físicos) entra apontando para lá.
+    OSError, sem mudar nada, se a que já existe não pôde ser lida ou é um link simbólico (KeptLink)."""
     lib = all_songs_dir(root) if root is not None else None
     files = []
     for n in names:
@@ -235,32 +241,164 @@ def write_playlist(playlist: Path, names: list[str], root: Path | None = None) -
     if not files:
         return None
     m3u = playlist / f"{playlist.name}.m3u8"
-    _write_atomic(m3u, "#EXTM3U\n" + "\n".join(files) + "\n")
+    with playlist_lock(playlist):
+        if m3u.is_symlink():
+            raise KeptLink(m3u.name)
+        _load_m3u(playlist)
+        _write_atomic(m3u, "#EXTM3U\n" + "\n".join(files) + "\n")
     return m3u
 
 
 def _write_atomic(path: Path, text: str) -> None:
-    """Grava num temporário e troca o nome: um symlink no lugar do arquivo é substituído, não seguido."""
+    """Grava num temporário e troca o nome: um symlink no lugar do arquivo é substituído, não seguido. Se
+    algo falhar, o arquivo fica como estava, e só o temporário desta chamada é apagado."""
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".trackport-", suffix=".tmp")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, path)
+    try:
+        try:
+            # closefd=False: o descritor é fechado uma vez só, aqui, também se o fdopen falhar
+            with os.fdopen(fd, "w", encoding="utf-8", closefd=False) as f:
+                f.write(text)
+        finally:
+            os.close(fd)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+class KeptLink(OSError):
+    """Há um link simbólico no lugar do arquivo: ele não é seguido, trocado nem apagado. Nada foi gravado."""
+
+
+def saved(write: Callable[..., object], *args, **kw) -> bool:
+    """Tenta uma gravação da playlist e diz se deu certo. A lista e os dados são um extra: uma falha (em
+    uso, sem permissão, sem espaço, link mantido, nome que não dá para gravar) vira um aviso, nunca impede
+    a outra gravação nem mexe nas músicas."""
+    try:
+        write(*args, **kw)
+    except Exception:  # noqa: BLE001 — o motivo pode ter caminhos: só interessa que não foi salvo
+        return False
+    return True
 
 
 # ───────────── de onde veio a playlist e o que mudou ─────────────
 
 META = ".trackport.json"  # link de origem, ordem das faixas e as que falharam
+DAMAGED = ".trackport.danificado-"  # começo do nome da cópia dos dados que não deu para entender
+
+_META_TEXTS = ("source", "name")
+_META_LISTS = {
+    "files": lambda v: isinstance(v, str),
+    "order": lambda v: isinstance(v, str),
+    "failed": lambda v: isinstance(v, dict) and isinstance(v.get("file", ""), str),
+}
+
+
+@dataclass(frozen=True)
+class SavedMeta:
+    """Uma leitura do `.trackport.json`. Quem decide o que gravar com ela também grava com ela
+    (`write_meta(current=...)`), sem soltar a trava da playlist no meio."""
+
+    data: dict  # o que deu para entender
+    damaged: bytes | None = None  # o arquivo inteiro, se algo nele não deu para entender
+    link: bool = False  # há um link simbólico no lugar do arquivo
+
+
+def _understand(raw: bytes) -> tuple[dict, bool]:
+    """(o que dá para usar, se deu para entender tudo). Nada aqui levanta erro por causa do conteúdo, e o
+    que volta sempre pode ser mostrado e gravado de novo."""
+    try:
+        data = json.loads(raw.decode("utf-8"))
+        json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    except (ValueError, RecursionError):  # inclui texto fora de UTF-8 e JSON aninhado demais
+        return {}, False
+    if not isinstance(data, dict):
+        return {}, False
+    good = {k: v for k, v in data.items() if k not in _META_TEXTS or isinstance(v, str)}
+    for key, valid in _META_LISTS.items():
+        if isinstance(good.get(key), list):
+            good[key] = [v for v in good[key] if valid(v)]
+        else:
+            good.pop(key, None)
+    return good, good == data
+
+
+def load_meta(folder: Path) -> SavedMeta:
+    """Os dados da playlist, para quem vai gravá-los de novo. Só "não existe" (ou um link simbólico, nunca
+    seguido nem trocado) vale como vazio. Outro erro de leitura é OSError: ninguém grava por cima do que não
+    leu."""
+    path = folder / META
+    if path.is_symlink():
+        return SavedMeta({}, link=True)
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return SavedMeta({})
+    data, whole = _understand(raw)
+    return SavedMeta(data, None if whole else raw)
 
 
 def read_meta(folder: Path) -> dict:
-    path = folder / META
-    if path.is_symlink():
-        return {}
+    """Os mesmos dados, só para mostrar: vazio se não deu para ler."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        return load_meta(folder).data
+    except OSError:
         return {}
-    return data if isinstance(data, dict) else {}
+
+
+def _write_new(path: Path, raw: bytes) -> None:
+    """Cria `path` com esses bytes, já gravados no disco (o conteúdo e o nome). FileExistsError se já há
+    algo com esse nome. Se falhar no meio, não deixa um pedaço."""
+    from trackport import swap  # aqui, e não no começo: swap importa este módulo
+
+    created = False
+    try:
+        with open(path, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)) as f:
+            created = True
+            f.write(raw)
+            f.flush()
+            swap._sync_fd(f.fileno())
+        swap._sync_dir(path.parent)
+    except BaseException:
+        if created:
+            with contextlib.suppress(OSError):
+                path.unlink()
+        raise
+
+
+def _keep_damaged(folder: Path, raw: bytes) -> None:
+    """Guarda na pasta da playlist uma cópia dos dados que não deu para entender e vão ser trocados. OSError
+    se não deu: nada pode ser trocado. Uma cópia igual que já esteja lá basta: gravações que falham várias
+    vezes não as acumulam."""
+    from trackport import swap
+
+    for kept in sorted(folder.glob(f"{DAMAGED}*.json")):
+        with contextlib.suppress(OSError):
+            if not kept.is_symlink() and kept.is_file() and kept.read_bytes() == raw:
+                swap._sync_file(kept)
+                swap._sync_dir(folder)
+                return
+    for attempt in range(10):
+        name = f"{DAMAGED}{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(4)}.json"
+        try:
+            _write_new(folder / name, raw)
+            return
+        except FileExistsError:
+            if attempt == 9:
+                raise
+
+
+def _save_meta(folder: Path, current: SavedMeta, data: dict) -> None:
+    """Grava `data` no lugar de `current`, a leitura em que ele se baseou. Chamado com a trava da playlist.
+    KeptLink se há um link no lugar do arquivo."""
+    if current.link or (folder / META).is_symlink():
+        raise KeptLink(META)
+    text = json.dumps(data, ensure_ascii=False, indent=2)
+    if current.damaged is not None:
+        text.encode("utf-8")  # um texto que não dá para gravar falha antes de qualquer cópia
+        _keep_damaged(folder, current.damaged)
+    _write_atomic(folder / META, text)
 
 
 def write_meta(
@@ -272,8 +410,12 @@ def write_meta(
     failed: list[dict],
     truncated: bool,
     order: list[str] | None = None,
+    current: SavedMeta | None = None,
 ) -> None:
-    """`order`: todos os nomes planejados, na ordem da lista, inclusive os que ainda esperam escolha."""
+    """`order`: todos os nomes planejados, na ordem da lista, inclusive os que ainda esperam escolha.
+    `current`: a leitura em que estes dados se basearam (sem ela, o arquivo é lido agora). OSError, sem
+    mudar nada, se o que existe não pôde ser lido, se é um link (KeptLink) ou se não deu para copiar antes o
+    que está danificado."""
     data = {
         "source": source,
         "name": name,
@@ -284,7 +426,8 @@ def write_meta(
     }
     if order is not None:
         data["order"] = order
-    _write_atomic(folder / META, json.dumps(data, ensure_ascii=False, indent=2))
+    with playlist_lock(folder):
+        _save_meta(folder, load_meta(folder) if current is None else current, data)
 
 
 def _insert_after_neighbor(items: list[str], item: str, order: list[str] | None, key: str) -> None:
@@ -306,16 +449,18 @@ def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
     """Põe o MP3 `name` (sem extensão), que acabou de entrar na pasta, na lista .m3u8 e no
     `.trackport.json` da playlist, no lugar que ele tem na ordem original (`order`). `slot` é o nome
     planejado para a faixa em `order`, se for diferente de `name`. Nada é recriado: só entra o que
-    foi pedido, e o resto da ordem fica como está."""
+    foi pedido, e o resto da ordem fica como está. OSError, sem mudar nada, se não deu para ler os dois."""
     with playlist_lock(folder):
-        meta = read_meta(folder)
+        current = load_meta(folder)
+        meta = dict(current.data)
         order = meta.get("order")
-        order = [str(n) for n in order] if isinstance(order, list) else None
         key = slot or name
         m3u = folder / f"{folder.name}.m3u8"
         if not m3u.is_symlink():  # um link fica como está
-            files = _m3u_names(folder)
-            outside = {e.removeprefix(_LIB_PREFIX) for e in _m3u_entries(folder) if e.startswith(_LIB_PREFIX)}
+            files = _load_m3u(folder)
+            outside = {
+                e.removeprefix(_LIB_PREFIX) for e in _load_entries(folder) if e.startswith(_LIB_PREFIX)
+            }
             here, lib = folder / f"{name}.mp3", all_songs_dir(folder.parent) / f"{name}.mp3"
             if not here.exists() and lib.is_file():  # sem link na pasta: aponta para "Todas as músicas"
                 outside.add(f"{name}.mp3")
@@ -323,14 +468,48 @@ def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
             _insert_after_neighbor(files, f"{name}.mp3", names, f"{key}.mp3")
             lines = [f"{_LIB_PREFIX}{n}" if n in outside else n for n in files]
             _write_atomic(m3u, "#EXTM3U\n" + "\n".join(lines) + "\n")
-        if meta:
-            listed = [str(n) for n in meta.get("files", [])] if isinstance(meta.get("files"), list) else []
+        if meta:  # vazio também se for um link, que fica como está
+            listed = list(meta.get("files", []))
             _insert_after_neighbor(listed, name, order, key)
             meta["files"] = listed
-            meta["failed"] = [
-                f for f in meta.get("failed", []) if not (isinstance(f, dict) and f.get("file") == name)
-            ]
-            _write_atomic(folder / META, json.dumps(meta, ensure_ascii=False, indent=2))
+            meta["failed"] = [f for f in meta.get("failed", []) if f.get("file") != name]
+            _save_meta(folder, current, meta)
+
+
+def playlist_files(folder: Path) -> tuple[list[str], list[str]]:
+    """Os nomes (sem .mp3) dos arquivos da playlist: (os que a lista .m3u8 cita, na ordem dela e com as
+    repetidas; os outros, que a pessoa vê depois desses, por nome). OSError se não deu para ler a lista."""
+    files = {naming.name_key(p.name): p.stem for p in members(folder, folder.parent)}
+    ordered, listed = [], set()
+    for key in map(naming.name_key, _load_m3u(folder)):
+        if key in files:
+            ordered.append(files[key])
+            listed.add(key)
+    others = sorted((n for k, n in files.items() if k not in listed), key=str.casefold)
+    return ordered, others
+
+
+def _content(path: Path) -> tuple[str, ...]:
+    """O que há em `path`, sem seguir links: nada, um link (e para onde aponta) ou um arquivo (e o resumo do
+    conteúdo dele). OSError se não deu para saber."""
+    if path.is_symlink():
+        return "link", os.readlink(path)
+    try:
+        return "file", hashlib.sha1(path.read_bytes()).hexdigest()
+    except FileNotFoundError:
+        return ("nothing",)
+
+
+def playlist_snapshot(folder: Path) -> tuple | None:
+    """Uma foto do conteúdo da playlist: os nomes dos MP3 e o conteúdo da lista .m3u8 e dos metadados.
+    Igual só se nada mudou (nem a ordem, nem de onde a playlist veio, nem as falhas). None se alguma parte
+    não pôde ser lida: uma foto assim não prova nada e nunca vale como igual a outra."""
+    try:
+        with os.scandir(folder):  # o glob trata como vazia uma pasta que não dá para listar
+            names = tuple(sorted(naming.name_key(p.name) for p in members(folder, folder.parent)))
+        return names, _content(folder / f"{folder.name}.m3u8"), _content(folder / META)
+    except OSError:
+        return None
 
 
 def compare(
@@ -409,10 +588,10 @@ def remove_from_playlist(folder: Path, root: Path, names: list[str]) -> int:
             if Path(name).name != name:  # nunca um caminho
                 continue
             path = folder / f"{name}.mp3"
-            if path.is_symlink() or not path.is_file():
-                continue
             keep = lib / path.name
             try:
+                if path.is_symlink() or not path.is_file():
+                    continue
                 if os.path.lexists(keep):
                     if keep.is_symlink() or not keep.is_file() or not _same_audio(path, keep):
                         continue
@@ -642,6 +821,43 @@ class LibraryIndex:
         if not playlist:
             return all_songs_dir(root)
         return next((p for p in playlist_dirs(root) if p.name == playlist), None)
+
+
+def _m3u_line(raw: bytes) -> str:
+    """Uma linha da lista .m3u8. Se não for UTF-8 (um editor antigo gravou), vale como cp1252; e latin-1,
+    que aceita qualquer byte, no pior caso: um nome ilegível nunca derruba a leitura das outras linhas."""
+    for encoding in ("utf-8", "cp1252"):
+        with contextlib.suppress(UnicodeDecodeError):
+            return raw.decode(encoding)
+    return raw.decode("latin-1")
+
+
+def _load_entries(folder: Path) -> list[str]:
+    """O único leitor da lista .m3u8: as linhas com um arquivo (sem comentários), na ordem dela. Só "não
+    existe" (ou um link simbólico, nunca seguido: as linhas seriam de um arquivo de fora) vale como vazia.
+    Outro erro de leitura é OSError: ninguém grava por cima do que não leu."""
+    m3u = folder / f"{folder.name}.m3u8"
+    if m3u.is_symlink():
+        return []
+    try:
+        raw = m3u.read_bytes()
+    except FileNotFoundError:
+        return []
+    lines = [_m3u_line(line) for line in raw.splitlines()]
+    return [line.strip() for line in lines if line.strip() and not line.startswith("#")]
+
+
+def _load_m3u(folder: Path) -> list[str]:
+    """Os nomes dos arquivos (com .mp3) da lista .m3u8, na ordem dela. OSError como em `_load_entries`."""
+    return [Path(line).name for line in _load_entries(folder)]
+
+
+def _m3u_names(folder: Path) -> list[str]:
+    """Os mesmos nomes, só para mostrar: vazio se não deu para ler."""
+    try:
+        return _load_m3u(folder)
+    except OSError:
+        return []
 
 
 def _m3u_order(folder: Path) -> dict[str, int]:

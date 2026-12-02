@@ -9,7 +9,7 @@
     <!-- o botão "Atualizar" abre o instalador do Android, que sempre pede confirmação -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- sem backup na nuvem nem transferência entre aparelhos: as credenciais do Spotify ficam só neste aparelho -->
+    <!-- sem backup na nuvem nem transferência entre aparelhos: as configurações ficam só neste aparelho -->
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

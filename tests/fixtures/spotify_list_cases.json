@@ -1,0 +1,483 @@
+{
+ "_regras": [
+  "Texto: remove um BOM (U+FEFF) do comeco; linhas separadas por CRLF, CR ou LF.",
+  "Cada linha: pedacos separados por espacos, tabs, espaco sem quebra (U+00A0) ou ideografico (U+3000).",
+  "Pedaco valido: https://open.spotify.com/[intl-xx/]track/<22 letras ASCII ou numeros>[?...|#...] (tudo minusculo, exceto o id) ou spotify:track:<22>. Depois do ? ou do # nao pode haver outro endereco (:// ou spotify:, sem diferenciar maiusculas): a linha inteira e invalida.",
+  "Pedaco que parece endereco e nao e valido (contem ://, comeca com spotify: ou mailto:, ou contem open.spotify.com): a linha inteira e invalida.",
+  "Linha sem musica valida tambem e invalida. Texto comum ao lado de uma musica valida e ignorado. Linha em branco nao conta.",
+  "ids: em ordem, sem repetir (o id diferencia maiusculas). duplicates: ocorrencias a mais. invalid: o texto da linha sem as pontas em branco."
+ ],
+ "cases": [
+  {
+   "name": "vazio",
+   "text": "",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "so espacos e linhas em branco",
+   "text": "  \n\t\n\r\n\u00a0\u3000\n",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "link simples",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu"
+   ],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "intl-pt",
+   "text": "https://open.spotify.com/intl-pt/track/1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu"
+   ],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "com ?si=",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?si=0123456789abcdef",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu"
+   ],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "com #fragmento",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu#trecho",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu"
+   ],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "com ?si= e #",
+   "text": "https://open.spotify.com/intl-es/track/1aBcDeFgHiJkLmNoPqRsTu?si=x&pt=y#z",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu"
+   ],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "spotify:track:",
+   "text": "spotify:track:1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu"
+   ],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "CRLF",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu\r\nhttps://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf\r\n",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu",
+    "2zYxWvUtSrQpOnMlKjIhGf"
+   ],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "so CR",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu\rhttps://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu",
+    "2zYxWvUtSrQpOnMlKjIhGf"
+   ],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "varios por linha (espaco e tab)",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf\thttps://open.spotify.com/track/3mNoPqRsTuVwXyZ0123456",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu",
+    "2zYxWvUtSrQpOnMlKjIhGf",
+    "3mNoPqRsTuVwXyZ0123456"
+   ],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "espaco sem quebra e ideografico",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu\u00a0https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf\u3000spotify:track:3mNoPqRsTuVwXyZ0123456",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu",
+    "2zYxWvUtSrQpOnMlKjIhGf",
+    "3mNoPqRsTuVwXyZ0123456"
+   ],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "texto comum ao lado de uma musica valida",
+   "text": "Minha favorita https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu (demais!)\nOutra: spotify:track:2zYxWvUtSrQpOnMlKjIhGf \u266a",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu",
+    "2zYxWvUtSrQpOnMlKjIhGf"
+   ],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "repetidas em formatos diferentes",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu\nhttps://open.spotify.com/intl-pt/track/1aBcDeFgHiJkLmNoPqRsTu?si=1\nspotify:track:1aBcDeFgHiJkLmNoPqRsTu\nhttps://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu",
+    "2zYxWvUtSrQpOnMlKjIhGf"
+   ],
+   "duplicates": 2,
+   "invalid": []
+  },
+  {
+   "name": "repetida na mesma linha",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu"
+   ],
+   "duplicates": 1,
+   "invalid": []
+  },
+  {
+   "name": "o id diferencia maiusculas",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu\nhttps://open.spotify.com/track/1abcdefghijklmnopqrstu",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu",
+    "1abcdefghijklmnopqrstu"
+   ],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "linhas em branco no meio",
+   "text": "\n\nhttps://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu\n\n\nhttps://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf\n\n",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu",
+    "2zYxWvUtSrQpOnMlKjIhGf"
+   ],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "BOM no comeco",
+   "text": "\ufeffhttps://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu\nhttps://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu",
+    "2zYxWvUtSrQpOnMlKjIhGf"
+   ],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "outro site",
+   "text": "https://example.com/track/1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://example.com/track/1aBcDeFgHiJkLmNoPqRsTu"
+   ]
+  },
+  {
+   "name": "host parecido com subdominio",
+   "text": "https://open.spotify.com.evil.com/track/1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com.evil.com/track/1aBcDeFgHiJkLmNoPqRsTu"
+   ]
+  },
+  {
+   "name": "host parecido com prefixo",
+   "text": "https://evilopen.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://evilopen.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu"
+   ]
+  },
+  {
+   "name": "usuario no endereco",
+   "text": "https://open.spotify.com@evil.com/track/1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com@evil.com/track/1aBcDeFgHiJkLmNoPqRsTu"
+   ]
+  },
+  {
+   "name": "usuario e senha",
+   "text": "https://user:pass@open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://user:pass@open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu"
+   ]
+  },
+  {
+   "name": "http sem s",
+   "text": "http://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "http://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu"
+   ]
+  },
+  {
+   "name": "com porta",
+   "text": "https://open.spotify.com:443/track/1aBcDeFgHiJkLmNoPqRsTu\nhttps://open.spotify.com:8080/track/2zYxWvUtSrQpOnMlKjIhGf",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com:443/track/1aBcDeFgHiJkLmNoPqRsTu",
+    "https://open.spotify.com:8080/track/2zYxWvUtSrQpOnMlKjIhGf"
+   ]
+  },
+  {
+   "name": "sem esquema",
+   "text": "open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu"
+   ]
+  },
+  {
+   "name": "host em maiusculas",
+   "text": "HTTPS://OPEN.SPOTIFY.COM/track/1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "HTTPS://OPEN.SPOTIFY.COM/track/1aBcDeFgHiJkLmNoPqRsTu"
+   ]
+  },
+  {
+   "name": "playlist e album",
+   "text": "https://open.spotify.com/playlist/1aBcDeFgHiJkLmNoPqRsTu\nhttps://open.spotify.com/album/2zYxWvUtSrQpOnMlKjIhGf\nhttps://open.spotify.com/track/3mNoPqRsTuVwXyZ0123456",
+   "ids": [
+    "3mNoPqRsTuVwXyZ0123456"
+   ],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/playlist/1aBcDeFgHiJkLmNoPqRsTu",
+    "https://open.spotify.com/album/2zYxWvUtSrQpOnMlKjIhGf"
+   ]
+  },
+  {
+   "name": "artista",
+   "text": "https://open.spotify.com/artist/1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/artist/1aBcDeFgHiJkLmNoPqRsTu"
+   ]
+  },
+  {
+   "name": "id com 21 caracteres",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsT\nspotify:track:2zYxWvUtSrQpOnMlKjIhG",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsT",
+    "spotify:track:2zYxWvUtSrQpOnMlKjIhG"
+   ]
+  },
+  {
+   "name": "id com 23 caracteres",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTux\nspotify:track:2zYxWvUtSrQpOnMlKjIhGfy",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTux",
+    "spotify:track:2zYxWvUtSrQpOnMlKjIhGfy"
+   ]
+  },
+  {
+   "name": "id com caractere nao ASCII",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsT\u00e9\nhttps://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhG\uff11",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsT\u00e9",
+    "https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhG\uff11"
+   ]
+  },
+  {
+   "name": "intl malformado",
+   "text": "https://open.spotify.com/intl-p/track/1aBcDeFgHiJkLmNoPqRsTu\nhttps://open.spotify.com/intl-por/track/1aBcDeFgHiJkLmNoPqRsTu\nhttps://open.spotify.com/intl/track/1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/intl-p/track/1aBcDeFgHiJkLmNoPqRsTu",
+    "https://open.spotify.com/intl-por/track/1aBcDeFgHiJkLmNoPqRsTu",
+    "https://open.spotify.com/intl/track/1aBcDeFgHiJkLmNoPqRsTu"
+   ]
+  },
+  {
+   "name": "barra no fim ou caminho a mais",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu/\nhttps://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf/extra",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu/",
+    "https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf/extra"
+   ]
+  },
+  {
+   "name": "uri com sufixo",
+   "text": "spotify:track:1aBcDeFgHiJkLmNoPqRsTu:extra\nspotify:album:2zYxWvUtSrQpOnMlKjIhGf\nSpotify:track:3mNoPqRsTuVwXyZ0123456",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "spotify:track:1aBcDeFgHiJkLmNoPqRsTu:extra",
+    "spotify:album:2zYxWvUtSrQpOnMlKjIhGf",
+    "Spotify:track:3mNoPqRsTuVwXyZ0123456"
+   ]
+  },
+  {
+   "name": "musica valida e outro endereco na mesma linha",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu https://example.com/x\nhttps://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf",
+   "ids": [
+    "2zYxWvUtSrQpOnMlKjIhGf"
+   ],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu https://example.com/x"
+   ]
+  },
+  {
+   "name": "endereco colado no texto",
+   "text": "(https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu)\n<https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf>\nhttps://open.spotify.com/track/3mNoPqRsTuVwXyZ0123456",
+   "ids": [
+    "3mNoPqRsTuVwXyZ0123456"
+   ],
+   "duplicates": 0,
+   "invalid": [
+    "(https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu)",
+    "<https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf>"
+   ]
+  },
+  {
+   "name": "linha so de texto",
+   "text": "Minhas m\u00fasicas\nhttps://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu\nFim",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu"
+   ],
+   "duplicates": 0,
+   "invalid": [
+    "Minhas m\u00fasicas",
+    "Fim"
+   ]
+  },
+  {
+   "name": "texto com caracteres nao ASCII",
+   "text": "\u65e5\u672c\u8a9e\u306e\u30bf\u30a4\u30c8\u30eb \ud83c\udfb5 https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu\n\u00c1rvore \u2014 \u00e7\u00e3o\thttps://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu",
+    "2zYxWvUtSrQpOnMlKjIhGf"
+   ],
+   "duplicates": 0,
+   "invalid": []
+  },
+  {
+   "name": "linhas invalidas sem as pontas em branco",
+   "text": "   lixo   \n\thttps://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu\t\n \u3000outra coisa\u00a0",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu"
+   ],
+   "duplicates": 0,
+   "invalid": [
+    "lixo",
+    "outra coisa"
+   ]
+  },
+  {
+   "name": "lista maior misturada",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu\nhttps://open.spotify.com/playlist/2zYxWvUtSrQpOnMlKjIhGf\nhttps://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?si=1\n\nspotify:track:3mNoPqRsTuVwXyZ0123456\ntexto\nhttps://open.spotify.com/intl-br/track/4abcdefghijklmnopqrstu",
+   "ids": [
+    "1aBcDeFgHiJkLmNoPqRsTu",
+    "3mNoPqRsTuVwXyZ0123456",
+    "4abcdefghijklmnopqrstu"
+   ],
+   "duplicates": 1,
+   "invalid": [
+    "https://open.spotify.com/playlist/2zYxWvUtSrQpOnMlKjIhGf",
+    "texto"
+   ]
+  },
+  {
+   "name": "caracteres de controle e zero width nao sao separadores",
+   "text": "\u200bhttps://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu\nhttps://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf\u200b",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "\u200bhttps://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu",
+    "https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf\u200b"
+   ]
+  },
+  {
+   "name": "link grudado no seguinte depois do ?si=",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?si=1https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf?si=2",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?si=1https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf?si=2"
+   ]
+  },
+  {
+   "name": "link grudado no seguinte por virgula",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?si=1,https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf?si=2",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?si=1,https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf?si=2"
+   ]
+  },
+  {
+   "name": "outro endereco no parametro",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?x=https://evil.test/a",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?x=https://evil.test/a"
+   ]
+  },
+  {
+   "name": "uri no fragmento",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu#spotify:track:2zYxWvUtSrQpOnMlKjIhGf",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu#spotify:track:2zYxWvUtSrQpOnMlKjIhGf"
+   ]
+  },
+  {
+   "name": "endereco estranho em maiusculas depois do ? e do #",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?x=HTTPS://evil.test/a https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf?u=SPOTIFY:track:1aBcDeFgHiJkLmNoPqRsTu",
+   "ids": [],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?x=HTTPS://evil.test/a https://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf?u=SPOTIFY:track:1aBcDeFgHiJkLmNoPqRsTu"
+   ]
+  },
+  {
+   "name": "linha com endereco no parametro nao afeta as outras",
+   "text": "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?x=https://evil.test/a\nhttps://open.spotify.com/track/2zYxWvUtSrQpOnMlKjIhGf?si=ok",
+   "ids": [
+    "2zYxWvUtSrQpOnMlKjIhGf"
+   ],
+   "duplicates": 0,
+   "invalid": [
+    "https://open.spotify.com/track/1aBcDeFgHiJkLmNoPqRsTu?x=https://evil.test/a"
+   ]
+  }
+ ]
+}

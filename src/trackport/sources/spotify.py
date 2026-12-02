@@ -1,4 +1,4 @@
-"""Spotify: página embed pública (sem credenciais) ou Web API (opcional, ver spotify_api.py)."""
+"""Spotify: só a página embed pública (sem credenciais, sem login)."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import re
 import requests
 
 from trackport import net
+from trackport.errors import PRIVATE_PLAYLIST, CodedError
 from trackport.models import Collection, Track
 from trackport.utils import find_key
 
@@ -15,32 +16,41 @@ LINK_RE = re.compile(r"open\.spotify\.com/(?:intl-\w+/)?(playlist|album|track)/(
 LIKED_RE = re.compile(r"open\.spotify\.com/(?:intl-\w+/)?collection/tracks|^spotify:liked$|^liked$")
 _NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
 EMBED_LIMIT = 100  # a página embed não traz mais que isso
+NOT_FOUND_TEXT = {
+    "album": "Não encontrei esse álbum no Spotify. Confira se o link está completo e correto.",
+    "track": "Não encontrei essa música no Spotify. Confira se o link está completo e correto.",
+}
 
 
-# ───────────── embed pública ─────────────
+class MissingPage(ValueError):
+    """A própria página diz que esse álbum ou essa música não existe (ou saiu do ar)."""
 
 
-def parse_embed(html: str) -> Collection:
+def parse_embed(html: str, kind: str = "playlist", strict: bool = False) -> Collection:
     """A página embed do Spotify é pública e traz a lista em __NEXT_DATA__.
-    Não precisa de chave de API. Limite: a embed traz até ~100 faixas."""
+    Não precisa de chave de API. Limite: a embed traz até ~100 faixas.
+    strict: RuntimeError se a página não traz conteúdo nem diz que ele não existe (um bloqueio, talvez)."""
     m = _NEXT_DATA.search(html)
     if not m:
         raise RuntimeError("Spotify: não achei __NEXT_DATA__ na página embed")
     data = json.loads(m.group(1))
     entity = find_key(data, "entity") or {}
     # playlist privada (inclusive a compartilhada por link, com "pt=") ou removida: a página
-    # pública responde 404 sem a lista
+    # pública responde 404 sem a lista. Álbum e música não ficam "privados": o link está errado
+    # ou o conteúdo saiu do ar, e o aviso de playlist privada seria enganoso.
     if not entity and str(find_key(data, "status") or "") == "404":
-        raise ValueError(
-            'Essa playlist não está pública no Spotify (links com "pt=" são de playlists privadas '
-            "compartilhadas). Conecte o Spotify com login em Configurações ou deixe a playlist pública."
-        )
+        if kind == "playlist":
+            raise CodedError(PRIVATE_PLAYLIST)
+        raise MissingPage(NOT_FOUND_TEXT.get(kind, NOT_FOUND_TEXT["track"]))
+    if strict and not entity:
+        raise RuntimeError("Spotify: a página não diz se o conteúdo existe")
     name = entity.get("name") or entity.get("title") or "Spotify"
     cover = ""
     sources = (entity.get("coverArt") or {}).get("sources") or []
     if sources:
         cover = max(sources, key=lambda s: s.get("width") or 0).get("url", "")
-    items = entity.get("trackList") or find_key(data, "trackList") or []
+    # a página de uma música pode trazer outra lista (recomendações): ali só vale a entity do tipo música
+    items = [] if kind == "track" else entity.get("trackList") or find_key(data, "trackList") or []
     album_name = name if entity.get("type") == "album" else ""
     tracks = []
     for i, t in enumerate(items, 1):
@@ -75,11 +85,13 @@ def parse_embed(html: str) -> Collection:
                 spotify_id=entity.get("id", ""),
             )
         )
-    return Collection(name, tracks, truncated=len(tracks) >= EMBED_LIMIT)
+    truncated = len(tracks) >= EMBED_LIMIT
+    return Collection(name, tracks, truncated=truncated, page_limit=EMBED_LIMIT if truncated else 0)
 
 
-def from_embed(kind: str, sid: str) -> Collection:
-    return parse_embed(net.get(f"https://open.spotify.com/embed/{kind}/{sid}").text)
+def from_embed(kind: str, sid: str, strict: bool = False, **limits) -> Collection:
+    """limits: os limites do pedido (`hosts`, `max_bytes`, `deadline` de `net.get`); sem eles, como sempre."""
+    return parse_embed(net.get(f"https://open.spotify.com/embed/{kind}/{sid}", **limits).text, kind, strict)
 
 
 def cover(track_id: str) -> str:
@@ -92,39 +104,3 @@ def cover(track_id: str) -> str:
         return r.json().get("thumbnail_url") or ""
     except (requests.RequestException, ValueError):
         return ""
-
-
-# ───────────── Web API ─────────────
-
-
-def _api_track(t: dict, album: dict | None = None) -> Track:
-    alb = album or t.get("album") or {}
-    imgs = alb.get("images") or []
-    return Track(
-        title=t.get("name", ""),
-        artists=[a["name"] for a in t.get("artists", []) if a.get("name")] or ["Desconhecido"],
-        album=alb.get("name", ""),
-        duration=int((t.get("duration_ms") or 0) / 1000),
-        cover_url=max(imgs, key=lambda i: i.get("width") or 0)["url"] if imgs else "",
-        track_no=t.get("track_number"),
-        isrc=(t.get("external_ids") or {}).get("isrc", ""),
-        # a identidade segue como era (sem `spotify_id`); o id só diz de onde a música veio
-        source="spotify" if t.get("id") else "",
-        source_id=str(t.get("id") or ""),
-    )
-
-
-def from_api(api, kind: str, sid: str = "") -> Collection:
-    """Spotify Web API: sem limite de 100 faixas, com álbum/nº/ISRC;
-    com login também lê playlists privadas e Músicas Curtidas."""
-    if kind == "liked":
-        name, items = api.liked()
-        return Collection(name, [_api_track(t) for t in items])
-    if kind == "playlist":
-        name, items = api.playlist(sid)
-        return Collection(name, [_api_track(t) for t in items])
-    if kind == "album":
-        name, items, alb = api.album(sid)
-        return Collection(name, [_api_track(t, alb) for t in items])
-    t = api.track(sid)
-    return Collection(t.get("name", "Spotify"), [_api_track(t)])

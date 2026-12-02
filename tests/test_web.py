@@ -8,7 +8,6 @@ from fastapi.testclient import TestClient
 
 from test_jobs import collection, fake_download
 from trackport.jobs import JobManager
-from trackport.sources.spotify_api import SpotifyError
 from trackport.web import app as web
 from trackport.web.server import allowed_hosts_for, is_loopback, pick_port
 
@@ -16,7 +15,7 @@ SAME_ORIGIN = {"origin": "http://testserver"}
 
 
 def make_client(tmp_path: Path, *, resolver=None, local: bool = True):
-    resolver = resolver or (lambda link, api: collection())
+    resolver = resolver or (lambda link: collection())
     m = JobManager(tmp_path, resolver=resolver, download=fake_download, workers=2)
     app = web.create_app(m, allowed_hosts=["testserver"], local=local, static_dir=None, resolver=resolver)
     return TestClient(app), m
@@ -65,14 +64,14 @@ def test_resolve_preview(tmp_path):
 
 
 def test_resolve_errors(tmp_path):
-    def bad_link(link, api):
+    def bad_link(link):
         raise ValueError("Link não reconhecido: x")
 
     client, _ = make_client(tmp_path, resolver=bad_link)
     r = client.post("/api/resolve", json={"link": "x"})
     assert r.status_code == 400 and "não reconhecido" in r.json()["detail"]
 
-    def offline(link, api):
+    def offline(link):
         raise ConnectionError("sem rede")
 
     client, _ = make_client(tmp_path, resolver=offline)
@@ -80,24 +79,41 @@ def test_resolve_errors(tmp_path):
     assert client.post("/api/resolve", json={"link": ""}).status_code == 422
 
 
-@pytest.mark.parametrize("route", ["/api/resolve", "/api/playlists/check"])
-def test_spotify_reason_reaches_the_interface(tmp_path, route):
-    def refused(link, api):
-        raise SpotifyError("a conta dona do app precisa ter Spotify Premium", 403)
+LIKED_MESSAGE = "As Músicas Curtidas são privadas. Cole a lista das suas músicas para baixar."
 
-    client, _ = make_client(tmp_path, resolver=refused)
-    r = client.post(route, json={"link": "liked"})
-    assert r.status_code == 502
-    assert r.json()["detail"] == "não consegui ler o link: a conta dona do app precisa ter Spotify Premium"
+
+def test_liked_link_answers_400_with_the_message(tmp_path):
+    from trackport.sources import resolve
+
+    client, _ = make_client(tmp_path, resolver=resolve)
+    for route in ("/api/resolve", "/api/playlists/check"):
+        r = client.post(route, json={"link": "liked"}, headers=SAME_ORIGIN)
+        assert r.status_code == 400 and r.json()["detail"] == LIKED_MESSAGE
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("get", "/api/spotify"),
+        ("put", "/api/spotify/credentials"),
+        ("delete", "/api/spotify/credentials"),
+        ("post", "/api/spotify/login"),
+        ("delete", "/api/spotify/login"),
+    ],
+)
+def test_spotify_routes_are_gone(tmp_path, method, path):
+    client, _ = make_client(tmp_path)
+    r = getattr(client, method)(path, headers=SAME_ORIGIN)
+    assert r.status_code in (404, 405)
 
 
 @pytest.mark.parametrize("route", ["/api/resolve", "/api/playlists/check"])
 def test_unexpected_error_keeps_its_text_private(tmp_path, route):
-    def broken(link, api):
+    def broken(link):
         raise RuntimeError("detalhe interno")
 
     client, _ = make_client(tmp_path, resolver=broken)
-    r = client.post(route, json={"link": "liked"})
+    r = client.post(route, json={"link": "https://open.spotify.com/playlist/x"})
     assert r.status_code == 502 and r.json()["detail"] == "não consegui ler o link: RuntimeError"
 
 
@@ -135,7 +151,8 @@ def test_open_folder(tmp_path, monkeypatch):
 def test_settings(tmp_path):
     client, _ = make_client(tmp_path)
     s = client.get("/api/settings").json()
-    assert s["output_dir"] == str(tmp_path.resolve()) and s["workers"] == 2 and s["spotify"]["api"] is False
+    assert s["output_dir"] == str(tmp_path.resolve()) and s["workers"] == 2
+    assert "spotify" not in s
 
 
 def test_sse_format():

@@ -49,10 +49,6 @@ export function App() {
     api.settings().then(setSettings).catch(() => setSettings(null));
   }, [connection]);
 
-  const refreshSettings = useCallback(() => {
-    api.settings().then(setSettings).catch(() => setSettings(null));
-  }, []);
-
   const navigate = useCallback((v: View) => {
     location.hash = `/${v}`;
     setView(v);
@@ -81,7 +77,6 @@ export function App() {
           onNavigate={navigate}
           activeCount={activeCount}
           health={health}
-          settings={settings}
           theme={theme}
           onToggleTheme={toggle}
         />
@@ -137,7 +132,7 @@ export function App() {
                 />
               )}
               {view === "biblioteca" && <Library local={health?.local ?? true} onCreated={onCreated} />}
-              {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} onSpotifyChange={refreshSettings} theme={theme} onToggleTheme={toggle} />}
+              {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} theme={theme} onToggleTheme={toggle} />}
             </motion.div>
           </AnimatePresence>
         </main>

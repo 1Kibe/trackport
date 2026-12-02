@@ -9,7 +9,7 @@ repositório ou para o histórico do terminal.
 - O Android só instala uma versão nova **por cima** da instalada se as duas foram assinadas com a mesma
   chave. Todas as versões do TrackPort precisam ser assinadas com a chave que você vai criar aqui.
 - **Se a chave se perder, as próximas versões não poderão atualizar o app instalado.** Quem usa o app
-  terá de desinstalar e instalar de novo, e perde as configurações e o login do Spotify, que ficam
+  terá de desinstalar e instalar de novo, e perde as configurações, que ficam
   dentro do app.
 - Quem tiver a chave e a senha consegue publicar "atualizações" que o Android aceita como se fossem
   suas. Trate o arquivo e a senha como a senha de um banco.
@@ -147,7 +147,7 @@ APK sai só como artefato, com `sem-assinatura` no nome.
 
 - **Perdi o arquivo ou a senha e não tenho cópia.** Não tem como recuperar. Crie uma chave nova (passos
   1 a 3, trocando os segredos). As pessoas que já têm o app precisam desinstalar e instalar de novo;
-  antes disso, copiem as músicas, que as configurações e o login do Spotify se perdem.
+  antes disso, copiem as músicas, que as configurações se perdem.
 - **Achei que a chave ou a senha vazou.** Trate como perdida: crie uma chave nova, troque os segredos
   e apague os antigos (`gh secret delete NOME --repo 1Kibe/trackport`).
 - **Quero trocar a senha.** `keytool -storepasswd -keystore "$pasta\trackport-release.p12"` e depois

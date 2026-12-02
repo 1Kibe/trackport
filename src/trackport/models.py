@@ -35,3 +35,5 @@ class Collection:
     # a lista pode estar cortada (a página pública do Spotify traz no máximo 100 faixas): faixas
     # da pasta que não aparecem nela não podem ser dadas como removidas
     truncated: bool = False
+    # quando a lista veio da página pública e chegou ao limite dela: o tamanho do limite (100); senão 0
+    page_limit: int = 0

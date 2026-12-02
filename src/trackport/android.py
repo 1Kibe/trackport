@@ -61,8 +61,10 @@ def start(music_dir: str, data_dir: str, native_dir: str, cache_dir: str, token:
     import uvicorn
 
     from trackport import ytdlp
+    from trackport.datadir import remove_old_spotify_files
     from trackport.web.server import prepare
 
+    remove_old_spotify_files(Path(data_dir))  # como no computador: a integração com a API saiu
     bin_dir = Path(data_dir) / "bin"
     links = link_executables(Path(native_dir), bin_dir)
     # processos filhos (ffmpeg, runtime JS do yt-dlp) herdam o PATH e o TMPDIR

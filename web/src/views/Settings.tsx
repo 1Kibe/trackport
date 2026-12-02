@@ -3,7 +3,6 @@ import { ANDROID, bridge, deviceWord, parseUpdate } from "../android";
 import { FolderSetting } from "../components/FolderSetting";
 import { Icon } from "../components/Icon";
 import { PlayerSettings } from "../components/PlayerSettings";
-import { SpotifySetup } from "../components/SpotifySetup";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { YouTubeSetup } from "../components/YouTubeSetup";
 import { quality } from "../format";
@@ -31,7 +30,6 @@ interface Props {
   health: Health | null;
   settings: SettingsData | null;
   onSettingsChange: (s: SettingsData) => void;
-  onSpotifyChange: () => void;
   theme: Theme;
   onToggleTheme: (origin: HTMLElement | null) => void;
 }
@@ -72,7 +70,7 @@ function UpdateRow() {
   );
 }
 
-export function Settings({ health, settings, onSettingsChange, onSpotifyChange, theme, onToggleTheme }: Props) {
+export function Settings({ health, settings, onSettingsChange, theme, onToggleTheme }: Props) {
   return (
     <div className="settings">
       <section className="panel glass pane">
@@ -97,8 +95,6 @@ export function Settings({ health, settings, onSettingsChange, onSpotifyChange, 
       </section>
 
       <PlayerSettings local={health?.local ?? true} />
-
-      <SpotifySetup local={health?.local ?? true} onChange={onSpotifyChange} />
 
       {settings && <YouTubeSetup settings={settings} onChange={onSettingsChange} />}
 

@@ -119,7 +119,7 @@ O app aparece no menu "Compartilhar" do Android para links de texto. No Spotify,
 - O app pede a permissão de ler áudio (`READ_MEDIA_AUDIO`, ou `READ_EXTERNAL_STORAGE` até o Android 12) só para enxergar MP3 que já estavam lá ou que ficaram de uma instalação anterior.
 - **Playlists:** o armazenamento compartilhado do Android não aceita links físicos, e hoje o TrackPort copiaria cada faixa para a pasta de cada playlist, ocupando o espaço de novo. No Android, cada playlist vira só o arquivo `.m3u8` (que os players de música abrem), com caminhos relativos para `Todas as músicas` (`../Todas as músicas/Faixa.mp3`), como já é hoje. A pasta da playlist guarda só esse arquivo.
 - A leitura da biblioteca, no desktop e no Android, passa a montar a playlist pelo `.m3u8` quando a pasta não tem os MP3. Assim uma biblioteca copiada do celular para o computador abre normal, e a do computador (com links ou cópias) continua abrindo no celular. A forma de gravar no desktop não muda.
-- Favoritas e estatísticas continuam junto da biblioteca (`.trackport-favorites.json` e `.trackport-stats.json` em `Música/TrackPort`), como no computador. Credenciais e sessão do Spotify ficam na pasta interna do app, que só ele lê.
+- Favoritas e estatísticas continuam junto da biblioteca (`.trackport-favorites.json` e `.trackport-stats.json` em `Música/TrackPort`), como no computador. As configurações do app ficam na pasta interna dele, que só ele lê.
 
 ### Segurança
 
@@ -127,15 +127,9 @@ No computador, o servidor em `127.0.0.1` só é alcançado pelo próprio usuári
 
 - A cada abertura, a casca gera um token aleatório e o entrega ao Python e ao WebView (num cookie `HttpOnly` gravado pelo `CookieManager` antes de carregar a página).
 - O servidor recusa qualquer pedido sem o token, inclusive os de áudio e capa. Isso vale só no modo Android; o desktop não muda.
-- A volta do login do Spotify não passa por esse servidor (ver [Login do Spotify](#login-do-spotify)): ela chega a um ouvinte separado que só existe enquanto o login está aberto, aceita só o `state` que o app acabou de gerar, conclui o PKCE e responde uma página simples, sem dado nenhum.
+- Não há login nem credenciais do Spotify: o app lê só o que é público (link da playlist ou lista colada), como no computador.
 - O WebView carrega só o endereço do servidor. Links externos abrem no navegador do sistema, e a ponte JavaScript só responde a páginas do próprio servidor.
 - Antes da primeira versão pública, revisão de segurança dessas superfícies novas (servidor exposto a outros apps, ponte JavaScript, instalação de atualizações).
-
-### Login do Spotify
-
-- Igual ao computador: a pessoa usa o próprio app do Spotify (Client ID e Secret) com o endereço de volta `http://127.0.0.1:8888/callback`, que já está nas instruções. Ninguém precisa recadastrar nada.
-- A página de login abre no navegador do sistema (Custom Tab), não dentro do WebView: o Google bloqueia login dentro de WebView, e o navegador já pode ter a sessão do Spotify.
-- A volta chega ao ouvinte de uso único que o TrackPort já abre na porta 8888 durante o login (`spotify_api._CallbackServer`), dentro do próprio app. Ele fecha ao receber o código ou depois de 5 minutos.
 
 ### Atualizar
 
@@ -154,7 +148,7 @@ No computador, o servidor em `127.0.0.1` só é alcançado pelo próprio usuári
 
 ### Testes
 
-- **Python** (no CI de sempre): playlists por `.m3u8` sem links físicos, token obrigatório no modo Android, lista de runtimes com o QuickJS, rota de volta do Spotify com `state`.
+- **Python** (no CI de sempre): playlists por `.m3u8` sem links físicos, token obrigatório no modo Android, lista de runtimes com o QuickJS e a remoção dos arquivos antigos do Spotify na abertura.
 - **Interface:** o que some e o que muda de texto com `?android=1`.
 - **No aparelho**, a cada versão, um roteiro manual: instalar por cima da anterior, baixar uma playlist, tocar com a tela apagada, compartilhar um link do Spotify, atualizar pelo botão.
 - **Onde testar:** o Redmi Note 12 (Android 15) pelo cabo, e o emulador do Android 11 (o mínimo) e da versão mais nova, para o que não depende de fabricante.

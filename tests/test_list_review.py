@@ -383,7 +383,7 @@ def test_emptying_a_playlist_leaves_a_link_as_it_is(lab, monkeypatch, tmp_path, 
     outside = tmp_path / "fora.txt"
     outside.write_text("de fora\n", encoding="utf-8")
     m3u = m3u_as_link(lab, monkeypatch, outside if real_link else None)
-    assert listjob.remove_names(lab.folder, lab.root, [name_of(1)]) == 1
+    assert listjob.remove_names(lab.folder, lab.root, [name_of(1)]).count == 1
     assert lab.files() == [] and m3u.is_symlink() and m3u.exists()
     assert outside.read_text("utf-8") == "de fora\n"
 

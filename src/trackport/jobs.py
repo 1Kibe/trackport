@@ -20,7 +20,15 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from trackport import datadir, downloader, library, listjob, matcher, naming, origin, review, songlock, swap
-from trackport.errors import LIST_CHANGED, LIST_UNREADABLE, MESSAGES, PLAYLIST_EXISTS, CodedError, code_of
+from trackport.errors import (
+    LIST_CHANGED,
+    LIST_UNREADABLE,
+    MESSAGES,
+    PLAYLIST_EXISTS,
+    PLAYLIST_NOT_SAVED,
+    CodedError,
+    code_of,
+)
 from trackport.models import Collection, Track
 from trackport.sources import LIST_SOURCE, resolve, spotify, spotify_list
 from trackport.sources.spotify_cache import FILE_NAME, TrackCache
@@ -101,6 +109,10 @@ class Job:
     tracks: list[TrackState] = field(default_factory=list)
     removed: int = 0  # faixas tiradas da playlist porque saíram dela na origem
     error_code: str = ""  # código estável do erro (vazio se não houver): a interface escolhe o guia por ele
+    # aviso (texto público e código estável), separado do erro: o job termina bem, mas algo ao redor das
+    # músicas não deu certo (hoje, só `playlist_not_saved`). Vazios se não houver
+    warning: str = ""
+    warning_code: str = ""
     kind: str = "link"  # "link" ou "list" (lista colada)
     reading: dict | None = None  # lista colada: {done, total, waiting} enquanto lê as músicas; senão None
     unread: list[dict] = field(default_factory=list)  # músicas que não deu para ler: {id, link}
@@ -155,6 +167,8 @@ class Job:
             "outdir": self.outdir,
             "error": self.error,
             "error_code": self.error_code,
+            "warning": self.warning,
+            "warning_code": self.warning_code,
             "kind": self.kind,
             "reading": dict(self.reading) if self.reading is not None else None,
             "unread": [dict(u) for u in self.unread],
@@ -514,16 +528,24 @@ class JobManager:
             if current is None or current != expected:
                 raise CodedError(LIST_CHANGED, status=409)
             try:
-                removed = listjob.remove_names(outdir, root, names)
+                removal = listjob.remove_names(outdir, root, names)
             except OSError:  # deixou de dar para ler depois da foto: nada saiu
                 raise CodedError(LIST_CHANGED, status=409) from None
             snapshot = library.playlist_snapshot(outdir)
             left = [n for n in names if listjob.still_there(outdir, n)]
             with self._lock:
                 job.missing, job.snapshot = left, snapshot
-                job.removed += removed
+                job.removed += removal.count
+                if not removal.saved:
+                    self._warn_not_saved(job)
         self._emit_job(job)
-        return removed
+        return removal.count
+
+    @staticmethod
+    def _warn_not_saved(job: Job) -> None:
+        """As músicas estão na pasta, mas a ordem ou os dados da playlist não foram salvos. Chamado com a
+        trava dos jobs."""
+        job.warning_code, job.warning = PLAYLIST_NOT_SAVED, MESSAGES[PLAYLIST_NOT_SAVED]
 
     # ───────────── execução ─────────────
 
@@ -631,6 +653,7 @@ class JobManager:
         root = Path(job.root) if listed else Path(self.out_root)
         swap.ensure_recovered(root)  # uma troca de áudio interrompida é desfeita antes de qualquer download
         outdir = Path(job.outdir) if listed else library.playlist_dir(root, col.name)
+        created = False
         with self._lock:
             job.name = col.name
             job.outdir = str(outdir)
@@ -660,6 +683,7 @@ class JobManager:
                     job.error = f"Não consegui criar a pasta {outdir}: {e.strerror or e}"
                 self._emit_job(job, tracks=True)
                 return
+            created = True
             library.cleanup_temp(root)  # sobras de downloads interrompidos há mais de um dia
             if remove_missing:
                 # conferir e tirar com a trava da playlist, e nunca com a dos jobs (playlist, depois jobs)
@@ -695,17 +719,24 @@ class JobManager:
                     state.status = CANCELLED
             job.status = CANCELLED if ctrl.cancelled else DONE
             job.finished_at = time.time()
-        # os MP3 já estão na pasta: um erro ao gravar a lista não pode impedir o aviso de que o job acabou
+        # os MP3 já estão na pasta: não conseguir salvar a playlist vira um aviso, e o job termina do mesmo
+        # jeito. Cancelado antes de criar a pasta, não há o que salvar
+        saved = not created
         with contextlib.suppress(Exception):
             if outdir.is_dir():
+                saved = False
                 # com a trava da playlist: uma escolha que termina enquanto isto roda entra antes (e é
                 # vista aqui) ou depois (e se insere na lista que gravamos), nunca no meio
                 with library.playlist_lock(outdir):
-                    self._write_playlist_files(job, col, outdir, root)
+                    saved = self._write_playlist_files(job, col, outdir, root)
+        if not saved:
+            with self._lock:
+                self._warn_not_saved(job)
         self._emit_job(job, tracks=True)
 
-    def _write_playlist_files(self, job: Job, col: Collection, outdir: Path, root: Path) -> None:
-        """Grava a lista .m3u8 e o .trackport.json da playlist. Chamado com a trava da pasta."""
+    def _write_playlist_files(self, job: Job, col: Collection, outdir: Path, root: Path) -> bool:
+        """Grava a lista .m3u8 e o .trackport.json da playlist; False se algum dos dois não foi salvo.
+        Chamado com a trava da pasta."""
         with self._lock:
             states = [(t, s.status, s.file) for t, s in zip(col.tracks, job.tracks, strict=False)]
         try:
@@ -719,24 +750,20 @@ class JobManager:
         before = {f.get("file"): f for f in meta.data.get("failed", [])} if meta else {}
         names, failed, planned = _outcomes(col.tracks, states, outdir, root, before)
         if job.kind == "list":
-            self._finish_list(job, col, outdir, root, names, failed, before, planned, meta)
-            return
-        # a lista em ordem e o link de origem são um extra: sem eles, os MP3 continuam lá
-        with contextlib.suppress(OSError):
-            library.write_playlist(outdir, names)
-        if meta is None:
-            return
-        with contextlib.suppress(OSError):
-            library.write_meta(
-                outdir,
-                source=job.link,
-                name=col.name,
-                files=names,
-                failed=failed,
-                truncated=col.truncated,
-                order=planned,
-                current=meta,
-            )
+            return self._finish_list(job, col, outdir, root, names, failed, before, planned, meta)
+        order_saved = library.saved(library.write_playlist, outdir, names)
+        data_saved = meta is not None and library.saved(
+            library.write_meta,
+            outdir,
+            source=job.link,
+            name=col.name,
+            files=names,
+            failed=failed,
+            truncated=col.truncated,
+            order=planned,
+            current=meta,
+        )
+        return order_saved and data_saved
 
     def _finish_list(
         self,
@@ -749,10 +776,10 @@ class JobManager:
         before: dict,
         planned: list[str],
         meta: library.SavedMeta,
-    ) -> None:
+    ) -> bool:
         """A escrita final de um job de lista colada: ordem, metadados, o que saiu da lista e a foto da
         playlist. Só há "saiu da lista" quando todas as músicas foram lidas e o job não foi cancelado.
-        Chamado com a trava da pasta."""
+        False se a ordem ou os metadados não foram salvos. Chamado com a trava da pasta."""
         complete = job.status == DONE and not job.unread
         if not complete:
             # músicas que não se viram agora (não lidas, ou o job parou): as falhas de antes seguem marcadas
@@ -769,21 +796,15 @@ class JobManager:
             # só uma atualização que terminou muda de onde a playlist veio; uma nova já nasce da lista
             source, name = meta.data.get("source", ""), meta.data.get("name", "")
             truncated = bool(meta.data.get("truncated"))
-        missing, snapshot = listjob.write_result(
-            outdir,
-            root,
-            col,
-            names,
-            failed,
-            planned,
-            meta,
-            source=source,
-            name=name,
-            truncated=truncated,
-            complete=complete,
+        saved = listjob.write_result(
+            outdir, names, failed, planned, meta, source=source, name=name, truncated=truncated
         )
-        with self._lock:
-            job.missing, job.snapshot = missing, snapshot
+        # sem a conferência, a playlist continua salva: só não há o que tirar dela
+        with contextlib.suppress(Exception):
+            missing, snapshot = listjob.check(outdir, root, col, complete=complete)
+            with self._lock:
+                job.missing, job.snapshot = missing, snapshot
+        return saved
 
     def _drop_if_downloaded(self, root: Path, outdir: Path, wanted: Track, ctrl: _Control) -> bool:
         """Com a trava da música: se ela já está na biblioteca, a pendência que acabou de ser guardada é

@@ -219,6 +219,17 @@ class KeptLink(OSError):
     """Há um link simbólico no lugar do arquivo: ele não é seguido, trocado nem apagado. Nada foi gravado."""
 
 
+def saved(write: Callable[..., object], *args, **kw) -> bool:
+    """Tenta uma gravação da playlist e diz se deu certo. A lista e os dados são um extra: uma falha (em
+    uso, sem permissão, sem espaço, link mantido, nome que não dá para gravar) vira um aviso, nunca impede
+    a outra gravação nem mexe nas músicas."""
+    try:
+        write(*args, **kw)
+    except Exception:  # noqa: BLE001 — o motivo pode ter caminhos: só interessa que não foi salvo
+        return False
+    return True
+
+
 # ───────────── de onde veio a playlist e o que mudou ─────────────
 
 META = ".trackport.json"  # link de origem, ordem das faixas e as que falharam

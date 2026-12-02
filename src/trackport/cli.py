@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures as cf
-import contextlib
 import shutil
 import sys
 import time
@@ -24,6 +23,7 @@ import requests
 from trackport import __version__, downloader, library, matcher, naming, review
 from trackport.datadir import remove_old_spotify_files
 from trackport.downloader import download
+from trackport.errors import MESSAGES, PLAYLIST_NOT_SAVED
 from trackport.folders import FolderSettings, resolve_output
 from trackport.sources import resolve
 from trackport.sources.youtube import BROWSERS, check_browser
@@ -194,9 +194,11 @@ def main(argv: list[str] | None = None) -> int:
                 key = status.split(":")[0]
                 stats[key] = stats.get(key, 0) + 1
                 print(f"  [{n}/{len(futs)}] {status:14} {name}")
-        with contextlib.suppress(OSError):  # a lista é um extra: os MP3 e os próximos links seguem
-            library.write_playlist(outdir, [saved[i] for i in sorted(saved)])
+        # a lista é um extra: sem ela, os MP3 ficam e os próximos links seguem
+        listed = library.saved(library.write_playlist, outdir, [saved[i] for i in sorted(saved)])
         print(f"  ✔ {stats} em {time.time() - t0:.0f}s → {outdir}")
+        if not listed:
+            print(f"  ⚠ {MESSAGES[PLAYLIST_NOT_SAVED]}")
         if pending:
             print(f"  ⚠ {len(pending)} música(s) para conferir, não baixadas.")
             print("    A escolha é feita na interface (rode trackport sem link):")

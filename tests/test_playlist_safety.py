@@ -261,11 +261,11 @@ def test_removing_songs_never_writes_over_damaged_data(lab):
     lab.run([1, 2])
     raw = DAMAGED["cortado"]
     meta_path(lab).write_bytes(raw)
-    assert listjob.remove_names(lab.folder, lab.root, [name_of(2)]) == 1
+    assert listjob.remove_names(lab.folder, lab.root, [name_of(2)]).count == 1
     assert meta_path(lab).read_bytes() == raw and copies(lab.folder) == []
     partial = json.dumps({"source": LINK, "files": [name_of(1)], "failed": ["x"]}).encode("utf-8")
     meta_path(lab).write_bytes(partial)
-    assert listjob.remove_names(lab.folder, lab.root, [name_of(2)]) == 0
+    assert listjob.remove_names(lab.folder, lab.root, [name_of(2)]).count == 0
     [copy] = copies(lab.folder)
     assert copy.read_bytes() == partial and lab.meta()["failed"] == []
 
@@ -420,7 +420,7 @@ def test_data_that_is_a_link_is_never_read_nor_replaced(lab, monkeypatch, tmp_pa
         lab.choose(2)
         assert sorted(lab.m3u()) == [name_of(1), name_of(2), name_of(3)] and lab.pending() == []
     elif flow == "remove":
-        assert listjob.remove_names(lab.folder, lab.root, [name_of(3)]) == 1
+        assert listjob.remove_names(lab.folder, lab.root, [name_of(3)]).count == 1
         assert lab.m3u() == [name_of(1)]
     else:
         with pytest.raises(library.KeptLink):

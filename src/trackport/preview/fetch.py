@@ -73,17 +73,33 @@ class Control:
         return self._stop.wait(min(seconds, max(self.remaining(), 0.001)))
 
 
+def _python() -> tuple[str, dict[str, str]]:
+    """O Python que roda o processo que baixa e as variáveis que ele precisa.
+
+    No Windows, o python.exe de uma venv é um iniciador que abre o Python de verdade como outro processo
+    logo ao começar, antes de o servidor conseguir prendê-lo no Job: o que esse outro processo abrisse
+    escaparia. Por isso abre direto o Python base, apontando para a venv, como o multiprocessing faz."""
+    exe = sys.executable
+    base = getattr(sys, "_base_executable", "") or exe
+    launcher = os.name == "nt" and sys.prefix != sys.base_prefix
+    if launcher and os.path.normcase(base) != os.path.normcase(exe) and os.path.isfile(base):
+        return base, {"__PYVENV_LAUNCHER__": exe}
+    return exe, {}
+
+
 def default_command() -> list[str] | None:
     """Como abrir o processo que baixa. None se não há como (sem um Python para rodar)."""
     if getattr(sys, "frozen", False):
         return [sys.executable, worker.FLAG]  # o app empacotado vira o processo que baixa
     if not sys.executable:
         return None
-    return [sys.executable, "-B", "-m", "trackport.preview.worker"]
+    return [_python()[0], "-B", "-m", "trackport.preview.worker"]
 
 
 def child_env(sandbox: Path) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if k not in _DROP}
+    if not getattr(sys, "frozen", False) and sys.executable:
+        env.update(_python()[1])
     env[worker.PLUGINS_OFF] = "1"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     for key in _SANDBOXED:

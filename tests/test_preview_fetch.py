@@ -82,7 +82,7 @@ def fake(tmp_path, monkeypatch):
     script = tmp_path / "falso.py"
     script.write_text(FAKE, encoding="utf-8")
     monkeypatch.setenv("FAKE_SRC", SRC)
-    return [sys.executable, str(script)]
+    return [fetch._python()[0], str(script)]  # sem iniciador no meio (ver o teste abaixo)
 
 
 def until(pred, timeout: float = 10.0) -> bool:
@@ -148,7 +148,24 @@ def released(path: Path) -> bool:
 
 def test_command_runs_the_worker_module_without_writing_bytecode(monkeypatch):
     monkeypatch.delattr(sys, "frozen", raising=False)
-    assert fetch.default_command() == [sys.executable, "-B", "-m", "trackport.preview.worker"]
+    assert fetch.default_command()[1:] == ["-B", "-m", "trackport.preview.worker"]
+
+
+@pytest.mark.skipif(
+    os.name != "nt" or sys.prefix == sys.base_prefix, reason="só numa venv do Windows há iniciador"
+)
+def test_no_launcher_process_between_the_server_and_the_worker(tmp_path, monkeypatch):
+    # o python.exe de uma venv do Windows abre outro processo logo ao iniciar, antes de o servidor
+    # prendê-lo no Job: o que esse outro processo abrisse escaparia do Job
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    command = fetch.default_command()
+    script = "import os, yt_dlp, trackport.preview.worker\nopen('pid.txt', 'w').write(str(os.getpid()))"
+    proc = fetch._spawn([command[0], "-B", "-c", script], tmp_path, fetch.child_env(tmp_path / "s"))
+    try:
+        assert proc.wait(60) == 0  # o Python aberto enxerga os pacotes da venv
+    finally:
+        proc.stdin.close()
+    assert int((tmp_path / "pid.txt").read_text()) == proc.pid  # nenhum processo no meio
 
 
 def test_packaged_app_runs_itself_with_the_worker_flag(monkeypatch):

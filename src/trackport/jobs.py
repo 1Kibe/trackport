@@ -19,11 +19,24 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from trackport import datadir, downloader, library, listjob, matcher, naming, origin, review, songlock, swap
+from trackport import (
+    datadir,
+    deletion,
+    downloader,
+    library,
+    listjob,
+    matcher,
+    naming,
+    origin,
+    review,
+    songlock,
+    swap,
+)
 from trackport.errors import (
     LIST_CHANGED,
     LIST_UNREADABLE,
     MESSAGES,
+    PLAYLIST_DELETING,
     PLAYLIST_EXISTS,
     PLAYLIST_NOT_SAVED,
     CodedError,
@@ -236,6 +249,9 @@ class JobManager:
         self.workers = max(1, workers)
         # limite único de downloads de áudio ao mesmo tempo: playlists, escolhas e trocas dividem estas vagas
         self.slots = DownloadSlots(self.workers)
+        # playlists sendo excluídas agora: os downloads delas recusam; enquanto músicas saem de "Todas as
+        # músicas", os que começariam esperam
+        self.deleting = deletion.Marks()
         # navegador de onde ler a sessão do YouTube (curtidas, playlists privadas); None: sem sessão
         self.youtube_browser = youtube_browser
         self._resolve = resolver
@@ -256,6 +272,7 @@ class JobManager:
             fetch_audio=fetch_audio,
             on_swapped=self._audio_swapped,
             slots=self.slots,
+            marks=self.deleting,
         )
         self._jobs: dict[str, Job] = {}
         self._controls: dict[str, _Control] = {}
@@ -418,6 +435,8 @@ class JobManager:
         """Chamado com a trava dos jobs. Um job que ainda não terminou usa a pasta (pelo nome, sem diferenciar
         maiúsculas nem acentos) ou, antes de saber a pasta, lê o mesmo link."""
         key = naming.name_key(folder.name) if folder is not None else None
+        if folder is not None and self.deleting.blocks(folder):
+            return True
         return any(
             j.status not in JOB_FINISHED
             and (
@@ -426,6 +445,22 @@ class JobManager:
             )
             for j in self._jobs.values()
         )
+
+    def deletion_busy(self, folder: Path, *, wide: bool) -> bool:
+        """Algo impede excluir a playlist `folder` agora? `wide` (a opção que tira músicas de "Todas as
+        músicas"): qualquer download que não terminou; senão, só os desta playlist."""
+        key = naming.name_key(Path(folder).name)
+        with self._lock:
+            return any(
+                j.status not in JOB_FINISHED
+                and (wide or (j.outdir and naming.name_key(Path(j.outdir).name) == key))
+                for j in self._jobs.values()
+            )
+
+    def review_left(self, root: Path, outdir: Path, pids: set[str] | frozenset[str]) -> None:
+        """Essas pendências saíram da playlist `outdir` (excluída, por exemplo)."""
+        if pids:
+            self._review_left(Path(root), Path(outdir), frozenset(pids))
 
     def playlist_busy(self, folder: Path, link: str = "") -> bool:
         """Já há download rodando (ou esperando) dessa playlist? Só olha a lista de jobs: não espera trava
@@ -528,6 +563,8 @@ class JobManager:
         if found is not None and not (update and real):
             raise CodedError(PLAYLIST_EXISTS, status=409)
         with self._lock:
+            if self.deleting.blocks(folder):
+                raise CodedError(PLAYLIST_DELETING, status=409)
             busy = any(
                 j.outdir and j.status not in JOB_FINISHED and naming.name_key(Path(j.outdir).name) == key
                 for j in self._jobs.values()
@@ -713,6 +750,33 @@ class JobManager:
             return
         self._execute(job, ctrl, col, remove_missing)
 
+    def _wait_deletion(self, job: Job, ctrl: _Control, outdir: Path, name: str) -> bool:
+        """Antes de começar a baixar: se a playlist está sendo excluída, o job falha sem criar nada; enquanto
+        músicas saem de "Todas as músicas", ele espera (e pode ser cancelado). A conferência e o registro da
+        pasta acontecem juntos, com a trava dos jobs: a exclusão põe a marca e só depois olha os jobs, então
+        um dos dois sempre vê o outro."""
+        while True:
+            with self._lock:
+                blocked = self.deleting.blocks(outdir)
+                if blocked:
+                    job.name, job.status, job.finished_at = name, FAILED, time.time()
+                    job.error, job.error_code = MESSAGES[PLAYLIST_DELETING], PLAYLIST_DELETING
+                    job.tracks = []
+                elif not self.deleting.wide():
+                    job.outdir = str(outdir)
+                    return True
+            if blocked:
+                self._emit_job(job, tracks=True)
+                return False
+            try:
+                self.deleting.wait_wide(lambda: ctrl.cancelled)
+            except downloader.Cancelled:
+                with self._lock:
+                    job.name, job.status, job.finished_at = name, CANCELLED, time.time()
+                    job.tracks = []
+                self._emit_job(job, tracks=True)
+                return False
+
     def _execute(self, job: Job, ctrl: _Control, col: Collection, remove_missing: bool = False) -> None:
         """Baixa as faixas da lista já lida e escreve a playlist (link e lista colada)."""
         listed = job.kind == "list"
@@ -721,6 +785,8 @@ class JobManager:
         swap.ensure_recovered(root)  # uma troca de áudio interrompida é desfeita antes de qualquer download
         outdir = Path(job.outdir) if listed else library.playlist_dir(root, col.name)
         created = False
+        if not self._wait_deletion(job, ctrl, outdir, col.name):
+            return
         with self._lock:
             job.name = col.name
             job.outdir = str(outdir)

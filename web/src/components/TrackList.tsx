@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { memo, useMemo, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clock, percent } from "../format";
 import { audioLine } from "../review/logic";
 import { useLibrary } from "../library";
@@ -46,12 +46,14 @@ function Cover({ track }: { track: TrackState }) {
 
 interface RowProps {
   track: TrackState;
-  /** a faixa já está na biblioteca: toca a partir dela (a lista do download) */
-  onPlay?: () => void;
+  /** a faixa já está na biblioteca: a posição dela entre as que tocam (a lista do download) */
+  playAt?: number;
+  /** a mesma função para todas as linhas: uma linha só redesenha quando a faixa dela muda */
+  onPlay: (i: number) => void;
   current?: boolean;
 }
 
-const Row = memo(function Row({ track, onPlay, current }: RowProps) {
+const Row = memo(function Row({ track, playAt, onPlay, current }: RowProps) {
   const s = STATUS[track.status];
   const showBar = track.status === "downloading" || track.status === "converting" || track.status === "tagging";
   const fraction = track.status === "downloading" ? track.progress : 1;
@@ -59,8 +61,8 @@ const Row = memo(function Row({ track, onPlay, current }: RowProps) {
   const audio = audioLine(track.audio);
   return (
     <li className={`track ${track.status === "downloading" ? "is-active" : ""} ${current ? "is-current" : ""}`}>
-      {onPlay ? (
-        <button type="button" className="track-n track-play mono faint" onClick={onPlay} aria-label={`Tocar ${track.title}`} title="Tocar">
+      {playAt !== undefined ? (
+        <button type="button" className="track-n track-play mono faint" onClick={() => onPlay(playAt)} aria-label={`Tocar ${track.title}`} title="Tocar">
           <span className="n-num">{track.index + 1}</span>
           <Icon name="play" size={13} className="n-play" />
         </button>
@@ -123,6 +125,13 @@ export function TrackList({ tracks }: { tracks: TrackState[] }) {
   );
   const position = useMemo(() => new Map(ready.map((x, i) => [x.t.index, i])), [ready]);
   const songs = useMemo(() => ready.map((x) => x.song), [ready]);
+  // a lista que toca muda a cada evento do download; o clique lê a mais nova sem trocar a função
+  const latest = useRef(songs);
+  useLayoutEffect(() => {
+    latest.current = songs;
+  });
+  const { playList } = player;
+  const play = useCallback((i: number) => playList(latest.current, i, "Downloads"), [playList]);
   return (
     <>
       <div className="track track-head small faint" aria-hidden="true">
@@ -141,7 +150,8 @@ export function TrackList({ tracks }: { tracks: TrackState[] }) {
               key={t.index}
               track={t}
               current={i !== undefined && player.current?.id === songs[i].id}
-              onPlay={i === undefined ? undefined : () => player.playList(songs, i, "Downloads")}
+              playAt={i}
+              onPlay={play}
             />
           );
         })}

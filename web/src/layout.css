@@ -1075,3 +1075,184 @@ body {
     padding: 14px 14px 18px;
   }
 }
+
+/* ───────────── menu lateral: completo, compacto e escondido (só no computador) ───────────── */
+.side-reveal {
+  display: none;
+}
+.side-btn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  .side-btn:hover {
+    background: var(--glass-2);
+    color: var(--text);
+  }
+}
+.side-btn:focus-visible {
+  outline-offset: -2px;
+}
+@media (min-width: 861px) {
+  .shell {
+    transition: padding-left 0.2s var(--ease-out);
+  }
+  .sidebar {
+    overflow: hidden;
+    width: 248px;
+    transition:
+      width 0.2s var(--ease-out),
+      padding 0.2s var(--ease-out),
+      margin 0.2s var(--ease-out),
+      border-width 0.2s var(--ease-out),
+      background-color 0.5s,
+      border-color 0.5s,
+      color 0.5s,
+      visibility 0s;
+  }
+  /* o conteúdo mantém a largura própria: sem texto espremido enquanto o menu abre e fecha */
+  .side-inner {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    min-width: 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+  }
+  .brand {
+    gap: 8px;
+  }
+  .side-ctrl {
+    margin-left: auto;
+    display: flex;
+    gap: 2px;
+  }
+  .brand-name {
+    white-space: nowrap;
+  }
+
+  .shell[data-menu="compact"] .sidebar {
+    width: 76px;
+  }
+  .shell[data-menu="compact"] .side-inner {
+    min-width: 48px;
+  }
+  .shell[data-menu="compact"] .brand {
+    flex-direction: column;
+    padding: 0;
+    gap: 10px;
+  }
+  .shell[data-menu="compact"] .side-ctrl {
+    margin: 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .shell[data-menu="compact"] .side-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .shell[data-menu="compact"] :is(.brand-name, .nav-label, .card-mini .small) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .shell[data-menu="compact"] .nav-item {
+    justify-content: center;
+    padding: 10px 0;
+  }
+  .shell[data-menu="compact"] .nav-item > .icon.muted,
+  .shell[data-menu="compact"] .side-playlists {
+    display: none;
+  }
+  /* o selo de downloads vira um ponto sobre o ícone */
+  .shell[data-menu="compact"] .nav-item .badge {
+    position: absolute;
+    top: 7px;
+    right: 9px;
+    width: 9px;
+    height: 9px;
+    margin: 0;
+    padding: 0;
+    font-size: 0;
+    border-radius: 50%;
+  }
+  .shell[data-menu="compact"] .nav-item .badge.badge-wait {
+    top: auto;
+    bottom: 7px;
+  }
+  .shell[data-menu="compact"] .card-mini {
+    padding: 10px;
+    justify-content: center;
+  }
+  .shell[data-menu="compact"] .sidebar-theme {
+    padding: 0;
+    justify-content: center;
+  }
+
+  /* escondido: a largura vai a zero (a saída é mais curta que a entrada) e o espaço é dos cards */
+  .shell[data-menu="hidden"] {
+    padding-left: 34px;
+  }
+  .shell[data-menu="hidden"] .sidebar {
+    width: 0;
+    padding-inline: 0;
+    margin-right: -20px;
+    border-width: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      width 0.14s var(--ease-out),
+      padding 0.14s var(--ease-out),
+      margin 0.14s var(--ease-out),
+      border-width 0.14s var(--ease-out),
+      visibility 0s linear 0.14s;
+  }
+  .shell[data-menu="hidden"][data-last="compact"] .side-inner {
+    min-width: 48px;
+  }
+  .shell[data-menu="hidden"] .side-reveal {
+    position: fixed;
+    z-index: 21;
+    left: 0;
+    top: 50%;
+    width: 26px;
+    height: 64px;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line-2);
+    border-left: 0;
+    border-radius: 0 14px 14px 0;
+    background: var(--glass-2);
+    color: var(--muted);
+    padding: 0;
+  }
+  .shell[data-menu="hidden"] .side-reveal:focus-visible {
+    outline-offset: -2px;
+  }
+}
+@media (min-width: 861px) and (hover: hover) and (pointer: fine) {
+  .side-reveal:hover {
+    color: var(--text);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell,
+  .sidebar,
+  .shell[data-menu="hidden"] .sidebar {
+    transition: none;
+  }
+}

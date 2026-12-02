@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Icon, type IconName } from "./Icon";
-import { type ChipItem, type ChipRow, selectorView } from "./pageHeadLogic";
+import { type ChipItem, type ChipRow, menuKeyAction, selectorAria, selectorView } from "./pageHeadLogic";
 
 export interface HeadAction {
   key: string;
@@ -86,20 +86,14 @@ function ChipsRow({ row }: { row: NonNullable<Props["row"]> }) {
 
   const onMenuKey = (e: React.KeyboardEvent) => {
     const items = Array.from(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []);
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    const go = (i: number) => {
-      e.preventDefault();
-      items[(i + items.length) % items.length]?.focus();
-    };
-    if (e.key === "ArrowDown") go(at + 1);
-    else if (e.key === "ArrowUp") go(at - 1);
-    else if (e.key === "Home") go(0);
-    else if (e.key === "End") go(items.length - 1);
-    else if (e.key === "Escape") {
+    const act = menuKeyAction(e.key, items.indexOf(document.activeElement as HTMLElement), items.length);
+    if (act.stop) {
+      // o player ouve as setas e o "m" na janela: a tecla que o menu tratou fica no menu
       e.preventDefault();
       e.stopPropagation();
-      close(true);
-    } else if (e.key === "Tab") close(false);
+    }
+    if (act.focus !== undefined) items[act.focus]?.focus();
+    if (act.close) close(act.close === "refocus");
   };
 
   return (
@@ -116,7 +110,7 @@ function ChipsRow({ row }: { row: NonNullable<Props["row"]> }) {
             aria-haspopup="menu"
             aria-expanded={open}
             aria-controls={open ? menuId : undefined}
-            aria-label={`${row.ariaLabel}: ${view.text}`}
+            aria-label={selectorAria(row.ariaLabel, view)}
             onClick={() => setOpen((o) => !o)}
           >
             {view.icon && <Icon name={view.icon} size={14} className={view.spin ? "chip-icon spin" : "chip-icon"} />}

@@ -31,6 +31,44 @@ export interface ChipRow {
   label: string;
 }
 
+export interface MenuKeyResult {
+  /** índice do item que recebe o foco */
+  focus?: number;
+  /** fecha o menu: devolvendo o foco ao seletor, ou deixando o foco onde ele vai */
+  close?: "refocus" | "keep";
+  /** a tecla é do menu: não pode chegar aos atalhos da janela (volume, pular, mudo) */
+  stop: boolean;
+}
+
+/** O que o teclado faz dentro do menu do seletor (setas em volta, Home/End, Esc, Tab). */
+export function menuKeyAction(key: string, at: number, count: number): MenuKeyResult {
+  const around = (i: number) => (count ? (i + count) % count : 0);
+  switch (key) {
+    case "ArrowDown":
+      return { focus: around(at + 1), stop: true };
+    case "ArrowUp":
+      return { focus: around(at - 1), stop: true };
+    case "Home":
+      return { focus: 0, stop: true };
+    case "End":
+      return { focus: Math.max(count - 1, 0), stop: true };
+    case "ArrowLeft":
+    case "ArrowRight":
+      return { stop: true };
+    case "Escape":
+      return { close: "refocus", stop: true };
+    case "Tab":
+      return { close: "keep", stop: false };
+    default:
+      return { stop: false };
+  }
+}
+
+/** Nome acessível do seletor: só o rótulo, ou o rótulo e o item escolhido que mora no menu. */
+export function selectorAria(label: string, view: { text: string; on: boolean }): string {
+  return view.on ? `${label}: ${view.text}` : label;
+}
+
 /** O seletor mostra o item escolhido (em destaque) quando ele só existe no menu. */
 export function selectorView(row: ChipRow): { text: string; on: boolean; icon?: IconName; spin?: boolean } {
   const hidden = row.menu.find((m): m is ChipItem => !!m && m.id === row.selected && !row.fixed.some((f) => f.id === m.id));

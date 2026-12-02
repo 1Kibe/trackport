@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ChipRow, selectorView } from "./pageHeadLogic";
+import { type ChipRow, menuKeyAction, selectorAria, selectorView } from "./pageHeadLogic";
 
 const row = (selected: string): ChipRow => ({
   selected,
@@ -33,5 +33,41 @@ describe("selectorView", () => {
     const r = row("job");
     r.menu.push({ id: "job", label: "Lista longa", icon: "loader", spin: true });
     expect(selectorView(r)).toEqual({ text: "Lista longa", on: true, icon: "loader", spin: true });
+  });
+});
+
+describe("menuKeyAction (teclado do menu do seletor)", () => {
+  it("setas e Home/End movem o foco em volta e não deixam a tecla chegar ao player", () => {
+    expect(menuKeyAction("ArrowDown", 0, 4)).toEqual({ focus: 1, stop: true });
+    expect(menuKeyAction("ArrowDown", 3, 4)).toEqual({ focus: 0, stop: true });
+    expect(menuKeyAction("ArrowUp", 0, 4)).toEqual({ focus: 3, stop: true });
+    expect(menuKeyAction("Home", 2, 4)).toEqual({ focus: 0, stop: true });
+    expect(menuKeyAction("End", 1, 4)).toEqual({ focus: 3, stop: true });
+  });
+
+  it("esquerda e direita também ficam no menu (não pulam a música)", () => {
+    expect(menuKeyAction("ArrowLeft", 1, 4)).toEqual({ stop: true });
+    expect(menuKeyAction("ArrowRight", 1, 4)).toEqual({ stop: true });
+  });
+
+  it("Esc fecha e devolve o foco ao seletor", () => {
+    expect(menuKeyAction("Escape", 1, 4)).toEqual({ close: "refocus", stop: true });
+  });
+
+  it("Tab fecha sem tirar o foco do lugar em que ele vai", () => {
+    expect(menuKeyAction("Tab", 1, 4)).toEqual({ close: "keep", stop: false });
+  });
+
+  it("outras teclas passam", () => {
+    expect(menuKeyAction("a", 1, 4)).toEqual({ stop: false });
+  });
+});
+
+describe("selectorAria", () => {
+  it("só o rótulo quando nada do menu está escolhido", () => {
+    expect(selectorAria("Filtrar a biblioteca", { text: "Filtrar", on: false })).toBe("Filtrar a biblioteca");
+  });
+  it("rótulo e escolhido quando o escolhido mora no menu", () => {
+    expect(selectorAria("Filtrar a biblioteca", { text: "Favoritas", on: true })).toBe("Filtrar a biblioteca: Favoritas");
   });
 });

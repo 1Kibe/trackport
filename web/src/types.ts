@@ -137,6 +137,8 @@ export interface LibraryPlaylist {
   songs: string[];
   /** link de origem guardado na pasta (vazio em pastas de antes disso) */
   source: string;
+  /** o link de antes, quando uma lista colada tomou o lugar dele; só um registro, nada é lido dele */
+  previous_source?: string;
   updated_at: number | null;
   /** faixas que falharam no último download e ainda não estão na pasta */
   failed: { title: string; artist: string }[];

@@ -4243,3 +4243,24 @@ html {
   gap: 6px;
   margin: 0;
 }
+
+/* playlist que hoje vem de uma lista colada: o link de antes, só para copiar */
+.previous-source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+}
+.previous-source-label {
+  flex: none;
+}
+.previous-source-link {
+  min-width: 0;
+  max-width: 42ch;
+  color: var(--faint);
+}
+.previous-source .btn-ghost.small-btn {
+  flex: none;
+  margin-left: 4px;
+}

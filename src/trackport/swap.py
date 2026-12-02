@@ -217,9 +217,15 @@ def _same_file(a: Path, b: Path) -> bool:
         return False
 
 
-def _signature(path: Path) -> tuple[int, int]:
+def _signature(path: Path) -> tuple[int, int, str]:
+    """Tamanho, data em ns e conteúdo (hash) do arquivo. Só tamanho e data deixam passar uma regravação
+    no mesmo instante do relógio do sistema (ou com a data restaurada); o hash pega essa."""
     st = path.stat()
-    return st.st_size, st.st_mtime_ns
+    digest = hashlib.blake2b()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            digest.update(chunk)
+    return st.st_size, st.st_mtime_ns, digest.hexdigest()
 
 
 # ───────────── a faixa a partir das tags ─────────────

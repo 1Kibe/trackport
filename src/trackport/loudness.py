@@ -109,9 +109,9 @@ def apply_to_library(path: Path, should_stop: Callable[[], bool] | None = None) 
             return False
         swap.ensure_recovered(root)
         swap._check_file(name, path)
-        seen = swap._signature(path)
         st = path.stat()
-        times = (st.st_atime_ns, st.st_mtime_ns)  # antes de medir e de ler as tags: é a data a manter
+        times = (st.st_atime_ns, st.st_mtime_ns)  # antes de medir, de ler tags e hash: é a data a manter
+        seen = swap._signature(path)
         found = measure(path)
         if not found:
             return False

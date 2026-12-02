@@ -250,6 +250,11 @@ class Trash:
         self._system = system or default_system()
 
     @property
+    def supported(self) -> bool:
+        """Este sistema tem uma Lixeira que o TrackPort sabe usar (no Android, por exemplo, não)."""
+        return self._system.kind != "unsupported"
+
+    @property
     def safety(self) -> Path:
         return self.root / SAFETY_DIR
 

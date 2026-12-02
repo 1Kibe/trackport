@@ -411,10 +411,17 @@ def plan(root: Path, folder: Path) -> dict:
 
 # ───────────── excluir ─────────────
 
-_one = threading.Lock()  # uma exclusão por vez
+_one = threading.Lock()  # uma exclusão por vez (e nunca junto com a recuperação das sobras)
 
 
-def _real_playlist(root: Path, folder: Path) -> bool:
+def recover(bin: trash.Trash) -> trash.Recovery:
+    """Resolve as sobras de uma exclusão interrompida (ver `Trash.recover`). Espera a exclusão em andamento
+    acabar: os links de segurança dela não são sobras."""
+    with _one:
+        return bin.recover()
+
+
+def is_playlist(root: Path, folder: Path) -> bool:
     """Uma pasta de playlist de verdade, direto na biblioteca (nunca "Todas as músicas", link ou junção)."""
     try:
         st = os.lstat(folder)
@@ -489,7 +496,7 @@ def delete(
     root, folder = Path(root), Path(folder)
     if mode not in MODES:
         raise DeleteError("invalid_mode", "Opção inválida.", status=400)
-    if not _real_playlist(root, folder):
+    if not is_playlist(root, folder):
         raise DeleteError(NOT_FOUND, MSG_NOT_FOUND, status=404)
     if not _one.acquire(blocking=False):
         raise DeleteError(BUSY_DELETING, MSG_BUSY_DELETING)

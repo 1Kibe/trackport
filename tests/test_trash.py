@@ -467,3 +467,8 @@ def test_volume_key_is_the_guid_of_the_registry():
     name = "\\\\?\\Volume{EBFD43E4-5A8C-4CE7-A12B-BEF88707207F}\\"  # como o Windows devolve
     assert trash._volume_key(name) == "{ebfd43e4-5a8c-4ce7-a12b-bef88707207f}"
     assert trash._volume_key("C:\\") == ""
+
+
+def test_supported_says_if_the_system_has_a_trash(tmp_path):
+    assert trash.Trash(tmp_path, send=FakeBin(tmp_path / "x").move, system=FakeSystem()).supported
+    assert not trash.Trash(tmp_path, system=FakeSystem("unsupported")).supported

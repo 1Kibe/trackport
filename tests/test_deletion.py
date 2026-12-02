@@ -482,3 +482,20 @@ def test_waiting_stops_when_cancelled(tmp_path):
     marks = deletion.Marks()
     with marks.hold(tmp_path / "A"), pytest.raises(downloader.Cancelled):
         marks.wait_folder(tmp_path / "A", lambda: True, poll=0.01)
+
+
+def test_recovery_never_runs_in_the_middle_of_a_deletion(lab):
+    # os links de segurança de uma exclusão em andamento não são sobras: a recuperação espera ela acabar
+    lab.song("Um")
+    folder = lab.playlist("Minha", "Um")
+    done = threading.Event()
+    seen: list[bool] = []
+
+    def busy(wide):
+        threading.Thread(target=lambda: (deletion.recover(lab.trash()), done.set()), daemon=True).start()
+        seen.append(done.wait(0.3))
+        return None
+
+    lab.delete(folder, deletion.PLAYLIST, busy=busy)
+    assert seen == [False]
+    assert done.wait(5)

@@ -229,8 +229,8 @@ def test_the_cleanup_of_the_tests_stops_the_queue_of_choices(tmp_path):
     lab.unsure = {sid(1)}
     lab.run([1])
     lab.choose(1)
-    worker = lab.manager.review._worker
-    assert worker is not None and worker.is_alive()
+    [worker] = lab.manager.review._threads
+    assert worker.is_alive()
     lab.close()
     assert not worker.is_alive()
 

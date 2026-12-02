@@ -4,12 +4,14 @@ import { api } from "../api";
 import { ANDROID } from "../android";
 import { Icon } from "../components/Icon";
 import { usePlaylistUpdate } from "../components/PlaylistUpdate";
+import { RefreshCard } from "../components/RefreshCard";
 import { ReviewNotice } from "../components/ReviewNotice";
 import { useSongMenu } from "../components/SongMenu";
 import { COVERS } from "../components/TrackList";
 import { bytes, clock, plural } from "../format";
 import { FAVORITES, useLibrary } from "../library";
 import { usePlayer } from "../player";
+import { useRefresh } from "../refresh/useRefresh";
 import { useReview } from "../review/context";
 import type { Job, LibrarySong } from "../types";
 
@@ -175,9 +177,11 @@ interface Props {
   local: boolean;
   /** um download começou (atualizar a playlist): a tela vai para Downloads */
   onCreated: (job: Job) => void;
+  /** atalho para a aba Downloads (depois de confirmar o Atualizar tudo) */
+  onDownloads?: () => void;
 }
 
-export function Library({ local, onCreated }: Props) {
+export function Library({ local, onCreated, onDownloads }: Props) {
   const lib = useLibrary();
   const { data, open, setOpen } = lib;
   const [error, setError] = useState("");
@@ -186,6 +190,7 @@ export function Library({ local, onCreated }: Props) {
   const player = usePlayer();
   const update = usePlaylistUpdate(onCreated);
   const rev = useReview();
+  const refresh = useRefresh(local);
 
   useEffect(() => {
     if (tab === "recentes" || tab === "mais") void lib.reloadStats();
@@ -281,6 +286,18 @@ export function Library({ local, onCreated }: Props) {
                 {update.busy === "check" ? "Conferindo…" : "Atualizar"}
               </button>
             )}
+            {local && !open && (
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={refresh.state.state === "reading" || refresh.busy === "start"}
+                onClick={() => void refresh.start()}
+                title="Confere todas as playlists na origem, uma por vez. Nada é baixado até você confirmar"
+              >
+                <Icon name="download" size={16} className={refresh.state.state === "reading" ? "pulse" : ""} />
+                {refresh.state.state === "reading" ? "Conferindo…" : "Atualizar tudo"}
+              </button>
+            )}
             {local && !ANDROID && !isFav && (
               <button type="button" className="btn-ghost" onClick={() => openFolder(playlist?.name)}>
                 <Icon name="folder" size={16} /> Abrir pasta
@@ -326,6 +343,18 @@ export function Library({ local, onCreated }: Props) {
         </p>
       )}
       {update.dialog}
+      {local && !open && (
+        <RefreshCard
+          state={refresh}
+          local={local}
+          onOpenPlaylist={(name) => {
+            setOpen(name);
+            setQuery("");
+          }}
+          onPasteList={(name) => update.openList({ name, update: true })}
+          onDownloads={() => onDownloads?.()}
+        />
+      )}
 
       {total === 0 ? (
         <section className="panel glass pane empty">

@@ -1,0 +1,73 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { ReviewContext, type ReviewCtx } from "../review/context";
+import type { ReviewItem } from "../types";
+import { SwapQueueCard } from "./SwapQueueCard";
+
+const item = (id: string, over: Partial<ReviewItem>): ReviewItem => ({
+  type: "swap",
+  id,
+  title: `Música ${id}`,
+  artist: "Artista",
+  album: "",
+  duration: 200,
+  cover_url: "",
+  origin: null,
+  playlists: [],
+  options: [],
+  state: "queued",
+  progress: 0,
+  error: "",
+  ...over,
+});
+
+function render(items: ReviewItem[], over: Partial<ReviewCtx> = {}) {
+  const value = { items, totals: null, trimmed: 0, local: true, ...over } as unknown as ReviewCtx;
+  return renderToStaticMarkup(
+    <ReviewContext.Provider value={value}>
+      <SwapQueueCard />
+    </ReviewContext.Provider>,
+  );
+}
+
+describe("cartão Escolhas e trocas de áudio", () => {
+  it("não aparece sem escolhas nem trocas", () => {
+    expect(render([])).toBe("");
+    expect(render([item("a", { type: "review", state: "pending" })])).toBe("");
+  });
+
+  it("mostra a situação de cada música, os totais e o motivo do erro", () => {
+    const html = render([
+      item("a", { state: "downloading", progress: 0.5 }),
+      item("b", { state: "queued" }),
+      item("c", { state: "error", error: "Sem espaço" }),
+      item("d", { state: "done" }),
+      item("e", { state: "cancelled" }),
+    ]);
+    expect(html).toContain("Baixando 50%");
+    expect(html).toContain("Na fila");
+    expect(html).toContain("Erro: Sem espaço");
+    expect(html).toContain("Concluída");
+    expect(html).toContain("Cancelada");
+    expect(html).toContain("1 na fila · 1 baixando · 1 concluída · 1 cancelada · 1 com erro");
+  });
+
+  it("neste computador oferece as ações; nos outros aparelhos, só mostra", () => {
+    const items = [item("a", { state: "queued" }), item("c", { state: "error", error: "x" })];
+    const here = render(items);
+    expect(here).toContain("Cancelar as da fila");
+    expect(here).toContain("Limpar concluídas");
+    expect(here).toContain("Tentar de novo");
+    const away = render(items, { local: false });
+    expect(away).not.toContain("Cancelar as da fila");
+    expect(away).not.toContain("Limpar concluídas");
+    expect(away).not.toContain("Tentar de novo");
+    expect(away).toContain("Na fila");
+  });
+
+  it("usa os totais do servidor e avisa quando concluídas saíram da lista", () => {
+    const html = render([item("a", { state: "done" })], { totals: { queued: 0, downloading: 0, done: 501, cancelled: 0, error: 0 }, trimmed: 1 });
+    expect(html).toContain("501 concluídas");
+    expect(html).toContain("1 concluída mais antiga saiu");
+  });
+});

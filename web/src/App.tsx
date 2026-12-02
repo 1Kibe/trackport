@@ -6,6 +6,8 @@ import { PlayerBar } from "./components/PlayerBar";
 import { Icon } from "./components/Icon";
 import { MobileTabs, Sidebar, type View } from "./components/Sidebar";
 import { LibraryProvider } from "./library";
+import { PreviewProvider, emitPreview } from "./preview/context";
+import { emitRefresh } from "./refresh/useRefresh";
 import { ReviewProvider, useReviewData } from "./review/store";
 import { PlayerProvider } from "./player";
 import { SilkBackground } from "./silk/SilkBackground";
@@ -31,7 +33,7 @@ export function App() {
   useEffect(() => syncWindowTheme(theme), [theme]);
   useEffect(() => bridge()?.theme(theme), [theme]);
   const review = useReviewData();
-  const { jobs, connection } = useJobs({ onReview: review.setList, onReviewProgress: review.progress, onOpen: review.reload });
+  const { jobs, connection } = useJobs({ onReview: review.setList, onReviewProgress: review.progress, onPreview: emitPreview, onRefresh: emitRefresh, onOpen: () => { void review.reload(); emitRefresh(null); } });
   const [view, setView] = useState<View>(viewFromHash);
   const [selected, setSelected] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
@@ -69,6 +71,7 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <PlayerProvider>
       <LibraryProvider finished={finishedCount}>
+      <PreviewProvider local={health?.local ?? false}>
       <ReviewProvider data={review} local={health?.local ?? false}>
       <SilkBackground theme={theme} />
       <div className="shell">
@@ -131,7 +134,7 @@ export function App() {
                   onSelect={setSelected}
                 />
               )}
-              {view === "biblioteca" && <Library local={health?.local ?? true} onCreated={onCreated} />}
+              {view === "biblioteca" && <Library local={health?.local ?? true} onCreated={onCreated} onDownloads={() => navigate("downloads")} />}
               {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} theme={theme} onToggleTheme={toggle} />}
             </motion.div>
           </AnimatePresence>
@@ -141,6 +144,7 @@ export function App() {
       <PlayerBar hideSide={view === "downloads"} />
       <MobileTabs view={view} onNavigate={navigate} activeCount={activeCount} />
       </ReviewProvider>
+      </PreviewProvider>
       </LibraryProvider>
       </PlayerProvider>
     </MotionConfig>

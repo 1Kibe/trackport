@@ -278,9 +278,18 @@ def run(
     bitrate: str,
     on_progress: Callable[..., None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
+    *,
+    slots=None,
+    kind: str = "review",
+    wait: bool = True,
+    on_hold: Callable[[], None] | None = None,
 ) -> Result:
     """Troca o áudio do arquivo `name` de "Todas as músicas" pelo do vídeo `video_id`. Levanta SwapError
-    (nada mudou, ou tudo foi desfeito) ou downloader.Cancelled (nada mudou)."""
+    (nada mudou, ou tudo foi desfeito) ou downloader.Cancelled (nada mudou).
+
+    A vaga de download (`slots`) e as travas da música são pegas juntas, sem esperar uma segurando a outra.
+    Com `wait=False`, uma música ocupada levanta songlock.Busy (nada mudou, a vaga volta). `on_hold` avisa
+    que a vaga e as travas já estão na mão."""
     root = Path(root)
     ensure_recovered(root)
     lib = library.all_songs_dir(root)
@@ -288,9 +297,9 @@ def run(
     _check_file(name, old)
     track = track_from_file(old)
     keys = _lock_keys(lib, track, name)
-    with contextlib.ExitStack() as stack:
-        for key in keys:
-            stack.enter_context(songlock.hold(key, should_cancel))
+    with songlock.hold_all(
+        keys, slots=slots, kind=kind, should_cancel=should_cancel, wait=wait, on_hold=on_hold
+    ):
         return _run_locked(root, lib, name, old, video_id, fetch_audio, bitrate, on_progress, should_cancel)
 
 
@@ -504,7 +513,12 @@ def _backup_parent(root: Path, create: bool = True) -> Path:
         if not _real_dir(parent):
             raise OSError("a pasta dos áudios antigos não é uma pasta comum")
     elif create:
-        parent.mkdir()
+        # duas trocas podem criar a pasta juntas: quem perde a corrida só confere que ela já é uma pasta comum
+        try:
+            parent.mkdir()
+        except FileExistsError:
+            if not _real_dir(parent):
+                raise OSError("a pasta dos áudios antigos não é uma pasta comum") from None
     return parent
 
 

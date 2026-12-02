@@ -2685,13 +2685,14 @@ button.lyrics-line:focus-visible {
   margin: 0;
   min-height: 100vh;
   display: flex;
-  background: radial-gradient(120% 90% at 20% 0%, #2a2470 0%, #0b0d2a 55%, #05061a 100%);
+  /* as cores vêm da combinação escolhida (background/store.ts grava --mini-*); sem elas, as de sempre */
+  background: radial-gradient(120% 90% at 20% 0%, var(--mini-dark-0, #2a2470) 0%, var(--mini-dark-1, #0b0d2a) 55%, var(--mini-dark-2, #05061a) 100%);
   color: var(--text);
   font-family: var(--font);
   overflow: hidden;
 }
 :root[data-theme="light"] .mini-body {
-  background: radial-gradient(120% 90% at 20% 0%, #ffffff 0%, #e2dcf5 60%, #d6cdf0 100%);
+  background: radial-gradient(120% 90% at 20% 0%, var(--mini-light-0, #ffffff) 0%, var(--mini-light-1, #e2dcf5) 60%, var(--mini-light-2, #d6cdf0) 100%);
 }
 .mini {
   flex: 1;
@@ -2702,7 +2703,19 @@ button.lyrics-line:focus-visible {
   min-width: 0;
 }
 .mini-desktop .mini {
-  background: radial-gradient(120% 90% at 20% 0%, rgba(42, 36, 112, 0.6) 0%, rgba(5, 6, 26, 0.2) 100%);
+  background: radial-gradient(
+    120% 90% at 20% 0%,
+    color-mix(in srgb, var(--mini-dark-0, #2a2470) 60%, transparent) 0%,
+    color-mix(in srgb, var(--mini-dark-2, #05061a) 20%, transparent) 100%
+  );
+}
+/* no claro o véu continua escuro, com o matiz da escolha do tema claro (e não a do escuro) */
+:root[data-theme="light"] .mini-desktop .mini {
+  background: radial-gradient(
+    120% 90% at 20% 0%,
+    color-mix(in srgb, var(--mini-veil-light-0, #2a2470) 60%, transparent) 0%,
+    color-mix(in srgb, var(--mini-veil-light-1, #05061a) 20%, transparent) 100%
+  );
 }
 .mini-stage {
   position: relative;
@@ -3595,4 +3608,349 @@ button.lyrics-line:focus-visible {
 .swap-notice-actions {
   display: flex;
   gap: 14px;
+}
+
+/* Ouvir na janela: a barra de tempo fica numa linha abaixo da opção */
+.ac-opt {
+  flex-wrap: wrap;
+}
+.ac-preview {
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-left: 28px;
+}
+.ac-preview p {
+  margin: 0;
+}
+.ac-seek {
+  align-self: stretch;
+}
+.ac-current-audio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.ac-current-audio .ac-seek {
+  align-self: stretch;
+}
+
+/* janela Conferir (trocar várias músicas) */
+.modal.ac-modal.ab-modal {
+  width: min(940px, 100%);
+}
+.ab-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.ab-list {
+  max-height: min(60vh, 520px);
+  overflow: auto;
+}
+.ab-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ab-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: transparent;
+}
+.ab-item:hover {
+  background: var(--glass-2);
+}
+.ab-item.is-active {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+}
+.ab-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ab-item-title {
+  font-weight: 600;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.ab-item-sub {
+  overflow-wrap: anywhere;
+}
+.ab-item .ac-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+.ab-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ab-pos {
+  min-width: 56px;
+  text-align: center;
+}
+.ab-list-toggle {
+  display: none;
+  margin-left: auto;
+}
+.ab-song {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.ab-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.ab-summary,
+.ab-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ab-summary li,
+.ab-results li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+}
+.ab-counter {
+  font-weight: 600;
+}
+@media (max-width: 720px) {
+  /* no celular, uma música por vez: a lista abre pelo botão Lista */
+  .ab-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ab-list {
+    display: none;
+    max-height: 40vh;
+  }
+  .ab-list.is-open {
+    display: block;
+  }
+  .ab-list-toggle {
+    display: inline-flex;
+  }
+}
+
+/* aba Downloads: escolhas e trocas de áudio */
+.swap-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.swap-card-title {
+  margin: 0;
+  font-size: 16px;
+}
+.swap-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.swap-card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 320px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.swap-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+}
+.swap-row-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.swap-row-state {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.swap-row-bar {
+  flex: 1 0 100%;
+}
+
+/* Atualizar tudo: cartão dentro da Biblioteca (não trava a tela) */
+.refresh-card {
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.refresh-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.refresh-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.refresh-head .btn-ghost.icon-only {
+  width: 32px;
+  height: 32px;
+  border-color: transparent;
+}
+.refresh-bar .bar-fill {
+  transition: transform 0.3s ease;
+}
+.refresh-list,
+.refresh-other-list,
+.refresh-names {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.refresh-names {
+  margin-top: 6px;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.refresh-row {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  min-width: 0;
+}
+.refresh-row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.refresh-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+.refresh-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+label.refresh-name {
+  cursor: pointer;
+}
+.refresh-check {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.refresh-check-gap {
+  width: 20px;
+  flex: none;
+}
+.refresh-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.refresh-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.refresh-others {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.refresh-others p {
+  margin: 0;
+}
+.refresh-other {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+}
+.refresh-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.refresh-outcome p {
+  margin: 0;
+}
+.refresh-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+@media (max-width: 640px) {
+  .refresh-actions .btn-primary {
+    width: 100%;
+  }
+  .refresh-row-actions {
+    width: 100%;
+    padding-left: 30px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .refresh-bar .bar-fill {
+    transition: none;
+  }
 }

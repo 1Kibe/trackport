@@ -18,6 +18,7 @@ import asyncio
 import contextlib
 import hmac
 import json
+import logging
 import os
 import platform
 import re
@@ -25,6 +26,7 @@ import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import asdict, replace
 from pathlib import Path
 from urllib.parse import urlparse
@@ -33,18 +35,32 @@ import requests
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from trackport import __version__, library, loudness, matcher, origin, review, swap, userdata, ytdlp
+from trackport import (
+    __version__,
+    datadir,
+    library,
+    loudness,
+    matcher,
+    origin,
+    preview,
+    review,
+    swap,
+    userdata,
+    ytdlp,
+)
 from trackport import folders as fold
-from trackport.errors import LIST_EMPTY, LIST_TOO_LONG, CodedError
+from trackport.errors import LIST_EMPTY, LIST_TOO_LONG, PLAYLIST_BUSY, CodedError
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
 from trackport.lyrics import LyricsStore
 from trackport.models import Collection
+from trackport.refresh import Refresh, RefreshError
 from trackport.sources import check_saved_source, resolve, spotify_list
 from trackport.sources import youtube as yt
 from trackport.youtube_settings import YouTubeSettings
@@ -130,8 +146,29 @@ class OutputDirIn(BaseModel):
     path: str | None = Field(default=None, max_length=1024)  # None: volta para Músicas/TrackPort
 
 
+class PreviewIn(BaseModel):
+    kind: str
+    id: str
+    video_id: str
+
+
 class FolderIn(BaseModel):
     playlist: str | None = Field(default=None, max_length=255)  # None: "Todas as músicas"
+
+
+class RefreshRetryIn(BaseModel):
+    name: str = Field(min_length=1, max_length=255)  # nome da pasta da playlist
+
+
+class RefreshDownloadIn(BaseModel):
+    names: list[str] = Field(max_length=1000)  # nomes das pastas; o servidor confere cada um
+
+    @field_validator("names")
+    @classmethod
+    def _short_names(cls, names: list[str]) -> list[str]:
+        if any(len(n) > 255 for n in names):
+            raise ValueError("nome grande demais")
+        return names
 
 
 class PlayedIn(BaseModel):
@@ -222,6 +259,21 @@ def _open_folder(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(path)])
 
 
+class ClosingStreamingResponse(StreamingResponse):
+    """Resposta em pedaços que fecha o arquivo ao terminar, de qualquer jeito. O `background` do Starlette
+    não roda quando o cliente some no meio do envio, então o fechamento fica aqui, num `finally`."""
+
+    def __init__(self, close: Callable[[], None], *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._close = close
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._close()
+
+
 def create_app(
     manager: JobManager,
     *,
@@ -235,6 +287,7 @@ def create_app(
     youtube_locked: bool = False,
     token: str | None = None,
     android: bool = False,
+    previews: preview.Previews | None = None,
 ) -> FastAPI:
     """token: exigido em todo pedido (cookie ou cabeçalho). android: modo do app no celular, sem
     as rotas que só fazem sentido no computador; exige o token."""
@@ -242,10 +295,39 @@ def create_app(
         # vazio bateria com um cookie vazio; no Android, sem token, qualquer app usaria o servidor
         raise ValueError("o modo Android exige um token, e ele não pode ser vazio")
 
+    if previews is None:
+        # prévia do Ouvir: pasta própria, nunca dentro da biblioteca; o evento só vale para quem está aqui
+        previews = preview.Previews(
+            datadir.data_dir() / "previas",
+            avoid=lambda: [Path(manager.out_root)],
+            on_change=lambda snap: manager.publish("preview", snap),
+        )
+
+    # Atualizar tudo: lê as playlists com link, uma por vez, e só informa; quem baixa é a confirmação
+    refresh = Refresh(
+        manager,
+        lambda link: resolver(link, **manager.source_options(True)),  # só neste computador: com a sessão
+        lambda folder, link, col: playlist_summary(link, col, folder),
+        lambda event, data: manager.publish(event, data),
+        ttl=CHECK_TTL,
+    )
+
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI):
         await asyncio.to_thread(manager.recover)  # troca de áudio que parou no meio: volta o que sumiu
+        try:
+            await asyncio.to_thread(previews.open)  # limpa as sobras de quem fechou
+        except (preview.PreviewError, OSError) as e:
+            # sem pasta de prévias o Ouvir fica indisponível (a rota responde 409), mas o app sobe
+            logging.getLogger("trackport.web").warning("Pasta das prévias indisponível: %s", e)
         yield
+        try:
+            await asyncio.to_thread(refresh.close)
+        except Exception as e:  # noqa: BLE001 — o fechamento segue mesmo assim
+            logging.getLogger("trackport.web").warning(
+                "Não consegui parar a conferência: %s", e.__class__.__name__
+            )
+        await asyncio.to_thread(previews.close)
         await asyncio.to_thread(manager.close)  # a fila de escolhas para de forma limpa
 
     app = FastAPI(
@@ -257,6 +339,7 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.manager = manager
+    app.state.refresh = refresh
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 
     def coded(status: int, code: str, detail: str, headers: dict | None = None) -> JSONResponse:
@@ -376,6 +459,7 @@ def create_app(
         except (ValueError, OSError) as e:
             raise HTTPException(400, str(e)) from None
         manager.out_root = path
+        previews.forget_all()  # as opções mostradas eram da pasta de antes
         folders.save(path if body.path else None)
         threading.Thread(target=sync_library, args=(path,), name="library-sync", daemon=True).start()
         manager.publish("settings", settings(session=False))  # vai para todos os conectados
@@ -603,7 +687,7 @@ def create_app(
             raise HTTPException(502, f"não consegui ler o link: {e.__class__.__name__}") from None
 
     @app.post("/api/resolve")
-    def preview(body: LinkIn, request: Request) -> dict:
+    def resolve_link(body: LinkIn, request: Request) -> dict:
         # a sessão do YouTube (curtidas e playlists privadas) só vale para quem está
         # neste computador: por um proxy, outra pessoa leria as listas privadas do dono
         return collection_preview(read_link(body.link.strip(), from_here(request)))
@@ -628,12 +712,16 @@ def create_app(
         link = body.link.strip()
         check_saved_source(link)
         session = from_here(request)
-        job = manager.create(
+        job = manager.create_unless_busy(
             link,
-            collection=take_checked(link, session),
-            remove_missing=body.remove_missing,
-            session=session,
+            None,
+            take_checked(link, session),
+            body.remove_missing,
+            session,
+            check_link=True,
         )
+        if job is None:  # a mesma playlist já está atualizando (inclusive pelo Atualizar tudo)
+            raise CodedError(PLAYLIST_BUSY, status=409)
         return job_or_404(job.id, request)
 
     # ───────────── lista colada ─────────────
@@ -760,6 +848,37 @@ def create_app(
             )
         return out
 
+    def playlist_summary(link: str, col: Collection, folder: Path | None = None) -> dict:
+        """A conferência de uma lista já lida contra a pasta da playlist: faixas novas, as que falharam da
+        outra vez, as que saíram, as que esperam escolha e as de duração diferente. Sem `folder`, usa a
+        pasta do nome da lista; o Atualizar tudo passa a pasta que já existe."""
+        root = Path(manager.out_root)
+        folder = folder or library.playlist_dir(root, col.name)
+        # trava da playlist e depois as pendências: a mesma ordem de quem grava
+        with library.playlist_lock(folder):
+            waiting = {e["id"] for e in review.entries(root)}
+            diff = library.compare(folder, col, pending=lambda t: review.track_key(t) in waiting)
+        brief = [{"title": t.title, "artist": t.artist} for t in diff["added"]]
+        suspects = find_suspects(root, folder, diff["present"])
+        return {
+            "link": link,
+            "name": col.name,
+            "exists": diff["exists"],
+            "total": len(col.tracks),
+            "added": brief,
+            "retry": [{"title": t.title, "artist": t.artist} for t in diff["retry"]],
+            "removed": diff["removed"],
+            # esperam a escolha da pessoa: não são novas, nem falhas, nem removidas
+            "review": [
+                {"id": review.track_key(t), "title": t.title, "artist": t.artist} for t in diff["review"]
+            ],
+            "kept": diff["kept"],
+            "truncated": diff["truncated"],
+            # já baixadas, mas com a duração do áudio diferente da da origem (a pessoa decide)
+            "suspects": suspects,
+            "limit": col.page_limit,
+        }
+
     @app.post("/api/playlists/check")
     def check_playlist(body: CheckIn, request: Request) -> dict:
         """Lê a lista na origem e compara com a pasta: faixas novas, as que falharam da outra vez e
@@ -782,30 +901,40 @@ def create_app(
         for k in [k for k, (t, _) in checked.items() if now - t > CHECK_TTL]:
             del checked[k]
         checked[(link, session)] = (now, col)
-        waiting = {e["id"] for e in review.entries(root)}
-        diff = library.compare(
-            library.playlist_dir(root, col.name), col, pending=lambda t: review.track_key(t) in waiting
-        )
-        brief = [{"title": t.title, "artist": t.artist} for t in diff["added"]]
-        suspects = find_suspects(root, library.playlist_dir(root, col.name), diff["present"])
-        return {
-            "link": link,
-            "name": col.name,
-            "exists": diff["exists"],
-            "total": len(col.tracks),
-            "added": brief,
-            "retry": [{"title": t.title, "artist": t.artist} for t in diff["retry"]],
-            "removed": diff["removed"],
-            # esperam a escolha da pessoa: não são novas, nem falhas, nem removidas
-            "review": [
-                {"id": review.track_key(t), "title": t.title, "artist": t.artist} for t in diff["review"]
-            ],
-            "kept": diff["kept"],
-            "truncated": diff["truncated"],
-            # já baixadas, mas com a duração do áudio diferente da da origem (a pessoa decide)
-            "suspects": suspects,
-            "limit": col.page_limit,
-        }
+        return playlist_summary(link, col)
+
+    # ───────────── atualizar tudo ─────────────
+
+    def refresh_call(call, *args):
+        try:
+            return call(*args)
+        except RefreshError as e:
+            raise HTTPException(e.status, e.detail) from None
+
+    @app.post("/api/refresh", status_code=202)
+    def refresh_start(request: Request) -> dict:
+        require_local(request)
+        return refresh_call(refresh.start)
+
+    @app.get("/api/refresh")
+    def refresh_state(request: Request) -> dict:
+        require_local(request)
+        return refresh.snapshot()
+
+    @app.post("/api/refresh/cancel")
+    def refresh_cancel(request: Request) -> dict:
+        require_local(request)
+        return refresh.cancel()
+
+    @app.post("/api/refresh/retry", status_code=202)
+    def refresh_retry(body: RefreshRetryIn, request: Request) -> dict:
+        require_local(request)
+        return refresh_call(refresh.retry, body.name)
+
+    @app.post("/api/refresh/download")
+    def refresh_download(body: RefreshDownloadIn, request: Request) -> dict:
+        require_local(request)
+        return refresh_call(refresh.download, body.names)
 
     @app.get("/api/jobs/{job_id}")
     def get_job(job_id: str, request: Request) -> dict:
@@ -861,6 +990,33 @@ def create_app(
     def list_review() -> dict:
         return {"items": manager.review.items()}
 
+    @app.post("/api/review/cancel-queued")
+    def review_cancel_queued(request: Request):
+        """Cancela as escolhas e trocas que ainda não começaram a baixar (as que começaram seguem)."""
+        require_local(request)
+        return {"cancelled": manager.review.cancel_queued()}
+
+    @app.post("/api/review/clear")
+    def review_clear(request: Request):
+        """Tira da lista as trocas concluídas e canceladas. Nenhum arquivo é apagado."""
+        require_local(request)
+        return {"cleared": manager.review.clear_finished()}
+
+    @app.post("/api/review/{pid}/retry", status_code=202)
+    def review_retry(request: Request, pid: str):
+        """Põe de volta na fila, com o mesmo áudio escolhido, uma troca ou escolha que deu erro."""
+        require_local(request)
+        if not re.fullmatch(r"[0-9a-f]{16}", pid):
+            return coded(404, "not_found", "música não encontrada")
+        try:
+            state = manager.review.retry(pid)
+        except review.Unknown:
+            return coded(404, "not_found", "música não encontrada")
+        except review.Conflict as e:
+            return coded(409, "conflict", str(e))
+        state = next((i["state"] for i in manager.review.items() if i["id"] == pid), state)
+        return {"id": pid, "state": state}
+
     @app.post("/api/review/{pid}/choose", status_code=202)
     def review_choose(pid: str, body: ChooseIn):
         if pending_track(pid) is None:
@@ -914,15 +1070,21 @@ def create_app(
             manual.release()
 
     @app.post("/api/review/{pid}/search")
-    def review_search(pid: str, body: ManualSearchIn):
+    def review_search(request: Request, pid: str, body: ManualSearchIn):
         query = body.query.strip()
         if not query:
             return coded(400, "invalid_query", "digite o que buscar")
-        return manual_lookup(pid, lambda t: {"candidates": [asdict(c) for c in matcher.search(query, t)]})
+        out = manual_lookup(pid, lambda t: {"candidates": [asdict(c) for c in matcher.search(query, t)]})
+        if not isinstance(out, JSONResponse) and from_here(request):  # de fora não se ouve nem se registra
+            previews.add(f"review:{pid}", [c["video_id"] for c in out["candidates"]])
+        return out
 
     @app.post("/api/review/{pid}/link")
-    def review_link(pid: str, body: ReviewLinkIn):
-        return manual_lookup(pid, lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
+    def review_link(request: Request, pid: str, body: ReviewLinkIn):
+        out = manual_lookup(pid, lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
+        if not isinstance(out, JSONResponse) and from_here(request):
+            previews.add(f"review:{pid}", [out["candidate"]["video_id"]])
+        return out
 
     # ───────────── trocar o áudio de uma música da biblioteca ─────────────
 
@@ -967,6 +1129,7 @@ def create_app(
         out = lookup_track(track, options)
         if isinstance(out, JSONResponse):
             return out
+        previews.allow(f"swap:{song_id}", [o["video_id"] for o in out["options"]])
         return {
             "song": {
                 "id": song_id,
@@ -989,10 +1152,13 @@ def create_app(
         query = body.query.strip()
         if not query:
             return coded(400, "invalid_query", "digite o que buscar")
-        return lookup_track(
+        out = lookup_track(
             got[1],
             lambda t: {"candidates": [asdict(c) for c in matcher.search(query, replace(t, video_id=""))]},
         )
+        if not isinstance(out, JSONResponse):
+            previews.add(f"swap:{song_id}", [c["video_id"] for c in out["candidates"]])
+        return out
 
     @app.post("/api/library/song/{song_id}/audio/link")
     def song_audio_link(request: Request, song_id: str, body: ReviewLinkIn):
@@ -1000,7 +1166,10 @@ def create_app(
         got = swap_target(song_id)
         if isinstance(got, JSONResponse):
             return got
-        return lookup_track(got[1], lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
+        out = lookup_track(got[1], lambda t: {"candidate": asdict(matcher.from_link(body.link, t))})
+        if not isinstance(out, JSONResponse):
+            previews.add(f"swap:{song_id}", [out["candidate"]["video_id"]])
+        return out
 
     @app.post("/api/library/song/{song_id}/audio/choose", status_code=202)
     def song_audio_choose(request: Request, song_id: str, body: ChooseIn):
@@ -1038,6 +1207,75 @@ def create_app(
         durations.pop(song_id, None)
         return {"ok": True}
 
+    # ───────────── prévia do Ouvir (áudio temporário, só neste computador) ─────────────
+
+    @app.post("/api/preview")
+    def preview_start(request: Request, body: PreviewIn):
+        require_local(request)
+        if body.kind not in ("swap", "review"):
+            return coded(400, "invalid_kind", "tipo inválido")
+        if not re.fullmatch(r"[0-9a-f]{16}", body.id):
+            return coded(400, "invalid_id", "música inválida")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{11}", body.video_id):
+            return coded(400, "invalid_video_id", "vídeo inválido")
+        key = f"{body.kind}:{body.id}"
+        if body.kind == "review":
+            # as opções guardadas da pendência já foram mostradas pelo evento `review`
+            entry = review.get(Path(manager.out_root), body.id)
+            ids = [o.get("video_id") for o in (entry or {}).get("options", []) if isinstance(o, dict)]
+            previews.add(key, [i for i in ids if isinstance(i, str)])  # soma: não apaga busca e link
+        try:
+            return previews.start(key, body.video_id)
+        except preview.PreviewError as e:
+            return coded(403 if e.code == preview.errors.NOT_ALLOWED else 409, e.code, e.message)
+
+    @app.get("/api/preview")
+    def preview_current(request: Request):
+        require_local(request)
+        return previews.current()
+
+    # o código do áudio vai no caminho, nunca na query (não fica em log nem em histórico)
+    @app.get("/api/preview/audio/{token}")
+    def preview_audio(request: Request, token: str):
+        require_local(request)
+        try:
+            f = previews.open_audio(token)
+        except preview.PreviewError as e:
+            return coded(404, e.code, e.message)
+        try:
+            try:
+                r = preview.byte_range(request.headers.get("range"), f.size)
+            except preview.RangeNotSatisfiable:
+                return Response(
+                    status_code=416,
+                    headers={"Content-Range": f"bytes */{f.size}", "X-Content-Type-Options": "nosniff"},
+                    background=BackgroundTask(f.close),
+                )
+            headers = {**preview.range_headers(r, f.size), "X-Content-Type-Options": "nosniff"}
+            return ClosingStreamingResponse(
+                f.close,
+                f.stream(r.start, r.end),
+                status_code=206 if r.partial else 200,
+                media_type=f.media_type,
+                headers=headers,
+            )
+        except BaseException:
+            f.close()  # nada foi devolvido: quem fecharia é a própria resposta
+            raise
+
+    @app.get("/api/preview/{preview_id}")
+    def preview_status(request: Request, preview_id: str):
+        require_local(request)
+        try:
+            return previews.status(preview_id)
+        except preview.PreviewError as e:
+            return coded(404, e.code, e.message)
+
+    @app.delete("/api/preview/{preview_id}")
+    def preview_cancel(request: Request, preview_id: str) -> dict:
+        require_local(request)
+        return {"cancelled": previews.cancel(preview_id)}
+
     @app.get("/api/events")
     async def events(request: Request) -> StreamingResponse:
         queue: asyncio.Queue[tuple[str, dict]] = asyncio.Queue(maxsize=2000)
@@ -1061,13 +1299,15 @@ def create_app(
                 yield "retry: 2000\n\n"
                 snapshot = {"jobs": [manager.snapshot(j["id"]) for j in manager.list_jobs()]}
                 yield sse("snapshot", view("snapshot", snapshot))
-                yield sse("review", {"items": manager.review.items()})
+                yield sse("review", manager.review.payload())
                 while not await request.is_disconnected():
                     try:
                         event, data = await asyncio.wait_for(queue.get(), timeout=KEEPALIVE_SECONDS)
                     except asyncio.TimeoutError:
                         yield ": keep-alive\n\n"
                         continue
+                    if event in ("preview", "refresh") and not here:
+                        continue  # a prévia e o Atualizar tudo são só de quem está neste computador
                     yield sse(event, view(event, data))
             finally:
                 unsubscribe()

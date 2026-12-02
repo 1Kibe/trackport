@@ -223,7 +223,16 @@ export interface OriginInfo {
   url: string;
 }
 
-export type ReviewState = "pending" | "queued" | "downloading" | "error" | "done";
+export type ReviewState = "pending" | "queued" | "downloading" | "error" | "done" | "cancelled";
+
+/** Totais do evento `review`, certos mesmo quando concluídas saíram da lista. */
+export interface ReviewTotals {
+  queued: number;
+  downloading: number;
+  done: number;
+  cancelled: number;
+  error: number;
+}
 
 /** Item de /api/review: pendência de escolha ("review") ou troca de áudio ("swap"). */
 export interface ReviewItem {

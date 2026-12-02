@@ -32,6 +32,7 @@ def wait(pred, timeout=5.0):
 class Setup:
     def __init__(self, tmp_path, local=True):
         self.gate: threading.Event | None = None
+        self.fail = False
         self.calls: list[str] = []
         self.root = tmp_path / "musicas"
         self.manager = JobManager(
@@ -51,6 +52,8 @@ class Setup:
             if should_cancel():
                 raise downloader.Cancelled
             time.sleep(0.01)
+        if self.fail:
+            return downloader.FAILED, name or "Art - Faixa"
         (outdir / f"{name or 'Art - Faixa'}.mp3").write_bytes(b"x")
         return downloader.OK, name or "Art - Faixa"
 
@@ -114,8 +117,12 @@ def test_same_choice_in_progress_is_not_downloaded_twice_and_another_is_409(s):
     assert again.status_code == 202 and again.json()["state"] == "downloading"
     conflict = s.post(f"/api/review/{s.pid}/choose", video_id=OTHER)
     assert conflict.status_code == 409 and conflict.json()["code"] == "conflict"
-    [item] = s.client.get("/api/review").json()["items"]
-    assert item["state"] == "downloading" and item["progress"] == pytest.approx(0.5)
+
+    # o progresso chega depois de o download começar: espera a condição, não só a chamada
+    def progress():
+        return [(i["state"], i["progress"]) for i in s.client.get("/api/review").json()["items"]]
+
+    assert wait(lambda: progress() == [("downloading", 0.5)])
     s.gate.set()
     assert s.manager.review.wait_idle(5)
     assert s.calls == [VID]
@@ -297,7 +304,8 @@ def test_events_carry_the_review_list(s):
     s.manager.close()
     kinds = [e for e, _ in events]
     assert "review" in kinds and set(kinds) <= {"review", "review_progress"}
-    assert [d for e, d in events if e == "review"][-1] == {"items": []}
+    zero = {"queued": 0, "downloading": 0, "done": 0, "cancelled": 0, "error": 0}
+    assert [d for e, d in events if e == "review"][-1] == {"items": [], "totals": zero, "trimmed": 0}
     assert len(events) < 10
 
 
@@ -372,3 +380,65 @@ def test_review_event_is_sent_when_a_client_connects(s):
 
     text = asyncio.run(go())
     assert "event: snapshot" in text and "event: review\ndata:" in text and s.pid in text
+
+
+# ───────────── fila: cancelar as da fila, limpar e tentar de novo ─────────────
+
+
+def test_queue_routes_work_here_and_return_small_answers(s):
+    s.gate = threading.Event()
+    assert s.post(f"/api/review/{s.pid}/choose", video_id=VID).status_code == 202
+    assert wait(lambda: s.calls)
+    assert s.post("/api/review/cancel-queued").json() == {"cancelled": 0}  # a que começou não conta
+    assert s.post("/api/review/clear").json() == {"cleared": 0}
+    assert s.post(f"/api/review/{s.pid}/retry").status_code == 409  # sem erro, não volta para a fila
+    s.gate.set()
+    assert s.manager.review.wait_idle(5)
+
+
+def test_retry_of_an_unknown_or_malformed_id_is_404_with_a_code(s):
+    for pid in ("0123456789abcdef", "curto", "ABCDEF0123456789"):
+        r = s.post(f"/api/review/{pid}/retry")
+        assert r.status_code == 404 and r.json()["code"] == "not_found", pid
+
+
+def test_retry_puts_a_failed_choice_back_with_the_same_video(s):
+    s.fail = True
+    assert s.post(f"/api/review/{s.pid}/choose", video_id=OTHER).status_code == 202
+    assert s.manager.review.wait_idle(5)
+    assert s.client.get("/api/review").json()["items"][0]["state"] == "error"
+    s.fail = False
+    r = s.post(f"/api/review/{s.pid}/retry")
+    assert r.status_code == 202 and r.json()["state"] in ("queued", "downloading")
+    assert s.manager.review.wait_idle(5)
+    assert s.calls == [OTHER, OTHER] and s.client.get("/api/review").json() == {"items": []}
+
+
+def test_queue_routes_are_refused_from_other_computers(tmp_path):
+    out = Setup(tmp_path, local=False)
+    try:
+        for path in ("/api/review/cancel-queued", "/api/review/clear", f"/api/review/{out.pid}/retry"):
+            assert out.post(path).status_code == 403, path
+    finally:
+        out.manager.close()
+
+
+def test_review_event_carries_totals_and_trimmed(s):
+    route = next(r for r in s.client.app.routes if getattr(r, "path", "") == "/api/events")
+
+    async def go():
+        async def never_disconnected():
+            return False
+
+        request = SimpleNamespace(headers={}, is_disconnected=never_disconnected)
+        response = await route.endpoint(request)
+        seen = ""
+        try:
+            while "event: review" not in seen:
+                seen += await asyncio.wait_for(response.body_iterator.__anext__(), 5)
+        finally:
+            await response.body_iterator.aclose()
+        return seen
+
+    text = asyncio.run(go())
+    assert '"totals"' in text and '"trimmed"' in text

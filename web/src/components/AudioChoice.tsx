@@ -9,6 +9,8 @@ import { usePlayer } from "../player";
 import { type SwapTarget, useReview } from "../review/context";
 import { composeOptions, nextToReview, sessionOrder, stillOffered, waitingItems } from "../review/logic";
 import type { ReviewOption, SwapOptions } from "../types";
+import { usePreviewScope } from "../preview/context";
+import { ListenCurrent } from "./PreviewControl";
 import { ManualFinder, OptionList, apiMessage } from "./AudioOptions";
 import { Icon } from "./Icon";
 import { useDialog, useRefocus } from "./useDialog";
@@ -149,6 +151,7 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
     return composeOptions(item?.options ?? [], d.searched, d.linked);
   }, [item, drafts]);
   useRefocus(activeId ?? "fim");
+  usePreviewScope(activeId); // mudar de música ou fechar a janela para a prévia
 
   const send = useCallback(
     async (id: string, video: string, title: string) => {
@@ -301,6 +304,7 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
           onExpand={() => patch(item.id, { expanded: true })}
           name={`ac-${item.id}`}
           labelledBy={groupLabel}
+          listen={{ kind: "review", id: item.id }}
         />
       )}
       <ManualFinder
@@ -380,6 +384,7 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
   }, [finished, item?.state]);
 
   useRefocus(showingResult ? `troca-${finished}` : load.state);
+  usePreviewScope(song.id);
 
   const { options, manual } = useMemo(
     () => composeOptions(load.data?.options ?? [], draft.searched, draft.linked, load.data?.current?.video_id),
@@ -563,6 +568,7 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
           {data.current.duration > 0 ? ` · ${clock(data.current.duration)}` : ""}
         </p>
       )}
+      {rev.local && <ListenCurrent songId={song.id} label={data.song.title || song.title} />}
       <h3 className="ac-sub" id={groupLabel}>
         {noOptions ? "Não achei opções para escolher" : nothingNew ? "Só achei o áudio atual" : "Escolha o novo áudio"}
       </h3>
@@ -577,6 +583,7 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
           onExpand={() => setDraft((d) => ({ ...d, expanded: true }))}
           name={`ac-swap-${song.id}`}
           labelledBy={groupLabel}
+          listen={{ kind: "swap", id: song.id }}
         />
       )}
       <ManualFinder

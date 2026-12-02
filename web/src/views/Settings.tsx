@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ANDROID, bridge, deviceWord, parseUpdate } from "../android";
+import { BackgroundColors } from "../background/BackgroundColors";
 import { FolderSetting } from "../components/FolderSetting";
 import { Icon } from "../components/Icon";
 import { PlayerSettings } from "../components/PlayerSettings";
@@ -93,6 +94,8 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
           </>
         )}
       </section>
+
+      <BackgroundColors theme={theme} />
 
       <PlayerSettings local={health?.local ?? true} />
 

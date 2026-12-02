@@ -2,6 +2,7 @@ import { motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ANDROID } from "../android";
+import { background } from "../background/store";
 import { DESKTOP } from "../desktop";
 import { clock } from "../format";
 import { usePlayer, usePlayerTime } from "../player";
@@ -136,9 +137,14 @@ export function useMiniPlayer() {
     const win = await api.requestWindow(SIZE);
     copyStyles(win.document);
     win.document.documentElement.dataset.theme = document.documentElement.dataset.theme ?? "dark";
+    // o <html> desta janela não herda as variáveis do da principal: ela recebe as cores do fundo à parte e acompanha as trocas
+    const follow = background.bindMini(win.document.documentElement);
     win.document.title = "TrackPort";
     win.document.body.className = "mini-body";
-    win.addEventListener("pagehide", () => setPip(null));
+    win.addEventListener("pagehide", () => {
+      follow();
+      setPip(null);
+    });
     setPip(win);
   }, []);
 

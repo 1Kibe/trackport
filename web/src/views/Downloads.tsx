@@ -5,6 +5,7 @@ import { LinkForm } from "../components/LinkForm";
 import { ListJobNotes } from "../components/ListJobNotes";
 import { ProgressPanel } from "../components/ProgressPanel";
 import { ReviewNotice } from "../components/ReviewNotice";
+import { SwapQueueCard } from "../components/SwapQueueCard";
 import { TrackList } from "../components/TrackList";
 import { plural, totalDuration } from "../format";
 import { useReview } from "../review/context";
@@ -45,6 +46,7 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
       <div className="downloads-empty">
         <LinkForm onCreated={onCreated} />
         {orphanNotice}
+        <SwapQueueCard />
         <div className="empty glass pane">
           <Icon name="download" size={28} className="faint" />
           <p className="muted">Nenhum download nesta sessão. Cole um link acima para começar.</p>
@@ -63,6 +65,7 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
     <div className="downloads">
       <LinkForm onCreated={onCreated} />
       {orphanNotice}
+      <SwapQueueCard />
 
       {jobs.length > 1 && (
         <div className="job-tabs" role="tablist" aria-label="Downloads desta sessão">

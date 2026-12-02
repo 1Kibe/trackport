@@ -1,10 +1,19 @@
 import { type FormEvent, useId, useState } from "react";
 import { ApiError } from "../api";
+import { listenMode } from "../preview/controller";
+import { usePreview } from "../preview/context";
 import { clock } from "../format";
 import { usePlayer } from "../player";
 import { diffLabel, errorText, reasonLabels, videoUrl, visibleOptions } from "../review/logic";
 import type { ReviewOption } from "../types";
 import { Icon } from "./Icon";
+import { ListenInline } from "./PreviewControl";
+
+/** De quem é a prévia: a pendência ("review") ou a música em troca ("swap"). */
+export interface ListenScope {
+  kind: "swap" | "review";
+  id: string;
+}
 
 /** Texto curto em português para um erro de rede ou da API (nunca o erro cru). */
 export function apiMessage(e: unknown): string {
@@ -12,11 +21,19 @@ export function apiMessage(e: unknown): string {
   return "Não consegui falar com o TrackPort.";
 }
 
-/** "Ouvir": abre o vídeo no YouTube Music em outra aba e pausa o player. Não escolhe a opção. */
-function Listen({ option }: { option: ReviewOption }) {
+/**
+ * "Ouvir": neste computador toca a prévia na própria janela; nos outros aparelhos abre o vídeo no
+ * YouTube Music em outra aba. Nos dois casos pausa o player e não escolhe a opção.
+ */
+function Listen({ option, scope }: { option: ReviewOption; scope?: ListenScope }) {
   const player = usePlayer();
+  const preview = usePreview();
   const url = videoUrl(option.video_id);
-  if (!url) return null; // id fora do formato: nunca monta o endereço
+  const mode = scope ? listenMode(preview.local, option.video_id) : url ? "link" : "none";
+  if (mode === "none" || !url) return null; // id fora do formato: nunca monta o endereço
+  if (mode === "inline" && scope) {
+    return <ListenInline label={option.title || "a opção"} videoId={option.video_id} target={{ ...scope, videoId: option.video_id }} />;
+  }
   return (
     <a
       className="btn-ghost small-btn ac-listen"
@@ -44,10 +61,12 @@ interface OptionListProps {
   /** nome do grupo de botões de opção (único por música) */
   name: string;
   labelledBy: string;
+  /** de quem são as opções (para ouvir na janela); sem isso, "Ouvir" abre o YouTube Music */
+  listen?: ListenScope;
 }
 
 /** Opções como grupo de botões de opção: nada vem marcado; mostra 5 e libera até 10. */
-export function OptionList({ options, manual, selected, onSelect, expanded, onExpand, name, labelledBy }: OptionListProps) {
+export function OptionList({ options, manual, selected, onSelect, expanded, onExpand, name, labelledBy, listen }: OptionListProps) {
   const { shown, canExpand } = visibleOptions(options, expanded, manual);
   return (
     <div className="ac-options" role="radiogroup" aria-labelledby={labelledBy}>
@@ -91,7 +110,7 @@ export function OptionList({ options, manual, selected, onSelect, expanded, onEx
                 )}
               </span>
             </label>
-            <Listen option={o} />
+            <Listen option={o} scope={listen} />
           </div>
         );
       })}

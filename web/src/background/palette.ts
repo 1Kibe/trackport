@@ -1,7 +1,7 @@
 // As cores do fundo: as combinações prontas, a Personalizada e o que cada escolha desenha.
 // A seda mistura 4 cores por tema (silk/silk.wgsl e silk/webgl.ts), que chegam daqui.
 import type { Theme } from "../theme";
-import { hexToRgb, luminance, normalizeHex, type Rgb, scaleLuminance } from "./color";
+import { hexToRgb, luminance, normalizeHex, raiseLuminance, type Rgb, scaleLuminance } from "./color";
 
 export type Four<T> = readonly [T, T, T, T];
 export type PresetId = "original" | "ocean" | "forest" | "sunset";
@@ -73,6 +73,40 @@ export function barTint(colors: Four<Rgb>): Rgb {
   return scaleLuminance(colors[1], BAR_TINT_LUMINANCE);
 }
 
+/**
+ * O degradê do mini player de antes (styles.css, .mini-body): canto de cima, meio e fim. Na
+ * Original ele continua valendo, escrito no CSS como reserva das variáveis --mini-*.
+ */
+export const MINI_TODAY: Record<Theme, readonly [string, string, string]> = {
+  dark: ["#2a2470", "#0b0d2a", "#05061a"],
+  light: ["#ffffff", "#e2dcf5", "#d6cdf0"],
+};
+const luminanceOf = (codes: readonly [string, string, string]): readonly [number, number, number] => [
+  luminance(hexToRgb(codes[0])),
+  luminance(hexToRgb(codes[1])),
+  luminance(hexToRgb(codes[2])),
+];
+const MINI_LUMINANCE: Record<Theme, readonly [number, number, number]> = {
+  dark: luminanceOf(MINI_TODAY.dark),
+  light: luminanceOf(MINI_TODAY.light),
+};
+const WHITE: Rgb = [1, 1, 1];
+
+/**
+ * As 3 paradas do degradê do mini player para uma combinação, cada uma no papel de hoje. No escuro:
+ * Transição (canto de cima), Onda (meio) e Base (fim), nunca mais claras que as de hoje, para o
+ * texto claro ler como sempre. No claro: o branco de sempre, Transição e Onda (que na Original já
+ * são quase os lilases de hoje), nunca mais escuras que as de hoje, para o texto escuro ler como sempre.
+ * O Brilho não entra.
+ */
+export function miniGradient(colors: Four<Rgb>, theme: Theme): readonly [Rgb, Rgb, Rgb] {
+  const [top, middle, end] = MINI_LUMINANCE[theme];
+  if (theme === "dark") {
+    return [scaleLuminance(colors[2], top), scaleLuminance(colors[1], middle), scaleLuminance(colors[0], end)];
+  }
+  return [WHITE, raiseLuminance(colors[2], middle), raiseLuminance(colors[1], end)];
+}
+
 /** A opção escolhida e as cores próprias de um tema (as próprias ficam mesmo sem estar em uso). */
 export interface ThemeColors {
   choice: ChoiceId;
@@ -86,6 +120,8 @@ export interface Resolved {
   hex: Four<string>;
   /** Original: o shader mantém os tons extras (dourado no escuro, lilás no claro). */
   original: boolean;
+  /** Personalizada com cores guardadas: a única que passa pelo aviso de leitura. */
+  custom: boolean;
 }
 
 function presetById(id: ChoiceId): Preset {
@@ -120,8 +156,6 @@ export function setCustomColor(pref: ThemeColors, theme: Theme, index: number, v
   const current = resolve(pref, theme).hex;
   if (pref.choice === "custom" && current[index] === code) return pref;
   const next = [...current] as [string, string, string, string];
-  /** Personalizada com cores guardadas: a única que passa pelo aviso de leitura. */
-  custom: boolean;
   next[index] = code;
   return { choice: "custom", custom: next };
 }

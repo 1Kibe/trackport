@@ -51,6 +51,15 @@ export function scaleLuminance(rgb: Rgb, max: number): Rgb {
   return [toGamma(toLinear(rgb[0]) * k), toGamma(toLinear(rgb[1]) * k), toGamma(toLinear(rgb[2]) * k)];
 }
 
+/** Clareia, misturando com branco em luz linear, até a luminância ser no mínimo `min` (0 a 1). */
+export function raiseLuminance(rgb: Rgb, min: number): Rgb {
+  const own = luminance(rgb);
+  if (own >= min) return rgb;
+  const t = (min - own) / (1 - own); // a luminância da mistura cresce em linha reta até o branco (1)
+  const lift = (v: number) => toGamma(toLinear(v) * (1 - t) + t);
+  return [lift(rgb[0]), lift(rgb[1]), lift(rgb[2])];
+}
+
 /** Razão de contraste do WCAG 2, de 1 a 21. */
 export function contrast(a: Rgb, b: Rgb): number {
   const la = luminance(a);

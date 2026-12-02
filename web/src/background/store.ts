@@ -3,7 +3,7 @@
 // o único que assina as mudanças.
 import type { Theme } from "../theme";
 import { rgbToHex } from "./color";
-import { barTint, type ChoiceId, type Prefs, resolve, restore, select, setCustomColor, type ThemeColors } from "./palette";
+import { barTint, type ChoiceId, miniGradient, type Prefs, resolve, restore, select, setCustomColor, type ThemeColors } from "./palette";
 import { loadPrefs, type PrefStorage, safeStorage, saveThemeColors } from "./storage";
 
 /** O que os shaders recebem: 4 cores (vec4) de cada tema e se cada um mantém os tons extras. */
@@ -20,6 +20,9 @@ export interface RootLike {
   style: { setProperty(name: string, value: string): void; removeProperty(name: string): string };
 }
 
+/** O que o mini player usa do <html>: só as variáveis --mini-* (a janela dele não precisa de mais nada). */
+export type StyleRoot = Pick<RootLike, "style">;
+
 const THEMES: readonly Theme[] = ["dark", "light"];
 
 function toShader(prefs: Prefs): ShaderPalette {
@@ -32,8 +35,26 @@ function toShader(prefs: Prefs): ShaderPalette {
   return { dark: pack("dark"), light: pack("light"), tint: new Float32Array(tint) };
 }
 
+/**
+ * O degradê do mini player (styles.css, .mini-body). Na Original não fica nada, e vale o de sempre.
+ * A janela flutuante do Chrome e do Edge é outro documento: o <html> dela recebe os mesmos valores
+ * por aqui (bindMini), porque as variáveis do <html> da janela principal não passam para lá.
+ */
+function paintMini(root: StyleRoot, prefs: Prefs) {
+  for (const theme of THEMES) {
+    const { colors, original } = resolve(prefs[theme], theme);
+    const stops = original ? null : miniGradient(colors, theme).map(rgbToHex);
+    for (let i = 0; i < 3; i++) {
+      const name = `--mini-${theme}-${i}`;
+      if (stops) root.style.setProperty(name, stops[i]);
+      else root.style.removeProperty(name);
+    }
+  }
+}
+
 /** Na Original não fica nada no <html>, e vale o CSS de sempre. */
 function paintFallback(root: RootLike, prefs: Prefs) {
+  paintMini(root, prefs);
   for (const theme of THEMES) {
     const attr = theme === "dark" ? "bgDark" : "bgLight";
     const { hex, colors, original } = resolve(prefs[theme], theme);
@@ -56,6 +77,7 @@ export function createBackgroundStore(storage: PrefStorage | null) {
   let prefs = loadPrefs(storage);
   let shader = toShader(prefs);
   let root: RootLike | null = null;
+  const minis = new Set<StyleRoot>();
   const listeners = new Set<() => void>();
 
   const update = (theme: Theme, change: (current: ThemeColors) => ThemeColors) => {
@@ -64,6 +86,7 @@ export function createBackgroundStore(storage: PrefStorage | null) {
     prefs = { ...prefs, [theme]: next };
     shader = toShader(prefs);
     if (root) paintFallback(root, prefs);
+    minis.forEach((mini) => paintMini(mini, prefs));
     saveThemeColors(storage, theme, next);
     listeners.forEach((fn) => fn());
   };
@@ -80,6 +103,15 @@ export function createBackgroundStore(storage: PrefStorage | null) {
     bind(target: RootLike) {
       root = target;
       paintFallback(root, prefs);
+    },
+    /**
+     * Liga o <html> de outra janela (o mini player em Picture-in-Picture): ela recebe só as variáveis
+     * do mini player, agora e a cada troca, até o `stop` que isto devolve.
+     */
+    bindMini(target: StyleRoot) {
+      minis.add(target);
+      paintMini(target, prefs);
+      return () => void minis.delete(target);
     },
     select: (theme: Theme, choice: ChoiceId) => update(theme, (p) => select(p, theme, choice)),
     setColor: (theme: Theme, index: number, value: string) => update(theme, (p) => setCustomColor(p, theme, index, value)),

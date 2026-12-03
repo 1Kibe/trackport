@@ -39,4 +39,6 @@ def test_demo_animation_at_top():
     assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
     assert data[12:16] == b"VP8X" and data[20] & 0x02, "WebP sem animação"
     assert b"ANIM" in data[:64]
-    assert len(data) <= 10 * 1024 * 1024
+    # 1280 px deixa os textos da interface legíveis; abaixo disso eles borram
+    assert int.from_bytes(data[24:27], "little") + 1 >= 1280
+    assert len(data) <= 16 * 1024 * 1024

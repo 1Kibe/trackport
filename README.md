@@ -15,7 +15,7 @@ Baixe playlists, álbuns e faixas do Spotify, Deezer e YouTube Music em MP3, com
 
 **[Site do projeto](https://1kibe.github.io/trackport/)**
 
-<a href="https://1kibe.github.io/trackport/"><img src="docs/imagens/site.jpg" alt="Abertura do site do TrackPort: um CD com a capa da música sobre um fundo de seda" width="800"></a>
+https://github.com/user-attachments/assets/bd164d6f-1a27-45a2-85d8-7909f82cd0e1
 
 </div>
 

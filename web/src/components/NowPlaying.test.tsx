@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { LibrarySong } from "../types";
 
-// "Parar e fechar o player" chama p.close(), que zera a música atual. A tela Tocando agora ainda
+// Fechar o player (o X da barra) chama p.close(), que zera a música atual. A tela Tocando agora ainda
 // fica na tela durante a animação de saída, e o Info dela lia p.current!.title: com current nulo,
 // dava TypeError e, sem ErrorBoundary, a tela inteira ficava em branco.
 
@@ -60,7 +60,7 @@ describe("Info (Tocando agora)", () => {
     expect(html).toContain("Playlist Exemplo");
   });
 
-  it("depois de Parar e fechar o player (current nulo), ainda desenha a música que saiu, sem erro", () => {
+  it("depois de fechar o player pela barra (current nulo), ainda desenha a música que saiu, sem erro", () => {
     state.current = null;
     state.queue = [];
     state.index = -1;

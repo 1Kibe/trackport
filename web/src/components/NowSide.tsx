@@ -69,7 +69,7 @@ function LyricsPreview({ id, onOpen }: { id: string; onOpen: () => void }) {
 export function NowSide({ onOpen, onClose }: { onOpen: (lyrics?: boolean) => void; onClose: () => void }) {
   const p = usePlayer();
   const lib = useLibrary();
-  // "Parar e fechar o player" zera a música, mas o cartão ainda aparece durante a saída: ele guarda a última
+  // fechar o player (o X da barra) zera a música, mas o cartão ainda aparece durante a saída: ele guarda a última
   const [last, setLast] = useState(p.current);
   if (p.current && p.current !== last) setLast(p.current);
   const song = p.current ?? last;

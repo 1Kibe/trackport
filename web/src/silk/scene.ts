@@ -24,9 +24,19 @@ export interface Scene {
   pointer: Float32Array;
   /** As cores da seda nos dois temas (Configurações > Cores do fundo). */
   palette: ShaderPalette;
+  /**
+   * Fundo conforme a música: quanto da capa que sai (`from`) e da que entra (`to`) aparece na seda,
+   * quanto da troca já passou (`t`, 0 a 1) e a camada de leitura (`veil`, 0 a 1, escurece o fundo).
+   */
+  cover: { from: number; to: number; t: number; veil: number };
 }
 
 export interface Renderer {
+  /**
+   * Passa para outra capa (quadrada, 512×512) ou, com null, para nenhuma: a que estava chegando vira
+   * a que sai, e a nova ocupa a outra textura. É enviada uma vez; o quadro só lê a textura.
+   */
+  setCover(canvas: HTMLCanvasElement | null): void;
   draw(scene: Scene): void;
   resize(width: number, height: number): void;
   dispose(): void;
@@ -45,6 +55,7 @@ export function createScene(): Scene {
     fade: new Float32Array(MAX_PANES * 4),
     pointer: new Float32Array(4),
     palette: background.shader(),
+    cover: { from: 0, to: 0, t: 1, veil: 0 },
   };
 }
 

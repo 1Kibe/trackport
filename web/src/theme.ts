@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
+import type { MusicMode } from "./background/music";
 
 export type Theme = "dark" | "light";
 const KEY = "trackport-theme";
@@ -13,6 +14,14 @@ export function initialTheme(): Theme {
   }
   return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
 }
+
+/** Com o fundo conforme a música ligado, claro e escuro não se aplicam: a interface fica no visual escuro. */
+export function effectiveTheme(user: Theme, mode: MusicMode): Theme {
+  return mode === "off" ? user : "dark";
+}
+
+/** Frase do botão de tema enquanto o fundo acompanha a música. */
+export const THEME_LOCK_REASON = "Desativado enquanto o fundo acompanha a música.";
 
 export function prefersReducedMotion(): boolean {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -29,22 +38,28 @@ function syncThemeColor() {
  * Tema claro/escuro. A troca acontece num círculo que nasce do botão (View Transitions);
  * sem suporte ou com movimento reduzido, troca com uma transição curta de cor.
  */
-export function useTheme() {
-  const [theme, setTheme] = useState<Theme>(initialTheme);
+export function useTheme(locked = false) {
+  const [userTheme, setTheme] = useState<Theme>(initialTheme);
+  // bloqueado, vale o escuro; a escolha da pessoa fica guardada e volta quando o bloqueio sai
+  const theme: Theme = locked ? "dark" : userTheme;
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     syncThemeColor();
+  }, [theme]);
+
+  useEffect(() => {
     try {
-      localStorage.setItem(KEY, theme);
+      localStorage.setItem(KEY, userTheme);
     } catch {
       /* sem armazenamento: vale só nesta sessão */
     }
-  }, [theme]);
+  }, [userTheme]);
 
   const toggle = useCallback(
     (origin?: HTMLElement | null) => {
-      const next: Theme = theme === "dark" ? "light" : "dark";
+      if (locked) return;
+      const next: Theme = userTheme === "dark" ? "light" : "dark";
       const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void> } };
       if (!doc.startViewTransition || prefersReducedMotion()) {
         setTheme(next);
@@ -65,8 +80,8 @@ export function useTheme() {
         );
       });
     },
-    [theme],
+    [userTheme, locked],
   );
 
-  return { theme, toggle };
+  return { theme, userTheme, locked, toggle };
 }

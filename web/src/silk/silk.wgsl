@@ -10,8 +10,19 @@ struct Params {
   dark_colors: array<vec4f, 4>,  // base, onda, transição e brilho do tema escuro (rgb)
   light_colors: array<vec4f, 4>, // as mesmas do tema claro
   tint: vec2f,                   // [escuro, claro]: 1 mantém os tons extras da Original
+  // Fundo conforme a música: quanto da capa A e da capa B aparece (0 a 1), o peso da B na mistura
+  // e a camada de leitura (escurece tudo por (1 - w), para o texto claro continuar lendo).
+  cover: vec4f,
 }
 @group(0) @binding(0) var<uniform> params: Params;
+@group(0) @binding(1) var cover_a: texture_2d<f32>;
+@group(0) @binding(2) var cover_b: texture_2d<f32>;
+@group(0) @binding(3) var cover_sampler: sampler;
+
+// Espelha a coordenada fora de 0 a 1: a capa não acaba na borda, ela reflete.
+fn mirror(t: vec2f) -> vec2f {
+  return abs(t - 2.0 * floor(t / 2.0) - vec2f(1.0));
+}
 
 fn hash2(p: vec2f) -> vec2f {
   let q = vec2f(dot(p, vec2f(127.1, 311.7)), dot(p, vec2f(269.5, 183.3)));
@@ -68,7 +79,27 @@ fn silk(px: vec2f, octaves: i32) -> vec3f {
   c += 0.05 * (1.0 - l) * params.tint.x * vec3f(0.9, 0.7, 0.35) * k;
   c = mix(c, vec3f(1.0), l * 0.62 * k);
   c = mix(c, c * vec3f(0.86, 0.85, 0.98), l * params.tint.y * (1.0 - smoothstep(0.0, 0.3, b)));
-  return c;
+
+  // Capa na seda: a mesma dobra (q, w) deforma as coordenadas da capa, e a luz e a sombra da seda
+  // (a luminância dela, de 0 sombra a 1 crista) iluminam a capa. Uma capa que sai e outra que entra
+  // se misturam pelo peso de B. Conta do mockup aprovado; glass.wgsl lê daqui.
+  let qa = params.cover.x;
+  let qb = params.cover.y;
+  if (qa > 0.0 || qb > 0.0) {
+    let tc = mirror(vec2f(uv.x * params.size.x / params.size.y, uv.y) * 0.55 + 0.95 * w + 0.35 * q + vec2f(0.13, 0.27));
+    let shade = clamp(dot(c, vec3f(0.299, 0.587, 0.114)) / max(dot(c3, vec3f(0.299, 0.587, 0.114)), 0.001), 0.0, 1.0);
+    let light = 0.22 + 1.25 * shade;
+    var ca = c;
+    var cb = c;
+    if (qa > 0.0) {
+      ca = mix(c, textureSampleLevel(cover_a, cover_sampler, tc, 0.0).rgb * light + 0.10 * k, qa);
+    }
+    if (qb > 0.0) {
+      cb = mix(c, textureSampleLevel(cover_b, cover_sampler, tc, 0.0).rgb * light + 0.10 * k, qb);
+    }
+    c = mix(ca, cb, params.cover.z);
+  }
+  return c * (1.0 - params.cover.w);
 }
 
 @fragment fn fs_main(@location(0) uv0: vec2f) -> @location(0) vec4f {

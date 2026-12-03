@@ -1,6 +1,7 @@
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { api } from "./api";
+import { musicBackground } from "./background/music";
 import { ControlBar } from "./components/ControlBar";
 import { DockContext } from "./components/Dock";
 import { PlayerBar } from "./components/PlayerBar";
@@ -58,7 +59,9 @@ function ViewFrame(props: ComponentProps<typeof motion.div>) {
 }
 
 export function App() {
-  const { theme, toggle } = useTheme();
+  // com o fundo conforme a música ligado, o tema fica no escuro e o botão de tema desativado
+  const music = useSyncExternalStore(musicBackground.subscribe, musicBackground.get);
+  const { theme, toggle, locked } = useTheme(music.mode !== "off");
   useEffect(() => syncWindowTheme(theme), [theme]);
   const review = useReviewData();
   const { jobs, connection } = useJobs({ onReview: review.setList, onReviewProgress: review.progress, onPreview: emitPreview, onRefresh: emitRefresh, onOpen: () => { void review.reload(); emitRefresh(null); } });
@@ -117,6 +120,7 @@ export function App() {
           activeCount={activeCount}
           health={health}
           theme={theme}
+          themeLocked={locked}
           onToggleTheme={toggle}
         />
         <SideReveal onShow={side.onShow} revealRef={side.revealRef} />
@@ -169,7 +173,7 @@ export function App() {
                 />
               )}
               {view === "biblioteca" && <Library local={health?.local ?? true} trash={health?.trash ?? false} onCreated={onCreated} onDownloads={() => navigate("downloads")} />}
-              {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} theme={theme} onToggleTheme={toggle} />}
+              {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} theme={theme} themeLocked={locked} onToggleTheme={toggle} />}
             </ViewFrame>
           </AnimatePresence>
           <div className="dock" ref={setDock} />

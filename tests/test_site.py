@@ -159,3 +159,29 @@ def test_gl_failure_falls_back_to_gradient():
     assert re.search(r"catch\(e\)\{\s*noGL\(\);", h)
     assert re.search(r"if\(!COVERS\.length\)\{\s*noGL\(\);", h)
     assert re.search(r"""addEventListener\("webglcontextlost",\s*noGL\)""", h)
+
+
+def _frame(h):
+    return re.search(r"function frame\(now\)\{(.*?)\nraf=requestAnimationFrame\(frame\);", h, re.S).group(1)
+
+
+def test_cd_turns_without_repaint():
+    """O CD gira por transform: gradiente fixo e girado, sem variável que redesenha a cada quadro."""
+    h = page()
+
+    def css(sel):
+        return re.search(re.escape(sel) + r"\{[^}]*\}", h).group(0)
+
+    assert "var(--ha" not in css(".cd-holo") and "conic-gradient(from 0deg" in css(".cd-holo")
+    assert "var(--spin" not in css(".cd-label") and "var(--wx" not in css(".word")
+    for v in ("--spin", "--ha", "--wx"):
+        assert f'"{v}"' not in h
+
+
+def test_frame_writes_style_through_cache():
+    """O laço só grava estilo quando o valor muda (put/putVar guardam o último valor)."""
+    h = page()
+    f = _frame(h)
+    assert "function put(" in h and "function putVar(" in h
+    assert not re.search(r"\.style\.(transform|opacity)\s*=", f)
+    assert ".style.setProperty(" not in f

@@ -322,6 +322,41 @@ def symlink_or_skip(link: Path, target: Path, is_dir: bool = False) -> None:
         pytest.skip("o sistema não deixa criar link simbólico aqui")
 
 
+def test_failed_notice_is_listed_and_dismissed_for_good(tmp_path):
+    c, m = client(tmp_path)
+    folder = m.out_root / "Minha Lista"
+    mp3(folder / "Bach - Air.mp3", "Air", "Bach")
+    failed = [{"file": "overrated - x", "title": "x", "artist": "overrated", "status": "not_found"}]
+    kept = dict(source="lista:spotify", name="Minha Lista", files=["Bach - Air"], truncated=False)
+    library.write_meta(folder, failed=failed, **kept)
+    listed = c.get("/api/library").json()["playlists"][0]
+    assert listed["failed"] == [{"title": "x", "artist": "overrated", "status": "not_found"}]
+    body = {"playlist": "Minha Lista"}
+    assert c.post("/api/library/dismiss-failed", json=body, headers=SAME_ORIGIN).status_code == 200
+    assert c.get("/api/library").json()["playlists"][0]["failed"] == []
+    meta = library.read_meta(folder)
+    assert meta["failed"] == [] and meta["files"] == ["Bach - Air"] and meta["source"] == "lista:spotify"
+    again = c.post("/api/library/dismiss-failed", json=body, headers=SAME_ORIGIN)
+    assert again.status_code == 200  # sem aviso nenhum: nada a fazer
+
+
+def test_dismiss_failed_only_for_real_playlists(tmp_path):
+    c, _ = client(tmp_path)
+    for name in ("Nao existe", "../..", library.ALL_SONGS):
+        r = c.post("/api/library/dismiss-failed", json={"playlist": name}, headers=SAME_ORIGIN)
+        assert r.status_code == 404
+
+
+def test_dismiss_failed_keeps_a_symlinked_meta(tmp_path):
+    folder = tmp_path / "Lista"
+    folder.mkdir()
+    target = tmp_path / "fora.json"
+    target.write_text('{"failed": [{"file": "a", "title": "a"}]}', encoding="utf-8")
+    symlink_or_skip(folder / library.META, target)
+    assert library.dismiss_failed(folder) == 0  # um link nunca é seguido nem trocado
+    assert "a" in target.read_text(encoding="utf-8")
+
+
 def test_place_never_writes_through_a_symlink(tmp_path):
     victim = tmp_path / "importante.txt"
     victim.write_text("original")

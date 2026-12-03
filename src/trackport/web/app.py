@@ -131,6 +131,10 @@ class DeletePreviewIn(BaseModel):
     playlist: str = Field(min_length=1, max_length=255)  # nome da pasta, como a Biblioteca lista
 
 
+class DismissFailedIn(BaseModel):
+    playlist: str = Field(min_length=1, max_length=255)  # nome da pasta, como a Biblioteca lista
+
+
 class DeleteIn(DeletePreviewIn):
     mode: Literal["playlist", "songs"]
     stamp: str = Field(min_length=1, max_length=64)  # o plano que a pessoa viu
@@ -712,6 +716,18 @@ def create_app(
             return JSONResponse(content, status_code=e.status)
         manager.review_left(root, folder, set(result["pending_gone"]))
         return result
+
+    @app.post("/api/library/dismiss-failed")
+    def dismiss_failed(body: DismissFailedIn) -> dict:
+        """Fecha o aviso "faixa não foi encontrada" da playlist: grava nos dados dela, e não volta ao
+        recarregar. Um novo erro de download escreve o aviso de novo."""
+        root = Path(manager.out_root)
+        folder = playlist_to_delete(root, body.playlist)
+        try:
+            library.dismiss_failed(folder)
+        except OSError:
+            return coded(500, "save_failed", "não consegui guardar o fechamento do aviso")
+        return {"ok": True}
 
     @app.delete("/api/library/trash-notice")
     def dismiss_trash_notice(request: Request) -> dict:

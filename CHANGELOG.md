@@ -56,6 +56,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Corrigido
 
+- Aviso "faixa não foi encontrada" da playlist: ganhou o vidro com a borda holográfica dos outros cards (faltava a classe `pane`), um botão X para dispensar (fica gravado no `.trackport.json` da playlist e não volta ao recarregar; um novo erro de download mostra o aviso de novo) e, quando a música não existe no YouTube Music, um texto dizendo que Tentar de novo não resolve. Rota `POST /api/library/dismiss-failed`.
 - Favoritas, reproduções e "Está certa": se o arquivo existe mas não dá para ler (em uso, sem permissão, corrompido), o TrackPort não o trata mais como vazio nem o sobrescreve; a gravação é recusada com um aviso e o arquivo fica intacto.
 - "Analisar volume" não grava mais as tags direto no MP3: espera a trava da música, grava numa cópia conferida e a coloca pela troca segura de áudio (links físicos mantidos). Falha, queda ou troca de áudio no meio deixam o MP3 original inteiro.
 - "Analisar volume" mantém a data do arquivo (último acesso e modificação), que a Biblioteca mostra como "adicionada": a música analisada não vai mais para o topo da lista. Se o sistema não aceitar a data de volta, o TrackPort só registra um aviso e o volume é gravado do mesmo jeito. A Biblioteca também passa a notar um arquivo trocado que ficou com a mesma data e o mesmo tamanho, para mostrar o volume novo.

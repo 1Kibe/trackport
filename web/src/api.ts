@@ -134,6 +134,9 @@ export const api = {
   /** manda para a Lixeira se o plano ainda é o de `stamp`; se mudou, ApiError plan_changed com o plano novo */
   deletePlaylist: (playlist: string, mode: DeleteMode, stamp: string) =>
     request<DeleteResult>("/api/playlists/delete", { method: "POST", body: JSON.stringify({ playlist, mode, stamp }) }),
+  /** fecha, de vez, o aviso das faixas não encontradas da playlist (fica gravado nos dados dela) */
+  dismissFailed: (playlist: string) =>
+    request<{ ok: boolean }>("/api/library/dismiss-failed", { method: "POST", body: JSON.stringify({ playlist }) }),
   dismissTrashNotice: () => request<{ ok: boolean }>("/api/library/trash-notice", { method: "DELETE" }),
   openTrashSafety: () => request<{ ok: boolean }>("/api/library/open-trash-safety", { method: "POST" }),
 };

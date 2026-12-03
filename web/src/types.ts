@@ -141,7 +141,7 @@ export interface LibraryPlaylist {
   previous_source?: string;
   updated_at: number | null;
   /** faixas que falharam no último download e ainda não estão na pasta */
-  failed: { title: string; artist: string }[];
+  failed: { title: string; artist: string; status?: "not_found" | "failed" | string }[];
 }
 
 /** POST /api/playlists/check: o que mudou entre a lista na origem e a pasta. */

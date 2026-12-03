@@ -30,8 +30,13 @@ def test_readme_images_exist():
         assert (ROOT / ref).is_file(), ref
 
 
-def test_demo_video_at_top():
-    # o GitHub só mostra o player quando o link do vídeo enviado fica sozinho numa linha
+def test_demo_animation_at_top():
+    # imagem animada toca sozinha no GitHub; vídeo enviado não (ele tira autoplay e loop)
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     top = text.split("\n---\n", 1)[0]
-    assert re.search(r"^https://github\.com/user-attachments/assets/[0-9a-f-]{36}$", top, re.M)
+    assert 'src="docs/imagens/apresentacao.webp"' in top
+    data = (ROOT / "docs/imagens/apresentacao.webp").read_bytes()
+    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    assert data[12:16] == b"VP8X" and data[20] & 0x02, "WebP sem animação"
+    assert b"ANIM" in data[:64]
+    assert len(data) <= 10 * 1024 * 1024

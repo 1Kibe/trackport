@@ -189,3 +189,12 @@ def test_the_list_reader_asks_with_the_limits(fake_get):
     assert spotify_reader.read_track(one).title == "Música"
     kw = calls[0][1]
     assert kw["hosts"] == {"open.spotify.com"} and kw["max_bytes"] == 2 * MB and 0 < kw["deadline"] <= 60
+
+
+def test_final_url_has_no_default_that_allows_every_address(monkeypatch):
+    """Sem `allowed`, final_url não faz pedido nenhum: não existe padrão que aceite qualquer endereço."""
+    monkeypatch.setattr(
+        "trackport.net.requests.head", lambda *a, **kw: pytest.fail("pediu sem checar o endereço")
+    )
+    with pytest.raises(TypeError):
+        net.final_url("http://127.0.0.1/admin")  # type: ignore[call-arg]

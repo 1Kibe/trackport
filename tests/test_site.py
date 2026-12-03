@@ -185,3 +185,15 @@ def test_frame_writes_style_through_cache():
     assert "function put(" in h and "function putVar(" in h
     assert not re.search(r"\.style\.(transform|opacity)\s*=", f)
     assert ".style.setProperty(" not in f
+
+
+def test_glow_without_blur_filter():
+    """O brilho atrás do CD é uma máscara radial fixa: sem filtro de blur recalculado a cada quadro."""
+    h = page()
+    rule = re.search(r"\.cd-glow\{[^}]*\}", h).group(0)
+    assert "filter:" not in rule and "mask:radial-gradient" in rule
+    assert "transition:background-color" in rule
+    assert '$("glow").style.background=' in h  # a cor da capa continua vindo do ui()
+    # o perfil do disco borrado depende do tamanho do CD: recalculado a cada resize, não a cada quadro
+    assert "function glowMask(){" in h and 'addEventListener("resize",glowMask)' in h
+    assert "glowMask" not in _frame(h)

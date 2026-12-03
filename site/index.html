@@ -52,7 +52,7 @@ a{color:inherit}
   margin:calc(var(--cd) / -2) 0 0 calc(var(--cd) / -2);perspective:1400px;will-change:transform,opacity}
 .cd{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform;pointer-events:auto;cursor:pointer;border-radius:50%}
 .cd *{position:absolute;inset:0;border-radius:50%}
-.cd-glow{inset:6%;background:#3a3f8f;filter:blur(60px);opacity:.6;transition:background-color 1s;transform:translateZ(-40px)}
+.cd-glow{inset:calc(6% - 120px);background:#3a3f8f;-webkit-mask:radial-gradient(closest-side,rgba(0,0,0,1) calc(100% - 279px),rgba(0,0,0,0.98) calc(100% - 249px),rgba(0,0,0,0.93) calc(100% - 219px),rgba(0,0,0,0.84) calc(100% - 189px),rgba(0,0,0,0.69) calc(100% - 159px),rgba(0,0,0,0.5) calc(100% - 129px),rgba(0,0,0,0.31) calc(100% - 99px),rgba(0,0,0,0.16) calc(100% - 69px),rgba(0,0,0,0.07) calc(100% - 39px),rgba(0,0,0,0.02) calc(100% - 9px),transparent);mask:radial-gradient(closest-side,rgba(0,0,0,1) calc(100% - 279px),rgba(0,0,0,0.98) calc(100% - 249px),rgba(0,0,0,0.93) calc(100% - 219px),rgba(0,0,0,0.84) calc(100% - 189px),rgba(0,0,0,0.69) calc(100% - 159px),rgba(0,0,0,0.5) calc(100% - 129px),rgba(0,0,0,0.31) calc(100% - 99px),rgba(0,0,0,0.16) calc(100% - 69px),rgba(0,0,0,0.07) calc(100% - 39px),rgba(0,0,0,0.02) calc(100% - 9px),transparent);opacity:.6;transition:background-color 1s;transform:translateZ(-40px)}
 .cd-edge{background:conic-gradient(#8d94a1,#e8ecf2,#7b8290,#dfe4ec,#8d94a1);
   -webkit-mask:radial-gradient(circle,transparent 0 12%,#000 12.4%);mask:radial-gradient(circle,transparent 0 12%,#000 12.4%)}
 .cd-front{transform:translateZ(0)}
@@ -532,6 +532,18 @@ const cdwrap=$("cdwrap"), word=$("word"), root=document.documentElement, holo=do
 const wrote=new WeakMap();
 function put(el,p,v){let m=wrote.get(el);if(!m)wrote.set(el,m={});if(m[p]!==v){m[p]=v;el.style[p]=v}}
 function putVar(el,p,v){let m=wrote.get(el);if(!m)wrote.set(el,m={});if(m[p]!==v){m[p]=v;el.style.setProperty(p,v)}}
+/* brilho atrás do CD: o disco borrado (σ=60px) vira uma máscara calculada para o tamanho atual do CD,
+   no lugar do filtro de blur refeito a cada quadro; o CSS traz a mesma curva para o tamanho do desktop */
+function glowMask(){
+ const R=cdwrap.offsetWidth*.44, S=60, N=48, c=2*R/N, st=[];
+ if(!R) return;
+ for(let k=0;k<=12;k++){ const r=(R+2*S)*k/12; let s=0;
+  for(let i=0;i<N;i++) for(let j=0;j<N;j++){ const x=-R+c*(i+.5), z=-R+c*(j+.5); if(x*x+z*z<=R*R) s+=Math.exp(-((x-r)*(x-r)+z*z)/(2*S*S)); }
+  st.push("rgba(0,0,0,"+Math.min(1,s*c*c/(2*Math.PI*S*S)).toFixed(3)+") "+r.toFixed(1)+"px"); }
+ const m="radial-gradient(closest-side,"+st.join(",")+",transparent)", g=$("glow");
+ g.style.webkitMask=m; g.style.mask=m;
+}
+addEventListener("resize",glowMask); glowMask();
 let last=performance.now(), raf=0;
 function frame(now){
  const dt=Math.min(.1,(now-last)/1000); last=now;

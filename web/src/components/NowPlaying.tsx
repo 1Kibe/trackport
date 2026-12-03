@@ -308,11 +308,9 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
                 </button>
               )}
             </div>
-            <span className="np-close-scrim">
-              <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" title="Fechar (Esc)" onClick={onClose}>
-                <Icon name="close" size={18} />
-              </button>
-            </span>
+            <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" title="Fechar (Esc)" onClick={onClose}>
+              <Icon name="close" size={18} />
+            </button>
           </div>
           <QueuePanel open={queue} onClose={() => setQueue(false)} />
           <motion.section

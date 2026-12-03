@@ -148,8 +148,10 @@ export function detectSource(link: string): Source {
   } catch {
     return link.trim() === "liked" ? { name: "Spotify · Curtidas", color: "#1ED760" } : null;
   }
+  // o próprio domínio ou um subdomínio dele: "naodeezer.com" não é Deezer
+  const under = (domain: string) => host === domain || host.endsWith(`.${domain}`);
   if (host === "open.spotify.com") return { name: "Spotify", color: "#1ED760" };
-  if (host.endsWith("deezer.com") || host === "deezer.page.link") return { name: "Deezer", color: "#A238FF" };
-  if (host.endsWith("youtube.com") || host === "youtu.be") return { name: "YouTube Music", color: "#FF3B30" };
+  if (under("deezer.com") || host === "deezer.page.link") return { name: "Deezer", color: "#A238FF" };
+  if (under("youtube.com") || host === "youtu.be") return { name: "YouTube Music", color: "#FF3B30" };
   return null;
 }

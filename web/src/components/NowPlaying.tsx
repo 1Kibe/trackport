@@ -133,7 +133,7 @@ export function Art({ song, playing, compact = false }: { song: LibrarySong; pla
 }
 
 /**
- * A música vem de fora, e não de p.current: "Parar e fechar o player" zera a música atual, e a tela
+ * A música vem de fora, e não de p.current: fechar o player (o X da barra) zera a música atual, e a tela
  * ainda fica visível durante a animação de saída. Lendo p.current aqui, dava erro nesse instante.
  */
 export function Info({ song, lyrics }: { song: LibrarySong; lyrics: boolean }) {
@@ -307,18 +307,6 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
                   <Icon name="pip" size={18} />
                 </button>
               )}
-              <button
-                type="button"
-                className="player-btn"
-                aria-label="Parar e fechar o player"
-                title="Parar e fechar o player"
-                onClick={() => {
-                  onClose();
-                  p.close();
-                }}
-              >
-                <Icon name="stop" size={17} />
-              </button>
             </div>
             <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" title="Fechar (Esc)" onClick={onClose}>
               <Icon name="close" size={18} />

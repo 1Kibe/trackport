@@ -58,6 +58,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - API local (FastAPI) com eventos em tempo real (SSE), usada pela interface.
 - Opções `--host`, `--port`, `--no-open` e `--allow-host` para a interface.
 - A interface é compilada sozinha a partir do código-fonte na primeira execução e quando o código dela muda (num `git pull`, por exemplo). As telas anteriores só saem quando as novas estão prontas. Isso acontece se o Node.js estiver instalado; a imagem Docker e o pacote já vêm com ela pronta.
+- Site mais leve, com o mesmo visual. A seda anda a 30 quadros por segundo (em escala menor nas telas de toque) e o véu escuro é desenhado junto com ela. O brilho do CD virou um gradiente fora do CD, e o CD passou a ser desenhado pela GPU numa camada só; sem WebGL2, o CD de antes continua valendo. A capa na seda não serrilha mais onde a dobra comprime a imagem. Num celular intermediário (Redmi Note 12), o topo foi de 15 para 36 quadros por segundo parado e de 12 para 25 rolando; o fim da página, de 9 para 32 e de 5 para 25.
 
 ### Corrigido
 

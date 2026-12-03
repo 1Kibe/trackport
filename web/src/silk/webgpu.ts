@@ -45,18 +45,19 @@ export async function createWebGPURenderer(canvas: HTMLCanvasElement): Promise<R
       dark_colors: viewsOf(s.palette.dark),
       light_colors: viewsOf(s.palette.light),
       tint: s.palette.tint,
-      // quantidade da capa A, da B, peso da B e camada de leitura (a textura A é a que entra se toSlot é 0)
+      // quantidade da capa A, da B e peso da B (a textura A é a que entra se toSlot é 0); o w não é usado
       cover: [
         toSlot === 0 ? s.cover.to : s.cover.from,
         toSlot === 0 ? s.cover.from : s.cover.to,
         toSlot === 0 ? 1 - s.cover.t : s.cover.t,
-        s.cover.veil,
+        0,
       ],
     });
     const glassParams = (s: Scene) => ({
       time: s.time,
       light: s.light,
       count: s.count,
+      veil: s.cover.veil,
       size: [s.width, s.height],
       pointer: s.pointer,
       panes: viewsOf(s.panes),

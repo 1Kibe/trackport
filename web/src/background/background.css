@@ -262,3 +262,44 @@
   padding-top: 24px;
   border-top: 1px solid var(--line-2);
 }
+
+/* ───────────── leitura do texto direto no fundo (sem painel de vidro) ─────────────
+   A camada de leitura do fundo conforme a música (SilkBackground define --music-veil no <html>, de 0 a
+   1, só quando o valor muda) escurece o vidro dos painéis. O texto que fica direto sobre a seda ganha
+   uma mancha escura e suave atrás, com a mesma força (um pouco mais, porque o vidro ainda leva a
+   tinta). Sem música no fundo o valor é 0 e a mancha some: nada muda. A mancha do botão de fechar fica
+   num invólucro (.np-close-scrim): o próprio botão já usa o ::before como alvo de toque. */
+.np-info,
+.np-actions,
+.np-close-scrim {
+  position: relative;
+  isolation: isolate;
+}
+.np-info::before,
+.np-actions::before,
+.np-close-scrim::before {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 32px;
+  background: rgb(4 5 16 / min(0.85, calc(var(--music-veil, 0) * 1.15)));
+  filter: blur(14px);
+}
+.np-close-scrim {
+  display: flex;
+}
+.np-info::before {
+  inset: -30px -34px;
+  border-radius: 56px;
+  filter: blur(32px);
+}
+.np-overlay {
+  overflow-x: hidden; /* a mancha atrás do texto não cria rolagem para o lado */
+}
+@media (max-width: 760px) {
+  .np-info::before {
+    inset: -14px -16px;
+  }
+}

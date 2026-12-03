@@ -25,6 +25,12 @@ uniform vec4 CV;
 uniform sampler2D CA;
 uniform sampler2D CB;
 vec2 mirror(vec2 t) { return abs(mod(t, 2.0) - 1.0); }
+// Capa quase pura (a mesma conta de silk.wgsl): de 80% da intensidade da capa para cima, a seda pesa cada vez menos nela.
+float pureness(float q) { return smoothstep(0.8, 1.0, q); }
+vec2 coverUv(vec2 uv, vec2 w, vec2 q, float f) {
+  return mirror(vec2(uv.x * S.x / S.y, uv.y) * 0.55 + (1.0 - 0.65 * f) * (0.95 * w + 0.35 * q) + vec2(0.13, 0.27));
+}
+float coverLight(float shade, float f) { return mix(0.22 + 1.25 * shade, 0.85 + 0.3 * shade, f); }
 vec2 hash2(vec2 p) {
   p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
   return -1.0 + 2.0 * fract(sin(p) * 43758.5453);
@@ -68,16 +74,20 @@ vec3 silk(vec2 px, float o) {
   float qa = CV.x;
   float qb = CV.y;
   if (qa > 0.0 || qb > 0.0) {
-    vec2 tc = mirror(vec2(uv.x * S.x / S.y, uv.y) * 0.55 + 0.95 * w + 0.35 * q + vec2(0.13, 0.27));
     float shade = clamp(dot(c, vec3(0.299, 0.587, 0.114)) / max(dot(c3, vec3(0.299, 0.587, 0.114)), 0.001), 0.0, 1.0);
-    float light = 0.22 + 1.25 * shade;
     vec3 ca = c;
     vec3 cb = c;
-    if (qa > 0.0) ca = mix(c, texture2D(CA, tc).rgb * light + 0.10 * k, qa);
-    if (qb > 0.0) cb = mix(c, texture2D(CB, tc).rgb * light + 0.10 * k, qb);
+    if (qa > 0.0) {
+      float fa = pureness(qa);
+      ca = mix(c, texture2D(CA, coverUv(uv, w, q, fa)).rgb * coverLight(shade, fa) + 0.10 * k * (1.0 - fa), qa);
+    }
+    if (qb > 0.0) {
+      float fb = pureness(qb);
+      cb = mix(c, texture2D(CB, coverUv(uv, w, q, fb)).rgb * coverLight(shade, fb) + 0.10 * k * (1.0 - fb), qb);
+    }
     c = mix(ca, cb, CV.z);
   }
-  return c * (1.0 - CV.w);
+  return c;
 }
 void main() {
   gl_FragColor = vec4(silk(vec2(gl_FragCoord.x, R.y - gl_FragCoord.y) * (S / R), 5.0), 1.0);
@@ -92,6 +102,7 @@ uniform vec2 S;
 uniform float T;
 uniform float L;
 uniform float N;
+uniform float V;
 uniform vec4 F;
 uniform vec4 P[MAX];
 uniform vec4 M[MAX];
@@ -163,7 +174,9 @@ vec2 reach(vec2 start, vec2 to, vec4 space) {
   vec2 over = max(abs(d) - knee, vec2(0.0));
   return start + sign(d) * (min(abs(d), knee) + over * knee / (over + knee));
 }
-vec3 finish(vec3 c0, vec2 px, vec4 rect, bool inner) {
+vec3 finish(vec3 seen, vec2 px, vec4 rect, bool inner) {
+  // camada de leitura do fundo conforme a música (a mesma conta de glass.wgsl): só no vidro de primeiro nível
+  vec3 c0 = seen * (1.0 - (inner ? 0.0 : V));
   vec4 dye = inner ? vec4(0.0, 0.0, 0.0, 0.2) : vec4(0.1, 0.11, 0.26, 0.3);
   vec3 c = mix(c0, c0 * dye.rgb, dye.a * (1.0 - L));
   c = mix(c, vec3(1.0), (inner ? 0.18 : 0.12) * L);
@@ -327,7 +340,7 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement): Renderer | null 
   const su = (name: string) => gl.getUniformLocation(silk, name);
   const gu = (name: string) => gl.getUniformLocation(glass, name);
   const s = { R: su("R"), S: su("S"), T: su("T"), L: su("L"), DK: su("DK[0]"), LT: su("LT[0]"), K: su("K"), CV: su("CV"), CA: su("CA"), CB: su("CB") };
-  const g = { R: gu("R"), S: gu("S"), T: gu("T"), L: gu("L"), N: gu("N"), F: gu("F"), P: gu("P"), M: gu("M"), C: gu("C"), G: gu("G"), B: gu("B") };
+  const g = { R: gu("R"), S: gu("S"), T: gu("T"), L: gu("L"), N: gu("N"), V: gu("V"), F: gu("F"), P: gu("P"), M: gu("M"), C: gu("C"), G: gu("G"), B: gu("B") };
 
   return {
     setCover(canvas) {
@@ -361,7 +374,7 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement): Renderer | null 
       // a textura 0 é a da seda (lida pelo vidro); as capas ficam nas unidades 1 (A) e 2 (B)
       const cover = scene.cover;
       const aIsTo = toSlot === 0;
-      gl.uniform4f(s.CV, aIsTo ? cover.to : cover.from, aIsTo ? cover.from : cover.to, aIsTo ? 1 - cover.t : cover.t, cover.veil);
+      gl.uniform4f(s.CV, aIsTo ? cover.to : cover.from, aIsTo ? cover.from : cover.to, aIsTo ? 1 - cover.t : cover.t, 0);
       gl.uniform1i(s.CA, 1);
       gl.uniform1i(s.CB, 2);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -376,6 +389,7 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement): Renderer | null 
       gl.uniform1f(g.T, scene.time);
       gl.uniform1f(g.L, scene.light);
       gl.uniform1f(g.N, scene.count);
+      gl.uniform1f(g.V, scene.cover.veil);
       gl.uniform4fv(g.F, scene.pointer);
       gl.uniform4fv(g.P, scene.panes);
       gl.uniform4fv(g.M, scene.style);

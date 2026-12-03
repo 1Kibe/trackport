@@ -104,6 +104,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     let lastMode: "palette" | "cover" = "cover"; // o modo que valia por último: a capa que sai ainda o usa
     let lastPrefs = musicBackground.get();
     let coverFading = false;
+    let lastVeil = 0;
     let firstCover = true;
     const applyCover = (now: number, immediate: boolean) => {
       const { cover, version } = desired.current;
@@ -148,6 +149,12 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       if (next.from !== c.from || next.to !== c.to || next.t !== c.t || next.veil !== c.veil) {
         scene.cover = next;
         dirty = true;
+      }
+      // o texto que fica direto no fundo (sem painel) lê o mesmo valor: só escreve quando ele muda
+      if (next.veil !== lastVeil) {
+        lastVeil = next.veil;
+        if (next.veil > 0) root.style.setProperty("--music-veil", next.veil.toFixed(3));
+        else root.style.removeProperty("--music-veil");
       }
     };
     let clock = (prev - start) / 1000; // tempo da seda: anda mais rápido com o grave da música
@@ -213,6 +220,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       delete root.dataset.glass;
       renderer?.dispose();
       renderer = null;
+      root.style.removeProperty("--music-veil");
       setMode(mode === "webgpu" ? "webgl" : "css");
     };
 
@@ -322,6 +330,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       window.removeEventListener("blur", onBlur);
       for (const type of INPUTS) window.removeEventListener(type, onInput, listen);
       fluid.dispose();
+      root.style.removeProperty("--music-veil");
       renderer?.dispose();
     };
   }, [mode]);

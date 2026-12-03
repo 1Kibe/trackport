@@ -351,7 +351,13 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const $ = id => document.getElementById(id);
 
 /* ---------- seda (mesma conta de web/src/silk/webgl.ts) ---------- */
-const canvas = $("bg");
+let canvas = $("bg");
+const FALLBACK="radial-gradient(120% 90% at 30% 20%,#3b3f6b,#0b0b12)";
+/* sem WebGL, ou WebGL que falhou depois de criado: um canvas limpo com o gradiente no lugar do opaco */
+function noGL(){
+ hasGL=false; document.documentElement.dataset.gl="0";
+ const c=canvas.cloneNode(false); c.style.background=FALLBACK; canvas.replaceWith(c); canvas=c;
+}
 const gl = canvas.getContext("webgl2",{antialias:false,alpha:false});
 let hasGL = !!gl, U = {};
 let texs = [];
@@ -399,13 +405,13 @@ void main(){
   const G=[[.02,.02,.02],[.10,.10,.11],[.30,.30,.32],[.66,.66,.68]], arr=new Float32Array(16);
   G.forEach((c,i)=>arr.set([c[0],c[1],c[2],1],i*4)); gl.uniform4fv(U.DK,arr);
   gl.uniform1i(U.C0,0); gl.uniform1i(U.C1,1); gl.uniform1f(U.STR,.88);
- }catch(e){ hasGL=false; console.error(e); }
+ }catch(e){ noGL(); console.error(e); }
+ canvas.addEventListener("webglcontextlost",noGL);
 }
 document.documentElement.dataset.gl = hasGL ? "1" : "0";
 function fit(){ const d=Math.min(devicePixelRatio||1,1.5); canvas.width=Math.round(innerWidth*d); canvas.height=Math.round(innerHeight*d); if(hasGL) gl.viewport(0,0,canvas.width,canvas.height); }
 addEventListener("resize",fit); fit();
-const FALLBACK="radial-gradient(120% 90% at 30% 20%,#3b3f6b,#0b0b12)";
-if(!hasGL) canvas.style.background=FALLBACK;
+if(!gl) noGL();
 
 /* ---------- capas ---------- */
 let glowCols = [], ready = false;
@@ -460,7 +466,7 @@ function buildCredits(){
 async function initCovers(){
  const ims=await Promise.all(COVERS.map(c=>loadImg(c.src)));
  for(let i=COVERS.length-1;i>=0;i--) if(!ims[i]){ COVERS.splice(i,1); ims.splice(i,1); }
- if(!COVERS.length){ canvas.style.background=FALLBACK; return; }
+ if(!COVERS.length){ noGL(); return; }
  glowCols=ims.map(glowOf);
  if(hasGL) texs=ims.map(im=>{const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);

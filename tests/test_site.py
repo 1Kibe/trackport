@@ -150,3 +150,12 @@ def test_og_image():
     data = (SITE / "og.jpg").read_bytes()
     assert _jpeg_size(data) == (1200, 630)
     assert len(data) <= 250_000
+
+
+def test_gl_failure_falls_back_to_gradient():
+    """Contexto WebGL criado que falha depois (shader, capas ou perda) não pode deixar a tela preta."""
+    h = page()
+    assert re.search(r"function noGL\(\)\{", h)
+    assert re.search(r"catch\(e\)\{\s*noGL\(\);", h)
+    assert re.search(r"if\(!COVERS\.length\)\{\s*noGL\(\);", h)
+    assert re.search(r"""addEventListener\("webglcontextlost",\s*noGL\)""", h)

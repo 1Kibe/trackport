@@ -53,7 +53,7 @@ html[data-gl="1"] .veil{display:none}
   margin:calc(var(--cd) / -2) 0 0 calc(var(--cd) / -2);perspective:1400px;will-change:transform,opacity}
 .cd{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform;pointer-events:auto;cursor:pointer;border-radius:50%}
 .cd *{position:absolute;inset:0;border-radius:50%}
-.cd-glow{inset:calc(6% - 120px);background:#3a3f8f;-webkit-mask:radial-gradient(closest-side,rgba(0,0,0,1) calc(100% - 279px),rgba(0,0,0,0.98) calc(100% - 249px),rgba(0,0,0,0.93) calc(100% - 219px),rgba(0,0,0,0.84) calc(100% - 189px),rgba(0,0,0,0.69) calc(100% - 159px),rgba(0,0,0,0.5) calc(100% - 129px),rgba(0,0,0,0.31) calc(100% - 99px),rgba(0,0,0,0.16) calc(100% - 69px),rgba(0,0,0,0.07) calc(100% - 39px),rgba(0,0,0,0.02) calc(100% - 9px),transparent);mask:radial-gradient(closest-side,rgba(0,0,0,1) calc(100% - 279px),rgba(0,0,0,0.98) calc(100% - 249px),rgba(0,0,0,0.93) calc(100% - 219px),rgba(0,0,0,0.84) calc(100% - 189px),rgba(0,0,0,0.69) calc(100% - 159px),rgba(0,0,0,0.5) calc(100% - 129px),rgba(0,0,0,0.31) calc(100% - 99px),rgba(0,0,0,0.16) calc(100% - 69px),rgba(0,0,0,0.07) calc(100% - 39px),rgba(0,0,0,0.02) calc(100% - 9px),transparent);opacity:.6;transition:background-color 1s;transform:translateZ(-40px)}
+.cd-glow{position:absolute;inset:calc(6% - 120px);color:#3a3f8f;background:radial-gradient(closest-side,color-mix(in srgb,currentColor 100%,transparent) calc(100% - 279px),color-mix(in srgb,currentColor 98%,transparent) calc(100% - 249px),color-mix(in srgb,currentColor 93%,transparent) calc(100% - 219px),color-mix(in srgb,currentColor 84%,transparent) calc(100% - 189px),color-mix(in srgb,currentColor 69%,transparent) calc(100% - 159px),color-mix(in srgb,currentColor 50%,transparent) calc(100% - 129px),color-mix(in srgb,currentColor 31%,transparent) calc(100% - 99px),color-mix(in srgb,currentColor 16%,transparent) calc(100% - 69px),color-mix(in srgb,currentColor 7%,transparent) calc(100% - 39px),color-mix(in srgb,currentColor 2%,transparent) calc(100% - 9px),transparent);opacity:.6;transition:color 1s}
 .cd-edge{background:conic-gradient(#8d94a1,#e8ecf2,#7b8290,#dfe4ec,#8d94a1);
   -webkit-mask:radial-gradient(circle,transparent 0 12%,#000 12.4%);mask:radial-gradient(circle,transparent 0 12%,#000 12.4%)}
 .cd-front{transform:translateZ(0)}
@@ -239,9 +239,9 @@ footer a{margin:0 2px;display:inline-block;padding:12px 6px}
 <div class="veil"></div>
 <div class="word" id="word" aria-hidden="true">TRACKPORT</div>
 
+<div class="cdwrap" id="glowwrap" aria-hidden="true"><div class="cd-glow" id="glow"></div></div>
 <div class="cdwrap" id="cdwrap" aria-hidden="true">
   <div class="cd" id="cd">
-    <div class="cd-glow" id="glow"></div>
     <div class="cd-edge" style="transform:translateZ(-1px)"></div>
     <div class="cd-edge" style="transform:translateZ(-2px)"></div>
     <div class="cd-edge" style="transform:translateZ(-3px)"></div>
@@ -445,7 +445,7 @@ function ui(i){
  $("pth").style.backgroundImage="url("+cv.src+")"; $("ptt").textContent=cv.title; $("pta").textContent=cv.artist;
  $("dlnm").textContent=cv.artist+" — "+cv.title;
  document.querySelectorAll(".grid button").forEach((b,k)=>b.classList.toggle("on",k===i));
- $("glow").style.background=glowCols[i]||"#3a3f8f";
+ $("glow").style.color=glowCols[i]||"#3a3f8f";
 }
 function finishFade(){
  fading=false; cur=nxt; mix=0; bindPair();
@@ -541,22 +541,30 @@ cdEl.addEventListener("click",()=>setCover(nxt+1));
 let vdS=.2,voS=.42;
 const floats=[...document.querySelectorAll(".float")];
 const cdwrap=$("cdwrap"), word=$("word"), root=document.documentElement, holo=document.querySelector(".cd-holo");
+const glowwrap=$("glowwrap"), glow=$("glow");
 /* estilo gravado só quando o valor muda: sem recálculo nem redesenho à toa a cada quadro */
 const wrote=new WeakMap();
 function put(el,p,v){let m=wrote.get(el);if(!m)wrote.set(el,m={});if(m[p]!==v){m[p]=v;el.style[p]=v}}
 function putVar(el,p,v){let m=wrote.get(el);if(!m)wrote.set(el,m={});if(m[p]!==v){m[p]=v;el.style.setProperty(p,v)}}
-/* brilho atrás do CD: o disco borrado (σ=60px) vira uma máscara calculada para o tamanho atual do CD,
-   no lugar do filtro de blur refeito a cada quadro; o CSS traz a mesma curva para o tamanho do desktop */
-function glowMask(){
- const R=cdwrap.offsetWidth*.44, S=60, N=48, c=2*R/N, st=[];
+/* brilho atrás do CD: o disco borrado (σ=60px) vira um gradiente na cor da capa, calculado para o tamanho
+   atual do CD, no lugar do filtro de blur refeito a cada quadro; o CSS traz a mesma curva para o desktop.
+   Ele fica fora do grupo do CD (que tem opacidade e mistura e viraria uma tela à parte do tamanho do brilho),
+   no mesmo plano do CD, com o anel atrás do disco transparente: o CD meio apagado do fim da página não mostra
+   o brilho através dele, e o furo continua mostrando. Antes ele ficava 40px atrás (perspectiva de 1400px):
+   o perfil encolhe na mesma proporção para sair do mesmo tamanho */
+function glowFill(){
+ const W=cdwrap.offsetWidth, R=W*.44, S=60, N=48, c=2*R/N, q=1400/1440;
  if(!R) return;
- for(let k=0;k<=12;k++){ const r=(R+2*S)*k/12; let s=0;
+ const mix=p=>{ const r=p/q; let s=0;
   for(let i=0;i<N;i++) for(let j=0;j<N;j++){ const x=-R+c*(i+.5), z=-R+c*(j+.5); if(x*x+z*z<=R*R) s+=Math.exp(-((x-r)*(x-r)+z*z)/(2*S*S)); }
-  st.push("rgba(0,0,0,"+Math.min(1,s*c*c/(2*Math.PI*S*S)).toFixed(3)+") "+r.toFixed(1)+"px"); }
- const m="radial-gradient(closest-side,"+st.join(",")+",transparent)", g=$("glow");
- g.style.webkitMask=m; g.style.mask=m;
+  return "color-mix(in srgb,currentColor "+(Math.min(1,s*c*c/(2*Math.PI*S*S))*100).toFixed(1)+"%,transparent) "+p.toFixed(1)+"px"; };
+ /* furo: onde o metal fica opaco (12,2% do canto, radial-gradient circle); disco: borda do CD, 1px para dentro */
+ const rh=W*Math.SQRT1_2*.122, rc=W/2-1;
+ const st=[mix(0),mix(rh),"transparent "+rh.toFixed(1)+"px","transparent "+rc.toFixed(1)+"px",mix(rc)];
+ for(let k=1;k<=12;k++){ const p=q*(R+2*S)*k/12; if(p>rc) st.push(mix(p)); }
+ glow.style.background="radial-gradient(closest-side,"+st.join(",")+",transparent)";
 }
-addEventListener("resize",glowMask); glowMask();
+addEventListener("resize",glowFill); glowFill();
 let last=performance.now(), raf=0;
 function frame(now){
  const dt=Math.min(.1,(now-last)/1000); last=now;
@@ -567,10 +575,12 @@ function frame(now){
  const pk=r?1:Math.min(1,dt*6); mx=lerp(mx,tmx,pk); my=lerp(my,tmy,pk);
  if(!r) spin=(spin+dt*28)%360;
  const vw=innerWidth/100, vh=innerHeight/100;
- put(cdwrap,"opacity",smooth.o.toFixed(3));
- put(cdwrap,"transform","translate3d("+(smooth.x*vw).toFixed(1)+"px,"+(smooth.y*vh).toFixed(1)+"px,0) scale("+smooth.s.toFixed(4)+")");
+ const wt="translate3d("+(smooth.x*vw).toFixed(1)+"px,"+(smooth.y*vh).toFixed(1)+"px,0) scale("+smooth.s.toFixed(4)+")";
+ put(cdwrap,"opacity",smooth.o.toFixed(3)); put(cdwrap,"transform",wt);
+ put(glowwrap,"transform",wt); put(glow,"opacity",(.6*smooth.o).toFixed(3));
  const rx=smooth.rx-my*26, ry=smooth.ry+mx*34, sp="rotate("+spin.toFixed(2)+"deg)";
- put(cdEl,"transform","rotateX("+(-rx).toFixed(2)+"deg) rotateY("+ry.toFixed(2)+"deg)");
+ const tilt="rotateX("+(-rx).toFixed(2)+"deg) rotateY("+ry.toFixed(2)+"deg)";
+ put(cdEl,"transform",tilt); put(glow,"transform",tilt);
  put(lblA,"transform",sp); put(lblB,"transform",sp);
  put(holo,"transform","rotate("+(30+ry*2.2+rx*1.4+spin*.15).toFixed(2)+"deg)");
  putVar(cdEl,"--gx",(50+mx*90+my*30).toFixed(1)+"%");

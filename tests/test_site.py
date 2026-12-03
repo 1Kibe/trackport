@@ -188,15 +188,36 @@ def test_frame_writes_style_through_cache():
 
 
 def test_glow_without_blur_filter():
-    """O brilho atrás do CD é uma máscara radial fixa: sem filtro de blur recalculado a cada quadro."""
+    """O brilho atrás do CD é um gradiente radial na cor da capa: sem blur e sem máscara."""
     h = page()
     rule = re.search(r"\.cd-glow\{[^}]*\}", h).group(0)
-    assert "filter:" not in rule and "mask:radial-gradient" in rule
-    assert "transition:background-color" in rule
-    assert '$("glow").style.background=' in h  # a cor da capa continua vindo do ui()
+    assert "filter:" not in rule and "mask" not in rule
+    assert "radial-gradient(closest-side,color-mix(in srgb,currentColor" in rule
+    assert "transition:color 1s" in rule
+    assert '$("glow").style.color=' in h  # a cor da capa continua vindo do ui()
     # o perfil do disco borrado depende do tamanho do CD: recalculado a cada resize, não a cada quadro
-    assert "function glowMask(){" in h and 'addEventListener("resize",glowMask)' in h
-    assert "glowMask" not in _frame(h)
+    assert "function glowFill(){" in h and 'addEventListener("resize",glowFill)' in h
+    assert "glowFill" not in _frame(h)
+
+
+def test_glow_outside_cd_group():
+    """O brilho fica fora do grupo do CD (opacidade e mistura), que senão vira uma tela à parte
+    do tamanho do brilho; segue o CD em posição, escala, inclinação e opacidade."""
+    h = page()
+    cd = re.search(r'<div class="cdwrap" id="cdwrap".*?\n</div>', h, re.S).group(0)
+    assert "cd-glow" not in cd
+    assert re.search(
+        r'<div class="cdwrap" id="glowwrap" aria-hidden="true"><div class="cd-glow" id="glow"></div></div>\s*'
+        r'<div class="cdwrap" id="cdwrap"',
+        h,
+    )
+    f = _frame(h)
+    for w in ('put(glowwrap,"transform",', 'put(glow,"opacity",', 'put(glow,"transform",'):
+        assert w in f
+    # anel atrás do disco transparente (o furo continua mostrando o brilho): o CD meio apagado do fim
+    # da página não mostra o brilho através dele; no mesmo plano do CD, o anel casa em qualquer inclinação
+    assert '"transparent "+rh' in h and '"transparent "+rc' in h
+    assert "translateZ(-40px)" not in h
 
 
 def test_veil_drawn_by_silk_with_css_fallback():

@@ -40,6 +40,7 @@ html{scroll-behavior:smooth}
 body{margin:0;background:#050507;color:var(--ink);font-family:var(--font);-webkit-font-smoothing:antialiased;overflow-x:hidden}
 a{color:inherit}
 #bg{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0}
+html[data-gl="1"] .veil{display:none}
 .veil{position:fixed;inset:0;z-index:1;pointer-events:none;
   background:radial-gradient(120% 90% at 50% 45%,rgba(5,5,10,calc(var(--vo) * .12)) 0%,rgba(5,5,10,var(--vo)) 100%),linear-gradient(180deg,rgba(5,5,10,.45),transparent 22%,transparent 70%,rgba(5,5,10,.5))}
 .word{position:fixed;left:0;top:50%;z-index:2;white-space:nowrap;pointer-events:none;
@@ -365,7 +366,7 @@ if (hasGL){
  const VS = "#version 300 es\nin vec2 a; void main(){ gl_Position = vec4(a,0.,1.); }";
  const FS = `#version 300 es
 precision highp float;
-uniform vec2 R; uniform float T; uniform float STR; uniform float MIXV; uniform float SC; uniform vec4 DK[4];
+uniform vec2 R; uniform float T; uniform float STR; uniform float MIXV; uniform float SC; uniform float VO; uniform vec4 DK[4];
 uniform sampler2D C0; uniform sampler2D C1;
 out vec4 o;
 vec2 hash2(vec2 p){ p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return -1.0 + 2.0 * fract(sin(p) * 43758.5453); }
@@ -391,7 +392,12 @@ void main(){
   vec3 cov = mix(textureLod(C0, tc, 1.0).rgb, textureLod(C1, tc, 1.0).rgb, MIXV);
   float lum = dot(c, vec3(0.299, 0.587, 0.114)) / max(dot(c3, vec3(0.299, 0.587, 0.114)), 0.001);
   vec3 lit = cov * (0.22 + 1.25 * clamp(lum, 0.0, 1.0)) + 0.10 * k;
-  o = vec4(mix(c, lit, STR), 1.0);
+  /* o véu escuro do CSS, desenhado aqui: linear de cima a baixo e, por cima, o radial que segue a capa (VO) */
+  vec3 V = vec3(5.0, 5.0, 10.0) / 255.0, col = mix(c, lit, STR);
+  float yT = px.y / R.y;
+  col = mix(col, V, yT < 0.22 ? 0.45 * (1.0 - yT / 0.22) : (yT > 0.7 ? 0.5 * (yT - 0.7) / 0.3 : 0.0));
+  float rv = length(vec2((px.x / R.x - 0.5) / 1.2, (yT - 0.45) / 0.9));
+  o = vec4(mix(col, V, VO * (0.12 + 0.88 * min(rv, 1.0))), 1.0);
 }`;
  const sh = (t,s)=>{const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(x));return x};
  try{
@@ -400,7 +406,7 @@ void main(){
   const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buf);
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   const a = gl.getAttribLocation(prog,"a"); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
-  for (const n of ["R","T","STR","MIXV","SC","C0","C1"]) U[n]=gl.getUniformLocation(prog,n);
+  for (const n of ["R","T","STR","MIXV","SC","VO","C0","C1"]) U[n]=gl.getUniformLocation(prog,n);
   U.DK = gl.getUniformLocation(prog,"DK[0]");
   const G=[[.02,.02,.02],[.10,.10,.11],[.30,.30,.32],[.66,.66,.68]], arr=new Float32Array(16);
   G.forEach((c,i)=>arr.set([c[0],c[1],c[2],1],i*4)); gl.uniform4fv(U.DK,arr);
@@ -569,12 +575,13 @@ function frame(now){
  if(ready){
   const lu=lerp(COVERS[cur].luma,COVERS[nxt].luma,mix), tvd=Math.min(.6,Math.max(.16,.16+(lu-.35)*.8)), tvo=.42+Math.max(0,lu-.4)*.45;
   vdS=lerp(vdS,tvd,r?1:Math.min(1,dt*3)); voS=lerp(voS,tvo,r?1:Math.min(1,dt*3));
-  putVar(root,"--vd",vdS.toFixed(2)); putVar(root,"--vo",voS.toFixed(3));
+  putVar(root,"--vd",vdS.toFixed(2)); if(!hasGL) putVar(root,"--vo",voS.toFixed(3));
  }
  if(hasGL&&ready){
   gl.uniform2f(U.R,canvas.width,canvas.height);
   gl.uniform1f(U.T,r?45:now/1000);
   gl.uniform1f(U.MIXV,mix);
+ gl.uniform1f(U.VO,voS);
   gl.uniform1f(U.SC,y*0.00045);
   gl.drawArrays(gl.TRIANGLES,0,3);
  }

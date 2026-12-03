@@ -197,3 +197,11 @@ def test_glow_without_blur_filter():
     # o perfil do disco borrado depende do tamanho do CD: recalculado a cada resize, não a cada quadro
     assert "function glowMask(){" in h and 'addEventListener("resize",glowMask)' in h
     assert "glowMask" not in _frame(h)
+
+
+def test_veil_drawn_by_silk_with_css_fallback():
+    """Com WebGL o véu escuro sai no shader (uma camada de tela cheia a menos); sem WebGL volta o véu em CSS."""
+    h = page()
+    assert "uniform float VO;" in h and "gl.uniform1f(U.VO," in h
+    assert 'html[data-gl="1"] .veil{display:none}' in h
+    assert re.search(r"if\(!hasGL\)\s*putVar\(root,\s*\"--vo\"", h)  # sem WebGL o véu em CSS segue a capa

@@ -1,0 +1,161 @@
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SITE = ROOT / "site"
+COMMONS = "https://commons.wikimedia.org/wiki/File:"
+NAMES = [
+    ("Noite Sem Fim", "Aurora Vesper"),
+    ("Mesa Para Dois", "Os Lampiões"),
+    ("Céu de Março", "Lina Arvoredo"),
+    ("Ilha Quieta", "Cipreste"),
+    ("Manhã Vermelha", "Kaio Nami"),
+    ("Vapor e Luar", "Os Trilhos"),
+    ("Doze Casas", "Íris Valente"),
+    ("Órbita Lenta", "Orquestra Nebulosa"),
+]
+FONTS = ["geist-latin.woff2", "geist-latin-ext.woff2", "geist-mono-latin.woff2", "geist-mono-latin-ext.woff2"]
+
+
+def test_covers_are_eight_small_jpegs():
+    names = sorted(p.name for p in (SITE / "capas").iterdir())
+    assert names == [f"{i:02d}.jpg" for i in range(1, 9)]
+    for name in names:
+        data = (SITE / "capas" / name).read_bytes()
+        assert data[:2] == b"\xff\xd8", name
+        assert len(data) <= 150_000, name
+
+
+def test_fonts_ship_with_ofl_license():
+    for name in FONTS:
+        assert (SITE / "fontes" / name).read_bytes()[:4] == b"wOF2", name
+    for lic in ("LICENSE-geist.txt", "LICENSE-geist-mono.txt"):
+        assert "open font license" in (SITE / "fontes" / lic).read_text(encoding="utf-8").lower()
+
+
+def test_favicon_is_brand_icon():
+    assert (SITE / "favicon.svg").read_bytes() == (ROOT / "assets/brand/trackport-icon.svg").read_bytes()
+
+
+def test_credits_file_lists_every_cover():
+    text = (SITE / "creditos.txt").read_text(encoding="utf-8")
+    assert text.count(COMMONS) == 8
+    for title, artist in NAMES:
+        assert f"{title} — {artist}" in text
+    assert "fictícios" in text
+
+
+HTML = SITE / "index.html"
+CLI = (
+    "winget install astral-sh.uv Gyan.FFmpeg OpenJS.NodeJS.LTS\n"
+    "git clone https://github.com/1Kibe/trackport.git\n"
+    "cd trackport\n"
+    'uv run trackport "https://open.spotify.com/playlist/…"'
+)
+HOSTS_OK = {"github.com", "commons.wikimedia.org", "1kibe.github.io", "open.spotify.com"}
+
+
+def page() -> str:
+    return HTML.read_text(encoding="utf-8")
+
+
+def test_head():
+    h = page()
+    assert '<html lang="pt-BR">' in h
+    assert '<link rel="icon" href="favicon.svg" type="image/svg+xml">' in h
+    assert '<meta property="og:image" content="https://1kibe.github.io/trackport/og.jpg">' in h
+    assert '<meta name="description"' in h and '<meta name="theme-color"' in h
+    assert h.count("@font-face") == 4
+
+
+def test_local_refs_are_relative_and_exist():
+    h = page()
+    assert not re.search(r"""(?:src|href)=["']/(?!/)|url\(["']?/(?!/)""", h)
+    refs = set(re.findall(r"""["'(]((?:capas|fontes)/[\w.-]+|favicon\.svg)""", h))
+    assert {f"capas/{i:02d}.jpg" for i in range(1, 9)} <= refs
+    for ref in refs:
+        assert (SITE / ref).is_file(), ref
+
+
+def test_no_external_loads():
+    h = page()
+    for bad in ("fetch(", "XMLHttpRequest", "@import", "sendBeacon", "localStorage", "document.cookie"):
+        assert bad not in h, bad
+    assert not re.search(r"<script[^>]+src=", h)
+    assert not re.search(r"""(?:src=|url\()["']?https?:""", h)
+    assert not re.search(r'<link[^>]+href="https?:', h)
+    hosts = set(re.findall(r"https://([^/\"'\s)]+)", h))
+    assert hosts <= HOSTS_OK, hosts - HOSTS_OK
+
+
+def test_no_draft_leftovers():
+    h = page()
+    for bad in ("ascunho", "draftbar", "data-k=", "/files/", "capas-", "37i9dQ", "Clarion", "Hello Juliet"):
+        assert bad not in h, bad
+
+
+def test_covers_embedded_in_order_with_credits():
+    h = page()
+    assert re.findall(r'src:\s*"(capas/\d\d\.jpg)"', h) == [f"capas/{i:02d}.jpg" for i in range(1, 9)]
+    assert h.count(COMMONS) == 8
+    for title, artist in NAMES:
+        assert f'"{title}"' in h and f'"{artist}"' in h
+
+
+def test_release_flag_and_download_links():
+    h = page()
+    assert re.search(r"\bconst RELEASED = false;", h)
+    assert "Em breve" in h
+    assert "https://github.com/1Kibe/trackport/releases/latest" in h
+
+
+def test_cli_block_and_copy_button():
+    h = page()
+    assert f'<pre id="cli">{CLI}</pre>' in h
+    assert "Copiar comandos" in h and "Use Ctrl+C" in h
+
+
+def test_menu():
+    h = page()
+    for href, label in (
+        ("#s1", "Como funciona"),
+        ("#s4", "Baixar"),
+        ("https://github.com/1Kibe/trackport", "Código no GitHub"),
+    ):
+        assert f'<a href="{href}">{label}</a>' in h
+
+
+def test_motion_guards():
+    h = page()
+    assert "prefers-reduced-motion" in h and "visibilitychange" in h and "dataset.gl" in h
+
+
+def test_page_weight():
+    files = [HTML, SITE / "favicon.svg", *(SITE / "capas").iterdir(), *(SITE / "fontes").glob("*.woff2")]
+    assert sum(f.stat().st_size for f in files) <= 1_500_000
+
+
+def _jpeg_size(data: bytes) -> tuple[int, int]:
+    """Lê largura e altura do primeiro marcador SOF0/SOF1/SOF2."""
+    i = 2
+    while i + 9 < len(data):
+        marker, length = data[i + 1], int.from_bytes(data[i + 2 : i + 4], "big")
+        if marker in (0xC0, 0xC1, 0xC2):
+            return int.from_bytes(data[i + 7 : i + 9], "big"), int.from_bytes(data[i + 5 : i + 7], "big")
+        i += 2 + length
+    raise ValueError("sem marcador SOF")
+
+
+def test_og_image():
+    data = (SITE / "og.jpg").read_bytes()
+    assert _jpeg_size(data) == (1200, 630)
+    assert len(data) <= 250_000
+
+
+def test_gl_failure_falls_back_to_gradient():
+    """Contexto WebGL criado que falha depois (shader, capas ou perda) não pode deixar a tela preta."""
+    h = page()
+    assert re.search(r"function noGL\(\)\{", h)
+    assert re.search(r"catch\(e\)\{\s*noGL\(\);", h)
+    assert re.search(r"if\(!COVERS\.length\)\{\s*noGL\(\);", h)
+    assert re.search(r"""addEventListener\("webglcontextlost",\s*noGL\)""", h)

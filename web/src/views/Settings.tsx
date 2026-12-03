@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { BackgroundColors } from "../background/BackgroundColors";
+import { MusicBackground } from "../background/MusicBackground";
 import { FolderSetting } from "../components/FolderSetting";
 import { Icon } from "../components/Icon";
 import { PageHead } from "../components/PageHead";
@@ -57,10 +58,11 @@ interface Props {
   settings: SettingsData | null;
   onSettingsChange: (s: SettingsData) => void;
   theme: Theme;
+  themeLocked?: boolean;
   onToggleTheme: (origin: HTMLElement | null) => void;
 }
 
-export function Settings({ health, settings, onSettingsChange, theme, onToggleTheme }: Props) {
+export function Settings({ health, settings, onSettingsChange, theme, themeLocked = false, onToggleTheme }: Props) {
   const [tab, setTab] = useState<TabId>(loadTab);
   const base = useId();
   const list = useRef<HTMLDivElement>(null);
@@ -130,8 +132,14 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
               <h2>Geral</h2>
               <div className="kv theme-row">
                 <span className="muted">Tema</span>
-                <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+                <ThemeToggle theme={theme} onToggle={onToggleTheme} locked={themeLocked} />
               </div>
+              {themeLocked && (
+                <p className="faint small">
+                  Claro e escuro ficam de lado enquanto “Fundo conforme a música” está ligado. Desligue em Cores do fundo para escolher de
+                  novo.
+                </p>
+              )}
               {settings && (
                 <>
                   <FolderSetting settings={settings} onChange={onSettingsChange} />
@@ -147,7 +155,12 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
               )}
             </section>
           )}
-          {tab === "cores" && <BackgroundColors theme={theme} />}
+          {tab === "cores" && (
+            <>
+              <MusicBackground />
+              <BackgroundColors theme={theme} />
+            </>
+          )}
           {tab === "player" && <PlayerSettings local={health?.local ?? true} />}
           {tab === "youtube" && settings && <YouTubeSetup settings={settings} onChange={onSettingsChange} />}
           {tab === "sistema" && (

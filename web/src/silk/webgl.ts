@@ -21,6 +21,10 @@ uniform float L;
 uniform vec4 DK[4];
 uniform vec4 LT[4];
 uniform vec2 K;
+uniform vec4 CV;
+uniform sampler2D CA;
+uniform sampler2D CB;
+vec2 mirror(vec2 t) { return abs(mod(t, 2.0) - 1.0); }
 vec2 hash2(vec2 p) {
   p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
   return -1.0 + 2.0 * fract(sin(p) * 43758.5453);
@@ -60,7 +64,20 @@ vec3 silk(vec2 px, float o) {
   c += 0.05 * (1.0 - L) * K.x * vec3(0.9, 0.7, 0.35) * k;
   c = mix(c, vec3(1.0), L * 0.62 * k);
   c = mix(c, c * vec3(0.86, 0.85, 0.98), L * K.y * (1.0 - smoothstep(0.0, 0.3, b)));
-  return c;
+  // Capa na seda, a mesma conta de silk.wgsl: as dobras (q, w) deformam a capa e a luz e a sombra da seda a iluminam.
+  float qa = CV.x;
+  float qb = CV.y;
+  if (qa > 0.0 || qb > 0.0) {
+    vec2 tc = mirror(vec2(uv.x * S.x / S.y, uv.y) * 0.55 + 0.95 * w + 0.35 * q + vec2(0.13, 0.27));
+    float shade = clamp(dot(c, vec3(0.299, 0.587, 0.114)) / max(dot(c3, vec3(0.299, 0.587, 0.114)), 0.001), 0.0, 1.0);
+    float light = 0.22 + 1.25 * shade;
+    vec3 ca = c;
+    vec3 cb = c;
+    if (qa > 0.0) ca = mix(c, texture2D(CA, tc).rgb * light + 0.10 * k, qa);
+    if (qb > 0.0) cb = mix(c, texture2D(CB, tc).rgb * light + 0.10 * k, qb);
+    c = mix(ca, cb, CV.z);
+  }
+  return c * (1.0 - CV.w);
 }
 void main() {
   gl_FragColor = vec4(silk(vec2(gl_FragCoord.x, R.y - gl_FragCoord.y) * (S / R), 5.0), 1.0);
@@ -280,6 +297,20 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement): Renderer | null 
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   }
 
+  // as duas capas (a que sai e a que entra), 512×512 cada uma, nas unidades 1 e 2
+  const covers = [gl.createTexture(), gl.createTexture()];
+  covers.forEach((t, i) => {
+    gl.activeTexture(gl.TEXTURE1 + i);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+  });
+  let toSlot = 0; // a textura da capa que entra; a outra é a que sai
+  gl.activeTexture(gl.TEXTURE0);
+
   // textura da seda, do tamanho do canvas
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -295,10 +326,18 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement): Renderer | null 
 
   const su = (name: string) => gl.getUniformLocation(silk, name);
   const gu = (name: string) => gl.getUniformLocation(glass, name);
-  const s = { R: su("R"), S: su("S"), T: su("T"), L: su("L"), DK: su("DK[0]"), LT: su("LT[0]"), K: su("K") };
+  const s = { R: su("R"), S: su("S"), T: su("T"), L: su("L"), DK: su("DK[0]"), LT: su("LT[0]"), K: su("K"), CV: su("CV"), CA: su("CA"), CB: su("CB") };
   const g = { R: gu("R"), S: gu("S"), T: gu("T"), L: gu("L"), N: gu("N"), F: gu("F"), P: gu("P"), M: gu("M"), C: gu("C"), G: gu("G"), B: gu("B") };
 
   return {
+    setCover(canvas) {
+      toSlot = 1 - toSlot;
+      if (!canvas) return;
+      gl.activeTexture(gl.TEXTURE1 + toSlot);
+      gl.bindTexture(gl.TEXTURE_2D, covers[toSlot]);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+      gl.activeTexture(gl.TEXTURE0);
+    },
     resize(width, height) {
       canvas.width = width;
       canvas.height = height;
@@ -319,6 +358,12 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement): Renderer | null 
       gl.uniform4fv(s.DK, scene.palette.dark);
       gl.uniform4fv(s.LT, scene.palette.light);
       gl.uniform2fv(s.K, scene.palette.tint);
+      // a textura 0 é a da seda (lida pelo vidro); as capas ficam nas unidades 1 (A) e 2 (B)
+      const cover = scene.cover;
+      const aIsTo = toSlot === 0;
+      gl.uniform4f(s.CV, aIsTo ? cover.to : cover.from, aIsTo ? cover.from : cover.to, aIsTo ? 1 - cover.t : cover.t, cover.veil);
+      gl.uniform1i(s.CA, 1);
+      gl.uniform1i(s.CB, 2);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       // 2) vidro no canvas, lendo a seda
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -341,6 +386,7 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement): Renderer | null 
     dispose() {
       gl.deleteFramebuffer(fbo);
       gl.deleteTexture(tex);
+      covers.forEach((t) => gl.deleteTexture(t));
       gl.deleteBuffer(buf);
       gl.deleteProgram(silk);
       gl.deleteProgram(glass);

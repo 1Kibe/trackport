@@ -233,3 +233,32 @@
     transition: none;
   }
 }
+
+/* Botão de tema enquanto o fundo acompanha a música: fica apagado e sem efeito ao passar o mouse */
+.theme-toggle[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@media (hover: hover) and (pointer: fine) {
+  .theme-toggle[aria-disabled="true"]:hover {
+    color: var(--muted);
+  }
+}
+
+/* ───────────── cartão Fundo conforme a música (Configurações) ───────────── */
+.music-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 640px) {
+  .music-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.music-options .bg-card {
+  padding: 12px;
+}
+.music-bg + .bg-colors {
+  margin-top: 8px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line-2);
+}

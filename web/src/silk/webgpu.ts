@@ -2,8 +2,9 @@
 // vidro dos painéis lê dela ao desenhar no canvas. Os dois pipelines são compilados antes do
 // primeiro quadro, então o canvas só aparece quando já tem imagem. Se o navegador não tiver
 // WebGPU, ou algo falhar, a função levanta erro e o componente troca para WebGL num canvas novo.
-import { effect, frame, init, sampler, surface, target } from "vgpu";
+import { effect, frame, init, sampler, surface, target, texture } from "vgpu";
 import glassShader from "./glass.wgsl";
+import { COVER_SIZE } from "../background/cover";
 import { createScene, type Renderer, type Scene } from "./scene";
 import silkShader from "./silk.wgsl";
 
@@ -27,6 +28,16 @@ export async function createWebGPURenderer(canvas: HTMLCanvasElement): Promise<R
       if (!v) views.set(arr, (v = vec4s(arr)));
       return v;
     };
+    // as duas capas (a que sai e a que entra): texturas fixas 512×512, o envio é uma cópia por música
+    const coverTexture = () =>
+      texture(gpu, {
+        kind: "2d",
+        size: [COVER_SIZE, COVER_SIZE],
+        format: "rgba8unorm",
+        usage: ["texture_binding", "copy_dst", "render_attachment"],
+      });
+    const covers = [coverTexture(), coverTexture()] as const;
+    let toSlot = 0; // a textura da capa que entra; a outra é a que sai
     const silkParams = (s: Scene) => ({
       time: s.time,
       light: s.light,
@@ -34,6 +45,13 @@ export async function createWebGPURenderer(canvas: HTMLCanvasElement): Promise<R
       dark_colors: viewsOf(s.palette.dark),
       light_colors: viewsOf(s.palette.light),
       tint: s.palette.tint,
+      // quantidade da capa A, da B, peso da B e camada de leitura (a textura A é a que entra se toSlot é 0)
+      cover: [
+        toSlot === 0 ? s.cover.to : s.cover.from,
+        toSlot === 0 ? s.cover.from : s.cover.to,
+        toSlot === 0 ? 1 - s.cover.t : s.cover.t,
+        s.cover.veil,
+      ],
     });
     const glassParams = (s: Scene) => ({
       time: s.time,
@@ -50,7 +68,14 @@ export async function createWebGPURenderer(canvas: HTMLCanvasElement): Promise<R
     const first = createScene();
     first.width = Math.max(1, canvas.clientWidth);
     first.height = Math.max(1, canvas.clientHeight);
-    const silk = effect(gpu, silkShader, { set: { params: silkParams(first) } });
+    const silk = effect(gpu, silkShader, {
+      set: {
+        params: silkParams(first),
+        cover_a: covers[0],
+        cover_b: covers[1],
+        cover_sampler: sampler(gpu, { minFilter: "linear", magFilter: "linear" }),
+      },
+    });
     const glass = effect(gpu, glassShader, {
       set: {
         params: glassParams(first),
@@ -71,6 +96,11 @@ export async function createWebGPURenderer(canvas: HTMLCanvasElement): Promise<R
     draw(first); // valida as duas passadas antes de assumir o WebGPU
 
     return {
+      setCover(canvas) {
+        toSlot = 1 - toSlot;
+        if (!canvas) return;
+        gpu.gpu.queue.copyExternalImageToTexture({ source: canvas }, { texture: covers[toSlot].gpu }, [COVER_SIZE, COVER_SIZE]);
+      },
       resize() {
         /* a surface acompanha o canvas sozinha (autoResize) e a textura acompanha a surface */
       },
@@ -80,6 +110,7 @@ export async function createWebGPURenderer(canvas: HTMLCanvasElement): Promise<R
         views = new WeakMap();
         glass.dispose();
         silk.dispose();
+        covers.forEach((c) => c.dispose());
         gpu.dispose();
       },
     };

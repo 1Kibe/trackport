@@ -30,6 +30,7 @@ interface Props {
   activeCount: number;
   health: Health | null;
   theme: Theme;
+  themeLocked?: boolean;
   onToggleTheme: (origin: HTMLElement | null) => void;
   mode: SideMode;
   onToggleCompact: () => void;
@@ -114,7 +115,7 @@ export function SideReveal({ onShow, revealRef }: { onShow: () => void; revealRe
   );
 }
 
-export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggleTheme, mode, onToggleCompact, onHide, toggleRef }: Props) {
+export function Sidebar({ view, onNavigate, activeCount, health, theme, themeLocked, onToggleTheme, mode, onToggleCompact, onHide, toggleRef }: Props) {
   const compact = mode === "compact";
   const hidden = mode === "hidden";
   const missing = health && (!health.dependencies.ffmpeg || !health.dependencies.js_runtime);
@@ -203,7 +204,7 @@ export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggle
           </div>
         )}
         <div className="sidebar-theme">
-          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} locked={themeLocked} />
         </div>
       </div>
       </div>

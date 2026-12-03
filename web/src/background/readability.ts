@@ -107,3 +107,29 @@ export function readingRisk(resolved: Resolved, theme: Theme): ReadingRisk | nul
   const colors = worst.b < 0.4 ? ([0, 1] as const) : worst.b < 0.72 ? ([1, 2] as const) : ([2, 3] as const);
   return { colors, contrast: worst.value, original: worst.original };
 }
+
+/** O máximo de escurecimento da camada de leitura do fundo conforme a música (0 a 1). */
+export const MAX_VEIL = 0.75;
+
+/**
+ * Fundo conforme a música: quanto escurecer a seda (cada canal multiplicado por 1 − d) para que o
+ * texto mais apagado continue lendo, no tema escuro (o único que vale com essa opção), sobre uma
+ * cor do fundo tão clara quanto `worst`. Devolve o menor d que chega a 4,5:1 com o brilho mais forte
+ * do vidro, ou MAX_VEIL se nem ele chega.
+ */
+export function veilFor(worst: Rgb): number {
+  const reads = (d: number) => {
+    const k = 1 - d;
+    return textContrast([worst[0] * k, worst[1] * k, worst[2] * k], "dark", GLASS_HIGHLIGHT.strongest) >= MIN_CONTRAST;
+  };
+  if (reads(0)) return 0;
+  if (!reads(MAX_VEIL)) return MAX_VEIL;
+  let lo = 0;
+  let hi = MAX_VEIL;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (reads(mid)) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}

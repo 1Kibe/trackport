@@ -9,14 +9,15 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import { App } from "./App";
+import { musicBackground } from "./background/music";
 import { background } from "./background/store";
 import { DESKTOP } from "./desktop";
 import { revealAfterTimeout } from "./reveal";
-import { initialTheme } from "./theme";
+import { effectiveTheme, initialTheme } from "./theme";
 
 // tema e cores do fundo valem antes do primeiro desenho da interface, para as cores antigas não
 // piscarem (a seda já nasce com elas: ver silk/scene.ts)
-document.documentElement.dataset.theme = initialTheme();
+document.documentElement.dataset.theme = effectiveTheme(initialTheme(), musicBackground.get().mode);
 background.bind(document.documentElement);
 
 if (DESKTOP) {

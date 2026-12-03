@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useRef } from "react";
 import { DETAIL, enterWith, exitWith } from "../motion/presence";
-import type { Theme } from "../theme";
+import { THEME_LOCK_REASON, type Theme } from "../theme";
 import { Icon } from "./Icon";
 
 /**
@@ -9,9 +9,18 @@ import { Icon } from "./Icon";
  * ícone que sai é tirado do fluxo (`popLayout`) e fica preso ao botão (`position: relative` no CSS),
  * então os dois giram no mesmo centro sem o novo saltar.
  */
-export function ThemeToggle({ theme, onToggle }: { theme: Theme; onToggle: (origin: HTMLElement | null) => void }) {
+export function ThemeToggle({
+  theme,
+  onToggle,
+  locked = false,
+}: {
+  theme: Theme;
+  onToggle: (origin: HTMLElement | null) => void;
+  /** o fundo acompanha a música: o tema não muda (aria-disabled, o foco fica no botão) */
+  locked?: boolean;
+}) {
   const ref = useRef<HTMLButtonElement>(null);
-  const label = theme === "dark" ? "Mudar para o tema claro" : "Mudar para o tema escuro";
+  const label = locked ? THEME_LOCK_REASON : theme === "dark" ? "Mudar para o tema claro" : "Mudar para o tema escuro";
   return (
     <motion.button
       ref={ref}
@@ -19,8 +28,9 @@ export function ThemeToggle({ theme, onToggle }: { theme: Theme; onToggle: (orig
       className="theme-toggle"
       aria-label={label}
       title={label}
-      onClick={() => onToggle(ref.current)}
-      whileTap={{ scale: 0.92 }}
+      aria-disabled={locked || undefined}
+      onClick={() => !locked && onToggle(ref.current)}
+      whileTap={locked ? undefined : { scale: 0.92 }}
     >
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span

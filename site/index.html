@@ -415,8 +415,12 @@ void main(){
  canvas.addEventListener("webglcontextlost",noGL);
 }
 document.documentElement.dataset.gl = hasGL ? "1" : "0";
-function fit(){ const d=Math.min(devicePixelRatio||1,1.5); canvas.width=Math.round(innerWidth*d); canvas.height=Math.round(innerHeight*d); if(hasGL) gl.viewport(0,0,canvas.width,canvas.height); }
-addEventListener("resize",fit); fit();
+/* a seda anda devagar: 30 qps bastam e o resto do quadro fica livre para o CD e a rolagem;
+   em tela de toque (DPR alto, tela pequena) o canvas usa 0,75 px por px CSS e a seda continua macia */
+const SILK_FPS=30, coarse=matchMedia("(pointer: coarse)");
+let lastDraw=-1e9;
+function fit(){ const d=coarse.matches?.75:Math.min(devicePixelRatio||1,1.5); canvas.width=Math.round(innerWidth*d); canvas.height=Math.round(innerHeight*d); if(hasGL) gl.viewport(0,0,canvas.width,canvas.height); lastDraw=-1e9; }
+addEventListener("resize",fit); coarse.addEventListener("change",fit); fit();
 if(!gl) noGL();
 
 /* ---------- capas ---------- */
@@ -577,11 +581,12 @@ function frame(now){
   vdS=lerp(vdS,tvd,r?1:Math.min(1,dt*3)); voS=lerp(voS,tvo,r?1:Math.min(1,dt*3));
   putVar(root,"--vd",vdS.toFixed(2)); if(!hasGL) putVar(root,"--vo",voS.toFixed(3));
  }
- if(hasGL&&ready){
+ if(hasGL&&ready&&now-lastDraw>=1000/SILK_FPS-4){
+  lastDraw=now;
   gl.uniform2f(U.R,canvas.width,canvas.height);
   gl.uniform1f(U.T,r?45:now/1000);
   gl.uniform1f(U.MIXV,mix);
- gl.uniform1f(U.VO,voS);
+  gl.uniform1f(U.VO,voS);
   gl.uniform1f(U.SC,y*0.00045);
   gl.drawArrays(gl.TRIANGLES,0,3);
  }

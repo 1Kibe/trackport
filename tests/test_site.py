@@ -200,8 +200,18 @@ def test_glow_without_blur_filter():
 
 
 def test_veil_drawn_by_silk_with_css_fallback():
-    """Com WebGL o véu escuro sai no shader (uma camada de tela cheia a menos); sem WebGL volta o véu em CSS."""
+    """Com WebGL o véu escuro sai no shader (uma camada de tela cheia a menos); sem WebGL, o véu em CSS."""
     h = page()
     assert "uniform float VO;" in h and "gl.uniform1f(U.VO," in h
     assert 'html[data-gl="1"] .veil{display:none}' in h
     assert re.search(r"if\(!hasGL\)\s*putVar\(root,\s*\"--vo\"", h)  # sem WebGL o véu em CSS segue a capa
+
+
+def test_silk_paced_and_scaled_for_touch():
+    """A seda anda devagar: 30 qps bastam; em tela de toque o canvas usa 0,75 px por px CSS."""
+    h = page()
+    assert re.search(r"const SILK_FPS=30\b", h) and "now-lastDraw>=1000/SILK_FPS-4" in h
+    assert 'matchMedia("(pointer: coarse)")' in h
+    assert "coarse.matches?.75:Math.min(devicePixelRatio||1,1.5)" in h
+    fit = re.search(r"function fit\(\)\{.*?\n", h).group(0)
+    assert "lastDraw=-1e9" in fit  # canvas limpo no resize redesenha no quadro seguinte

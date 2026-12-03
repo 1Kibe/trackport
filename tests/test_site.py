@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,3 +43,93 @@ def test_credits_file_lists_every_cover():
     for title, artist in NAMES:
         assert f"{title} — {artist}" in text
     assert "fictícios" in text
+
+
+HTML = SITE / "index.html"
+CLI = (
+    "winget install astral-sh.uv Gyan.FFmpeg OpenJS.NodeJS.LTS\n"
+    "git clone https://github.com/1Kibe/trackport.git\n"
+    "cd trackport\n"
+    'uv run trackport "https://open.spotify.com/playlist/…"'
+)
+HOSTS_OK = {"github.com", "commons.wikimedia.org", "1kibe.github.io", "open.spotify.com"}
+
+
+def page() -> str:
+    return HTML.read_text(encoding="utf-8")
+
+
+def test_head():
+    h = page()
+    assert '<html lang="pt-BR">' in h
+    assert '<link rel="icon" href="favicon.svg" type="image/svg+xml">' in h
+    assert '<meta property="og:image" content="https://1kibe.github.io/trackport/og.jpg">' in h
+    assert '<meta name="description"' in h and '<meta name="theme-color"' in h
+    assert h.count("@font-face") == 4
+
+
+def test_local_refs_are_relative_and_exist():
+    h = page()
+    assert not re.search(r"""(?:src|href)=["']/(?!/)|url\(["']?/(?!/)""", h)
+    refs = set(re.findall(r"""["'(]((?:capas|fontes)/[\w.-]+|favicon\.svg)""", h))
+    assert {f"capas/{i:02d}.jpg" for i in range(1, 9)} <= refs
+    for ref in refs:
+        assert (SITE / ref).is_file(), ref
+
+
+def test_no_external_loads():
+    h = page()
+    for bad in ("fetch(", "XMLHttpRequest", "@import", "sendBeacon", "localStorage", "document.cookie"):
+        assert bad not in h, bad
+    assert not re.search(r"<script[^>]+src=", h)
+    assert not re.search(r"""(?:src=|url\()["']?https?:""", h)
+    assert not re.search(r'<link[^>]+href="https?:', h)
+    hosts = set(re.findall(r"https://([^/\"'\s)]+)", h))
+    assert hosts <= HOSTS_OK, hosts - HOSTS_OK
+
+
+def test_no_draft_leftovers():
+    h = page()
+    for bad in ("ascunho", "draftbar", "data-k=", "/files/", "capas-", "37i9dQ", "Clarion", "Hello Juliet"):
+        assert bad not in h, bad
+
+
+def test_covers_embedded_in_order_with_credits():
+    h = page()
+    assert re.findall(r'src:\s*"(capas/\d\d\.jpg)"', h) == [f"capas/{i:02d}.jpg" for i in range(1, 9)]
+    assert h.count(COMMONS) == 8
+    for title, artist in NAMES:
+        assert f'"{title}"' in h and f'"{artist}"' in h
+
+
+def test_release_flag_and_download_links():
+    h = page()
+    assert re.search(r"\bconst RELEASED = false;", h)
+    assert "Em breve" in h
+    assert "https://github.com/1Kibe/trackport/releases/latest" in h
+
+
+def test_cli_block_and_copy_button():
+    h = page()
+    assert f'<pre id="cli">{CLI}</pre>' in h
+    assert "Copiar comandos" in h and "Use Ctrl+C" in h
+
+
+def test_menu():
+    h = page()
+    for href, label in (
+        ("#s1", "Como funciona"),
+        ("#s4", "Baixar"),
+        ("https://github.com/1Kibe/trackport", "Código no GitHub"),
+    ):
+        assert f'<a href="{href}">{label}</a>' in h
+
+
+def test_motion_guards():
+    h = page()
+    assert "prefers-reduced-motion" in h and "visibilitychange" in h and "dataset.gl" in h
+
+
+def test_page_weight():
+    files = [HTML, SITE / "favicon.svg", *(SITE / "capas").iterdir(), *(SITE / "fontes").glob("*.woff2")]
+    assert sum(f.stat().st_size for f in files) <= 1_500_000

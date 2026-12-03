@@ -159,3 +159,141 @@ def test_gl_failure_falls_back_to_gradient():
     assert re.search(r"catch\(e\)\{\s*noGL\(\);", h)
     assert re.search(r"if\(!COVERS\.length\)\{\s*noGL\(\);", h)
     assert re.search(r"""addEventListener\("webglcontextlost",\s*noGL\)""", h)
+
+
+def _frame(h):
+    return re.search(r"function frame\(now\)\{(.*?)\nraf=requestAnimationFrame\(frame\);", h, re.S).group(1)
+
+
+def test_cd_turns_without_repaint():
+    """O CD gira por transform: gradiente fixo e girado, sem variável que redesenha a cada quadro."""
+    h = page()
+
+    def css(sel):
+        return re.search(re.escape(sel) + r"\{[^}]*\}", h).group(0)
+
+    assert "var(--ha" not in css(".cd-holo") and "conic-gradient(from 0deg" in css(".cd-holo")
+    assert "var(--spin" not in css(".cd-label") and "var(--wx" not in css(".word")
+    for v in ("--spin", "--ha", "--wx"):
+        assert f'"{v}"' not in h
+
+
+def test_frame_writes_style_through_cache():
+    """O laço só grava estilo quando o valor muda (put/putVar guardam o último valor)."""
+    h = page()
+    f = _frame(h)
+    assert "function put(" in h and "function putVar(" in h
+    assert not re.search(r"\.style\.(transform|opacity)\s*=", f)
+    assert ".style.setProperty(" not in f
+
+
+def test_glow_without_blur_filter():
+    """O brilho atrás do CD é um gradiente radial na cor da capa: sem blur e sem máscara."""
+    h = page()
+    rule = re.search(r"\.cd-glow\{[^}]*\}", h).group(0)
+    assert "filter:" not in rule and "mask" not in rule
+    assert "radial-gradient(closest-side,color-mix(in srgb,currentColor" in rule
+    assert "transition:color 1s" in rule
+    assert '$("glow").style.color=' in h  # a cor da capa continua vindo do ui()
+    # o perfil do disco borrado depende do tamanho do CD: recalculado a cada resize, não a cada quadro
+    assert "function glowFill(){" in h and 'addEventListener("resize",glowFill)' in h
+    assert "glowFill" not in _frame(h)
+
+
+def test_glow_outside_cd_group():
+    """O brilho fica fora do grupo do CD (opacidade e mistura), que senão vira uma tela à parte
+    do tamanho do brilho; segue o CD em posição, escala, inclinação e opacidade."""
+    h = page()
+    cd = re.search(r'<div class="cdwrap" id="cdwrap".*?\n</div>', h, re.S).group(0)
+    assert "cd-glow" not in cd
+    assert re.search(
+        r'<div class="cdwrap" id="glowwrap" aria-hidden="true"><div class="cd-glow" id="glow"></div></div>\s*'
+        r'<div class="cdwrap" id="cdwrap"',
+        h,
+    )
+    f = _frame(h)
+    for w in ('put(glowwrap,"transform",', 'put(glow,"opacity",', 'put(glow,"transform",'):
+        assert w in f
+    # anel atrás do disco transparente (o furo continua mostrando o brilho): o CD meio apagado do fim
+    # da página não mostra o brilho através dele; no mesmo plano do CD, o anel casa em qualquer inclinação
+    assert '"transparent "+rh' in h and '"transparent "+rc' in h
+    assert "translateZ(-40px)" not in h
+
+
+def test_veil_drawn_by_silk_with_css_fallback():
+    """Com WebGL o véu escuro sai no shader (uma camada de tela cheia a menos); sem WebGL, o véu em CSS."""
+    h = page()
+    assert "uniform float VO;" in h and "gl.uniform1f(U.VO," in h
+    assert 'html[data-gl="1"] .veil{display:none}' in h
+    assert re.search(r"if\(!hasGL\)\s*putVar\(root,\s*\"--vo\"", h)  # sem WebGL o véu em CSS segue a capa
+
+
+def test_silk_paced_and_scaled_for_touch():
+    """A seda anda devagar: 30 qps bastam; em tela de toque o canvas usa 0,75 px por px CSS."""
+    h = page()
+    assert re.search(r"const SILK_FPS=30\b", h) and "now-lastDraw>=1000/SILK_FPS-4" in h
+    assert 'matchMedia("(pointer: coarse)")' in h
+    assert "coarse.matches?.75:Math.min(devicePixelRatio||1,1.5)" in h
+    fit = re.search(r"function fit\(\)\{.*?\n", h).group(0)
+    assert "lastDraw=-1e9" in fit  # canvas limpo no resize redesenha no quadro seguinte
+
+
+def test_cover_in_silk_picks_mip_by_compression():
+    """Onde a torção espreme a capa, o mip sobe e desfoca em vez de serrilhar; nunca abaixo do 1."""
+    h = page()
+    assert "textureLod(C0, tc, 1.0)" not in h
+    assert "dFdx(tu)" in h and "dFdy(tu)" in h and "max(1.0, log2(" in h
+
+
+def test_cd_drawn_by_webgl_with_css_fallback():
+    """O CD vira uma camada só (canvas WebGL2) sob o vidro; sem WebGL2 ou sem contexto, o CD em CSS."""
+    h = page()
+    cd = re.search(r'<div class="cdwrap" id="cdwrap".*?\n</div>', h, re.S).group(0)
+    assert '<canvas class="cd-gl" id="cdgl"' in cd
+    assert h.count('getContext("webgl2"') == 2
+    assert 'html[data-cdgl="1"] .cd>*{display:none}' in h
+    assert "function useCdGL(on){" in h
+    # contexto perdido desliga o programa também: senão o initCovers religaria um canvas morto
+    assert 'cdgl.addEventListener("webglcontextlost",()=>{ CU.ok=false; useCdGL(false); })' in h
+
+
+def test_cd_projection_from_css_matrix():
+    """A inclinação sai da mesma matriz que o CSS usaria: frente em z=0 e as 4 bordas em z=-1..-4."""
+    h = page()
+    assert 'new DOMMatrix("perspective(1400px) "+tilt)' in h
+    assert "uniform mat3 HP[5];" in h
+
+
+def test_cd_front_layers_in_shader():
+    """As misturas da frente do CD (sulcos, holo e reflexo) são as fórmulas do CSS, no shader."""
+    h = page()
+    for f in ("vec3 overlay(", "vec3 screenB(", "vec3 softLight("):
+        assert f in h
+    assert "drawCD(" in _frame(h)
+
+
+def test_cd_gl_draws_only_visible_part():
+    """No fim o CD a 1,9× sai da tela: o shader roda só na parte visível e o rótulo B só na troca."""
+    h = page()
+    assert "cg.enable(cg.SCISSOR_TEST)" in h
+    assert re.search(r"cg\.scissor\(", h)
+    assert "if (LBO > 0.0) over(P, A, textureGrad(LB" in h
+
+
+def test_cd_gl_pixel_cap_on_touch():
+    """No toque o canvas do CD tem até 1280 px de lado: no fim (1,9×) a densidade cheia pesava."""
+    h = page()
+    assert "Math.min(coarse.matches?1280:2048," in h
+
+
+def test_cd_gl_scissor_from_layout_viewport():
+    """O recorte usa o centro do bloco fixo, não innerWidth: no zoom de pinça ele encolhe sem resize."""
+    h = page()
+    assert "cdCX=cdwrap.offsetLeft+cdW/2" in h
+    assert "innerWidth*(.5+smooth.x/100)" not in h
+
+
+def test_cd_gl_canvas_square_on_first_draw():
+    """O canvas nasce 300x150: com um CD de 300 px, só a largura igual deixava a altura em 150."""
+    h = page()
+    assert "cdgl.width!==n||cdgl.height!==n" in h

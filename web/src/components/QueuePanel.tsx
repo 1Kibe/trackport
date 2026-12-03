@@ -1,11 +1,12 @@
 import { AnimatePresence, motion, Reorder, useIsPresent } from "motion/react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { clock } from "../format";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import { coverUrl, usePlayer } from "../player";
 import { Icon } from "./Icon";
 import { createQueueKeys, movedTo } from "./queueKeys";
+import { queueWindow, spliceWindow } from "./queueWindow";
 import { COVERS } from "./TrackList";
 import { useDialog } from "./useDialog";
 
@@ -15,6 +16,12 @@ import { useDialog } from "./useDialog";
  * O arraste e o deslize das outras linhas (layout do Reorder) continuam.
  */
 export const ROW_MOTION_LIMIT = 200;
+
+/** Altura de uma linha da fila e vão entre linhas (px): a janela de linhas desenhadas conta com eles (ver `.queue-item`). */
+const ROW_HEIGHT = 56;
+const ROW_GAP = 4;
+/** Linhas desenhadas além das que aparecem, de cada lado: dão folga à rolagem rápida e ao foco. */
+const OVERSCAN = 8;
 
 /** Entrada e saída de uma linha da fila (só em filas até ROW_MOTION_LIMIT). */
 const ROW_MOTION = {
@@ -55,6 +62,24 @@ function QueueSheet({ onClose }: { onClose: () => void }) {
   }
   const dragging = useRef(false);
   const rowMotion = order.length <= ROW_MOTION_LIMIT;
+
+  // fila longa: só as linhas perto da área visível existem no DOM (o resto é um espaço da altura delas)
+  const list = useRef<HTMLUListElement>(null);
+  const [scrolled, setScrolled] = useState(0); // primeira linha à vista (rolagem em linhas inteiras)
+  const [viewport, setViewport] = useState(800);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const measure = () => setViewport(el.clientHeight);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [p.queue.length === 0]);
+  const frozen = useRef<ReturnType<typeof queueWindow> | null>(null); // janela travada durante o arraste
+  const live = queueWindow({ count: order.length, scrollTop: scrolled * (ROW_HEIGHT + ROW_GAP), viewport, row: ROW_HEIGHT, gap: ROW_GAP, overscan: OVERSCAN });
+  const win = !rowMotion ? (frozen.current ?? live) : { start: 0, end: order.length, before: 0, after: 0 };
+  const shown = rowMotion ? order : order.slice(win.start, win.end);
 
   const commit = (next: readonly string[], key: string) => {
     const m = movedTo(keys, next, key);
@@ -104,16 +129,20 @@ function QueueSheet({ onClose }: { onClose: () => void }) {
         ) : (
           <Reorder.Group
             axis="y"
-            values={order}
-            onReorder={(next, moved) => {
+            ref={list}
+            values={shown}
+            onReorder={(part, moved) => {
+              const next = rowMotion ? part : spliceWindow(order, win.start, win.end, part);
               setOrder(next);
               if (!dragging.current) commit(next, moved); // setas do teclado: muda a fila na hora
             }}
+            onScroll={rowMotion ? undefined : (e) => setScrolled(Math.floor(e.currentTarget.scrollTop / (ROW_HEIGHT + ROW_GAP)))}
             className="queue-list"
           >
+            {win.before > 0 && <li aria-hidden="true" className="queue-gap" style={{ height: win.before }} />}
             {/* quem sai da fila esmaece no lugar enquanto as de baixo sobem (transform, pelo layout) */}
             <RowPresence on={rowMotion}>
-              {order.map((key) => {
+              {shown.map((key) => {
                 const qi = at.get(key);
                 const song = qi === undefined ? undefined : p.queue[qi];
                 if (qi === undefined || !song) return null;
@@ -130,9 +159,11 @@ function QueueSheet({ onClose }: { onClose: () => void }) {
                     transition={ROW_TRANSITION}
                     onDragStart={() => {
                       dragging.current = true;
+                      frozen.current = rowMotion ? null : win; // a linha arrastada não pode sair do DOM
                     }}
                     onDragEnd={() => {
                       dragging.current = false;
+                      frozen.current = null;
                       commit(order, key);
                     }}
                     dragListener={!isCurrent}
@@ -161,6 +192,7 @@ function QueueSheet({ onClose }: { onClose: () => void }) {
                 );
               })}
             </RowPresence>
+            {win.after > 0 && <li aria-hidden="true" className="queue-gap" style={{ height: win.after }} />}
           </Reorder.Group>
         )}
       </motion.aside>

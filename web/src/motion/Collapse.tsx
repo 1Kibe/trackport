@@ -2,13 +2,20 @@ import { motion, useIsPresent } from "motion/react";
 import { type ReactNode, useCallback, useLayoutEffect, useRef } from "react";
 import { CARD, collapse, gapSides, type Timing } from "./presence";
 
-/** Vizinho que ocupa lugar no fluxo (o `gap` só existe entre itens assim). */
-function shown(el: Element | null, step: "previousElementSibling" | "nextElementSibling"): boolean {
-  for (let n = el?.[step] ?? null; n; n = n[step]) {
-    const style = getComputedStyle(n);
-    if (style.display !== "none" && style.position !== "absolute" && style.position !== "fixed") return true;
+const inFlow = (style: CSSStyleDeclaration) => style.display !== "none" && style.position !== "absolute" && style.position !== "fixed";
+
+/**
+ * Vizinho que ocupa lugar no fluxo (o `gap` só existe entre itens assim). O ::before e o ::after do pai
+ * com `content` também são itens do flex e contam como o primeiro e o último vizinho.
+ */
+function shown(el: Element, step: "previousElementSibling" | "nextElementSibling"): boolean {
+  for (let n = el[step]; n; n = n[step]) {
+    if (inFlow(getComputedStyle(n))) return true;
   }
-  return false;
+  const parent = el.parentElement;
+  if (!parent) return false;
+  const pseudo = getComputedStyle(parent, step === "previousElementSibling" ? "::before" : "::after");
+  return pseudo.content !== "none" && pseudo.content !== "normal" && inFlow(pseudo);
 }
 
 /**

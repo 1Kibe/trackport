@@ -451,9 +451,13 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--gap);
+  /* Fica sempre no fluxo, mesmo sem aviso, para o vão da página não aparecer de uma vez quando chega
+     o primeiro aviso (nem sumir de uma vez quando sai o último). A margem tira o vão acima; o ::before
+     é um item vazio, e o vão depois dele o Collapse abre e fecha junto com a altura do aviso. */
+  margin-top: calc(-1 * var(--gap));
 }
-.notes:empty {
-  display: none;
+.notes::before {
+  content: "";
 }
 
 /* ───────────── card da lista: ocupa o resto da altura e rola por dentro ───────────── */

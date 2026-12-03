@@ -581,7 +581,8 @@ const cdgl=$("cdgl"), cg=cdgl.getContext("webgl2",{antialias:false,alpha:true,pr
 const CU={}, cdTex=[null,null], cdTexIdx=[-1,-1];
 let cdOn=false, cdKey="", coverIms=[];
 /* largura do CD guardada no resize, com fração: ler offsetWidth no quadro forçava layout e arredondava a escala */
-let cdW=0; function cdSize(){ cdW=parseFloat(getComputedStyle(cdwrap).width)||0; cdKey=""; }
+/* centro do bloco fixo (layout): innerWidth encolhe no zoom de pinça sem resize e o recorte cortaria o CD */
+let cdW=0, cdCX=0, cdCY=0; function cdSize(){ cdW=parseFloat(getComputedStyle(cdwrap).width)||0; cdCX=cdwrap.offsetLeft+cdW/2; cdCY=cdwrap.offsetTop+cdW/2; cdKey=""; }
 addEventListener("resize",cdSize); cdSize();
 const CDVS=`#version 300 es
 in vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }`;
@@ -674,7 +675,7 @@ if(cg){ try{
  for(const n of ["N","BOX","SPIN","HOLO","GX","GA","LBO","LA","LB"]) CU[n]=cg.getUniformLocation(pr,n);
  CU.HP=cg.getUniformLocation(pr,"HP[0]"); cg.uniform1i(CU.LA,0); cg.uniform1i(CU.LB,1); cg.enable(cg.SCISSOR_TEST); CU.ok=true;
 }catch(e){ console.error(e); } }
-cdgl.addEventListener("webglcontextlost",()=>useCdGL(false));
+cdgl.addEventListener("webglcontextlost",()=>{ CU.ok=false; useCdGL(false); });
 useCdGL(false);
 /* capas no contexto do CD: só a do rótulo A (slot 0) e a que está entrando (slot 1) */
 function cdTexFor(slot,i){
@@ -706,12 +707,12 @@ function drawCD(tilt,sp,ha,gx,ga,lbo){
     no toque, até 1280 px de lado (no Redmi a densidade cheia no fim ficava abaixo do CD em CSS) */
  const n=Math.min(coarse.matches?1280:2048,Math.round(W*1.24*(devicePixelRatio||1)*Math.max(1,Math.ceil(smooth.s*4)/4)));
  /* só a parte do canvas que está na tela (linhas de cima para baixo): no fim o CD a 1,9× sai pelas laterais */
- const hs=.62*W*smooth.s, cx=innerWidth*(.5+smooth.x/100)-hs, cy=innerHeight*(.5+smooth.y/100)-hs, k=n/(2*hs);
- const x0=Math.max(0,Math.floor(-cx*k)-2), x1=Math.min(n,Math.ceil((innerWidth-cx)*k)+2), y0=Math.max(0,Math.floor(-cy*k)-2), y1=Math.min(n,Math.ceil((innerHeight-cy)*k)+2);
+ const hs=.62*W*smooth.s, cx=cdCX+smooth.x*innerWidth/100-hs, cy=cdCY+smooth.y*innerHeight/100-hs, k=n/(2*hs);
+ const x0=Math.max(0,Math.floor(-cx*k)-4), x1=Math.min(n,Math.ceil((2*cdCX-cx)*k)+4), y0=Math.max(0,Math.floor(-cy*k)-4), y1=Math.min(n,Math.ceil((2*cdCY-cy)*k)+4);
  if(x1<=x0||y1<=y0) return;
  const key=n+tilt+sp.toFixed(2)+ha.toFixed(2)+gx.toFixed(1)+ga.toFixed(1)+lbo.toFixed(3)+cdTexIdx+[x0,y0,x1,y1];
  if(key===cdKey) return; cdKey=key;
- if(cdgl.width!==n){ cdgl.width=cdgl.height=n; cg.viewport(0,0,n,n); }
+ if(cdgl.width!==n||cdgl.height!==n){ cdgl.width=cdgl.height=n; cg.viewport(0,0,n,n); }
  cg.scissor(x0,n-y1,x1-x0,y1-y0);
  /* para cada plano z (frente 0, bordas -1..-4): inversa da homografia local -> tela, em colunas */
  const M=new DOMMatrix("perspective(1400px) "+tilt), hp=new Float32Array(45);

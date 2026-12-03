@@ -253,7 +253,8 @@ def test_cd_drawn_by_webgl_with_css_fallback():
     assert h.count('getContext("webgl2"') == 2
     assert 'html[data-cdgl="1"] .cd>*{display:none}' in h
     assert "function useCdGL(on){" in h
-    assert re.search(r'cdgl\.addEventListener\("webglcontextlost",\s*\(?\w*\)?\s*=>\s*useCdGL\(false\)', h)
+    # contexto perdido desliga o programa também: senão o initCovers religaria um canvas morto
+    assert 'cdgl.addEventListener("webglcontextlost",()=>{ CU.ok=false; useCdGL(false); })' in h
 
 
 def test_cd_projection_from_css_matrix():
@@ -283,3 +284,16 @@ def test_cd_gl_pixel_cap_on_touch():
     """No toque o canvas do CD tem até 1280 px de lado: no fim (1,9×) a densidade cheia pesava."""
     h = page()
     assert "Math.min(coarse.matches?1280:2048," in h
+
+
+def test_cd_gl_scissor_from_layout_viewport():
+    """O recorte usa o centro do bloco fixo, não innerWidth: no zoom de pinça ele encolhe sem resize."""
+    h = page()
+    assert "cdCX=cdwrap.offsetLeft+cdW/2" in h
+    assert "innerWidth*(.5+smooth.x/100)" not in h
+
+
+def test_cd_gl_canvas_square_on_first_draw():
+    """O canvas nasce 300x150: com um CD de 300 px, só a largura igual deixava a altura em 150."""
+    h = page()
+    assert "cdgl.width!==n||cdgl.height!==n" in h

@@ -77,19 +77,35 @@ export function lerpPalette(a: ShaderPalette, b: ShaderPalette, t: number): Shad
   return { dark: mix(a.dark, b.dark), light: mix(a.light, b.light), tint: mix(a.tint, b.tint) };
 }
 
+/** Suave de 0 a 1 entre `from` e `to` (a mesma curva do smoothstep do shader). */
+function smooth(from: number, to: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+}
+
 /**
- * Quanto a camada de leitura escurece a seda para esta capa. Capa na seda: o ponto mais claro é a
- * capa iluminada pela crista da seda (silk.wgsl: de 0,22 a 1,47 vezes a capa, mais um brilho; a luz típica fica perto de `LIT_PEAK` vezes, que é o que o texto enfrenta na maior parte da tela), e a
- * intensidade mistura isso com a seda escura de sempre. Cores da capa: a mais clara entre Transição e Brilho.
+ * Quanto a luz da seda multiplica a capa nos pontos claros, na intensidade dada (silk.wgsl: até 80% é
+ * 0,22 + 1,25 * sombra; de 80% a 100% passa, aos poucos, para 0,85 + 0,3 * sombra, quase a capa pura).
+ * A luz típica, a que o texto enfrenta na maior parte da tela, vale 1,0 até 80% e chega a 1,04 em 100%.
  */
 export const LIT_PEAK = 1.0;
+export const LIT_PEAK_PURE = 0.85 + 0.3 * 0.62;
+export const litPeak = (intensity: number) => LIT_PEAK + (LIT_PEAK_PURE - LIT_PEAK) * smooth(0.8, 1, intensity);
 export const LIT_GLOW = 0.0;
 const DEFAULT_SILK = 0.15;
+
+/**
+ * Quanto a camada de leitura escurece a seda para esta capa, nos painéis de vidro e atrás do texto
+ * que fica direto sobre o fundo (`--music-veil`). Capa na seda: o ponto mais claro é a capa já
+ * iluminada pela seda, e a intensidade mistura isso com a seda escura de sempre. Cores da capa: a
+ * mais clara entre Transição e Brilho.
+ */
 export function coverVeil(c: { palette: Four<Rgb>; brightness: number }, mode: "palette" | "cover", intensity: number): number {
   let level: number;
   if (mode === "cover") {
-    const lit = Math.min(1, c.brightness * LIT_PEAK + LIT_GLOW);
-    level = DEFAULT_SILK + (lit - DEFAULT_SILK) * Math.min(1, Math.max(0, intensity));
+    const q = Math.min(1, Math.max(0, intensity));
+    const lit = Math.min(1, c.brightness * litPeak(q) + LIT_GLOW);
+    level = DEFAULT_SILK + (lit - DEFAULT_SILK) * q;
   } else {
     level = Math.max(luma(...c.palette[2]), luma(...c.palette[3]));
   }

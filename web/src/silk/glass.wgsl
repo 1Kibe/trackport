@@ -11,6 +11,7 @@ struct Params {
   time: f32,
   light: f32,
   count: f32,
+  veil: f32,                  // camada de leitura do fundo conforme a música (0 a 1): escurece a seda sob o texto
   size: vec2f,                // tamanho da tela em px de CSS
   pointer: vec4f,             // interação fluida: ponteiro (xy) e deslocamento do vidro (zw), em px
   panes: array<vec4f, 12>,    // x, y, largura, altura em px de CSS (origem no topo); MAX_PANES em scene.ts
@@ -143,10 +144,13 @@ fn reach(start: vec2f, to: vec2f, space: vec4f) -> vec2f {
   return start + sign(d) * (min(abs(d), knee) + over * knee / (over + knee));
 }
 
-// tinta leve (multiplicada no escuro, leitosa no claro, só o bastante para o texto ler) e os
-// dois brilhos que passeiam pelo vidro, bem fracos
-fn finish(c0: vec3f, px: vec2f, rect: vec4f, inner: bool) -> vec3f {
+// camada de leitura (escurece a seda refratada pelo `veil`, antes da tinta e dos brilhos: a borda
+// holográfica continua clara), tinta leve (multiplicada no escuro, leitosa no claro, só o bastante
+// para o texto ler) e os dois brilhos que passeiam pelo vidro, bem fracos. O painel de dentro lê o
+// vidro do de fora, que já foi escurecido: ele não escurece de novo.
+fn finish(seen: vec3f, px: vec2f, rect: vec4f, inner: bool) -> vec3f {
   let l = params.light;
+  let c0 = seen * (1.0 - select(params.veil, 0.0, inner));
   let dye = select(vec4f(0.1, 0.11, 0.26, 0.3), vec4f(0.0, 0.0, 0.0, 0.2), inner);
   var c = mix(c0, c0 * dye.rgb, dye.a * (1.0 - l));
   c = mix(c, vec3f(1.0), select(0.12, 0.18, inner) * l);

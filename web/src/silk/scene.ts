@@ -26,7 +26,8 @@ export interface Scene {
   palette: ShaderPalette;
   /**
    * Fundo conforme a música: quanto da capa que sai (`from`) e da que entra (`to`) aparece na seda,
-   * quanto da troca já passou (`t`, 0 a 1) e a camada de leitura (`veil`, 0 a 1, escurece o fundo).
+   * quanto da troca já passou (`t`, 0 a 1) e a camada de leitura (`veil`, 0 a 1: escurece só o vidro dos painéis; o texto direto no fundo ganha o
+   * mesmo valor em `--music-veil`).
    */
   cover: { from: number; to: number; t: number; veil: number };
 }

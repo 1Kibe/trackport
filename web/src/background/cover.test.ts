@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { contrast, type Rgb } from "./color";
-import { coverBrightness, coverVeil, extractPalette, lerpPalette, toShaderPalette } from "./cover";
+import { contrast, hexToRgb, type Rgb } from "./color";
+import { coverBrightness, coverVeil, extractPalette, LIT_PEAK, LIT_PEAK_PURE, lerpPalette, litPeak, toShaderPalette } from "./cover";
 import { GLASS_HIGHLIGHT, MAX_VEIL, underShaderGlass, veilFor } from "./readability";
 
 /** Pixels RGBA de uma imagem 8×8 em que cada pixel vem de `at(i)`. */
@@ -110,6 +110,36 @@ describe("coverVeil", () => {
 
   it("intensidade menor pede menos camada na capa", () => {
     expect(coverVeil(bright, "cover", 0.2)).toBeLessThan(coverVeil(bright, "cover", 1));
+  });
+
+  it("até 80% a luz sobre a capa é a de sempre; de 80% a 100% cresce até a da capa quase pura", () => {
+    expect(litPeak(0)).toBe(LIT_PEAK);
+    expect(litPeak(0.8)).toBe(LIT_PEAK);
+    expect(litPeak(0.9)).toBeGreaterThan(LIT_PEAK);
+    expect(litPeak(0.9)).toBeLessThan(LIT_PEAK_PURE);
+    expect(litPeak(1)).toBeCloseTo(LIT_PEAK_PURE, 10);
+  });
+
+  it("capa branca em 100%: o véu é o que o ponto mais claro (a capa quase pura) pede e o texto mais apagado lê a 4,5:1", () => {
+    const white = { palette: [[0.9, 0.9, 0.9], [0.95, 0.95, 0.95], [0.98, 0.98, 0.98], [1, 1, 1]] as const, brightness: 0.97 };
+    const lit = Math.min(1, white.brightness * LIT_PEAK_PURE);
+    const v = coverVeil(white, "cover", 1);
+    expect(v).toBeCloseTo(veilFor([lit, lit, lit]), 10);
+    // um pouco menos de véu já não chega: ele é o mínimo
+    expect(v).toBeGreaterThan(veilFor([lit * 0.9, lit * 0.9, lit * 0.9]));
+    expect(v).toBeLessThanOrEqual(MAX_VEIL);
+    // o --faint (#bdbacd) sobre o vidro do ponto mais claro, já com o véu, fica em 4,5:1 ou mais
+    const g = underShaderGlass([lit * (1 - v), lit * (1 - v), lit * (1 - v)], "dark", GLASS_HIGHLIGHT.strongest);
+    const veil: Rgb = [10 / 255, 12 / 255, 34 / 255];
+    const seen: Rgb = [g[0] * 0.9 + veil[0] * 0.1, g[1] * 0.9 + veil[1] * 0.1, g[2] * 0.9 + veil[2] * 0.1];
+    expect(contrast(hexToRgb("#bdbacd"), seen)).toBeGreaterThanOrEqual(4.5);
+    // e de 80% a 100% o véu muda aos poucos, sem salto
+    const steps = [0.8, 0.85, 0.9, 0.95, 1].map((i) => coverVeil(white, "cover", i));
+    for (let i = 1; i < steps.length; i++) expect(Math.abs(steps[i] - steps[i - 1])).toBeLessThan(0.06);
+  });
+
+  it("sem capa (brilho 0) e na intensidade 0 o véu é o da seda padrão, não escurece capa nenhuma", () => {
+    expect(coverVeil(dark, "cover", 0)).toBe(coverVeil(bright, "cover", 0));
   });
 
   it("fica sempre entre 0 e o máximo", () => {

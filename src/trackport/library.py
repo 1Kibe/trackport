@@ -459,6 +459,19 @@ def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
             _save_meta(folder, current, meta)
 
 
+def dismiss_failed(folder: Path) -> int:
+    """Tira da playlist o aviso das faixas que não foram encontradas (`failed` nos dados). As músicas e a
+    lista não mudam. Devolve quantos avisos saíram. OSError, sem mudar nada, se os dados não puderam ser
+    lidos ou se são um link (KeptLink)."""
+    with playlist_lock(folder):
+        current = load_meta(folder)
+        failed = current.data.get("failed", [])
+        if not failed:
+            return 0
+        _save_meta(folder, current, {**current.data, "failed": []})
+        return len(failed)
+
+
 def playlist_files(folder: Path) -> tuple[list[str], list[str]]:
     """Os nomes (sem .mp3) dos arquivos da playlist: (os que a lista .m3u8 cita, na ordem dela e com as
     repetidas; os outros, que a pessoa vê depois desses, por nome). OSError se não deu para ler a lista."""
@@ -728,7 +741,11 @@ class LibraryIndex:
                 meta = read_meta(folder)
                 have = {p.stem for p in files}
                 failed = [
-                    {"title": str(f.get("title", "")), "artist": str(f.get("artist", ""))}
+                    {
+                        "title": str(f.get("title", "")),
+                        "artist": str(f.get("artist", "")),
+                        "status": str(f.get("status", "")),
+                    }
                     for f in meta.get("failed", [])
                     if isinstance(f, dict) and f.get("file") not in have
                 ]

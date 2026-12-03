@@ -151,7 +151,9 @@ def test_what_is_still_good_in_the_data_is_used_and_the_rest_is_copied(lab):
     assert shown["order"] == [name_of(1), name_of(9), name_of(3)]
     assert "name" not in shown and "files" not in shown
     playlist = library.LibraryIndex().scan(lab.root)["playlists"][0]
-    assert playlist["source"] == LINK and playlist["failed"] == [{"title": "Música 9", "artist": "Artista 9"}]
+    assert playlist["source"] == LINK and playlist["failed"] == [
+        {"title": "Música 9", "artist": "Artista 9", "status": "failed"}
+    ]
     lab.unsure = {sid(4)}
     lab.run([1, 3, 4], update=True)
     [copy] = copies(lab.folder)

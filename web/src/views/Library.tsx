@@ -426,6 +426,11 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
     setTab("playlists");
     void lib.reload();
   };
+  const dismissFailed = (name: string) =>
+    api
+      .dismissFailed(name)
+      .then(() => lib.reload())
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
   const dismissNotice = () =>
     api
       .dismissTrashNotice()
@@ -585,7 +590,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
         )}
         <PreviousSource playlist={playlist} />
         {playlist && playlist.failed.length > 0 && (
-          <section className="failed-note glass">
+          <section className="failed-note glass pane">
             <div className="failed-head">
               <Icon name="alert" size={16} className="tone-warn" />
               <strong className="small">{plural(playlist.failed.length, "faixa não foi encontrada", "faixas não foram encontradas")}</strong>
@@ -594,12 +599,26 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
                   Tentar de novo
                 </button>
               )}
+              <button
+                type="button"
+                className={`btn-ghost icon-only${playlist.source ? "" : " push"}`}
+                aria-label="Dispensar aviso"
+                title="Dispensar aviso"
+                onClick={() => void dismissFailed(playlist.name)}
+              >
+                <Icon name="close" size={16} />
+              </button>
             </div>
             <ul className="update-list small muted">
               {playlist.failed.map((f) => (
                 <li key={`${f.artist}-${f.title}`}>{f.artist ? `${f.artist} - ${f.title}` : f.title}</li>
               ))}
             </ul>
+            {playlist.failed.some((f) => f.status === "not_found") && (
+              <p className="small faint">
+                O YouTube Music não tem essa música com esse nome. Tentar de novo só ajuda se a busca tiver falhado; se não, dispense o aviso.
+              </p>
+            )}
           </section>
         )}
         {playlist && (

@@ -269,3 +269,17 @@ def test_cd_front_layers_in_shader():
     for f in ("vec3 overlay(", "vec3 screenB(", "vec3 softLight("):
         assert f in h
     assert "drawCD(" in _frame(h)
+
+
+def test_cd_gl_draws_only_visible_part():
+    """No fim o CD a 1,9× sai da tela: o shader roda só na parte visível e o rótulo B só na troca."""
+    h = page()
+    assert "cg.enable(cg.SCISSOR_TEST)" in h
+    assert re.search(r"cg\.scissor\(", h)
+    assert "if (LBO > 0.0) over(P, A, textureGrad(LB" in h
+
+
+def test_cd_gl_pixel_cap_on_touch():
+    """No toque o canvas do CD tem até 1280 px de lado: no fim (1,9×) a densidade cheia pesava."""
+    h = page()
+    assert "Math.min(coarse.matches?1280:2048," in h

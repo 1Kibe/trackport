@@ -4,12 +4,18 @@
 
 # TrackPort
 
-**Baixe playlists, álbuns e faixas do Spotify, Deezer e YouTube Music em MP3, com título, artista, álbum, número da faixa e capa.**
+**Sua música, de volta pra você.**
+
+Baixe playlists, álbuns e faixas do Spotify, Deezer e YouTube Music em MP3, com título, artista, álbum, número da faixa e capa.
 
 [![CI](https://github.com/1Kibe/trackport/actions/workflows/ci.yml/badge.svg)](https://github.com/1Kibe/trackport/actions/workflows/ci.yml)
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![Plataformas](https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-lightgrey)
+
+**[Site do projeto](https://1kibe.github.io/trackport/)**
+
+<a href="https://1kibe.github.io/trackport/"><img src="docs/imagens/site.jpg" alt="Abertura do site do TrackPort: um CD com a capa da música sobre um fundo de seda" width="800"></a>
 
 </div>
 
@@ -20,6 +26,23 @@ TrackPort é um programa **livre e de código aberto** que roda no seu próprio 
 Qualquer pessoa pode usar: basta clonar o repositório e rodar um comando, no Windows, no macOS ou no Linux.
 
 > **Status:** em desenvolvimento ativo. O TrackPort tem **interface visual** (um app web local que abre com um comando e pode ser instalado como app) e **linha de comando**. Veja o [roadmap](#roadmap).
+
+## Baixar
+
+**Windows:** em breve. O instalador vai ficar na página de [releases](https://github.com/1Kibe/trackport/releases/latest), com tudo junto (veja [App para Windows](#app-para-windows)).
+
+**Android:** em breve.
+
+**Linha de comando** (Windows, no PowerShell):
+
+```powershell
+winget install astral-sh.uv Gyan.FFmpeg OpenJS.NodeJS.LTS
+git clone https://github.com/1Kibe/trackport.git
+cd trackport
+uv run trackport "https://open.spotify.com/playlist/…"
+```
+
+Sem o link, `uv run trackport` abre a interface no navegador. No macOS e no Linux, veja o [Começo rápido](#começo-rápido).
 
 ## Recursos
 
@@ -34,7 +57,7 @@ Qualquer pessoa pode usar: basta clonar o repositório e rodar um comando, no Wi
 
 ## App para Windows
 
-Baixe o instalador `TrackPort-<versão>-windows-x64.exe` na página de [releases](https://github.com/1Kibe/trackport/releases/latest) e abra. Ele instala só para o seu usuário (sem pedir administrador), cria o atalho no menu Iniciar e já traz tudo junto: o ffmpeg, o runtime JavaScript do yt-dlp e a interface. Não precisa instalar Python, Node nem ffmpeg.
+O instalador `TrackPort-<versão>-windows-x64.exe` (veja [Baixar](#baixar)) instala só para o seu usuário (sem pedir administrador), cria o atalho no menu Iniciar e já traz tudo junto: o ffmpeg, o runtime JavaScript do yt-dlp e a interface. Não precisa instalar Python, Node nem ffmpeg.
 
 O TrackPort abre numa janela própria. Fechar a janela encerra o programa; se houver download em andamento, ele pergunta antes. A interface, a Biblioteca e o player funcionam sem internet; baixar e atualizar playlists precisam dela.
 
@@ -96,7 +119,7 @@ Cada playlist recebe um link físico (hardlink) para os arquivos de "Todas as m�
 
 A playlist mudou na origem? Em Biblioteca, abra a playlist e clique em **Atualizar** (ou cole o link de novo em Início). O TrackPort compara a lista com a pasta e mostra o que mudou: as novas são baixadas, as que não foram encontradas da outra vez são tentadas de novo, e para as que saíram ele pergunta se deve tirá-las da pasta da playlist. Tirar não apaga a música: ela continua em "Todas as músicas". O link de origem e as faixas que falharam ficam guardados num `.trackport.json` dentro da pasta da playlist. A página pública do Spotify mostra só as 100 primeiras faixas; nesse caso nada é dado como removido, e a tela oferece colar a lista completa. Uma playlist que veio de uma [lista colada](#lista-colada) se atualiza colando a lista inteira de novo.
 
-Prefere o terminal? Passe o link direto: `uv run trackport "https://open.spotify.com/playlist/..."`.
+Prefere o terminal? Passe o link direto: `uv run trackport "https://open.spotify.com/playlist/…"`.
 
 ## Uso
 
@@ -149,10 +172,10 @@ Exemplos:
 
 ```bash
 # só ver o que tem na playlist
-uv run trackport --list "https://www.deezer.com/br/playlist/5207214368"
+uv run trackport --list "https://www.deezer.com/br/playlist/…"
 
 # várias de uma vez, em outra pasta
-uv run trackport -o ~/Música "https://music.youtube.com/playlist?list=..." "https://open.spotify.com/album/..."
+uv run trackport -o ~/Música "https://music.youtube.com/playlist?list=…" "https://open.spotify.com/album/…"
 ```
 
 Links aceitos:
@@ -168,7 +191,7 @@ Links aceitos:
 Nenhum dos três serviços dá um link para copiar das favoritas. Em Início, **Não tem um link? O que você quer baixar?** tem uma opção para cada caso:
 
 - **Curtidas do Spotify** e **Playlist grande ou privada**: abrem o guia da [lista colada](#lista-colada). O TrackPort não lê a conta do Spotify; você copia a lista no app do Spotify instalado no computador e cola aqui, sem login, sem Premium e sem o limite de 100. Playlists que você já baixou antes continuam na Biblioteca.
-- **Favoritas do Deezer**: cole o link do seu perfil (no site, clique na sua foto e em Meu perfil; algo como `deezer.com/br/profile/123456`). A API pública do Deezer lê as favoritas sem login, desde que o perfil seja público.
+- **Favoritas do Deezer**: cole o link do seu perfil (no site, clique na sua foto e em Meu perfil; algo como `deezer.com/br/profile/…`). A API pública do Deezer lê as favoritas sem login, desde que o perfil seja público.
 - **Curtidas do YouTube Music**: a lista é privada, então o yt-dlp precisa da sua sessão. Em Configurações, escolha o navegador onde você entrou no YouTube (ou use `--youtube-cookies firefox` no terminal). O yt-dlp lê os cookies desse navegador só para listar as faixas; os downloads não usam, e o TrackPort guarda só o nome do navegador. No Windows, use o Firefox: Chrome, Edge e outros baseados no Chromium protegem os cookies e o yt-dlp não consegue lê-los. Com a interface exposta à rede (`--host 0.0.0.0` ou `--allow-host`) ou atrás de um proxy reverso, a sessão nunca é usada. No Docker não há navegador, então essa opção não funciona.
 
 Depois do primeiro download, cada uma vira uma playlist na Biblioteca ("Músicas Curtidas", "Favoritas do Deezer", "Curtidas do YouTube Music") e o botão **Atualizar** traz as novas.
@@ -180,8 +203,8 @@ Não precisa instalar Python, ffmpeg nem Deno, só o Docker:
 
 ```bash
 docker compose build
-docker compose run --rm trackport "https://open.spotify.com/playlist/..."
-docker compose run --rm trackport --list "https://www.deezer.com/br/playlist/..."
+docker compose run --rm trackport "https://open.spotify.com/playlist/…"
+docker compose run --rm trackport --list "https://www.deezer.com/br/playlist/…"
 ```
 
 As músicas ficam em `./musicas/`, com `Todas as músicas/` e uma pasta por playlist.

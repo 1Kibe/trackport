@@ -11,6 +11,8 @@ export interface MusicPrefs {
 }
 
 export const DEFAULT_INTENSITY = 0.8;
+/** Sem escolha guardada, o fundo já acompanha a música (capa na seda); sem música tocada, fica a seda padrão. */
+export const DEFAULT_MODE: MusicMode = "cover";
 const MODES: readonly MusicMode[] = ["off", "palette", "cover"];
 const MODE_KEY = "trackport-bg-music-mode";
 const INTENSITY_KEY = "trackport-bg-music-intensity";
@@ -39,7 +41,7 @@ export function loadMusicPrefs(storage: PrefStorage | null): MusicPrefs {
   const raw = read(storage, INTENSITY_KEY);
   const n = raw === null || raw.trim() === "" ? NaN : Number(raw);
   return {
-    mode: MODES.includes(mode as MusicMode) ? (mode as MusicMode) : "off",
+    mode: MODES.includes(mode as MusicMode) ? (mode as MusicMode) : DEFAULT_MODE,
     intensity: Number.isFinite(n) ? clamp01(n) : DEFAULT_INTENSITY,
   };
 }

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createMusicStore,
   DEFAULT_INTENSITY,
+  DEFAULT_MODE,
   loadLastSong,
   loadMusicPrefs,
   pickBackdrop,
@@ -19,14 +20,19 @@ function memory(initial: Record<string, string> = {}) {
 }
 
 describe("loadMusicPrefs", () => {
-  it("sem nada guardado: desligado e intensidade 0,8", () => {
-    expect(loadMusicPrefs(memory())).toEqual({ mode: "off", intensity: DEFAULT_INTENSITY });
+  it("sem nada guardado: capa na seda e intensidade 0,8", () => {
+    expect(loadMusicPrefs(memory())).toEqual({ mode: DEFAULT_MODE, intensity: DEFAULT_INTENSITY });
+    expect(DEFAULT_MODE).toBe("cover");
     expect(DEFAULT_INTENSITY).toBe(0.8);
-    expect(loadMusicPrefs(null)).toEqual({ mode: "off", intensity: 0.8 });
+    expect(loadMusicPrefs(null)).toEqual({ mode: "cover", intensity: 0.8 });
   });
 
-  it("modo desconhecido volta para desligado", () => {
-    expect(loadMusicPrefs(memory({ "trackport-bg-music-mode": "neon" })).mode).toBe("off");
+  it("modo desconhecido volta para o padrão", () => {
+    expect(loadMusicPrefs(memory({ "trackport-bg-music-mode": "neon" })).mode).toBe("cover");
+  });
+
+  it("desligado escolhido pela pessoa continua desligado", () => {
+    expect(loadMusicPrefs(memory({ "trackport-bg-music-mode": "off" })).mode).toBe("off");
   });
 
   it.each([
@@ -55,7 +61,7 @@ describe("loadMusicPrefs", () => {
         throw new Error("bloqueado");
       },
     };
-    expect(loadMusicPrefs(broken).mode).toBe("off");
+    expect(loadMusicPrefs(broken).mode).toBe("cover");
     expect(() => saveMusicPrefs(broken, { mode: "palette", intensity: 1 })).not.toThrow();
     expect(loadLastSong(broken)).toBeNull();
     expect(() => saveLastSong(broken, "a")).not.toThrow();
@@ -114,15 +120,15 @@ describe("createMusicStore", () => {
     const store = createMusicStore(s);
     const fn = vi.fn();
     store.subscribe(fn);
-    store.setMode("cover");
+    store.setMode("palette");
     expect(fn).toHaveBeenCalledTimes(1);
-    store.setMode("cover");
+    store.setMode("palette");
     expect(fn).toHaveBeenCalledTimes(1);
     store.setIntensity(3);
     expect(store.get().intensity).toBe(1);
     store.setIntensity(-2);
     expect(store.get().intensity).toBe(0);
-    expect(loadMusicPrefs(s)).toEqual({ mode: "cover", intensity: 0 });
+    expect(loadMusicPrefs(s)).toEqual({ mode: "palette", intensity: 0 });
   });
 
   it("get devolve o mesmo objeto até algo mudar", () => {

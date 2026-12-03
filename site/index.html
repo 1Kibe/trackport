@@ -388,8 +388,11 @@ void main(){
   c = mix(c, c2, smoothstep(0.38, 0.72, b));
   c = mix(c, c3, smoothstep(0.68, 0.98, b));
   float k = smoothstep(0.45, 0.95, length(w));
-  vec2 tc = mirror(vec2(uv.x * R.x / R.y, uv.y) * 0.55 + 0.95 * w + 0.35 * q + vec2(0.13, 0.27));
-  vec3 cov = mix(textureLod(C0, tc, 1.0).rgb, textureLod(C1, tc, 1.0).rgb, MIXV);
+  /* nível de mip pela compressão da capa, medida antes do espelho (sem costura nas dobras): nunca abaixo
+     do 1 de sempre, e mais alto onde a torção espreme a imagem, que senão serrilha */
+  vec2 tu = vec2(uv.x * R.x / R.y, uv.y) * 0.55 + 0.95 * w + 0.35 * q + vec2(0.13, 0.27), tc = mirror(tu);
+  float lod = max(1.0, log2(max(length(dFdx(tu)), length(dFdy(tu))) * float(textureSize(C0, 0).x)));
+  vec3 cov = mix(textureLod(C0, tc, lod).rgb, textureLod(C1, tc, lod).rgb, MIXV);
   float lum = dot(c, vec3(0.299, 0.587, 0.114)) / max(dot(c3, vec3(0.299, 0.587, 0.114)), 0.001);
   vec3 lit = cov * (0.22 + 1.25 * clamp(lum, 0.0, 1.0)) + 0.10 * k;
   /* o véu escuro do CSS, desenhado aqui: linear de cima a baixo e, por cima, o radial que segue a capa (VO) */

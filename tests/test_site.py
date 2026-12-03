@@ -215,3 +215,10 @@ def test_silk_paced_and_scaled_for_touch():
     assert "coarse.matches?.75:Math.min(devicePixelRatio||1,1.5)" in h
     fit = re.search(r"function fit\(\)\{.*?\n", h).group(0)
     assert "lastDraw=-1e9" in fit  # canvas limpo no resize redesenha no quadro seguinte
+
+
+def test_cover_in_silk_picks_mip_by_compression():
+    """Onde a torção espreme a capa, o mip sobe e desfoca em vez de serrilhar; nunca abaixo do 1."""
+    h = page()
+    assert "textureLod(C0, tc, 1.0)" not in h
+    assert "dFdx(tu)" in h and "dFdy(tu)" in h and "max(1.0, log2(" in h

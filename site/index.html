@@ -57,6 +57,10 @@ html[data-gl="1"] .veil{display:none}
 .cd-edge{background:conic-gradient(#8d94a1,#e8ecf2,#7b8290,#dfe4ec,#8d94a1);
   -webkit-mask:radial-gradient(circle,transparent 0 12%,#000 12.4%);mask:radial-gradient(circle,transparent 0 12%,#000 12.4%)}
 .cd-front{transform:translateZ(0)}
+/* CD em WebGL: uma camada só sob o vidro; as camadas em CSS ficam de reserva (sem WebGL2) */
+.cd-gl{position:absolute;left:-12%;top:-12%;width:124%;height:124%;display:none;pointer-events:none}
+html[data-cdgl="1"] .cd-gl{display:block}
+html[data-cdgl="1"] .cd>*{display:none}
 .cd-metal{background:conic-gradient(from 20deg,#e2e6ec,#b4bbc6,#eef1f5,#aeb6c2,#e2e6ec);
   -webkit-mask:radial-gradient(circle,transparent 0 11.8%,#000 12.2%);mask:radial-gradient(circle,transparent 0 11.8%,#000 12.2%)}
 .cd-label{background-size:cover;background-position:center;
@@ -241,6 +245,7 @@ footer a{margin:0 2px;display:inline-block;padding:12px 6px}
 
 <div class="cdwrap" id="glowwrap" aria-hidden="true"><div class="cd-glow" id="glow"></div></div>
 <div class="cdwrap" id="cdwrap" aria-hidden="true">
+  <canvas class="cd-gl" id="cdgl" aria-hidden="true"></canvas>
   <div class="cd" id="cd">
     <div class="cd-edge" style="transform:translateZ(-1px)"></div>
     <div class="cd-edge" style="transform:translateZ(-2px)"></div>
@@ -448,7 +453,7 @@ function ui(i){
  $("glow").style.color=glowCols[i]||"#3a3f8f";
 }
 function finishFade(){
- fading=false; cur=nxt; mix=0; bindPair();
+ fading=false; cur=nxt; mix=0; bindPair(); cdSwap();
  lblA.style.backgroundImage=lblB.style.backgroundImage;
  lblB.style.transition="none"; lblB.style.opacity=0; void lblB.offsetWidth; lblB.style.transition="";
 }
@@ -456,7 +461,7 @@ function setCover(i){
  if(!ready) return; i=((i%COVERS.length)+COVERS.length)%COVERS.length;
  if(fading) finishFade();
  if(i===cur){ ui(i); return; }
- nxt=i; bindPair(); ui(i);
+ nxt=i; bindPair(); ui(i); cdTexFor(1,i);
  lblB.style.backgroundImage="url("+COVERS[i].src+")";
  if(reduced.matches){ finishFade(); return; }
  fading=true; mixStart=performance.now(); void lblB.offsetWidth; lblB.style.opacity=1;
@@ -480,7 +485,7 @@ async function initCovers(){
  const ims=await Promise.all(COVERS.map(c=>loadImg(c.src)));
  for(let i=COVERS.length-1;i>=0;i--) if(!ims[i]){ COVERS.splice(i,1); ims.splice(i,1); }
  if(!COVERS.length){ noGL(); return; }
- glowCols=ims.map(glowOf);
+ glowCols=ims.map(glowOf); coverIms=ims;
  if(hasGL) texs=ims.map(im=>{const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
@@ -488,6 +493,7 @@ async function initCovers(){
  cur=nxt=active>0?(+secs[active].dataset.cover)%COVERS.length:0;
  bindPair();
  lblA.style.backgroundImage="url("+COVERS[cur].src+")";
+ cdTexFor(0,cur); useCdGL(true);
  ready=true; lastAuto=performance.now();
  rebuildLists(); ui(cur); buildCredits();
 }
@@ -565,6 +571,152 @@ function glowFill(){
  glow.style.background="radial-gradient(closest-side,"+st.join(",")+",transparent)";
 }
 addEventListener("resize",glowFill); glowFill();
+
+/* ---------- CD em WebGL: uma camada só sob o vidro dos cards ----------
+   As ~11 camadas do CD em CSS 3D (bordas, metal, rótulos, anel, sulcos, holo e reflexo, com modos de mistura)
+   pesavam quando o vidro passa por cima: o desfoque recompunha todas. Aqui o mesmo desenho sai de um shader,
+   num canvas só. A inclinação vem da mesma matriz que o CSS usaria (DOMMatrix), e as misturas são as fórmulas
+   do CSS. Sem WebGL2 ou com o contexto perdido, o CD em CSS continua valendo (html[data-cdgl="0"]). */
+const cdgl=$("cdgl"), cg=cdgl.getContext("webgl2",{antialias:false,alpha:true,premultipliedAlpha:true});
+const CU={}, cdTex=[null,null], cdTexIdx=[-1,-1];
+let cdOn=false, cdKey="", coverIms=[];
+/* largura do CD guardada no resize, com fração: ler offsetWidth no quadro forçava layout e arredondava a escala */
+let cdW=0; function cdSize(){ cdW=parseFloat(getComputedStyle(cdwrap).width)||0; cdKey=""; }
+addEventListener("resize",cdSize); cdSize();
+const CDVS=`#version 300 es
+in vec2 a; void main(){ gl_Position = vec4(a, 0.0, 1.0); }`;
+const CDFS=`#version 300 es
+precision highp float;
+uniform float N, BOX, SPIN, HOLO, GX, GA, LBO;
+uniform mat3 HP[5];
+uniform sampler2D LA, LB;
+out vec4 o;
+const float TAU = 6.28318531;
+vec3 hex(float r, float g, float b) { return vec3(r, g, b) / 255.0; }
+/* misturas do CSS (Compositing and Blending), por canal: b = fundo, s = camada */
+vec3 screenB(vec3 b, vec3 s) { return b + s - b * s; }
+vec3 overlay(vec3 b, vec3 s) { return mix(2.0 * b * s, screenB(s, 2.0 * b - 1.0), step(0.5, b)); }
+vec3 softLight(vec3 b, vec3 s) {
+  vec3 d = mix(((16.0 * b - 12.0) * b + 4.0) * b, sqrt(b), step(0.25, b));
+  return mix(b - (1.0 - 2.0 * s) * b * (1.0 - b), b + (2.0 * s - 1.0) * (d - b), step(0.5, s));
+}
+/* camada (cor c, alfa a) sobre o grupo (P pré-multiplicado, A): 0 normal, 1 overlay, 2 screen, 3 soft-light */
+void over(inout vec3 P, inout float A, vec3 c, float a, int m) {
+  vec3 cb = A > 0.0 ? P / A : vec3(0.0), bl = c;
+  if (m == 1) bl = overlay(cb, c); else if (m == 2) bl = screenB(cb, c); else if (m == 3) bl = softLight(cb, c);
+  P = a * mix(c, bl, A) + (1.0 - a) * P; A = a + A * (1.0 - a);
+}
+float ramp(float x, float a, float b) { return clamp((x - a) / (b - a), 0.0, 1.0); }
+float disk(float r, float R, float w) { return clamp((R - r) / w + 0.5, 0.0, 1.0); }
+/* conic-gradient de 5 cores opacas igualmente espaçadas; t em voltas a partir do topo, no sentido horário */
+vec3 conic4(float t, vec3 a, vec3 b, vec3 c, vec3 d, vec3 e) {
+  float x = t * 4.0;
+  return x < 1.0 ? mix(a, b, x) : x < 2.0 ? mix(b, c, x - 1.0) : x < 3.0 ? mix(c, d, x - 2.0) : mix(d, e, x - 3.0);
+}
+/* holo: 7 paradas com alfa, interpoladas pré-multiplicadas como no CSS */
+vec4 holoC(float t) {
+  vec4 k[7] = vec4[7](vec4(hex(255., 60., 160.), 0.0), vec4(hex(255., 60., 160.), 0.42), vec4(hex(60., 200., 255.), 0.46),
+    vec4(hex(255., 230., 60.), 0.34), vec4(hex(80., 255., 170.), 0.4), vec4(hex(160., 90., 255.), 0.4), vec4(hex(255., 60., 160.), 0.0));
+  float x = t * 6.0; int i = int(min(floor(x), 5.0));
+  return mix(vec4(k[i].rgb * k[i].a, k[i].a), vec4(k[i + 1].rgb * k[i + 1].a, k[i + 1].a), x - float(i));
+}
+void main() {
+  /* pixel -> px CSS a partir do centro da caixa do CD (y para baixo, como no CSS) */
+  vec2 s = (gl_FragCoord.xy / N - 0.5) * (1.24 * BOX); s.y = -s.y;
+  float H = 0.5 * BOX, FC = H * 1.41421356, L = 0.976 * BOX, LH = 0.5 * L;
+  vec3 q = HP[0] * vec3(s, 1.0); vec2 p = q.xy / q.z; float r = length(p), w = max(fwidth(r), 1e-4);
+  float cs = cos(radians(SPIN)), sn = sin(radians(SPIN));
+  vec2 uv = vec2(cs * p.x + sn * p.y, -sn * p.x + cs * p.y) / L + 0.5, ux = dFdx(uv), uy = dFdy(uv);
+  if (r > H + 6.0) { o = vec4(0.0); return; }
+  float ang = atan(p.x, -p.y), dk = disk(r, H, w), t1 = r / FC;
+  vec3 P = vec3(0.0); float A = 0.0;
+  /* metal */
+  over(P, A, conic4(fract(ang / TAU - 20.0 / 360.0), hex(226., 230., 236.), hex(180., 187., 198.), hex(238., 241., 245.),
+    hex(174., 182., 194.), hex(226., 230., 236.)), dk * ramp(t1, 0.118, 0.122), 0);
+  /* rótulos: a capa girando; o B entra por cima na troca */
+  float lm = disk(r, LH, w) * ramp(r / (LH * 1.41421356), 0.21, 0.215);
+  over(P, A, textureGrad(LA, uv, ux, uy).rgb, lm, 0);
+  over(P, A, textureGrad(LB, uv, ux, uy).rgb, lm * LBO, 0);
+  /* anel em volta do furo */
+  vec3 c1 = hex(235., 240., 246.) * 0.65;
+  vec4 ring = t1 < 0.122 ? vec4(0.0) : t1 < 0.126 ? vec4(c1, 0.65) * ramp(t1, 0.122, 0.126) : t1 < 0.175 ? vec4(c1, 0.65)
+    : t1 < 0.19 ? mix(vec4(c1, 0.65), vec4(0.2), ramp(t1, 0.175, 0.19)) : vec4(0.2) * (1.0 - ramp(t1, 0.19, 0.215));
+  if (ring.a > 0.0) over(P, A, ring.rgb / ring.a, ring.a * dk, 0);
+  /* sulcos: 0-1px branco 7%, 1-3px preto 7%, com a fração de branco medida na largura do pixel */
+  float g0 = r - 0.5 * w, g1 = r + 0.5 * w;
+  float wh = clamp((floor(g1 / 3.0) + clamp(mod(g1, 3.0), 0.0, 1.0) - floor(g0 / 3.0) - clamp(mod(g0, 3.0), 0.0, 1.0)) / w, 0.0, 1.0);
+  over(P, A, vec3(wh), 0.07 * dk * ramp(t1, 0.22, 0.23), 1);
+  /* holo, opacidade 0,8, girando pelo ângulo do CSS */
+  float hm = dk * ramp(t1, 0.124, 0.13);
+  vec4 hc = holoC(fract((ang - radians(HOLO)) / TAU));
+  if (hc.a > 0.0) over(P, A, hc.rgb / hc.a, 0.8 * hc.a * hm, 2);
+  /* reflexo: linear no ângulo GA, centrado em GX% */
+  float ga = radians(GA), tg = dot(p, vec2(sin(ga), -cos(ga))) / (BOX * (abs(sin(ga)) + abs(cos(ga)))) + 0.5, gc = GX / 100.0;
+  float ag = 0.7 * (tg < gc ? ramp(tg, gc - 0.22, gc) : 1.0 - ramp(tg, gc, gc + 0.22));
+  over(P, A, vec3(1.0), ag * hm, 3);
+  /* bordas: 4 discos cônicos com furo, de 1 a 4px atrás; a frente cobre, menos na borda e no furo */
+  vec3 E = vec3(0.0); float EA = 0.0;
+  if (A < 0.999) for (int i = 4; i >= 1; i--) {
+    vec3 qe = HP[i] * vec3(s, 1.0); vec2 pe = qe.xy / qe.z; float re = length(pe);
+    float ae = disk(re, H, w) * ramp(re / FC, 0.12, 0.124);
+    vec3 ce = conic4(fract(atan(pe.x, -pe.y) / TAU), hex(141., 148., 161.), hex(232., 236., 242.), hex(123., 130., 144.),
+      hex(223., 228., 236.), hex(141., 148., 161.));
+    E = ae * ce + (1.0 - ae) * E; EA = ae + EA * (1.0 - ae);
+  }
+  o = vec4(P + (1.0 - A) * E, A + (1.0 - A) * EA);
+}`;
+function useCdGL(on){ cdOn=!!(on&&CU.ok); cdKey=""; document.documentElement.dataset.cdgl=cdOn?"1":"0"; }
+if(cg){ try{
+ const sh=(t,s)=>{const x=cg.createShader(t);cg.shaderSource(x,s);cg.compileShader(x);if(!cg.getShaderParameter(x,cg.COMPILE_STATUS))throw new Error(cg.getShaderInfoLog(x));return x};
+ const pr=cg.createProgram(); cg.attachShader(pr,sh(cg.VERTEX_SHADER,CDVS)); cg.attachShader(pr,sh(cg.FRAGMENT_SHADER,CDFS)); cg.linkProgram(pr); cg.useProgram(pr);
+ const b=cg.createBuffer(); cg.bindBuffer(cg.ARRAY_BUFFER,b); cg.bufferData(cg.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),cg.STATIC_DRAW);
+ const a=cg.getAttribLocation(pr,"a"); cg.enableVertexAttribArray(a); cg.vertexAttribPointer(a,2,cg.FLOAT,false,0,0);
+ for(const n of ["N","BOX","SPIN","HOLO","GX","GA","LBO","LA","LB"]) CU[n]=cg.getUniformLocation(pr,n);
+ CU.HP=cg.getUniformLocation(pr,"HP[0]"); cg.uniform1i(CU.LA,0); cg.uniform1i(CU.LB,1); CU.ok=true;
+}catch(e){ console.error(e); } }
+cdgl.addEventListener("webglcontextlost",()=>useCdGL(false));
+useCdGL(false);
+/* capas no contexto do CD: só a do rótulo A (slot 0) e a que está entrando (slot 1) */
+function cdTexFor(slot,i){
+ if(!CU.ok||cdTexIdx[slot]===i||!coverIms[i]) return;
+ const t=cdTex[slot]||(cdTex[slot]=cg.createTexture());
+ cg.activeTexture(cg.TEXTURE0+slot); cg.bindTexture(cg.TEXTURE_2D,t);
+ cg.texParameteri(cg.TEXTURE_2D,cg.TEXTURE_MIN_FILTER,cg.LINEAR_MIPMAP_LINEAR); cg.texParameteri(cg.TEXTURE_2D,cg.TEXTURE_MAG_FILTER,cg.LINEAR);
+ cg.texParameteri(cg.TEXTURE_2D,cg.TEXTURE_WRAP_S,cg.CLAMP_TO_EDGE); cg.texParameteri(cg.TEXTURE_2D,cg.TEXTURE_WRAP_T,cg.CLAMP_TO_EDGE);
+ /* no tamanho natural da capa, como o CSS: ampliar para 1024 e cair no mip de 512 borrava o rótulo */
+ const im=coverIms[i], m=Math.min(im.naturalWidth,im.naturalHeight), c=document.createElement("canvas"); c.width=c.height=m;
+ c.getContext("2d").drawImage(im,(im.naturalWidth-m)/2,(im.naturalHeight-m)/2,m,m,0,0,m,m);
+ cg.texImage2D(cg.TEXTURE_2D,0,cg.RGBA,cg.RGBA,cg.UNSIGNED_BYTE,c); cg.generateMipmap(cg.TEXTURE_2D);
+ cdTexIdx[slot]=i;
+}
+function cdSwap(){
+ if(!CU.ok) return; cdTex.reverse(); cdTexIdx.reverse();
+ cg.activeTexture(cg.TEXTURE0); cg.bindTexture(cg.TEXTURE_2D,cdTex[0]); cg.activeTexture(cg.TEXTURE1); cg.bindTexture(cg.TEXTURE_2D,cdTex[1]);
+}
+/* a curva "ease" do CSS (cubic-bezier .25,.1,.25,1), a mesma do transition do rótulo B */
+function ease(t){
+ if(t<=0) return 0; if(t>=1) return 1; let u=t;
+ for(let i=0;i<6;i++){ const x=.75*u*(1-u)*(1-u)+.75*u*u*(1-u)+u*u*u-t, dx=.75*(1-u)*(1-u)+2.25*u*u; u-=x/dx; }
+ return .3*u*(1-u)*(1-u)+3*u*u*(1-u)+u*u*u;
+}
+function drawCD(tilt,sp,ha,gx,ga,lbo){
+ if(!cdOn) return;
+ const W=cdW; if(!W) return;
+ /* resolução da tela vezes a escala do CD em degraus de 0,25: no fim (1,9×) ele não borra */
+ const n=Math.min(2048,Math.round(W*1.24*(devicePixelRatio||1)*Math.max(1,Math.ceil(smooth.s*4)/4)));
+ const key=n+tilt+sp.toFixed(2)+ha.toFixed(2)+gx.toFixed(1)+ga.toFixed(1)+lbo.toFixed(3)+cdTexIdx;
+ if(key===cdKey) return; cdKey=key;
+ if(cdgl.width!==n){ cdgl.width=cdgl.height=n; cg.viewport(0,0,n,n); }
+ /* para cada plano z (frente 0, bordas -1..-4): inversa da homografia local -> tela, em colunas */
+ const M=new DOMMatrix("perspective(1400px) "+tilt), hp=new Float32Array(45);
+ for(let i=0;i<5;i++){ const z=-i,
+  a=M.m11,b=M.m21,c=M.m31*z+M.m41, e=M.m12,f=M.m22,g=M.m32*z+M.m42, h=M.m14,k=M.m24,l=M.m34*z+M.m44;
+  hp.set([f*l-g*k,g*h-e*l,e*k-f*h, c*k-b*l,a*l-c*h,b*h-a*k, b*g-c*f,c*e-a*g,a*f-b*e],i*9); }
+ cg.uniformMatrix3fv(CU.HP,false,hp);
+ cg.uniform1f(CU.N,n); cg.uniform1f(CU.BOX,W); cg.uniform1f(CU.SPIN,sp); cg.uniform1f(CU.HOLO,ha);
+ cg.uniform1f(CU.GX,gx); cg.uniform1f(CU.GA,ga); cg.uniform1f(CU.LBO,lbo);
+ cg.drawArrays(cg.TRIANGLES,0,3);
+}
 let last=performance.now(), raf=0;
 function frame(now){
  const dt=Math.min(.1,(now-last)/1000); last=now;
@@ -582,13 +734,15 @@ function frame(now){
  const tilt="rotateX("+(-rx).toFixed(2)+"deg) rotateY("+ry.toFixed(2)+"deg)";
  put(cdEl,"transform",tilt); put(glow,"transform",tilt);
  put(lblA,"transform",sp); put(lblB,"transform",sp);
- put(holo,"transform","rotate("+(30+ry*2.2+rx*1.4+spin*.15).toFixed(2)+"deg)");
- putVar(cdEl,"--gx",(50+mx*90+my*30).toFixed(1)+"%");
- putVar(cdEl,"--ga",(115+ry).toFixed(1)+"deg");
+ const ha=30+ry*2.2+rx*1.4+spin*.15, gx=50+mx*90+my*30, ga=115+ry;
+ put(holo,"transform","rotate("+ha.toFixed(2)+"deg)");
+ putVar(cdEl,"--gx",gx.toFixed(1)+"%");
+ putVar(cdEl,"--ga",ga.toFixed(1)+"deg");
  put(word,"transform","translate3d("+(-y*0.22-mx*40).toFixed(1)+"px,-52%,0)");
  floats.forEach(f=>{const d=+f.dataset.d; put(f,"transform","translate3d("+(-mx*d).toFixed(1)+"px,"+(-my*d).toFixed(1)+"px,0)")});
  if(fading){ const t=(now-mixStart)/1400; mix=ss(Math.min(1,t)); if(t>=1) finishFade(); }
  else if(!r&&active===0&&ready&&now-lastAuto>5500){ lastAuto=now; setCover(cur+1); }
+ drawCD(tilt,spin,ha,gx,ga,fading?ease((now-mixStart)/1400):0);
  if(ready){
   const lu=lerp(COVERS[cur].luma,COVERS[nxt].luma,mix), tvd=Math.min(.6,Math.max(.16,.16+(lu-.35)*.8)), tvo=.42+Math.max(0,lu-.4)*.45;
   vdS=lerp(vdS,tvd,r?1:Math.min(1,dt*3)); voS=lerp(voS,tvo,r?1:Math.min(1,dt*3));

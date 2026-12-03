@@ -243,3 +243,29 @@ def test_cover_in_silk_picks_mip_by_compression():
     h = page()
     assert "textureLod(C0, tc, 1.0)" not in h
     assert "dFdx(tu)" in h and "dFdy(tu)" in h and "max(1.0, log2(" in h
+
+
+def test_cd_drawn_by_webgl_with_css_fallback():
+    """O CD vira uma camada só (canvas WebGL2) sob o vidro; sem WebGL2 ou sem contexto, o CD em CSS."""
+    h = page()
+    cd = re.search(r'<div class="cdwrap" id="cdwrap".*?\n</div>', h, re.S).group(0)
+    assert '<canvas class="cd-gl" id="cdgl"' in cd
+    assert h.count('getContext("webgl2"') == 2
+    assert 'html[data-cdgl="1"] .cd>*{display:none}' in h
+    assert "function useCdGL(on){" in h
+    assert re.search(r'cdgl\.addEventListener\("webglcontextlost",\s*\(?\w*\)?\s*=>\s*useCdGL\(false\)', h)
+
+
+def test_cd_projection_from_css_matrix():
+    """A inclinação sai da mesma matriz que o CSS usaria: frente em z=0 e as 4 bordas em z=-1..-4."""
+    h = page()
+    assert 'new DOMMatrix("perspective(1400px) "+tilt)' in h
+    assert "uniform mat3 HP[5];" in h
+
+
+def test_cd_front_layers_in_shader():
+    """As misturas da frente do CD (sulcos, holo e reflexo) são as fórmulas do CSS, no shader."""
+    h = page()
+    for f in ("vec3 overlay(", "vec3 screenB(", "vec3 softLight("):
+        assert f in h
+    assert "drawCD(" in _frame(h)

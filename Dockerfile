@@ -9,7 +9,7 @@ COPY web/ ./
 RUN npm run build
 
 # 2) aplicação
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 # ffmpeg converte o áudio; deno é o runtime JS que o yt-dlp usa no YouTube
 RUN apt-get update \

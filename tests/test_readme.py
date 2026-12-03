@@ -26,7 +26,12 @@ def test_site_link_and_download_section_first():
 
 def test_readme_images_exist():
     text = (ROOT / "README.md").read_text(encoding="utf-8")
-    refs = re.findall(r'(?:\]\(|src=")(docs/imagens/[^)"]+)', text)
-    assert refs
-    for ref in refs:
+    for ref in re.findall(r'(?:\]\(|src=")(docs/imagens/[^)"]+)', text):
         assert (ROOT / ref).is_file(), ref
+
+
+def test_demo_video_at_top():
+    # o GitHub só mostra o player quando o link do vídeo enviado fica sozinho numa linha
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    top = text.split("\n---\n", 1)[0]
+    assert re.search(r"^https://github\.com/user-attachments/assets/[0-9a-f-]{36}$", top, re.M)

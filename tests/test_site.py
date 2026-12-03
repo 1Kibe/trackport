@@ -133,3 +133,20 @@ def test_motion_guards():
 def test_page_weight():
     files = [HTML, SITE / "favicon.svg", *(SITE / "capas").iterdir(), *(SITE / "fontes").glob("*.woff2")]
     assert sum(f.stat().st_size for f in files) <= 1_500_000
+
+
+def _jpeg_size(data: bytes) -> tuple[int, int]:
+    """Lê largura e altura do primeiro marcador SOF0/SOF1/SOF2."""
+    i = 2
+    while i + 9 < len(data):
+        marker, length = data[i + 1], int.from_bytes(data[i + 2 : i + 4], "big")
+        if marker in (0xC0, 0xC1, 0xC2):
+            return int.from_bytes(data[i + 7 : i + 9], "big"), int.from_bytes(data[i + 5 : i + 7], "big")
+        i += 2 + length
+    raise ValueError("sem marcador SOF")
+
+
+def test_og_image():
+    data = (SITE / "og.jpg").read_bytes()
+    assert _jpeg_size(data) == (1200, 630)
+    assert len(data) <= 250_000

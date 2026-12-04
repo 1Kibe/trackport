@@ -8,7 +8,7 @@ import { isRevealed, reveal } from "../reveal";
 import type { Theme } from "../theme";
 import { createBackdrop, type Look, veilDue } from "./backdrop";
 import { createFluid } from "./fluid";
-import { due, silkFps } from "./pace";
+import { due, silkFps, silkTime } from "./pace";
 import { collectPanes, createScene, type Renderer, resetPaneCache } from "./scene";
 import { createWebGLRenderer } from "./webgl";
 
@@ -267,7 +267,8 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       if (!tick && !moved && !fading && !dirty && !flowing && !coverFading) return;
       if (tick) last = now;
       dirty = false;
-      scene.time = still ? 45 : clock;
+      // rolar e trocar de capa redesenham só o vidro: a seda anda no compasso dela
+      scene.time = silkTime({ tick, still, clock, time: scene.time });
       try {
         renderer?.draw(scene);
       } catch {

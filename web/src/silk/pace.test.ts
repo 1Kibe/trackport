@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { due, IDLE_AFTER_MS, silkFps } from "./pace";
+import { due, IDLE_AFTER_MS, silkFps, silkTime } from "./pace";
 
 const base = { reduced: false, focused: true, idleMs: 0, reacting: false, touch: false };
 
@@ -41,5 +41,14 @@ describe("hora do próximo quadro", () => {
 
   it("parada (0 qps) nunca avança", () => {
     expect(due(10_000, 0, 0)).toBe(false);
+  });
+});
+
+// Rolar e trocar de capa redesenham só o vidro: a seda (o campo) fica como está até o próximo compasso.
+describe("tempo da seda", () => {
+  it("o tempo da seda só anda no compasso dela; com movimento reduzido fica em 45", () => {
+    expect(silkTime({ tick: true, still: false, clock: 12.3, time: 12 })).toBe(12.3);
+    expect(silkTime({ tick: false, still: false, clock: 12.3, time: 12 })).toBe(12);
+    expect(silkTime({ tick: false, still: true, clock: 12.3, time: 12 })).toBe(45);
   });
 });

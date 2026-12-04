@@ -1,0 +1,1432 @@
+/* ───────────── layout: a página nunca rola, só os cards rolam por dentro ─────────────
+   Vem depois de styles.css e vale sobre ele. A tela usa a altura da janela (dvh, com reserva
+   para navegadores antigos); cabeçalho, lista e player ficam um abaixo do outro, e só a lista rola. */
+:root {
+  --gap: 16px;
+  --card-r: 24px;
+  --tab-h: 70px;
+}
+@media (max-width: 860px) {
+  :root {
+    --gap: 12px;
+    --card-r: 26px; /* o mesmo raio da barra de abas */
+  }
+}
+
+/* `clip` (e não `hidden`): nem o foco de um campo, nem o teclado, nem um script conseguem rolar a página */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overflow: clip;
+  overscroll-behavior: none;
+}
+#root {
+  height: 100%;
+  min-height: 0;
+}
+.shell {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+}
+.sidebar {
+  position: static;
+  align-self: stretch;
+  height: auto;
+  min-height: 0;
+}
+.main {
+  min-height: 0;
+  gap: 0;
+  padding-bottom: 0;
+}
+/* o aviso de conexão traz o espaço de baixo dentro da altura animada (App.tsx) */
+.banner-wrap {
+  flex: 1;
+  overflow: hidden;
+}
+.banner-wrap > .banner {
+  margin-bottom: var(--gap);
+}
+.view {
+  flex: 1;
+  min-height: 0;
+  gap: var(--gap);
+}
+.library,
+.downloads {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+/* Início: a tela não rola. O card de cima e a lista da sessão ficam parados; a lista encolhe primeiro
+   (até uma linha de cards) e depois o card de cima, e o que não cabe rola dentro de cada um. */
+.home {
+  flex: 1;
+  min-height: 0;
+  padding-top: 0; /* começa alinhado ao topo do menu, como as outras telas */
+  gap: var(--gap);
+}
+.hero {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.hero-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.recent {
+  flex: 0 1000 auto;
+  min-height: 118px; /* o rótulo e uma linha de cards */
+}
+.recent-grid {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 2px 6px; /* a sombra dos cards não corta na borda da área */
+}
+/* celular: a lista da sessão fica dentro do card de cima e rola junto com ele, uma rolagem só */
+.hero-body .recent {
+  flex: none;
+  min-height: 0;
+  margin-top: 4px;
+  text-align: left;
+}
+.hero-body .recent-grid {
+  overflow: visible;
+  padding: 0;
+}
+.dock {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 860px) {
+  .shell {
+    padding: calc(14px + var(--safe-t)) calc(14px + var(--safe-r)) calc(14px + var(--safe-b) + var(--tab-h) + var(--gap)) calc(14px + var(--safe-l));
+  }
+  .tabbar {
+    height: var(--tab-h);
+    border-radius: var(--card-r);
+  }
+}
+
+/* ───────────── botões redondos de 44 px ───────────── */
+.act-btn {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--glass-2);
+  color: var(--text);
+}
+@media (hover: hover) and (pointer: fine) {
+  .act-btn:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--glass-2), var(--text) 10%);
+  }
+  .act-btn.act-primary:hover:not(:disabled) {
+    background: var(--accent);
+    filter: brightness(1.06);
+  }
+}
+.act-btn.act-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+.act-btn.with-label {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 500;
+}
+@media (max-width: 520px) {
+  .act-btn.with-label {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .act-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ───────────── cabeçalho do card de cima (o mesmo em todas as telas) ───────────── */
+.page-head {
+  flex: none;
+  position: relative;
+  z-index: 3; /* o menu do seletor passa por cima do card de baixo */
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-radius: var(--card-r);
+}
+.head-back {
+  align-self: flex-start;
+  height: 44px;
+  margin: -8px 0 -8px -8px;
+  padding: 0 12px 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+}
+.head-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.head-text {
+  flex: 1;
+  min-width: 0;
+}
+.head-eyebrow {
+  display: block;
+  line-height: 16px;
+}
+.head-title {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.2;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.head-info {
+  margin: 2px 0 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.head-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* atalhos e seletor: sempre uma linha só */
+.chips {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.chip-btn {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 72px;
+  height: 40px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--glass-2);
+  color: var(--text);
+  font-size: 14px;
+}
+/* área de toque de 44 px sem engordar o desenho */
+.chip-btn::after {
+  content: "";
+  position: absolute;
+  inset: -2px 0;
+}
+.chip-btn.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.chip-btn.chip-fix {
+  flex: none;
+}
+.chip-btn.chip-shrink {
+  min-width: 44px;
+}
+.chip-select {
+  flex: 0 1 auto;
+  min-width: 88px;
+  margin-left: auto;
+  padding-right: 8px;
+}
+/* o item escolhido que mora no menu perde o ícone e ganha largura: o nome dele fica legível */
+.chip-select.on {
+  min-width: 108px;
+}
+.chip-select.on .chip-icon:not(.spin) {
+  display: none;
+}
+.chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip-caret {
+  transition: transform 0.15s var(--ease-out);
+}
+.chip-select[aria-expanded="true"] .chip-caret {
+  transform: rotate(180deg);
+}
+.chip-menu {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(300px, 100%);
+  max-height: min(60dvh, 440px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  background: color-mix(in oklab, var(--bg) 88%, transparent);
+  transform-origin: top right;
+}
+.chip-item {
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+  flex: none;
+}
+.chip-item.on {
+  background: var(--glass-2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .chip-item:hover {
+    background: var(--glass-2);
+  }
+}
+.chip-item .icon {
+  color: var(--muted);
+}
+.chip-item-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip-item-note {
+  flex: none;
+}
+.chip-item-bar {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--track);
+  overflow: hidden;
+}
+.chip-item-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+}
+.chip-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line-2);
+  flex: none;
+}
+
+/* a busca faz parte do cabeçalho: vidro de CSS, sem outro painel */
+.page-head .search-field {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  border-radius: 14px;
+  border: 1px solid var(--line-2);
+  background: var(--glass-2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.page-head .search-field:focus-within {
+  border-color: var(--accent);
+}
+
+/* campo do link e Importar, dentro do cabeçalho de Downloads */
+.link-form.inline {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.link-form.inline .link-field {
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line-2);
+  background: var(--glass-2);
+}
+.link-form.inline .link-field.has-error {
+  border-color: var(--danger);
+}
+.link-form.inline .link-field input {
+  font-size: 14px;
+}
+.link-form.inline .btn-primary {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  box-shadow: none;
+}
+.link-form.inline .form-error {
+  min-height: 0;
+}
+.link-form.inline .form-error:empty,
+.link-form.inline .form-error:not(:has(p)) {
+  display: none;
+}
+@media (max-width: 420px) {
+  .link-form.inline .btn-primary {
+    width: 44px;
+    padding: 0;
+  }
+  .link-form.inline .import-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ───────────── avisos entre o cabeçalho e a lista ───────────── */
+.notes {
+  flex: none;
+  max-height: 34dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  /* Fica sempre no fluxo, mesmo sem aviso, para o vão da página não aparecer de uma vez quando chega
+     o primeiro aviso (nem sumir de uma vez quando sai o último). A margem tira o vão acima; o ::before
+     é um item vazio, e o vão depois dele o Collapse abre e fecha junto com a altura do aviso. */
+  margin-top: calc(-1 * var(--gap));
+}
+.notes::before {
+  content: "";
+}
+
+/* ───────────── card da lista: ocupa o resto da altura e rola por dentro ───────────── */
+.list-card {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  gap: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--card-r);
+  overflow: hidden;
+}
+.list-card.empty {
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+}
+.song-list,
+.track-block {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.track-head {
+  flex: none;
+}
+/* só as linhas rolam; o cabeçalho das colunas fica sempre à vista */
+.track-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.list-card .library-none {
+  margin: auto;
+  padding: 22px;
+  text-align: center;
+}
+.list-card .playlist-grid {
+  margin: 0;
+  padding: 12px;
+  list-style: none;
+  align-content: start;
+}
+.list-card .playlist-card {
+  border: 1px solid var(--line);
+  background: var(--glass-2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: 18px;
+}
+
+/* ───────────── download: card do job ───────────── */
+.downloads-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: stretch;
+}
+@media (min-width: 1241px) {
+  .downloads-grid {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+}
+.downloads-grid .side-panels {
+  position: static;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* o card de progresso não rola: em janela baixa, rola o conteúdo dentro dele */
+.progress-card {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.progress-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.progress-format {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: auto; /* com sobra de altura, formato e tags ficam no pé do card, alinhado ao card do lado */
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+/* janela até 860 px de altura (1366×768, por exemplo): o card compacta para caber inteiro, sem rolar */
+@media (min-width: 1241px) and (max-height: 860px) {
+  .progress-body {
+    padding: 18px;
+    gap: 12px;
+  }
+  .progress-body .ring {
+    width: 120px;
+    height: 120px;
+  }
+  .progress-body .ring-value {
+    font-size: 30px;
+  }
+  .progress-body .stats {
+    row-gap: 10px;
+  }
+  .progress-format {
+    gap: 6px;
+    padding-top: 12px;
+  }
+}
+/* o conteúdo do card do download: só vira uma área que rola no celular deitado (max-height: 500px);
+   fora dela não tem caixa própria e o card fica como sempre foi */
+.job-body {
+  display: contents;
+}
+.job-header {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 12px;
+  padding: 14px 16px 10px;
+}
+.job-art {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.job-meta {
+  flex: 1 1 0;
+}
+.job-name {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.2;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.job-sum {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px 12px;
+}
+.job-sum .bar {
+  flex: 0 0 clamp(56px, 22%, 160px);
+}
+.job-sum .bar-fill {
+  transform-origin: left center;
+}
+.job-notes {
+  flex: none;
+  max-height: 30dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 16px;
+}
+.list-card .job-notes:empty,
+.list-card .job-notes:not(:has(:not(:empty))) {
+  display: none;
+}
+.job-notes .job-error {
+  margin: 0 0 12px;
+}
+/* telas estreitas: números, formato e tags do download, numa seção que abre dentro do card */
+.job-details {
+  flex: none;
+  padding: 0 16px;
+  border-top: 1px solid var(--line);
+}
+.job-details > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  list-style: none;
+}
+.job-details > summary::-webkit-details-marker {
+  display: none;
+}
+.job-details > summary::after {
+  content: "";
+  margin-left: auto;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.15s var(--ease-out);
+}
+.job-details[open] > summary::after {
+  transform: rotate(225deg);
+}
+.job-details-body {
+  max-height: 30dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 14px;
+}
+@media (max-width: 520px) {
+  .job-art {
+    display: none;
+  }
+  .state-chip {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+}
+
+/* ───────────── player e barra do download no fluxo da página ───────────── */
+.dock-card {
+  flex: none;
+  margin-top: var(--gap);
+  border-radius: var(--card-r);
+  min-width: 0;
+}
+.dock-inner {
+  min-width: 0;
+}
+@media (max-width: 860px) {
+  .player-bar .dock-inner {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "cover info ctl"
+      "prog prog prog";
+    align-items: center;
+    gap: 2px 8px;
+    padding: 8px 10px 6px;
+  }
+  .player-bar .player-main,
+  .player-bar .player-top {
+    display: contents;
+  }
+  .player-bar .dock-inner > .player-open {
+    grid-area: cover;
+    display: block;
+    line-height: 0;
+  }
+  .player-bar .player-cover {
+    display: block;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+  }
+  .player-bar .player-top .player-info {
+    grid-area: info;
+    min-width: 0;
+    flex: none;
+  }
+  .player-bar .player-controls {
+    grid-area: ctl;
+    gap: 0;
+  }
+  .player-bar .player-controls .player-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .player-bar .player-tools,
+  .player-bar .player-volume {
+    display: none;
+  }
+  .player-bar .player-progress {
+    grid-area: prog;
+    min-width: 0;
+    gap: 8px;
+    padding: 0 2px;
+  }
+  .player-bar .player-progress .mono {
+    min-width: 0;
+  }
+  .player-bar .player-range {
+    min-width: 0;
+  }
+  .control-bar .dock-inner {
+    padding: 8px 8px 8px 14px;
+  }
+}
+
+/* Downloads: a lista de músicas nunca fica com menos de 3 linhas (60 px cada) e nunca há duas barras de
+   rolagem aninhadas. Com altura para o resumo e as 3 linhas, o resumo fica fixo e só a lista rola. Sem ela
+   (data-solo, posto por useSoloScroll; ou tela de até 700 px de altura) o card vira UMA área que rola:
+   resumo e lista sobem juntos e a lista perde a rolagem própria. */
+.downloads .list-card.job .track-block {
+  min-height: 216px;
+}
+.downloads .list-card.job .track-scroll {
+  min-height: 180px;
+}
+.list-card.job[data-solo] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.list-card.job[data-solo] .job-notes {
+  max-height: none;
+  overflow: visible;
+}
+.list-card.job[data-solo] .track-block {
+  flex: none;
+  min-height: auto;
+}
+.list-card.job[data-solo] .track-scroll {
+  flex: none;
+  min-height: auto;
+  overflow: visible;
+}
+/* o cabeçalho das colunas some: com a lista de 60 px por linha, cada pixel vira música à vista */
+.list-card.job[data-solo] .track-head {
+  display: none;
+}
+
+/* telas baixas: mesmo layout, sem esperar a medição */
+@media (max-height: 700px) {
+  .list-card.job {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .list-card.job .job-notes {
+    max-height: none;
+    overflow: visible;
+  }
+  .downloads .list-card.job .track-block,
+  .list-card.job .track-block {
+    flex: none;
+    min-height: auto;
+  }
+  .downloads .list-card.job .track-scroll,
+  .list-card.job .track-scroll {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+  }
+  .list-card.job .track-head {
+    display: none;
+  }
+}
+
+/* telas baixas: o cabeçalho encolhe para a lista ter espaço */
+@media (max-height: 700px) {
+  .page-head {
+    gap: 8px;
+    padding: 8px 12px 10px;
+  }
+  .head-eyebrow {
+    display: none;
+  }
+  .head-title {
+    font-size: 18px;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+  .head-back {
+    margin-top: -4px;
+  }
+  .player-bar .dock-inner {
+    padding-top: 6px;
+  }
+}
+@media (max-width: 340px) {
+  .head-title {
+    font-size: 19px;
+  }
+  .head-main {
+    gap: 8px;
+  }
+}
+@media (max-width: 380px) {
+  .head-title {
+    font-size: 20px;
+  }
+  .page-head {
+    padding-inline: 12px;
+  }
+  .head-actions {
+    gap: 6px;
+  }
+}
+
+/* ───────────── celular deitado (e janela baixa): nenhum card anda com a rolagem ─────────────
+   Biblioteca e Downloads ficam na altura da área, como no computador: o cabeçalho cabe em até duas
+   linhas, o card de baixo fica parado e só a lista rola por dentro dele, com as bordas esmaecendo
+   (useScrollFade). A .view continua podendo rolar só como reserva, para um conteúdo que não caiba
+   de jeito nenhum; o container-type dá a altura das Configurações (100cqh). */
+@media (max-height: 500px) {
+  :root {
+    --gap: 10px;
+    --tab-h: 52px;
+  }
+  .view {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    container-type: size;
+  }
+
+  /* cabeçalho: título e ações numa linha; atalhos e busca (ou o campo do link) na mesma linha */
+  :is(.library, .downloads) > .page-head {
+    display: grid;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 6px 6px 6px 14px;
+  }
+  .library > .page-head:has(> .search-field) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-areas:
+      "main main"
+      "chips search";
+  }
+  .library > .page-head:has(> .head-back):has(> .search-field) {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "back main"
+      "search search";
+  }
+  .library > .page-head > .head-back {
+    grid-area: back;
+    margin: 0 0 0 -6px;
+  }
+  .library > .page-head > .head-main {
+    grid-area: main;
+  }
+  .library > .page-head > .chips {
+    grid-area: chips;
+  }
+  .library > .page-head > .search-field {
+    grid-area: search;
+  }
+  /* Downloads: o título, o campo do link e a pasta numa linha; os downloads da sessão embaixo */
+  .downloads > .page-head {
+    grid-template-columns: fit-content(38%) minmax(0, 1fr) auto;
+    grid-template-areas: "text form actions";
+  }
+  .downloads > .page-head:has(> .chips) {
+    grid-template-areas:
+      "text form actions"
+      "chips chips chips";
+  }
+  .downloads > .page-head:not(:has(.head-actions)) {
+    grid-template-columns: fit-content(38%) minmax(0, 1fr);
+    grid-template-areas: "text form";
+  }
+  .downloads > .page-head:not(:has(.head-actions)):has(> .chips) {
+    grid-template-areas:
+      "text form"
+      "chips chips";
+  }
+  .downloads > .page-head > .head-main {
+    display: contents;
+  }
+  .downloads > .page-head .head-text {
+    grid-area: text;
+  }
+  .downloads > .page-head .head-actions {
+    grid-area: actions;
+  }
+  .downloads > .page-head > .link-form {
+    grid-area: form;
+  }
+  .downloads > .page-head > .chips {
+    grid-area: chips;
+  }
+
+  /* avisos entre o cabeçalho e a lista: um pedaço menor da altura (eles rolam por dentro), para a
+     lista continuar com espaço */
+  :is(.library, .downloads) > .notes {
+    max-height: 26cqh;
+  }
+
+  /* Biblioteca: o card fica parado e só a lista (ou a grade de playlists) rola */
+  .library > .list-card.job {
+    overflow: hidden;
+  }
+  .library .list-card .song-list {
+    flex: 1;
+    min-height: 0;
+  }
+  .library .list-card.job .track-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .library .list-card .track-head {
+    display: none;
+  }
+
+  /* Downloads: o card fica parado; dentro dele, resumo e músicas rolam juntos numa área só
+     (.job-body), sem uma segunda barra de rolagem dentro dela */
+  .downloads .list-card.job,
+  .downloads .list-card.job[data-solo] {
+    overflow: hidden;
+  }
+  .downloads .job-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .downloads .job-body .job-details-body {
+    max-height: none;
+    overflow: visible;
+  }
+  .downloads .job-art,
+  .downloads .job-meta .eyebrow {
+    display: none;
+  }
+  .downloads .job-header {
+    gap: 10px;
+    padding: 10px 14px 8px 16px;
+  }
+  .downloads .job-name {
+    font-size: 16px;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+
+  /* painel de progresso (janela larga e baixa): o anel e os espaços encolhem para o card caber */
+  .progress-body {
+    padding: 14px 16px;
+    gap: 10px;
+  }
+  .progress-body .ring {
+    width: 84px;
+    height: 84px;
+  }
+  .progress-body .ring-value {
+    font-size: 20px;
+  }
+  .progress-body .ring-label .small {
+    display: none;
+  }
+  .progress-body .stats {
+    gap: 6px 12px;
+  }
+  .progress-body .stats dd {
+    margin-top: 2px;
+    font-size: 14px;
+  }
+  .progress-format {
+    gap: 4px;
+    padding-top: 8px;
+  }
+}
+/* celular deitado: as bordas da tela, a barra de abas e o player ficam mais baixos (a altura é da lista).
+   As abas põem o ícone ao lado do nome; o player fica numa linha só (capa, nome, tempo e controles). */
+@media (max-width: 860px) and (max-height: 500px) {
+  .shell {
+    padding-top: calc(10px + var(--safe-t));
+    padding-bottom: calc(10px + var(--safe-b) + var(--tab-h) + var(--gap));
+  }
+  .tabbar {
+    bottom: calc(10px + var(--safe-b));
+    padding: 4px;
+  }
+  .tab {
+    height: 44px;
+    flex-direction: row;
+    gap: 8px;
+    border-radius: 22px;
+    font-size: 12px;
+  }
+  .player-bar .dock-inner {
+    grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1.2fr) auto;
+    grid-template-areas: "cover info prog ctl";
+    gap: 0 10px;
+    padding: 6px 8px;
+  }
+}
+
+/* ───────────── Tocando agora: volume e timer (a barra do celular não tem lugar para eles) ───────────── */
+.np-extras {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  min-width: 0;
+}
+.np-extras .np-extra-btn {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.np-extras .np-volume {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* ───────────── Tocando agora no celular: tudo cabe na tela, sem rolar ─────────────
+   A capa ocupa o que sobra de altura; botões e controles têm 44 px. Com a letra aberta a tela
+   volta a poder rolar (o texto da letra é longo por natureza). */
+@media (max-width: 760px) {
+  .np-overlay {
+    justify-content: flex-start;
+    gap: 8px;
+    padding: max(12px, var(--safe-t)) max(16px, var(--safe-r)) max(12px, var(--safe-b)) max(16px, var(--safe-l));
+  }
+  .np-overlay .np-toolbar {
+    gap: 4px;
+    flex: none;
+  }
+  .np-overlay .np-toolbar .np-actions {
+    gap: 2px;
+  }
+  .np-overlay .np-toolbar .player-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .np-card:not(.has-lyrics) {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 8px 16px 12px;
+    border-radius: var(--card-r);
+  }
+  .np-card:not(.has-lyrics) .np-stage {
+    flex: 1 1 0;
+    min-height: 0;
+    container-type: size;
+    padding: 0;
+  }
+  .np-card:not(.has-lyrics) .np-stage .np-art {
+    width: min(100cqw, 100cqh, 340px);
+  }
+  .np-card:not(.has-lyrics) .np-info {
+    flex: none;
+    gap: 6px;
+  }
+  .np-card:not(.has-lyrics) .np-controls {
+    gap: 0;
+    justify-content: space-between;
+    margin-top: 0;
+  }
+  .np-card .np-controls .player-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .np-card .np-controls .player-btn.np-play {
+    width: 56px;
+    height: 56px;
+    margin-inline: 0;
+  }
+}
+@media (max-width: 760px) and (max-height: 700px) {
+  .np-card:not(.has-lyrics) .np-info .eyebrow,
+  .np-card:not(.has-lyrics) .np-info .faint.small,
+  .np-card:not(.has-lyrics) .np-next {
+    display: none;
+  }
+  .np-card:not(.has-lyrics) .np-title {
+    font-size: 22px;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+  .np-card:not(.has-lyrics) .np-artist {
+    font-size: 15px;
+  }
+}
+.np-overlay .menu-chip {
+  height: 44px;
+}
+
+/* ───────────── Configurações: um cabeçalho com as abas e um card com o conteúdo da aba ───────────── */
+.settings {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+@media (max-height: 500px) {
+  .settings {
+    flex: none;
+    min-height: auto;
+    height: 100cqh;
+  }
+}
+/* a linha das abas é uma só e rola para o lado quando não cabe.
+   Fica dentro do espaçamento do card (nada é cortado na borda) e esmaece só a ponta
+   que ainda tem abas (data-fade-start / data-fade-end, de useScrollFade). */
+.tabs-scroll {
+  --fade-dir: to right; /* a máscara de scroll.css, no eixo de lado */
+  --scroll-fade: 32px;
+  flex: none;
+  scroll-padding-inline: 32px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.tabs-scroll::-webkit-scrollbar {
+  display: none;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  width: max-content;
+  min-width: 100%;
+}
+.tab-btn {
+  position: relative;
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+.tab-btn[aria-selected="true"] {
+  color: var(--text);
+}
+.tab-btn > :not(.nav-active) {
+  position: relative;
+}
+.tab-btn:focus-visible {
+  outline-offset: -2px;
+}
+.tabs .nav-active {
+  border: 1px solid var(--line-2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tab-btn:hover {
+    color: var(--text);
+  }
+}
+/* só o conteúdo da aba rola */
+.settings-card {
+  min-height: 0;
+}
+.settings-body {
+  flex: 1;
+  min-height: 0;
+  padding: 18px 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.settings-body:focus-visible {
+  outline-offset: -3px;
+  border-radius: var(--card-r);
+}
+.settings-body > * {
+  flex: none;
+  width: 100%;
+  max-width: 760px;
+}
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+@media (max-width: 520px) {
+  .settings-body {
+    padding: 14px 14px 18px;
+  }
+}
+
+/* ───────────── menu lateral: completo, compacto e escondido (só no computador) ───────────── */
+.side-reveal {
+  display: none;
+}
+.side-btn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  .side-btn:hover {
+    background: var(--glass-2);
+    color: var(--text);
+  }
+}
+.side-btn:focus-visible {
+  outline-offset: -2px;
+}
+@media (min-width: 861px) {
+  .shell {
+    transition: padding-left 0.2s var(--ease-out);
+  }
+  .sidebar {
+    overflow: hidden;
+    width: 248px;
+    transition:
+      width 0.2s var(--ease-out),
+      padding 0.2s var(--ease-out),
+      margin 0.2s var(--ease-out),
+      border-width 0.2s var(--ease-out),
+      background-color 0.5s,
+      border-color 0.5s,
+      color 0.5s,
+      visibility 0s;
+  }
+  /* o conteúdo mantém a largura própria: sem texto espremido enquanto o menu abre e fecha */
+  .side-inner {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    min-width: 220px;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+  }
+  .brand {
+    gap: 8px;
+  }
+  .side-ctrl {
+    margin-left: auto;
+    display: flex;
+    gap: 2px;
+  }
+  .brand-name {
+    white-space: nowrap;
+  }
+
+  .shell[data-menu="compact"] .sidebar {
+    width: 76px;
+  }
+  .shell[data-menu="compact"] .side-inner {
+    min-width: 48px;
+  }
+  .shell[data-menu="compact"] .brand {
+    flex-direction: column;
+    padding: 0;
+    gap: 10px;
+  }
+  .shell[data-menu="compact"] .side-ctrl {
+    margin: 0;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .shell[data-menu="compact"] .side-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .shell[data-menu="compact"] :is(.brand-name, .nav-label, .card-mini .small) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .shell[data-menu="compact"] .nav-item {
+    justify-content: center;
+    padding: 10px 0;
+  }
+  .shell[data-menu="compact"] .nav-item > .icon.muted,
+  .shell[data-menu="compact"] .side-playlists {
+    display: none;
+  }
+  /* o selo de downloads vira um ponto sobre o ícone */
+  .shell[data-menu="compact"] .nav-item .badge {
+    position: absolute;
+    top: 7px;
+    right: 9px;
+    width: 9px;
+    height: 9px;
+    margin: 0;
+    padding: 0;
+    font-size: 0;
+    border-radius: 50%;
+  }
+  .shell[data-menu="compact"] .nav-item .badge.badge-wait {
+    top: auto;
+    bottom: 7px;
+  }
+  .shell[data-menu="compact"] .card-mini {
+    padding: 10px;
+    justify-content: center;
+  }
+  .shell[data-menu="compact"] .sidebar-theme {
+    padding: 0;
+    justify-content: center;
+  }
+
+  /* escondido: a largura vai a zero (a saída é mais curta que a entrada) e o espaço é dos cards */
+  .shell[data-menu="hidden"] {
+    padding-left: 34px;
+  }
+  .shell[data-menu="hidden"] .sidebar {
+    width: 0;
+    padding-inline: 0;
+    margin-right: -20px;
+    border-width: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      width 0.14s var(--ease-out),
+      padding 0.14s var(--ease-out),
+      margin 0.14s var(--ease-out),
+      border-width 0.14s var(--ease-out),
+      visibility 0s linear 0.14s;
+  }
+  .shell[data-menu="hidden"][data-last="compact"] .side-inner {
+    min-width: 48px;
+  }
+  .shell[data-menu="hidden"] .side-reveal {
+    position: fixed;
+    z-index: 21;
+    left: 0;
+    top: 50%;
+    width: 26px;
+    height: 64px;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line-2);
+    border-left: 0;
+    border-radius: 0 14px 14px 0;
+    background: var(--glass-2);
+    color: var(--muted);
+    padding: 0;
+  }
+  .shell[data-menu="hidden"] .side-reveal:focus-visible {
+    outline-offset: -2px;
+  }
+}
+@media (min-width: 861px) and (hover: hover) and (pointer: fine) {
+  .side-reveal:hover {
+    color: var(--text);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell,
+  .sidebar,
+  .shell[data-menu="hidden"] .sidebar {
+    transition: none;
+  }
+}

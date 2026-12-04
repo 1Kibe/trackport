@@ -387,8 +387,9 @@ h2 {
   align-items: center;
   color: var(--warn);
 }
-/* tema */
+/* tema. O ícone que sai é tirado do fluxo (popLayout) e posicionado dentro do botão. */
 .theme-toggle {
+  position: relative;
   width: 54px;
   height: 54px;
   border-radius: 50%;
@@ -485,6 +486,29 @@ h2 {
   color: var(--danger);
   font-size: 13px;
 }
+/* O erro e os avisos do Spotify abaixo do campo abrem e fecham pela altura (motion/Collapse.tsx). Ficam
+   numa coluna flex: na grade, o gap de uma linha nova pularia. No campo de Downloads, o formulário
+   inteiro é a coluna (a grade do campo e do botão fica dentro dele); no Início, a coluna ocupa a
+   linha de sempre do erro, vazia e sem altura enquanto não há nada. */
+.link-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.link-form-stack.inline {
+  gap: 8px; /* o mesmo gap da grade do campo de Downloads */
+}
+.link-form-stack > * {
+  min-width: 0;
+}
+.form-notes {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
 .form-error p {
   margin: 2px 4px 0;
   display: flex;
@@ -530,13 +554,17 @@ h2 {
 .hero {
   width: 100%;
   max-width: 780px;
-  padding: 44px 40px 34px;
   border-radius: 32px;
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+}
+.hero-body {
+  padding: 44px 40px 34px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 24px;
-  text-align: center;
 }
 .hero h1 {
   font-size: clamp(34px, 5vw, 50px);
@@ -617,19 +645,10 @@ h2 {
 
 /* downloads */
 .downloads,
-.downloads-empty,
-.settings {
+.downloads-empty {
   display: flex;
   flex-direction: column;
   gap: 20px;
-}
-/* só os cartões de Configurações ficam centralizados (com largura máxima); nos Downloads, o
-   painel do job precisa ocupar a coluna inteira */
-.settings {
-  align-items: center;
-}
-.settings > .panel {
-  width: 100%;
 }
 .empty {
   padding: 48px 24px;
@@ -809,6 +828,13 @@ h2 {
   margin: 0;
   padding: 6px 10px 12px;
 }
+/* Listas com milhares de faixas: o navegador só calcula e desenha as linhas à vista. Até
+   aparecer pela primeira vez, uma linha conta com 44px de conteúdo (a capa), mais o espaço
+   interno: os mesmos 60px de uma linha desenhada, e a rolagem não muda de tamanho. */
+.track-list > .track {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+}
 .track.is-active {
   background: var(--glass-2);
 }
@@ -865,6 +891,27 @@ h2 {
 }
 .status-icon {
   display: grid;
+}
+/* o ícone novo aparece quando o estado da faixa muda; o anterior sai na hora (é o mesmo lugar, e
+   com milhares de linhas uma saída animada por linha pesa) */
+.status-icon.is-new {
+  animation: status-in 0.15s var(--ease-out);
+}
+@keyframes status-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes status-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-icon.is-new {
+    animation-name: status-fade;
+  }
 }
 .bar {
   display: block;
@@ -957,16 +1004,10 @@ h2 {
   flex-direction: column;
   gap: 12px;
 }
-.settings .panel {
-  max-width: 760px;
-}
-.settings h1 {
-  font-size: 26px;
-}
-.settings h2 {
+.settings-section h2 {
   font-size: 18px;
 }
-.settings p {
+.settings-section p {
   margin: 0;
 }
 
@@ -1028,10 +1069,23 @@ h2 {
   opacity: 0.6;
   cursor: default;
 }
+/* explicação do Deezer: abre e fecha pela altura (motion/Collapse.tsx) e tem o X para fechar */
 .fav-help {
-  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
   max-width: 560px;
-  overflow: hidden;
+  text-align: left;
+}
+.fav-help p {
+  flex: 1;
+  min-width: 0;
+  padding-top: 6px;
+}
+.fav-help .btn-ghost.icon-only {
+  width: 32px;
+  height: 32px;
+  border-color: transparent;
 }
 .favorites p {
   margin: 0;
@@ -1119,7 +1173,8 @@ h2 {
   }
 }
 
-/* avisos do Spotify logo abaixo do campo: playlist privada e limite de 100 */
+/* avisos do Spotify logo abaixo do campo: playlist privada e limite de 100 (abrem e fecham pela
+   altura, em motion/Collapse.tsx) */
 .list-notice {
   grid-column: 1 / -1;
   display: flex;
@@ -1477,13 +1532,6 @@ h2 {
   flex-direction: column;
   gap: 16px;
 }
-.library-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
 .library-title {
   display: flex;
   flex-direction: column;
@@ -1492,13 +1540,6 @@ h2 {
 }
 .library-title h1 {
   font-size: 28px;
-}
-.library-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
 }
 .search-field {
   display: flex;
@@ -1643,18 +1684,13 @@ h2 {
   }
 }
 .player-bar {
-  position: fixed;
-  z-index: 21;
-  left: 288px; /* largura do menu lateral + espaçamentos: centraliza na área principal */
-  right: 20px;
-  bottom: 20px;
-  margin-inline: auto;
-  max-width: 780px;
+  flex: none;
+}
+.dock-inner {
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 10px 12px 10px 10px;
-  border-radius: 22px;
 }
 .player-cover {
   width: 64px;
@@ -1699,6 +1735,7 @@ h2 {
   flex: none;
 }
 .player-btn {
+  position: relative;
   width: 36px;
   height: 36px;
   display: grid;
@@ -1709,6 +1746,40 @@ h2 {
   color: var(--text);
   flex: none;
   transition: background-color 0.15s;
+}
+/* Tocar, anterior e próxima afundam mais no clique. É o `:active` do bloco "toque" (fim do arquivo),
+   que com movimento reduzido troca a escala por um esmaecer. */
+.player-controls .player-btn,
+.np-controls .player-btn {
+  --press-scale: 0.9;
+}
+.player-btn.play-btn {
+  --press-scale: 0.92;
+}
+/* Ícone que muda com o estado (IconSwap.tsx): os dois no mesmo lugar; o da vez cresce e aparece, o
+   outro encolhe e some, mais rápido. Com movimento reduzido, só o fade. */
+.icon-swap {
+  display: grid;
+  place-items: center;
+}
+.icon-swap > .icon {
+  grid-area: 1 / 1;
+  transition:
+    opacity 0.14s var(--ease-out),
+    transform 0.14s var(--ease-out);
+}
+.icon-swap:not([data-on]) > .icon-swap-on,
+.icon-swap[data-on] > .icon-swap-off {
+  opacity: 0;
+  transform: scale(0.6);
+  transition-duration: 0.09s;
+  transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .icon-swap:not([data-on]) > .icon-swap-on,
+  .icon-swap[data-on] > .icon-swap-off {
+    transform: none;
+  }
 }
 @media (hover: hover) and (pointer: fine) {
   .player-btn:hover:not(:disabled) {
@@ -1774,32 +1845,13 @@ h2 {
   border-radius: 50%;
   background: var(--text);
 }
-/* a barra do player ocupa o rodapé: o conteúdo e a barra do download abrem espaço para ela */
-:root[data-player] .main {
-  padding-bottom: 220px;
-}
-:root[data-player] .control-bar {
-  bottom: 136px;
-}
 @media (max-width: 860px) {
-  .player-bar {
-    left: calc(14px + var(--safe-l));
-    right: calc(14px + var(--safe-r));
-    bottom: calc(96px + var(--safe-b)); /* acima das abas */
-    max-width: none;
-  }
   .player-cover {
     width: 52px;
     height: 52px;
   }
   .player-volume {
     display: none;
-  }
-  :root[data-player] .main {
-    padding-bottom: calc(290px + var(--safe-b));
-  }
-  :root[data-player] .control-bar {
-    bottom: calc(196px + var(--safe-b));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1867,20 +1919,13 @@ h2 {
   color: var(--warn);
 }
 
-/* barra de controle flutuante */
+/* barra de controle do download: ocupa o lugar do player */
 .control-bar {
-  position: fixed;
-  z-index: 20;
-  left: 288px; /* largura do menu lateral + espaçamentos: centraliza na área principal */
-  right: 20px;
-  bottom: 24px;
-  margin-inline: auto;
-  max-width: 600px;
-  display: flex;
-  align-items: center;
+  flex: none;
+}
+.control-bar .dock-inner {
   gap: 12px;
   padding: 10px 10px 10px 18px;
-  border-radius: 22px;
 }
 .control-text {
   flex: 1;
@@ -1899,6 +1944,22 @@ h2 {
 .control-line strong {
   font-weight: 500;
   white-space: nowrap;
+}
+
+/* atalhos do cabeçalho (PageHead; o desenho deles está em layout.css): o fundo do escolhido é um
+   elemento só, que desliza até o novo (ActiveMark), e o atalho em si fica com o fundo dos outros */
+.chips .chip-btn.on {
+  background: var(--glass-2);
+  border-color: var(--line-2);
+}
+.chip-active {
+  position: absolute;
+  inset: -1px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.chip-btn > :not(.chip-active, .sr-only) {
+  position: relative;
 }
 
 /* abas do celular */
@@ -1925,13 +1986,10 @@ h2 {
   .sidebar {
     display: none;
   }
-  .main {
-    padding-bottom: calc(170px + var(--safe-b));
-  }
   .side-panels {
     grid-template-columns: 1fr;
   }
-  .hero {
+  .hero-body {
     padding: 32px 20px 26px;
   }
   .home {
@@ -1942,12 +2000,6 @@ h2 {
   }
   .btn-primary {
     justify-content: center;
-  }
-  .control-bar {
-    left: calc(14px + var(--safe-l));
-    right: calc(14px + var(--safe-r));
-    max-width: none;
-    bottom: calc(96px + var(--safe-b));
   }
   .tabbar {
     position: fixed;
@@ -1961,6 +2013,7 @@ h2 {
     border-radius: 26px;
   }
   .tab {
+    position: relative;
     height: 56px;
     border: 0;
     border-radius: 20px;
@@ -1975,8 +2028,17 @@ h2 {
     font-weight: 500;
   }
   .tab[aria-current="page"] {
-    background: var(--glass-2);
     color: var(--text);
+  }
+  /* o fundo da aba escolhida é um elemento só, que desliza até a nova (ActiveMark) */
+  .tab-active {
+    position: absolute;
+    inset: 0;
+    border-radius: 20px;
+    background: var(--glass-2);
+  }
+  .tab > :not(.tab-active, .sr-only) {
+    position: relative;
   }
   .tab-icon {
     position: relative;
@@ -2142,7 +2204,6 @@ h2 {
 
 /* ───────────── player: modos, fila e timer ───────────── */
 .player-bar {
-  max-width: 960px;
   container-type: inline-size;
 }
 .player-top .player-info {
@@ -2167,9 +2228,10 @@ h2 {
 }
 .player-btn.is-on {
   color: var(--accent-text);
-  position: relative;
 }
-.player-btn.is-on::after {
+/* o ponto de "ligado" (aleatório, repetir, timer, favorita, letra) entra e sai com transição, junto
+   com a cor (a transição de cor vem do bloco "toque", no fim do arquivo) */
+.player-btn::after {
   content: "";
   position: absolute;
   bottom: 3px;
@@ -2179,6 +2241,23 @@ h2 {
   margin-left: -2px;
   border-radius: 50%;
   background: currentColor;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0);
+  transition:
+    opacity 0.09s cubic-bezier(0.4, 0, 1, 1),
+    transform 0.09s cubic-bezier(0.4, 0, 1, 1);
+}
+.player-btn.is-on::after {
+  opacity: 1;
+  transform: none;
+  transition-duration: 0.15s;
+  transition-timing-function: var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .player-btn::after {
+    transform: none;
+  }
 }
 .player-btn:focus-visible {
   outline: 2px solid var(--accent);
@@ -2261,6 +2340,8 @@ h2 {
   font-size: 22px;
 }
 .queue-list {
+  /* a música que sai da fila fica por cima, fora do fluxo, enquanto some (popLayout no QueuePanel) */
+  position: relative;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -2279,6 +2360,14 @@ h2 {
   background: transparent;
   touch-action: pan-y;
   user-select: none;
+  /* a janela da fila longa (QueuePanel) conta com 56px por linha e 4px de vão */
+  box-sizing: border-box;
+  height: 56px;
+  flex: none;
+}
+.queue-gap {
+  flex: none;
+  list-style: none;
 }
 .queue-item.is-current {
   background: var(--glass-2);
@@ -2595,6 +2684,101 @@ h2 {
   border-color: var(--accent);
   background: color-mix(in oklab, var(--accent) 22%, transparent);
 }
+.eq-graph {
+  position: relative;
+  width: 100%;
+  max-width: 760px;
+  height: 180px;
+}
+.eq-graph svg {
+  display: block;
+  overflow: visible;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.eq-graph .eq-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.eq-graph .eq-zero {
+  stroke: var(--line-2);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+/* rótulos sobre o vidro e a seda clara: cor do texto secundário e peso médio para não sumirem */
+.eq-graph .eq-axis {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+}
+.eq-graph .eq-curve {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.eq-graph .eq-value {
+  fill: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.eq-graph .eq-point {
+  outline: none;
+  pointer-events: none;
+}
+.eq-graph .eq-dot {
+  fill: #fff;
+  stroke: var(--accent);
+  stroke-width: 3;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.12s var(--ease-out);
+}
+.eq-graph .eq-focus-ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  opacity: 0;
+}
+.eq-graph .eq-point:focus-visible .eq-focus-ring {
+  opacity: 1;
+}
+.eq-graph .eq-point.is-active .eq-dot {
+  transform: scale(1.25);
+}
+.eq-graph .eq-hit {
+  cursor: grab;
+  touch-action: none;
+}
+.eq-graph .eq-hit:active {
+  cursor: grabbing;
+}
+@media (hover: hover) and (pointer: fine) {
+  .eq-graph:not(.is-disabled) .eq-point.is-hover .eq-dot {
+    transform: scale(1.15);
+  }
+}
+.eq-graph.is-disabled {
+  opacity: 0.45;
+}
+.eq-graph.is-disabled .eq-hit {
+  cursor: not-allowed;
+  pointer-events: none;
+}
+@media (max-width: 520px) {
+  .eq-graph {
+    height: 160px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eq-graph .eq-dot {
+    transition: none;
+  }
+}
 .menu-chip:disabled,
 .switch:disabled,
 .player-range:disabled {
@@ -2758,6 +2942,8 @@ button.lyrics-line:focus-visible {
   gap: 8px;
   padding: 14px 16px 16px;
   min-width: 0;
+  /* entrada e saída (MiniPlayer.tsx): fade com escala a partir do centro */
+  transform-origin: center;
 }
 .mini-desktop .mini {
   background: radial-gradient(
@@ -2799,11 +2985,13 @@ button.lyrics-line:focus-visible {
   background: var(--track);
   overflow: hidden;
 }
+/* a parte tocada cresce com scaleX a partir da esquerda (sem relayout a cada segundo); o canto
+   vem do recorte da barra, porque a escala achataria um raio próprio */
 .mini-progress span {
   display: block;
   height: 100%;
   background: var(--accent);
-  border-radius: 4px;
+  transform-origin: left center;
 }
 .mini-time {
   display: flex;
@@ -2936,12 +3124,13 @@ button.lyrics-line:focus-visible {
     overscroll-behavior: contain;
     scrollbar-width: thin;
   }
-  :root[data-side] .main {
-    margin-right: 320px;
+  /* a coluna devolve o espaço junto com a saída do cartão ("leaving"), mais rápido que a entrada */
+  .main {
+    transition: margin-right 0.2s cubic-bezier(0.4, 0, 1, 1);
   }
-  :root[data-side] .player-bar,
-  :root[data-side] .control-bar {
-    right: 340px;
+  :root[data-side="on"] .main {
+    margin-right: 320px;
+    transition: margin-right 0.3s var(--ease-out);
   }
   .side-toggle {
     display: grid;
@@ -2950,6 +3139,13 @@ button.lyrics-line:focus-visible {
 :root[data-nowplaying] .now-side,
 :root[data-mini] .now-side {
   display: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* sem a coluna deslizando: o espaço troca de uma vez e só o cartão esmaece */
+  .main,
+  :root[data-side="on"] .main {
+    transition: none;
+  }
 }
 .ns-head {
   display: flex;
@@ -3032,15 +3228,30 @@ button.lyrics-line:focus-visible {
   font-size: 14px;
   font-weight: 600;
 }
-.ns-lyrics-lines span {
-  display: block;
+/* Altura fixa de três linhas: trocar de linha ou de música não mexe no cartão. Linha longa que
+   quebra passa da altura e some num degradê embaixo; a letra inteira abre no clique. O conjunto que
+   sai e o que entra ficam na mesma célula da grade durante o crossfade (NowSide.tsx). */
+.ns-lyrics-lines {
+  display: grid;
   font-size: 20px;
+  height: calc(3 * 1.22em);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 8px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 8px), transparent);
+}
+.ns-lyrics-set {
+  grid-area: 1 / 1;
+  display: block;
+}
+.ns-lyrics-set > span {
+  display: block;
   font-weight: 700;
   line-height: 1.22;
   opacity: 0.55;
   overflow-wrap: anywhere;
+  transition: opacity 0.2s var(--ease-out);
 }
-.ns-lyrics-lines span.is-now {
+.ns-lyrics-set > span.is-now {
   opacity: 1;
 }
 .ns-next {
@@ -3151,13 +3362,6 @@ button.lyrics-line:focus-visible {
   padding: 0 4px;
 }
 
-/* celular: a barra do player fica mais estreita que as abas, sem encostar nas bordas delas */
-@media (max-width: 860px) {
-  .player-bar {
-    left: calc(26px + var(--safe-l));
-    right: calc(26px + var(--safe-r));
-  }
-}
 
 /* ───────────── biblioteca: coluna de álbum só quando há álbum ───────────── */
 .song-list {
@@ -3187,34 +3391,11 @@ button.lyrics-line:focus-visible {
   margin-inline: 6px;
 }
 
-/* ───────────── celular: degradê atrás das abas e do player ───────────── */
-@media (max-width: 860px) {
-  body::after {
-    content: "";
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 19; /* acima da página, abaixo das abas (20) e do player (21) */
-    height: calc(120px + var(--safe-b));
-    pointer-events: none;
-    background: linear-gradient(to bottom, transparent, color-mix(in oklab, var(--bg) 86%, transparent) 55%);
-  }
-  :root[data-player] body::after {
-    height: calc(210px + var(--safe-b));
-  }
-}
 @media (min-width: 761px) {
   /* janela baixa: o disco cabe na altura, ao lado do título e dos controles */
   .np-stage .np-art:not(.is-compact) {
     width: min(100%, 470px, calc(100dvh - 150px));
   }
-}
-
-/* biblioteca: a busca ocupa a largura toda, na linha de baixo das abas */
-.library-bar .search-field {
-  flex: 1 1 100%;
-  min-width: 0;
 }
 
 /* a lista em "Todas" começa no topo do painel: sem a linha de cima do cabeçalho, que é reta e
@@ -3224,19 +3405,6 @@ button.lyrics-line:focus-visible {
   border-top-color: transparent;
 }
 
-/* desktop: a barra do player fica um pouco mais estreita que a área das páginas, como no celular,
-   para as bordas dela não coincidirem com as dos painéis atrás */
-@media (min-width: 861px) {
-  .player-bar {
-    left: 300px;
-    right: 32px;
-  }
-}
-@media (min-width: 1280px) {
-  :root[data-side] .player-bar {
-    right: 352px;
-  }
-}
 
 /* ───────────── escolha e troca de áudio ───────────── */
 
@@ -3333,33 +3501,29 @@ button.lyrics-line:focus-visible {
   gap: 14px;
   /* fundo opaco: a lista rola por trás dos botões, e o texto não pode aparecer através deles */
   background: var(--bg);
-  animation: ac-in 0.2s var(--ease-out);
 }
-/* os botões ficam sempre à vista, mesmo com muitas opções */
+/* os botões ficam sempre à vista, mesmo com muitas opções. O espaço entre as linhas (avisos em cima,
+   botões que quebram) é a margem de cima de cada item, e não o row-gap: assim um aviso que abre ou
+   fecha (AudioChoice.tsx) leva o espaço junto, sem pulo. O padding de cima desconta essa margem. */
 .ac-modal .modal-actions {
   position: sticky;
   bottom: -22px;
   z-index: 1;
   margin: auto -22px -22px;
-  padding: 12px 22px 22px;
+  padding: 4px 22px 22px;
+  row-gap: 0;
   background: var(--bg);
   border-top: 1px solid var(--line-2);
+}
+.ac-modal .modal-actions > * {
+  margin-top: 8px;
 }
 /* avisos e mensagens ficam sempre à vista, na linha de cima dos botões */
 .ac-modal .modal-actions > .ac-foot {
   flex: 1 0 100%;
-  margin: 0;
-}
-@keyframes ac-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
+  margin: 8px 0 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .ac-modal {
-    animation: none;
-  }
   .ac-opt,
   .swap-notice {
     transition: none;
@@ -3378,6 +3542,18 @@ button.lyrics-line:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+}
+/* telas de dentro da janela (DialogScreens.tsx): a que sai fica por cima, fora do fluxo, enquanto some */
+.ac-screens {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ac-screen {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 .ac-pos {
@@ -3615,7 +3791,7 @@ button.lyrics-line:focus-visible {
   .ac-modal .modal-actions {
     bottom: calc(-16px - env(safe-area-inset-bottom));
     margin: auto -16px calc(-16px - env(safe-area-inset-bottom));
-    padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+    padding: 2px 16px calc(16px + env(safe-area-inset-bottom));
   }
 }
 
@@ -3662,7 +3838,13 @@ button.lyrics-line:focus-visible {
   gap: 8px;
   max-width: min(380px, calc(100vw - 24px));
 }
+/* cada aviso entra e sai pela altura num bloco próprio (motion/Collapse.tsx); a folga do bloco, onde
+   fica o gap compensado, não pega o clique de quem está embaixo */
+.swap-notice-slot {
+  pointer-events: none;
+}
 .swap-notice {
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -3701,6 +3883,12 @@ button.lyrics-line:focus-visible {
 }
 .ac-current-audio .ac-seek {
   align-self: stretch;
+}
+.ac-current-audio p {
+  margin: 0;
+}
+.ac-song .ac-current-audio {
+  margin-top: 8px;
 }
 
 /* janela Conferir (trocar várias músicas) */
@@ -4068,6 +4256,35 @@ html {
   ):active:not(:disabled, [aria-disabled="true"], [style*="transform"]) {
   scale: var(--press-scale);
 }
+/* Segurar o dedo num controle não seleciona o rótulo nem abre o menu de copiar/compartilhar.
+   Só controles: textos de conteúdo (nomes, erros, caminhos) continuam selecionáveis. */
+:is(
+    button,
+    [role="button"],
+    [role="tab"],
+    [role="slider"],
+    [role="switch"],
+    [role="menuitem"],
+    [role="option"],
+    .btn-primary,
+    .btn-ghost,
+    .tab,
+    .choice,
+    .menu-chip,
+    .chip
+  ) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+/* No toque, as linhas que tocam ou abrem algo também são controles. */
+@media (hover: none) {
+  :is(.track.playable, .side-playlist, .song-menu-item, .ns-next-row) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
 /* Linhas largas: só cor, pois escalar uma lista inteira ficaria estranho. */
 .track.playable:active,
 .song-menu-item:active,
@@ -4145,4 +4362,76 @@ html {
     position: absolute;
     inset: -12px -13px;
   }
+}
+
+/* excluir playlist: o item do menu e o botão de confirmar em vermelho; a lista do que acontece */
+.song-menu-item.is-danger {
+  color: var(--danger);
+}
+.btn-primary.btn-danger {
+  background: var(--danger);
+  color: var(--bg);
+}
+.delete-modal .ac-opt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.delete-lines {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.delete-names {
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  border-radius: 12px;
+  background: var(--glass-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.delete-names::before {
+  content: attr(aria-label);
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.delete-name {
+  overflow-wrap: anywhere;
+}
+.trash-notice .form-actions {
+  margin-top: 8px;
+}
+.deleted-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+/* playlist que hoje vem de uma lista colada: o link de antes, só para copiar */
+.previous-source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+}
+.previous-source-label {
+  flex: none;
+}
+.previous-source-link {
+  min-width: 0;
+  max-width: 42ch;
+  color: var(--faint);
+}
+.previous-source .btn-ghost.small-btn {
+  flex: none;
+  margin-left: 4px;
 }

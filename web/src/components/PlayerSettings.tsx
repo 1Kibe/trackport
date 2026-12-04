@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { api } from "../api";
 import { EQ_PRESETS, usePlayer } from "../player";
+import { EqGraph } from "./EqGraph";
 import type { LoudnessStatus } from "../types";
 import { Icon } from "./Icon";
 
@@ -105,10 +106,9 @@ export function PlayerSettings({ local }: { local: boolean }) {
   const p = usePlayer();
   const s = p.settings;
   const off = !p.webAudio;
-  const setEq = (key: "bass" | "mid" | "treble", v: number) => p.setSettings({ eq: { ...s.eq, [key]: v }, eqPreset: "manual" });
 
   return (
-    <section className="panel glass pane player-settings">
+    <section className="settings-section player-settings">
       <h2>Player</h2>
       {off && (
         <p className="note small">
@@ -151,9 +151,7 @@ export function PlayerSettings({ local }: { local: boolean }) {
             </button>
           ))}
         </div>
-        <Slider label="Graves" value={s.eq.bass} min={-12} max={12} step={1} unit="dB" disabled={off} onChange={(v) => setEq("bass", v)} />
-        <Slider label="Médios" value={s.eq.mid} min={-12} max={12} step={1} unit="dB" disabled={off} onChange={(v) => setEq("mid", v)} />
-        <Slider label="Agudos" value={s.eq.treble} min={-12} max={12} step={1} unit="dB" disabled={off} onChange={(v) => setEq("treble", v)} />
+        <EqGraph value={s.eq} disabled={off} onChange={(eq) => p.setSettings({ eq, eqPreset: "manual" })} />
       </div>
       <Toggle
         label="Fundo reage à música"

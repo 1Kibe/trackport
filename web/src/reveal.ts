@@ -4,15 +4,33 @@
 
 const MAX_WAIT_MS = 3000;
 let revealed = false;
+const waiting = new Set<() => void>();
 
 export function reveal() {
   if (revealed) return;
   revealed = true;
   delete document.documentElement.dataset.loading;
+  const calls = [...waiting];
+  waiting.clear();
+  for (const fn of calls) fn();
 }
 
 export function isRevealed() {
   return revealed;
+}
+
+/**
+ * Chama `fn` quando a interface aparecer, ou na hora se ela já apareceu. É para animações de
+ * entrada (o logo, por exemplo) contarem o atraso a partir daí, e não rodarem escondidas.
+ * Devolve o cancelamento.
+ */
+export function onReveal(fn: () => void): () => void {
+  if (revealed) {
+    fn();
+    return () => {};
+  }
+  waiting.add(fn);
+  return () => void waiting.delete(fn);
 }
 
 /** Garante que a interface aparece mesmo se o fundo nunca ficar pronto. */

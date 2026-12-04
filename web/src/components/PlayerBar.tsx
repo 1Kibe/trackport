@@ -1,15 +1,25 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { clock } from "../format";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
+import { dockMotion, useDock } from "./Dock";
 import { COVERS } from "./TrackList";
 import { Icon } from "./Icon";
+import { IconSwap } from "./IconSwap";
 import { useMiniPlayer } from "./MiniPlayer";
 import { NowPlaying } from "./NowPlaying";
 import { NowSide } from "./NowSide";
 
 const SIDE_KEY = "trackport:side-card";
-import { QueuePanel, SleepMenu } from "./QueuePanel";
+
+/** Fim da saída do cartão lateral: o espaço dele já voltou para a coluna. */
+function sideExited() {
+  const root = document.documentElement;
+  if (root.dataset.side === "leaving") delete root.dataset.side;
+}
+import { QueuePanel, SleepMenu, popoverMotion } from "./QueuePanel";
+import { usePopover } from "./usePopover";
 
 function Cover({ id, hasCover }: { id: string; hasCover: boolean }) {
   const [broken, setBroken] = useState(false);
@@ -79,10 +89,12 @@ export function Progress() {
 }
 
 /**
- * Barra do player no rodapé: aparece quando algo toca e some ao fechar. `hideSide` tira o cartão
+ * Barra do player no fim da coluna principal (no fluxo da página, com o vidro dos cards): aparece
+ * quando algo toca e some ao fechar. `hideBar` a esconde enquanto a barra do download ocupa o lugar. `hideSide` tira o cartão
  * lateral da tela atual (em Downloads ele só ocupa espaço) sem mudar a escolha guardada.
  */
-export function PlayerBar({ hideSide = false }: { hideSide?: boolean }) {
+export function PlayerBar({ hideSide = false, hideBar = false }: { hideSide?: boolean; hideBar?: boolean }) {
+  const dock = useDock();
   const p = usePlayer();
   const song = p.current;
   const [expanded, setExpanded] = useState(false);
@@ -107,17 +119,20 @@ export function PlayerBar({ hideSide = false }: { hideSide?: boolean }) {
     setExpanded(true);
   };
   const sideOn = !!song && side && !hideSide;
-  // o resto da tela abre espaço para o cartão lateral (styles.css)
+  // o resto da tela abre espaço para o cartão lateral (styles.css). Ao esconder, o atributo vira
+  // "leaving": a coluna devolve o espaço junto com a saída do cartão, que continua à vista até o fim
+  // dela (sideExited tira o atributo)
   useEffect(() => {
     const root = document.documentElement;
     if (sideOn) root.dataset.side = "on";
-    else delete root.dataset.side;
-    return () => {
-      delete root.dataset.side;
-    };
+    else if (root.dataset.side) root.dataset.side = "leaving";
   }, [sideOn]);
+  useEffect(() => () => void delete document.documentElement.dataset.side, []);
   const [queueOpen, setQueueOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
+  const sleepAnchor = useRef<HTMLDivElement>(null);
+  const sleepButton = useRef<HTMLButtonElement>(null);
+  const closeSleep = usePopover(sleepOpen, setSleepOpen, sleepAnchor, sleepButton);
   const mini = useMiniPlayer();
   const muted = p.volume === 0;
   const openMini = () => {
@@ -132,20 +147,20 @@ export function PlayerBar({ hideSide = false }: { hideSide?: boolean }) {
   return (
     <>
       <NowPlaying open={expanded} lyricsFirst={lyricsFirst} onClose={() => setExpanded(false)} onMini={mini.supported ? openMini : undefined} />
-      <AnimatePresence>{sideOn && <NowSide key="side" onOpen={open} onClose={() => showSide(false)} />}</AnimatePresence>
+      <AnimatePresence onExitComplete={sideExited}>{sideOn && <NowSide key="side" onOpen={open} onClose={() => showSide(false)} />}</AnimatePresence>
       {mini.element}
       <QueuePanel open={queueOpen} onClose={() => setQueueOpen(false)} />
+      {dock &&
+        createPortal(
       <AnimatePresence>
-        {song && (
+        {song && !hideBar && (
           <motion.section
             key="player"
-            className="player-bar glass"
+            className="player-bar dock-card glass pane"
             aria-label="Player"
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 24 }}
-            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+            {...dockMotion()}
           >
+            <div className="dock-inner">
             <button type="button" className="player-open" onClick={() => open()} aria-label="Abrir Tocando agora" title="Tocando agora">
               <Cover id={song.id} hasCover={song.has_cover} />
             </button>
@@ -168,30 +183,28 @@ export function PlayerBar({ hideSide = false }: { hideSide?: boolean }) {
                   >
                     <Icon name="shuffle" size={16} />
                   </button>
-                  <motion.button type="button" className="player-btn" aria-label="Anterior" title="Anterior (Shift+←)" onClick={p.prev} whileTap={{ scale: 0.9 }}>
+                  <button type="button" className="player-btn" aria-label="Anterior" title="Anterior (Shift+←)" onClick={p.prev}>
                     <Icon name="skipBack" size={16} />
-                  </motion.button>
-                  <motion.button
+                  </button>
+                  <button
                     type="button"
                     className="player-btn play-btn"
                     aria-label={p.playing ? "Pausar" : "Tocar"}
                     title={p.playing ? "Pausar (espaço)" : "Tocar (espaço)"}
                     onClick={p.toggle}
-                    whileTap={{ scale: 0.92 }}
                   >
-                    <Icon name={p.playing ? "pause" : "play"} size={18} />
-                  </motion.button>
-                  <motion.button
+                    <IconSwap off="play" on="pause" active={p.playing} size={18} />
+                  </button>
+                  <button
                     type="button"
                     className="player-btn"
                     aria-label="Próxima"
                     title="Próxima (Shift+→)"
                     onClick={p.next}
                     disabled={p.index >= p.queue.length - 1 && p.repeat !== "all"}
-                    whileTap={{ scale: 0.9 }}
                   >
                     <Icon name="skipForward" size={16} />
-                  </motion.button>
+                  </button>
                   <button
                     type="button"
                     className={`player-btn player-extra ${p.repeat !== "off" ? "is-on" : ""}`}
@@ -199,7 +212,7 @@ export function PlayerBar({ hideSide = false }: { hideSide?: boolean }) {
                     title={repeatLabel}
                     onClick={p.cycleRepeat}
                   >
-                    <Icon name={p.repeat === "one" ? "repeatOne" : "repeat"} size={16} />
+                    <IconSwap off="repeat" on="repeatOne" active={p.repeat === "one"} size={16} />
                   </button>
                 </div>
                 <div className="player-volume">
@@ -228,8 +241,9 @@ export function PlayerBar({ hideSide = false }: { hideSide?: boolean }) {
                   <button type="button" className="player-btn player-extra" aria-label="Fila" title="Fila" onClick={() => setQueueOpen(true)}>
                     <Icon name="queue" size={17} />
                   </button>
-                  <div className="menu-anchor player-extra">
+                  <div className="menu-anchor player-extra" ref={sleepAnchor}>
                     <button
+                      ref={sleepButton}
                       type="button"
                       className={`player-btn ${p.sleep ? "is-on" : ""}`}
                       aria-label="Timer para dormir"
@@ -241,14 +255,8 @@ export function PlayerBar({ hideSide = false }: { hideSide?: boolean }) {
                     </button>
                     <AnimatePresence>
                       {sleepOpen && (
-                        <motion.div
-                          className="menu-wrap"
-                          initial={{ opacity: 0, y: 6 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: 6 }}
-                          transition={{ duration: 0.15 }}
-                        >
-                          <SleepMenu onDone={() => setSleepOpen(false)} />
+                        <motion.div className="menu-wrap" {...popoverMotion}>
+                          <SleepMenu onDone={closeSleep} />
                         </motion.div>
                       )}
                     </AnimatePresence>
@@ -273,9 +281,12 @@ export function PlayerBar({ hideSide = false }: { hideSide?: boolean }) {
               </div>
               <Progress key={song.id} />
             </div>
+            </div>
           </motion.section>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+        dock,
+      )}
     </>
   );
 }

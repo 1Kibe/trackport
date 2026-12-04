@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { type PreviewApi, PreviewController, type PreviewSnap, listenMode } from "./controller";
+import { PREPARE_LIMIT_MS, type PreviewApi, PreviewController, type PreviewSnap, listenMode } from "./controller";
+import { songIdOfUrl } from "../swapGuard";
 
 const snap = (id: string, over: Partial<PreviewSnap> = {}): PreviewSnap => ({
   id,
@@ -153,12 +154,93 @@ describe("áudio pronto que o navegador não toca", () => {
   });
 });
 
+describe("prazo da tela: 'Preparando…' nunca fica girando para sempre", () => {
+  function clocked() {
+    const clock = { now: 1_000 };
+    const { api } = fake();
+    const ctl = new PreviewController(api, () => clock.now);
+    return { api, ctl, clock };
+  }
+  const late = "A prévia demorou demais. Tente de novo ou ouça no YouTube Music.";
+
+  it("o pedido nunca volta: no prazo vira erro com o motivo, e a resposta atrasada é cancelada", async () => {
+    const { api, ctl, clock } = clocked();
+    let release: (s: PreviewSnap) => void = () => {};
+    api.start.mockImplementationOnce(() => new Promise<PreviewSnap>((r) => (release = r)));
+    const p = ctl.play(target("aaaaaaaaaaa"));
+    clock.now += PREPARE_LIMIT_MS - 1;
+    await ctl.poll();
+    expect(ctl.state.phase).toBe("preparing");
+    clock.now += 1;
+    await ctl.poll();
+    expect(ctl.state).toMatchObject({ phase: "error", code: "timeout", message: late });
+    expect(ctl.state.phase === "error" && ctl.state.target?.videoId).toBe("aaaaaaaaaaa");
+    release(snap("late", { video: "aaaaaaaaaaa" }));
+    await p;
+    expect(api.cancel).toHaveBeenCalledWith("late");
+    expect(ctl.state.phase).toBe("error");
+  });
+
+  it("o servidor parou de responder (consultas falhando): no prazo vira erro e a prévia é cancelada", async () => {
+    const { api, ctl, clock } = clocked();
+    api.status.mockRejectedValue(new Error("sem servidor"));
+    await ctl.play(target("aaaaaaaaaaa"));
+    clock.now += PREPARE_LIMIT_MS;
+    await ctl.poll();
+    expect(ctl.state).toMatchObject({ phase: "error", code: "timeout", message: late });
+    expect(api.cancel).toHaveBeenCalledWith("p1");
+    ctl.receive(snap("p1", { state: "ready", audio: ready })); // o que chegar depois não vale mais
+    expect(ctl.state.phase).toBe("error");
+  });
+
+  it("o prazo conta de novo a cada Ouvir", async () => {
+    const { ctl, clock } = clocked();
+    await ctl.play(target("aaaaaaaaaaa"));
+    clock.now += PREPARE_LIMIT_MS - 10;
+    await ctl.play(target("bbbbbbbbbbb"));
+    clock.now += 20;
+    await ctl.poll();
+    expect(ctl.state).toMatchObject({ phase: "preparing", id: "p2" });
+  });
+});
+
 describe("áudio atual da música", () => {
   it("toca pela rota da biblioteca e cancela a prévia que estava tocando", async () => {
     const { api, ctl } = fake();
     await ctl.play(target("aaaaaaaaaaa"));
     ctl.playCurrent("0123456789abcdef");
     expect(api.cancel).toHaveBeenCalledWith("p1");
-    expect(ctl.state).toMatchObject({ phase: "ready", url: "/api/library/audio/0123456789abcdef" });
+    expect(ctl.state.phase === "ready" && songIdOfUrl(ctl.state.url)).toBe("0123456789abcdef");
+  });
+
+  it("cada Ouvir pede o arquivo de novo: depois de uma troca, o cache não toca o áudio antigo", () => {
+    const clock = { now: 1_000 };
+    const ctl = new PreviewController(fake().api, () => clock.now);
+    ctl.playCurrent("0123456789abcdef");
+    const first = ctl.state.phase === "ready" ? ctl.state.url : "";
+    ctl.stop();
+    clock.now += 1;
+    ctl.playCurrent("0123456789abcdef");
+    const second = ctl.state.phase === "ready" ? ctl.state.url : "";
+    expect(first).toMatch(/^\/api\/library\/audio\/0123456789abcdef\?v=/);
+    expect(second).not.toBe(first);
+    expect(songIdOfUrl(second)).toBe("0123456789abcdef");
+  });
+
+  it("Ouvir uma opção para o áudio atual (uma prévia por vez)", async () => {
+    const { ctl } = fake();
+    ctl.playCurrent("0123456789abcdef");
+    const p = ctl.play(target("aaaaaaaaaaa"));
+    expect(ctl.state).toMatchObject({ phase: "preparing", target: { videoId: "aaaaaaaaaaa" } });
+    await p;
+    expect(ctl.state.phase).toBe("preparing");
+  });
+
+  it("se o arquivo não toca, o erro guarda de qual música era", () => {
+    const { ctl } = fake();
+    ctl.playCurrent("0123456789abcdef");
+    ctl.fail("Não consegui tocar esse áudio aqui.");
+    expect(ctl.state).toMatchObject({ phase: "error", target: null });
+    expect(ctl.state.phase === "error" && songIdOfUrl(ctl.state.url ?? "")).toBe("0123456789abcdef");
   });
 });

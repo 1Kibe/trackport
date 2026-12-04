@@ -2,19 +2,25 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLibrary } from "../library";
+import { fadeChrome } from "../motion/chromeFade";
+import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import type { HoloDisc } from "../nowplaying/holoDisc";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { useReview } from "../review/context";
 import type { LibrarySong } from "../types";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Icon } from "./Icon";
+import { IconSwap } from "./IconSwap";
 import { LyricsView } from "./LyricsView";
+import { NpExtras } from "./NpExtras";
 import { Progress } from "./PlayerBar";
 import { QueuePanel } from "./QueuePanel";
 import { COVERS } from "./TrackList";
 
 export const colorsOf = (id: string): [string, string] => COVERS[parseInt(id.slice(0, 4), 16) % COVERS.length] as [string, string];
 
+/** Entrada da tela (s): a interface por trás some de vez quando ela termina. */
+const ENTER = 0.3;
 const glowCache = new Map<string, string>();
 
 /** Cor média da capa (para o brilho atrás dela). Sem capa, a primeira cor do gradiente. */
@@ -29,12 +35,16 @@ export function useCoverColor(song: LibrarySong | null): string {
     if (!song.has_cover) return;
     let alive = true;
     const img = new Image();
-    img.onload = () => {
+    // Ler pixels de um canvas na GPU faz a página esperar a GPU, ocupada com a seda e o CD (na troca de
+    // faixa, de 245 a 514 ms): a capa é reduzida a 12×12 antes e lida de um canvas na memória.
+    img.onload = async () => {
       try {
+        const bmp = await createImageBitmap(img, { resizeWidth: 12, resizeHeight: 12, resizeQuality: "medium" });
         const c = document.createElement("canvas");
         c.width = c.height = 12;
-        const g = c.getContext("2d")!;
-        g.drawImage(img, 0, 0, 12, 12);
+        const g = c.getContext("2d", { willReadFrequently: true })!;
+        g.drawImage(bmp, 0, 0, 12, 12); // escala explícita: vale também onde o resize de createImageBitmap não existe
+        bmp.close();
         const d = g.getImageData(0, 0, 12, 12).data;
         let r = 0;
         let gr = 0;
@@ -127,7 +137,7 @@ export function Art({ song, playing, compact = false }: { song: LibrarySong; pla
 }
 
 /**
- * A música vem de fora, e não de p.current: "Parar e fechar o player" zera a música atual, e a tela
+ * A música vem de fora, e não de p.current: fechar o player (o X da barra) zera a música atual, e a tela
  * ainda fica visível durante a animação de saída. Lendo p.current aqui, dava erro nesse instante.
  */
 export function Info({ song, lyrics }: { song: LibrarySong; lyrics: boolean }) {
@@ -145,37 +155,31 @@ export function Info({ song, lyrics }: { song: LibrarySong; lyrics: boolean }) {
         <button type="button" className={`player-btn ${p.shuffle ? "is-on" : ""}`} aria-label="Aleatório" aria-pressed={p.shuffle} onClick={p.toggleShuffle}>
           <Icon name="shuffle" size={17} />
         </button>
-        <motion.button type="button" className="player-btn" aria-label="Anterior" onClick={p.prev} whileTap={{ scale: 0.9 }}>
+        <button type="button" className="player-btn" aria-label="Anterior" onClick={p.prev}>
           <Icon name="skipBack" size={18} />
-        </motion.button>
-        <motion.button
-          type="button"
-          className="player-btn play-btn np-play"
-          aria-label={p.playing ? "Pausar" : "Tocar"}
-          onClick={p.toggle}
-          whileTap={{ scale: 0.92 }}
-        >
-          <Icon name={p.playing ? "pause" : "play"} size={22} />
-        </motion.button>
-        <motion.button
+        </button>
+        <button type="button" className="player-btn play-btn np-play" aria-label={p.playing ? "Pausar" : "Tocar"} onClick={p.toggle}>
+          <IconSwap off="play" on="pause" active={p.playing} size={22} />
+        </button>
+        <button
           type="button"
           className="player-btn"
           aria-label="Próxima"
           onClick={p.next}
           disabled={p.index >= p.queue.length - 1 && p.repeat !== "all"}
-          whileTap={{ scale: 0.9 }}
         >
           <Icon name="skipForward" size={18} />
-        </motion.button>
+        </button>
         <button
           type="button"
           className={`player-btn ${p.repeat !== "off" ? "is-on" : ""}`}
           aria-label={p.repeat === "off" ? "Repetir: desligado" : p.repeat === "all" ? "Repetir: a fila" : "Repetir: esta música"}
           onClick={p.cycleRepeat}
         >
-          <Icon name={p.repeat === "one" ? "repeatOne" : "repeat"} size={17} />
+          <IconSwap off="repeat" on="repeatOne" active={p.repeat === "one"} size={17} />
         </button>
       </div>
+      <NpExtras />
       {lyrics ? (
         <div className="np-lyrics">
           <LyricsView />
@@ -243,17 +247,24 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
     if (open) setLyrics(lyricsFirst);
   }, [open, lyricsFirst]);
 
-  // esconde o resto da interface (e tira os painéis dela do vidro do fundo)
+  // o resto da interface esmaece enquanto a tela entra e só some de vez (fora do vidro do fundo) quando
+  // ela termina de entrar; ao fechar, volta junto com a saída da tela
   useEffect(() => {
     if (!show) return;
     const root = document.documentElement;
-    root.dataset.nowplaying = "on";
+    fadeChrome(0);
+    const hide = window.setTimeout(() => (root.dataset.nowplaying = "on"), ENTER * 1000);
+    return () => {
+      window.clearTimeout(hide);
+      delete root.dataset.nowplaying;
+      fadeChrome(1);
+    };
+  }, [show]);
+  useEffect(() => {
+    if (!show) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
-    return () => {
-      delete root.dataset.nowplaying;
-      window.removeEventListener("keydown", onKey);
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [show, onClose]);
 
   return createPortal(
@@ -265,9 +276,8 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
           aria-modal="true"
           aria-label="Tocando agora"
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.25 }}
+          animate={{ opacity: 1, transition: { duration: ENTER, ease: EASE_OUT } }}
+          exit={{ opacity: 0, transition: { duration: 0.22, ease: EASE_IN } }}
         >
           <div className="np-toolbar">
             <div className="np-actions">
@@ -279,7 +289,7 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
                 title={fav ? "Favorita" : "Favoritar"}
                 onClick={() => void lib.toggleFavorite(song.id)}
               >
-                <Icon name={fav ? "heartFill" : "heart"} size={18} />
+                <IconSwap off="heart" on="heartFill" active={fav} size={18} />
               </button>
               <button type="button" className={`player-btn ${lyrics ? "is-on" : ""}`} aria-label="Letra" aria-pressed={lyrics} title="Letra" onClick={() => setLyrics((v) => !v)}>
                 <Icon name="lyrics" size={18} />
@@ -301,18 +311,6 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
                   <Icon name="pip" size={18} />
                 </button>
               )}
-              <button
-                type="button"
-                className="player-btn"
-                aria-label="Parar e fechar o player"
-                title="Parar e fechar o player"
-                onClick={() => {
-                  onClose();
-                  p.close();
-                }}
-              >
-                <Icon name="stop" size={17} />
-              </button>
             </div>
             <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" title="Fechar (Esc)" onClick={onClose}>
               <Icon name="close" size={18} />

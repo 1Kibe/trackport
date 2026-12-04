@@ -6,12 +6,18 @@ com o id. As regras (e os exemplos, que a interface testa também) estão em
 `tests/fixtures/spotify_list_cases.json`.
 
 A leitura é linear no tamanho do texto: nada de expressão regular com repetição aninhada, e os
-limites (1 MB, 10.000 músicas) valem antes de qualquer trabalho caro."""
+limites (1 MB, 10.000 músicas) valem antes de qualquer trabalho caro.
+
+`looks_like_page_text` reconhece o que o Ctrl+A copia no Spotify aberto no navegador: o texto da página
+inteira, sem os links das músicas. Só serve para escolher o aviso quando o texto não tem música nenhuma;
+as regras e os exemplos estão em `tests/fixtures/spotify_page_text_cases.json`, testado também pela
+interface."""
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from itertools import islice
 
 MAX_BYTES = 1_048_576  # tamanho do texto, em bytes UTF-8
 MAX_TRACKS = 10_000  # músicas diferentes
@@ -21,6 +27,17 @@ _ID = r"[A-Za-z0-9]{22}"
 _TRACK = re.compile(rf"https://open\.spotify\.com/(?:intl-[a-z]{{2}}/)?track/({_ID})([?#][\s\S]*)?")
 _URI = re.compile(rf"spotify:track:({_ID})")
 _ID_ONLY = re.compile(_ID)
+# texto de página: palavras do menu do Spotify (cada grupo conta uma vez) e durações como 3:41
+_PAGE_WORDS = (
+    ("spotify",),
+    ("premium",),
+    ("início", "inicio"),
+    ("buscar",),
+    ("sua biblioteca", "your library", "tu biblioteca"),
+)
+_DURATION = re.compile(r"\b\d{1,2}:[0-5]\d\b", re.ASCII)
+_PAGE_MIN_LINES = 3
+_PAGE_MIN_DURATIONS = 3
 _LINES = re.compile(r"\r\n|\r|\n")
 _SEPARATORS = " \t 　"  # espaço, tab, espaço sem quebra e espaço ideográfico
 _SPLIT = re.compile(r"[ \t 　]+")
@@ -52,6 +69,20 @@ def check_size(text: str) -> None:
     """ListTooLong se o texto passar de 1 MB. Barato: só conta, não analisa."""
     if len(text) > MAX_BYTES or len(text.encode("utf-8", "surrogatepass")) > MAX_BYTES:
         raise ListTooLong
+
+
+def looks_like_page_text(text: str) -> bool:
+    """O texto parece o da página do Spotify (o que o Ctrl+A copia no navegador) e não uma lista de links.
+    Precisa de 3 ou mais linhas com texto e de sinais da página: pelo menos 2 palavras do menu
+    diferentes, ou 3 durações de música (3:41), ou 1 palavra do menu e 1 duração. Quem chama só pergunta
+    quando o texto não tem música nenhuma."""
+    lines = sum(1 for line in _LINES.split(text) if line.strip(_SEPARATORS))
+    if lines < _PAGE_MIN_LINES:
+        return False
+    low = text.lower()
+    words = sum(1 for group in _PAGE_WORDS if any(word in low for word in group))
+    durations = sum(1 for _ in islice(_DURATION.finditer(low), _PAGE_MIN_DURATIONS))
+    return words >= 2 or durations >= _PAGE_MIN_DURATIONS or (words >= 1 and durations >= 1)
 
 
 def _looks_like_address(token: str) -> bool:

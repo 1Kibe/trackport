@@ -95,7 +95,10 @@ def apply_to_library(path: Path, should_stop: Callable[[], bool] | None = None) 
     se o arquivo continua o mesmo, grava as tags numa cópia na pasta temporária, confere a cópia e usa a
     troca segura de `swap` (links físicos das playlists, gravação no disco, recuperação) para pô-la no
     lugar. Se o arquivo mudou durante a medição (por exemplo, uma troca de áudio), nada é gravado: o
-    volume medido seria do áudio antigo. Qualquer falha deixa o MP3 original inteiro. Nunca levanta."""
+    volume medido seria do áudio antigo. Qualquer falha deixa o MP3 original inteiro. Nunca levanta.
+
+    A data do arquivo (último acesso e modificação) é a de antes: a Biblioteca a mostra como "adicionada",
+    e medir o volume não pode levar a música para o topo. Se a data não puder voltar, só fica um aviso."""
     from trackport import downloader, library, songlock, swap
 
     try:
@@ -106,6 +109,8 @@ def apply_to_library(path: Path, should_stop: Callable[[], bool] | None = None) 
             return False
         swap.ensure_recovered(root)
         swap._check_file(name, path)
+        st = path.stat()
+        times = (st.st_atime_ns, st.st_mtime_ns)  # antes de medir, de ler tags e hash: é a data a manter
         seen = swap._signature(path)
         found = measure(path)
         if not found:
@@ -125,7 +130,7 @@ def apply_to_library(path: Path, should_stop: Callable[[], bool] | None = None) 
                 if not _only_gain_changed(path, ready):
                     return False
                 swap._sync_file(ready)
-                swap._swap_files(root, lib, name, path, ready, seen)
+                swap._swap_files(root, lib, name, path, ready, seen, times)
             finally:
                 downloader.remove_tmp(work)
     except Exception:  # noqa: BLE001 — SwapError, Cancelled, disco cheio, arquivo em uso...: fica como estava

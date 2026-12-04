@@ -1,0 +1,290 @@
+/* ───────────── barras de rolagem e bordas das áreas que rolam ─────────────
+   Vem depois de layout.css. Computador (mouse): cápsula de vidro, sem setas, com a pista afastada dos
+   cantos arredondados. Celular e toque: nada aqui mexe na barra, vale a de sobreposição do sistema
+   (aparece ao rolar, some depois e não ocupa largura). */
+:root {
+  --scroll-fade: 28px; /* igual a FADE em silk/scene.ts e nos shaders */
+  --sb-rest: rgba(255, 255, 255, 0.07);
+  --sb-area: rgba(255, 255, 255, 0.15);
+  --sb-hot: rgba(255, 255, 255, 0.28);
+  --sb-drag: rgba(255, 255, 255, 0.38);
+  --sb-ring: rgba(255, 255, 255, 0.2);
+  --sb-ring-hot: rgba(255, 255, 255, 0.42);
+}
+:root[data-theme="light"] {
+  --sb-rest: rgba(255, 255, 255, 0.5);
+  --sb-area: rgba(255, 255, 255, 0.78);
+  --sb-hot: rgba(255, 255, 255, 0.95);
+  --sb-drag: #fff;
+  --sb-ring: rgba(40, 20, 70, 0.12);
+  --sb-ring-hot: rgba(40, 20, 70, 0.26);
+}
+
+/* tudo que rola por dentro: o gesto de rolar não passa para a página e a inércia é a do sistema */
+:is(
+    .settings-body,
+    .progress-body,
+    .hero-body,
+    .recent-grid,
+    .track-scroll,
+    .job-details-body,
+    .job-notes,
+    .notes,
+    .chip-menu,
+    .update-list,
+    .queue-list,
+    .side-playlists ul,
+    .lyrics,
+    .ab-list,
+    .swap-card-list,
+    .delete-names,
+    .modal,
+    .np-overlay,
+    .link-field textarea,
+    .downloads .list-card.job,
+    .downloads .job-body
+  ) {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Esmaece só o lado que ainda tem conteúdo. Uma máscara só para os dois lados e os dois eixos: quem rola
+   para o lado (a linha das abas) troca --fade-dir para "to right". Cada área zera as variáveis, para uma
+   área dentro de outra não herdar o esmaecimento de fora. */
+[data-fade-start],
+[data-fade-end] {
+  --fade-c0: #000;
+  --fade-s: 0px;
+  --fade-c1: #000;
+  --fade-e: 0px;
+  -webkit-mask-image: linear-gradient(var(--fade-dir, to bottom), var(--fade-c0), #000 var(--fade-s), #000 calc(100% - var(--fade-e)), var(--fade-c1));
+  mask-image: linear-gradient(var(--fade-dir, to bottom), var(--fade-c0), #000 var(--fade-s), #000 calc(100% - var(--fade-e)), var(--fade-c1));
+}
+[data-fade-start] {
+  --fade-c0: transparent;
+  --fade-s: var(--scroll-fade);
+}
+[data-fade-end] {
+  --fade-c1: transparent;
+  --fade-e: var(--scroll-fade);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(
+      .settings-body,
+      .progress-body,
+      .hero-body,
+      .recent-grid,
+      .track-scroll,
+      .job-details-body,
+      .job-notes,
+      .notes,
+      .chip-menu,
+      .update-list,
+      .queue-list,
+      .side-playlists ul,
+      .lyrics,
+      .ab-list,
+      .swap-card-list,
+      .delete-names,
+      .modal,
+      .np-overlay,
+      .link-field textarea,
+      .downloads .list-card.job,
+      .downloads .job-body
+    )::-webkit-scrollbar {
+    width: 14px;
+    height: 14px;
+    background: transparent;
+  }
+  :is(
+      .settings-body,
+      .progress-body,
+      .hero-body,
+      .recent-grid,
+      .track-scroll,
+      .job-details-body,
+      .job-notes,
+      .notes,
+      .chip-menu,
+      .update-list,
+      .queue-list,
+      .side-playlists ul,
+      .lyrics,
+      .ab-list,
+      .swap-card-list,
+      .delete-names,
+      .modal,
+      .np-overlay,
+      .link-field textarea,
+      .downloads .list-card.job,
+      .downloads .job-body
+    )::-webkit-scrollbar-track {
+    background: transparent;
+    margin-block: var(--card-r); /* a cápsula nunca entra num canto arredondado */
+  }
+  :is(
+      .settings-body,
+      .progress-body,
+      .hero-body,
+      .recent-grid,
+      .track-scroll,
+      .job-details-body,
+      .job-notes,
+      .notes,
+      .chip-menu,
+      .update-list,
+      .queue-list,
+      .side-playlists ul,
+      .lyrics,
+      .ab-list,
+      .swap-card-list,
+      .delete-names,
+      .modal,
+      .np-overlay,
+      .link-field textarea,
+      .downloads .list-card.job,
+      .downloads .job-body
+    )::-webkit-scrollbar-button {
+    display: none;
+  }
+  /* a cápsula imita o item ativo do menu: vidro claro com um fio de luz no contorno */
+  :is(
+      .settings-body,
+      .progress-body,
+      .hero-body,
+      .recent-grid,
+      .track-scroll,
+      .job-details-body,
+      .job-notes,
+      .notes,
+      .chip-menu,
+      .update-list,
+      .queue-list,
+      .side-playlists ul,
+      .lyrics,
+      .ab-list,
+      .swap-card-list,
+      .delete-names,
+      .modal,
+      .np-overlay,
+      .link-field textarea,
+      .downloads .list-card.job,
+      .downloads .job-body
+    )::-webkit-scrollbar-thumb {
+    min-height: 44px;
+    border: 4px solid transparent;
+    border-radius: 99px;
+    background-color: var(--sb-rest);
+    background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px var(--sb-ring);
+  }
+  :is(
+      .settings-body,
+      .progress-body,
+      .hero-body,
+      .recent-grid,
+      .track-scroll,
+      .job-details-body,
+      .job-notes,
+      .notes,
+      .chip-menu,
+      .update-list,
+      .queue-list,
+      .side-playlists ul,
+      .lyrics,
+      .ab-list,
+      .swap-card-list,
+      .delete-names,
+      .modal,
+      .np-overlay,
+      .link-field textarea,
+      .downloads .list-card.job,
+      .downloads .job-body
+    ):hover::-webkit-scrollbar-thumb {
+    background-color: var(--sb-area);
+  }
+  :is(
+      .settings-body,
+      .progress-body,
+      .hero-body,
+      .recent-grid,
+      .track-scroll,
+      .job-details-body,
+      .job-notes,
+      .notes,
+      .chip-menu,
+      .update-list,
+      .queue-list,
+      .side-playlists ul,
+      .lyrics,
+      .ab-list,
+      .swap-card-list,
+      .delete-names,
+      .modal,
+      .np-overlay,
+      .link-field textarea,
+      .downloads .list-card.job,
+      .downloads .job-body
+    )::-webkit-scrollbar-thumb:hover {
+    background-color: var(--sb-hot);
+    box-shadow: inset 0 0 0 1px var(--sb-ring-hot);
+  }
+  :is(
+      .settings-body,
+      .progress-body,
+      .hero-body,
+      .recent-grid,
+      .track-scroll,
+      .job-details-body,
+      .job-notes,
+      .notes,
+      .chip-menu,
+      .update-list,
+      .queue-list,
+      .side-playlists ul,
+      .lyrics,
+      .ab-list,
+      .swap-card-list,
+      .delete-names,
+      .modal,
+      .np-overlay,
+      .link-field textarea,
+      .downloads .list-card.job,
+      .downloads .job-body
+    )::-webkit-scrollbar-thumb:active {
+    background-color: var(--sb-drag);
+    box-shadow: inset 0 0 0 1px var(--sb-ring-hot);
+  }
+
+  /* Firefox: sem ::-webkit-scrollbar, só barra fina com as mesmas cores. Estas duas propriedades
+     desligam todo o ::-webkit-scrollbar no Chromium, por isso ficam atrás do @supports. */
+  @supports not selector(::-webkit-scrollbar) {
+    :is(
+        .settings-body,
+        .progress-body,
+        .hero-body,
+        .recent-grid,
+        .track-scroll,
+        .job-details-body,
+        .job-notes,
+        .notes,
+        .chip-menu,
+        .update-list,
+        .queue-list,
+        .side-playlists ul,
+        .lyrics,
+        .ab-list,
+        .swap-card-list,
+        .delete-names,
+        .modal,
+        .np-overlay,
+        .link-field textarea,
+        .downloads .list-card.job,
+        .downloads .job-body
+      ) {
+      scrollbar-width: thin;
+      scrollbar-color: var(--sb-hot) transparent;
+    }
+  }
+}

@@ -16,6 +16,14 @@ updates:
       actions:
         patterns: ["*"]
 
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      interface:
+        patterns: ["*"]
+
   - package-ecosystem: docker
     directory: /
     schedule:

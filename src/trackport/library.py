@@ -14,6 +14,7 @@ Windows (NTFS), no macOS (APFS/HFS+) e no Linux.
 from __future__ import annotations
 
 import contextlib
+import fnmatch
 import hashlib
 import json
 import os
@@ -23,11 +24,12 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from trackport import downloader, loudness, naming, songlock
 from trackport.models import Collection, Track
+from trackport.sources import LIST_SOURCE
 from trackport.utils import publish_new, safe_name
 
 ALL_SONGS = "Todas as músicas"
@@ -135,8 +137,18 @@ def _copy_in(src: Path, dest: Path) -> None:
 
 
 def _mp3s(folder: Path) -> list[Path]:
-    """Os MP3 da pasta, sem links simbólicos."""
-    return [p for p in folder.glob("*.mp3") if not p.is_symlink() and p.is_file()]
+    """Os MP3 da pasta, sem links simbólicos. Uma pasta que não dá para listar conta como vazia.
+    O tipo de cada arquivo vem junto da listagem: sem uma consulta ao disco por arquivo, que no
+    Windows e no celular pesa com milhares de músicas."""
+    try:
+        with os.scandir(folder) as entries:
+            return [
+                folder / e.name
+                for e in entries
+                if fnmatch.fnmatch(e.name, "*.mp3") and not e.is_symlink() and e.is_file()
+            ]
+    except OSError:
+        return []
 
 
 _LIB_PREFIX = f"../{ALL_SONGS}/"  # como o .m3u8 aponta para "Todas as músicas"
@@ -228,6 +240,11 @@ def lock_key(lib: Path, t: Track) -> tuple[str, str]:
     return naming.name_key(str(lib.resolve())), naming.name_key(downloader.file_name(t))
 
 
+def name_lock_key(lib: Path, name: str) -> tuple[str, str]:
+    """A chave de `songlock` do nome do arquivo de uma música ("Artista - Título.mp3" ou sem o .mp3)."""
+    return naming.name_key(str(lib.resolve())), naming.name_key(Path(name).stem)
+
+
 _lock_key = lock_key  # nome antigo
 
 
@@ -296,7 +313,7 @@ def saved(write: Callable[..., object], *args, **kw) -> bool:
 META = ".trackport.json"  # link de origem, ordem das faixas e as que falharam
 DAMAGED = ".trackport.danificado-"  # começo do nome da cópia dos dados que não deu para entender
 
-_META_TEXTS = ("source", "name")
+_META_TEXTS = ("source", "name", "previous_source")
 _META_LISTS = {
     "files": lambda v: isinstance(v, str),
     "order": lambda v: isinstance(v, str),
@@ -436,7 +453,22 @@ def write_meta(
     if order is not None:
         data["order"] = order
     with playlist_lock(folder):
-        _save_meta(folder, load_meta(folder) if current is None else current, data)
+        current = load_meta(folder) if current is None else current
+        previous = previous_source(current.data, source)
+        if previous:
+            data["previous_source"] = previous
+        _save_meta(folder, current, data)
+
+
+def previous_source(meta: dict, source: str) -> str:
+    """O link de antes, guardado em `previous_source` só como registro: nada é baixado nem lido dele. Muda
+    quando a origem deixa de ser um link de verdade (na prática, quando uma lista colada toma o lugar do
+    link); em qualquer outra gravação continua o que já estava. `meta`: os dados lidos agora."""
+    before = str(meta.get("source", "")).strip()
+    if before and before != LIST_SOURCE and source.strip() != before:
+        return before
+    kept = meta.get("previous_source", "")
+    return kept if isinstance(kept, str) else ""
 
 
 def _insert_after_neighbor(items: list[str], item: str, order: list[str] | None, key: str) -> None:
@@ -483,6 +515,19 @@ def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
             meta["files"] = listed
             meta["failed"] = [f for f in meta.get("failed", []) if f.get("file") != name]
             _save_meta(folder, current, meta)
+
+
+def dismiss_failed(folder: Path) -> int:
+    """Tira da playlist o aviso das faixas que não foram encontradas (`failed` nos dados). As músicas e a
+    lista não mudam. Devolve quantos avisos saíram. OSError, sem mudar nada, se os dados não puderam ser
+    lidos ou se são um link (KeptLink)."""
+    with playlist_lock(folder):
+        current = load_meta(folder)
+        failed = current.data.get("failed", [])
+        if not failed:
+            return 0
+        _save_meta(folder, current, {**current.data, "failed": []})
+        return len(failed)
 
 
 def playlist_files(folder: Path) -> tuple[list[str], list[str]]:
@@ -587,7 +632,10 @@ def remove_from_playlist(folder: Path, root: Path, names: list[str]) -> int:
     """Tira as faixas da pasta da playlist (só o link: "Todas as músicas" continua com elas). Se
     a faixa só existir nessa pasta, ela é movida para "Todas as músicas" em vez de apagada. Se lá houver
     outro áudio com o mesmo nome (a troca de áudio deixa um arquivo diferente como está), ela fica.
-    Playlist sem MP3 na pasta (só o .m3u8): a linha sai do .m3u8 e nada é apagado."""
+    Playlist sem MP3 na pasta (só o .m3u8): a linha sai do .m3u8 e nada é apagado.
+
+    Uma música ocupada (troca de áudio, exclusão de playlist) também fica, sem esperar, e sai na próxima
+    atualização: um link a menos no meio de um envio para a Lixeira pareceria um arquivo apagado de vez."""
     lib = all_songs_dir(root)
     removed = 0
     with playlist_lock(folder):
@@ -599,16 +647,17 @@ def remove_from_playlist(folder: Path, root: Path, names: list[str]) -> int:
             path = folder / f"{name}.mp3"
             keep = lib / path.name
             try:
-                if path.is_symlink() or not path.is_file():
-                    continue
-                if os.path.lexists(keep):
-                    if keep.is_symlink() or not keep.is_file() or not _same_audio(path, keep):
+                with songlock.hold_all([name_lock_key(lib, path.name)], wait=False):
+                    if path.is_symlink() or not path.is_file():
                         continue
-                    path.unlink()
-                else:
-                    lib.mkdir(parents=True, exist_ok=True)
-                    os.replace(path, keep)
-            except OSError:
+                    if os.path.lexists(keep):
+                        if keep.is_symlink() or not keep.is_file() or not _same_audio(path, keep):
+                            continue
+                        path.unlink()
+                    else:
+                        lib.mkdir(parents=True, exist_ok=True)
+                        os.replace(path, keep)
+            except (OSError, songlock.Busy):
                 continue
             removed += 1
     return removed
@@ -686,7 +735,7 @@ class Song:
 
 @dataclass
 class _Cached:
-    key: tuple[float, int]
+    key: tuple[int, int, int]  # data de modificação (ns), tamanho e número do arquivo
     song: Song
     path: Path
 
@@ -735,7 +784,7 @@ def read_song(path: Path) -> Song:
 
 @dataclass
 class LibraryIndex:
-    """Lista as músicas e playlists da pasta, com cache por arquivo (data e tamanho), e guarda o
+    """Lista as músicas e playlists da pasta, com cache por arquivo (data, tamanho e número), e guarda o
     caminho de cada id para servir a capa sem receber caminho do navegador."""
 
     _cache: dict[Path, _Cached] = field(default_factory=dict)
@@ -744,7 +793,9 @@ class LibraryIndex:
 
     def _song(self, path: Path) -> Song:
         st = path.stat()
-        key = (st.st_mtime, st.st_size)
+        # O número do arquivo (`st_ino`) entra na chave: a análise de volume põe um arquivo novo no lugar
+        # com a data de antes, e o tamanho pode ficar igual (as tags cabem no espaço livre do ID3).
+        key = (st.st_mtime_ns, st.st_size, st.st_ino)
         hit = self._cache.get(path)
         if not hit or hit.key != key:
             hit = _Cached(key, read_song(path), path)
@@ -773,7 +824,11 @@ class LibraryIndex:
                 meta = read_meta(folder)
                 have = {p.stem for p in files}
                 failed = [
-                    {"title": str(f.get("title", "")), "artist": str(f.get("artist", ""))}
+                    {
+                        "title": str(f.get("title", "")),
+                        "artist": str(f.get("artist", "")),
+                        "status": str(f.get("status", "")),
+                    }
                     for f in meta.get("failed", [])
                     if isinstance(f, dict) and f.get("file") not in have
                 ]
@@ -783,6 +838,7 @@ class LibraryIndex:
                             "name": folder.name,
                             "songs": ids,
                             "source": str(meta.get("source", "")),
+                            "previous_source": str(meta.get("previous_source", "")),
                             "updated_at": meta.get("updated_at"),
                             "failed": failed,
                         }
@@ -791,7 +847,8 @@ class LibraryIndex:
             return {
                 "root": str(root),
                 "all_songs_dir": str(lib),
-                "songs": [asdict(s) for s in songs],
+                # só valores simples: uma cópia rasa basta (o asdict copia fundo, campo a campo)
+                "songs": [dict(vars(s)) for s in songs],
                 "playlists": playlists,
             }
 

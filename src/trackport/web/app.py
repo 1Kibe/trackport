@@ -29,6 +29,7 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, replace
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlparse
 
 import requests
@@ -44,6 +45,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from trackport import (
     __version__,
     datadir,
+    deletion,
     library,
     loudness,
     matcher,
@@ -51,11 +53,12 @@ from trackport import (
     preview,
     review,
     swap,
+    trash,
     userdata,
     ytdlp,
 )
 from trackport import folders as fold
-from trackport.errors import LIST_EMPTY, LIST_TOO_LONG, PLAYLIST_BUSY, CodedError
+from trackport.errors import LIST_EMPTY, LIST_PAGE_TEXT, LIST_TOO_LONG, PLAYLIST_BUSY, CodedError
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
 from trackport.lyrics import LyricsStore
@@ -115,6 +118,12 @@ LIST_NAME_MAX = 120  # caracteres do nome de uma playlist de lista colada
 # corpo do pedido da lista colada: o texto (até 1 MB) dentro de um JSON, com folga para os escapes
 LIST_BODY_MAX = 2 * spotify_list.MAX_BYTES + 4096
 BAD_REQUEST = "Pedido inválido"
+# excluir playlist: o que impede agora (a tela mostra o texto e escolhe pelo código)
+BUSY_DOWNLOADS, BUSY_REVIEW, BUSY_LOUDNESS = "busy_downloads", "busy_review", "busy_loudness"
+MSG_BUSY_DOWNLOADS = "Há downloads rodando. Espere terminarem (ou cancele) e tente de novo."
+MSG_BUSY_REVIEW = "Há escolhas ou trocas de áudio na fila. Espere terminarem e tente de novo."
+MSG_BUSY_LOUDNESS = "A medição de volume está rodando. Espere terminar e tente de novo."
+MSG_DELETING_LOUDNESS = "Uma playlist está sendo excluída. Tente de novo em instantes."
 
 
 class LinkIn(BaseModel):
@@ -154,6 +163,19 @@ class PreviewIn(BaseModel):
 
 class FolderIn(BaseModel):
     playlist: str | None = Field(default=None, max_length=255)  # None: "Todas as músicas"
+
+
+class DeletePreviewIn(BaseModel):
+    playlist: str = Field(min_length=1, max_length=255)  # nome da pasta, como a Biblioteca lista
+
+
+class DismissFailedIn(BaseModel):
+    playlist: str = Field(min_length=1, max_length=255)  # nome da pasta, como a Biblioteca lista
+
+
+class DeleteIn(DeletePreviewIn):
+    mode: Literal["playlist", "songs"]
+    stamp: str = Field(min_length=1, max_length=64)  # o plano que a pessoa viu
 
 
 class RefreshRetryIn(BaseModel):
@@ -288,12 +310,28 @@ def create_app(
     token: str | None = None,
     android: bool = False,
     previews: preview.Previews | None = None,
+    trash_bin: Callable[[Path], trash.Trash] | None = None,
 ) -> FastAPI:
     """token: exigido em todo pedido (cookie ou cabeçalho). android: modo do app no celular, sem
     as rotas que só fazem sentido no computador; exige o token."""
     if (android or token is not None) and not token:
         # vazio bateria com um cookie vazio; no Android, sem token, qualquer app usaria o servidor
         raise ValueError("o modo Android exige um token, e ele não pode ser vazio")
+
+    # a Lixeira da biblioteca (os testes passam uma de mentira: nunca a de verdade)
+    make_bin = trash_bin or (lambda root: trash.Trash(root))
+    # sobras de uma exclusão interrompida, resolvidas na abertura: o aviso fica até a pessoa fechar
+    trash_notice: dict = {"value": None}
+
+    def recover_trash(root: Path) -> None:
+        try:
+            done = deletion.recover(make_bin(root))
+        except Exception as e:  # noqa: BLE001 — o app sobe mesmo assim; as sobras ficam para a próxima vez
+            log = logging.getLogger("trackport.web")
+            log.warning("Não consegui conferir a Lixeira: %s", e.__class__.__name__)
+            return
+        if done.restored or done.kept:
+            trash_notice["value"] = {"restored": done.restored, "kept": done.kept}
 
     if previews is None:
         # prévia do Ouvir: pasta própria, nunca dentro da biblioteca; o evento só vale para quem está aqui
@@ -315,6 +353,7 @@ def create_app(
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI):
         await asyncio.to_thread(manager.recover)  # troca de áudio que parou no meio: volta o que sumiu
+        await asyncio.to_thread(recover_trash, Path(manager.out_root))  # exclusão que parou no meio
         try:
             await asyncio.to_thread(previews.open)  # limpa as sobras de quem fechou
         except (preview.PreviewError, OSError) as e:
@@ -392,7 +431,14 @@ def create_app(
     def health(request: Request) -> dict:
         # "local": a interface mostra abrir pasta, seletor e configurações só para quem está aqui
         here = from_here(request)
-        body = {"status": "ok", "version": __version__, "local": here, "dependencies": dependencies()}
+        body = {
+            "status": "ok",
+            "version": __version__,
+            "local": here,
+            "dependencies": dependencies(),
+            # excluir playlist: só aqui e só com uma Lixeira que o TrackPort sabe usar
+            "trash": here and make_bin(Path(manager.out_root)).supported,
+        }
         if android:
             body["android"] = True
         return body
@@ -443,6 +489,7 @@ def create_app(
 
     def sync_library(path: Path) -> None:
         swap.recover_now(path)  # desfaz uma troca de áudio interrompida antes de mexer na biblioteca
+        recover_trash(path)  # e as sobras de uma exclusão interrompida
         library.sync(path)
 
     @app.put("/api/settings/output-dir")
@@ -522,7 +569,9 @@ def create_app(
         root = Path(manager.out_root)
         data = index.scan(root)
         data["favorites"] = favorite_ids(root, data)
-        if not from_here(request):  # na rede ou por proxy, sem caminhos completos do servidor
+        if from_here(request):
+            data["trash_notice"] = trash_notice["value"]
+        else:  # na rede ou por proxy, sem caminhos completos do servidor
             data["root"] = Path(data["root"]).name
             data["all_songs_dir"] = library.ALL_SONGS
         return data
@@ -593,6 +642,9 @@ def create_app(
         with analysis_lock:
             if analysis["running"]:
                 raise HTTPException(409, "a análise de volume já está rodando")
+            # a exclusão que tira músicas confere a análise com esta trava, depois de pôr a marca
+            if manager.deleting.wide():
+                raise CodedError(deletion.BUSY_DELETING, MSG_DELETING_LOUDNESS, status=409)
             analysis.update(running=True, done=0, total=0)
             state = dict(analysis)
         threading.Thread(
@@ -664,7 +716,100 @@ def create_app(
         _open_folder(folder.resolve())
         return {"ok": True}
 
-    @app.post("/api/library/open-old-audios")
+    # ───────────── excluir playlist ─────────────
+
+    def playlist_to_delete(root: Path, name: str) -> Path:
+        """A pasta de uma das playlists listadas, pelo nome exato (nunca um caminho do pedido)."""
+        folder = index.folder(root, name)
+        if folder is None or not deletion.is_playlist(root, folder):
+            raise HTTPException(404, deletion.MSG_NOT_FOUND)
+        return folder
+
+    def deletion_busy(root: Path, folder: Path, wide: bool) -> deletion.DeleteError | None:
+        """O que impede a exclusão agora. Chamado com a marca já posta: o que começar depois espera ou
+        recusa."""
+        if manager.deletion_busy(folder, wide=wide):
+            return deletion.DeleteError(BUSY_DOWNLOADS, MSG_BUSY_DOWNLOADS)
+        if manager.review.deletion_busy(root, wide=wide):
+            return deletion.DeleteError(BUSY_REVIEW, MSG_BUSY_REVIEW)
+        if wide:
+            with analysis_lock:
+                if analysis["running"]:
+                    return deletion.DeleteError(BUSY_LOUDNESS, MSG_BUSY_LOUDNESS)
+        return None
+
+    @app.post("/api/playlists/delete/preview")
+    def delete_preview(body: DeletePreviewIn, request: Request) -> dict:
+        """O que a exclusão faria: números e nomes das músicas, sem caminhos. Nada é mudado."""
+        require_local(request)
+        root = Path(manager.out_root)
+        folder = playlist_to_delete(root, body.playlist)
+        try:
+            plan = deletion.plan(root, folder)
+        except OSError:
+            raise HTTPException(404, deletion.MSG_NOT_FOUND) from None
+        try:
+            make_bin(root).check([folder])
+            plan["trash"] = {"ok": True, "code": "", "message": ""}
+        except trash.TrashError as e:
+            plan["trash"] = {"ok": False, "code": e.code, "message": e.message}
+        return plan
+
+    @app.post("/api/playlists/delete")
+    def delete_playlist(body: DeleteIn, request: Request):
+        """Manda a playlist (e, na opção "songs", as músicas que só estão nela) para a Lixeira, se o plano
+        ainda é o que a pessoa viu. Se mudou, 409 com o código plan_changed e o plano novo."""
+        require_local(request)
+        root = Path(manager.out_root)
+        folder = playlist_to_delete(root, body.playlist)
+        try:
+            result = deletion.delete(
+                root,
+                folder,
+                body.mode,
+                body.stamp,
+                bin=make_bin(root),
+                marks=manager.deleting,
+                busy=lambda wide: deletion_busy(root, folder, wide),
+                queue=manager.review,
+            )
+        except deletion.DeleteError as e:
+            content: dict = {"detail": e.message, "code": e.code}
+            if e.plan is not None:
+                content["plan"] = e.plan
+            return JSONResponse(content, status_code=e.status)
+        manager.review_left(root, folder, set(result["pending_gone"]))
+        return result
+
+    @app.post("/api/library/dismiss-failed")
+    def dismiss_failed(body: DismissFailedIn) -> dict:
+        """Fecha o aviso "faixa não foi encontrada" da playlist: grava nos dados dela, e não volta ao
+        recarregar. Um novo erro de download escreve o aviso de novo."""
+        root = Path(manager.out_root)
+        folder = playlist_to_delete(root, body.playlist)
+        try:
+            library.dismiss_failed(folder)
+        except OSError:
+            return coded(500, "save_failed", "não consegui guardar o fechamento do aviso")
+        return {"ok": True}
+
+    @app.delete("/api/library/trash-notice")
+    def dismiss_trash_notice(request: Request) -> dict:
+        require_local(request)
+        trash_notice["value"] = None
+        return {"ok": True}
+
+    @app.post("/api/library/open-trash-safety", dependencies=[Depends(desktop_only)])
+    def open_trash_safety(request: Request):
+        """Abre, neste computador, a pasta de segurança da Lixeira (o que não pôde voltar sozinho)."""
+        require_local(request)
+        folder = Path(manager.out_root) / trash.SAFETY_DIR
+        if folder.is_symlink() or not folder.is_dir():
+            return coded(404, "not_found", "não há nada guardado na pasta de segurança")
+        _open_folder(folder.resolve())
+        return {"ok": True}
+
+    @app.post("/api/library/open-old-audios", dependencies=[Depends(desktop_only)])
     def open_old_audios(request: Request):
         """Abre, neste computador, a pasta dos áudios antigos guardados (só o que não pôde ser apagado com
         segurança). Sem caminho vindo do cliente."""
@@ -777,7 +922,8 @@ def create_app(
         except spotify_list.ListTooLong:
             raise CodedError(LIST_TOO_LONG, status=413) from None
         if not parsed.ids:
-            raise CodedError(LIST_EMPTY)
+            page = await asyncio.to_thread(spotify_list.looks_like_page_text, text)
+            raise CodedError(LIST_PAGE_TEXT if page else LIST_EMPTY)
         ignored = {"duplicates": parsed.duplicates, "invalid": len(parsed.invalid)}
         job = await asyncio.to_thread(manager.create_list, name, parsed.ids, ignored=ignored, update=update)
         return job_or_404(job.id, request)

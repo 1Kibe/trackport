@@ -1,4 +1,7 @@
 import type {
+  DeleteMode,
+  DeletePlan,
+  DeleteResult,
   Health,
   Job,
   Library,
@@ -21,6 +24,8 @@ export class ApiError extends Error {
     readonly status: number,
     /** código estável da resposta (private_playlist, liked_needs_list, invalid_link, busy...); vazio sem código */
     readonly code = "",
+    /** o corpo da resposta de erro (excluir playlist: o plano novo, quando a playlist mudou) */
+    readonly data?: unknown,
   ) {
     super(message);
   }
@@ -39,14 +44,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     let detail = `Erro ${res.status}`;
     let code = "";
+    let data: unknown;
     try {
       const body = await res.json();
+      data = body;
       if (typeof body?.detail === "string") detail = body.detail;
       if (typeof body?.code === "string") code = body.code;
     } catch {
       /* resposta sem JSON */
     }
-    throw new ApiError(detail, res.status, code);
+    throw new ApiError(detail, res.status, code, data);
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
@@ -121,6 +128,17 @@ export const api = {
   refreshDownload: (names: string[]) =>
     request<DownloadResponse>("/api/refresh/download", { method: "POST", body: JSON.stringify({ names }) }),
   openOldAudios: () => request<{ ok: boolean }>("/api/library/open-old-audios", { method: "POST" }),
+  /** excluir playlist (só neste computador): o que aconteceria, sem mudar nada */
+  deletePreview: (playlist: string) =>
+    request<DeletePlan>("/api/playlists/delete/preview", { method: "POST", body: JSON.stringify({ playlist }) }),
+  /** manda para a Lixeira se o plano ainda é o de `stamp`; se mudou, ApiError plan_changed com o plano novo */
+  deletePlaylist: (playlist: string, mode: DeleteMode, stamp: string) =>
+    request<DeleteResult>("/api/playlists/delete", { method: "POST", body: JSON.stringify({ playlist, mode, stamp }) }),
+  /** fecha, de vez, o aviso das faixas não encontradas da playlist (fica gravado nos dados dela) */
+  dismissFailed: (playlist: string) =>
+    request<{ ok: boolean }>("/api/library/dismiss-failed", { method: "POST", body: JSON.stringify({ playlist }) }),
+  dismissTrashNotice: () => request<{ ok: boolean }>("/api/library/trash-notice", { method: "DELETE" }),
+  openTrashSafety: () => request<{ ok: boolean }>("/api/library/open-trash-safety", { method: "POST" }),
 };
 
 export type Source = { name: string; color: string } | null;
@@ -133,8 +151,10 @@ export function detectSource(link: string): Source {
   } catch {
     return link.trim() === "liked" ? { name: "Spotify · Curtidas", color: "#1ED760" } : null;
   }
+  // o próprio domínio ou um subdomínio dele: "naodeezer.com" não é Deezer
+  const under = (domain: string) => host === domain || host.endsWith(`.${domain}`);
   if (host === "open.spotify.com") return { name: "Spotify", color: "#1ED760" };
-  if (host.endsWith("deezer.com") || host === "deezer.page.link") return { name: "Deezer", color: "#A238FF" };
-  if (host.endsWith("youtube.com") || host === "youtu.be") return { name: "YouTube Music", color: "#FF3B30" };
+  if (under("deezer.com") || host === "deezer.page.link") return { name: "Deezer", color: "#A238FF" };
+  if (under("youtube.com") || host === "youtu.be") return { name: "YouTube Music", color: "#FF3B30" };
   return null;
 }

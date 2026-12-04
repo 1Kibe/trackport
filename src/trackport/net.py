@@ -133,9 +133,10 @@ def _limited_get(
     raise RedirectRefused("Redirecionamentos demais")
 
 
-def final_url(url: str, allowed: Callable[[str], bool] = lambda u: True, max_hops: int = 5) -> str:
+def final_url(url: str, *, allowed: Callable[[str], bool], max_hops: int = 5) -> str:
     """Segue redirecionamentos (links curtos) um a um e devolve a URL final.
-    Cada endereço visitado precisa passar por `allowed`; senão, levanta ValueError."""
+    Cada endereço visitado precisa passar por `allowed`; senão, levanta ValueError. Não há valor
+    padrão que aceite tudo: quem chama diz quais endereços valem, antes do primeiro pedido."""
     for _ in range(max_hops + 1):
         if not allowed(url):
             raise ValueError(f"Redirecionamento para endereço não permitido: {url}")

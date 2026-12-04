@@ -4,6 +4,7 @@ import { clock as fmt } from "../format";
 import type { Target } from "../preview/controller";
 import { type PreviewCtx, usePreview } from "../preview/context";
 import { videoUrl } from "../review/logic";
+import { songIdOfUrl } from "../swapGuard";
 import { Icon } from "./Icon";
 
 const sameTarget = (a: Target | null, b: Target) => !!a && a.kind === b.kind && a.id === b.id && a.videoId === b.videoId;
@@ -83,10 +84,14 @@ export function ListenInline({ label, videoId, target }: Props & { target: Targe
   );
 }
 
-/** "Ouvir o áudio atual" da música (rota de áudio da biblioteca). Só neste computador, onde a troca é possível. */
+/** "Ouvir o áudio atual" da música (rota de áudio da biblioteca, pelo id, sem caminho). Só neste computador,
+ * onde a troca é possível. Divide a prévia com as opções: tocar um para o outro. */
 export function ListenCurrent({ songId, label }: { songId: string; label: string }) {
   const pv = usePreview();
-  const mine = pv.state.phase === "ready" && pv.state.target === null && pv.state.url.endsWith(`/${songId}`);
+  const s = pv.state;
+  const ofThisSong = (url: string | undefined) => !!url && songIdOfUrl(url) === songId;
+  const mine = s.phase === "ready" && s.target === null && ofThisSong(s.url);
+  const failed = s.phase === "error" && s.target === null && ofThisSong(s.url);
   const playing = mine && pv.clock.playing;
   return (
     <div className="ac-current-audio">
@@ -99,6 +104,12 @@ export function ListenCurrent({ songId, label }: { songId: string; label: string
         <Icon name={playing ? "pause" : "play"} size={13} /> {mine ? (playing ? "Pausar" : "Tocar") : "Ouvir o áudio atual"}
       </button>
       {mine && <Seek pv={pv} label={`o áudio atual de ${label}`} />}
+      {failed && (
+        <p className="small tone-danger" role="alert">
+          <Icon name="alert" size={13} /> Não consegui tocar o áudio atual desta música aqui. O arquivo pode ter saído da
+          pasta ou estar num formato que o navegador não toca.
+        </p>
+      )}
     </div>
   );
 }

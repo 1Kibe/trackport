@@ -1,9 +1,12 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { PreviewSnap } from "./preview/controller";
 import type { RefreshState } from "./refresh/logic";
 import type { Job, ReviewItem, ReviewProgress, ReviewTotals, ServerEvent } from "./types";
 
 export type JobsState = Record<string, Job>;
+
+/** Intervalo mínimo entre dois desenhos da tela causados por eventos dos downloads. */
+const EVENT_BATCH_MS = 100;
 
 /** Aplica um evento do servidor ao estado. Funções puras: testadas em store.test.ts. */
 export function reduce(state: JobsState, event: ServerEvent): JobsState {
@@ -34,6 +37,40 @@ export function reduce(state: JobsState, event: ServerEvent): JobsState {
   }
 }
 
+/** Aplica um lote de eventos, na ordem em que chegaram. */
+export function reduceAll(state: JobsState, events: ServerEvent[]): JobsState {
+  return events.reduce(reduce, state);
+}
+
+/**
+ * Junta itens que chegam em sequência: o primeiro sai logo e os seguintes saem juntos, no máximo um
+ * lote a cada `every` ms. Durante um download chegam dezenas de eventos por segundo; desenhar a
+ * tela a cada um pesa na lista grande e no celular.
+ */
+export function batcher<T>(
+  flush: (items: T[]) => void,
+  every: number,
+  now: () => number = () => performance.now(),
+  later: (fn: () => void, ms: number) => void = (fn, ms) => void setTimeout(fn, ms),
+): (item: T) => void {
+  let items: T[] = [];
+  let waiting = false;
+  let last = -Infinity;
+  const run = () => {
+    waiting = false;
+    last = now();
+    const batch = items;
+    items = [];
+    flush(batch);
+  };
+  return (item) => {
+    items.push(item);
+    if (waiting) return;
+    waiting = true;
+    later(run, Math.max(0, last + every - now()));
+  };
+}
+
 export function sortedJobs(state: JobsState): Job[] {
   return Object.values(state).sort((a, b) => b.created_at - a.created_at);
 }
@@ -56,12 +93,17 @@ export interface StreamHandlers {
 
 /** Estado dos jobs alimentado pelo fluxo SSE /api/events (reconecta sozinho). */
 export function useJobs(handlers?: StreamHandlers): { jobs: JobsState; connection: Connection; apply: (e: ServerEvent) => void } {
-  const [jobs, dispatch] = useReducer(reduce, {});
+  const [jobs, dispatchAll] = useReducer(reduceAll, {});
   const [connection, setConnection] = useState<Connection>("connecting");
   const extra = useRef(handlers);
   extra.current = handlers;
+  const apply = useCallback((e: ServerEvent) => dispatchAll([e]), []);
 
   useEffect(() => {
+    let closed = false;
+    const dispatch = batcher<ServerEvent>((events) => {
+      if (!closed) dispatchAll(events);
+    }, EVENT_BATCH_MS);
     const source = new EventSource("/api/events");
     const parse = (e: Event) => {
       try {
@@ -100,8 +142,11 @@ export function useJobs(handlers?: StreamHandlers): { jobs: JobsState; connectio
       extra.current?.onOpen?.();
     };
     source.onerror = () => setConnection("lost"); // o EventSource tenta reconectar sozinho
-    return () => source.close();
+    return () => {
+      closed = true;
+      source.close();
+    };
   }, []);
 
-  return { jobs, connection, apply: dispatch };
+  return { jobs, connection, apply };
 }

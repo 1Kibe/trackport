@@ -5,6 +5,9 @@ const FOCUSABLE =
 
 // janelas abertas, da mais antiga para a mais nova: só a de cima responde a Esc e a Tab
 const stack: symbol[] = [];
+// quantas janelas deixaram cada elemento inerte: com a saída animada, a janela que sai desmonta depois
+// de a nova abrir (Detalhes -> Trocar áudio), e o elemento só volta quando nenhuma precisa mais dele
+const inertBy = new Map<HTMLElement, number>();
 
 const focusables = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
 
@@ -24,12 +27,16 @@ export function useDialog(ref: RefObject<HTMLElement | null>, onClose: () => voi
     const me = Symbol("dialog");
     stack.push(me);
 
-    // o resto da página fica inerte; guarda o que já era para devolver igual
+    // o resto da página fica inerte; o que já era inerte por outro motivo fica como está
     const shell = root.closest<HTMLElement>("body > *");
     const dimmed = [...document.body.children].filter(
-      (el): el is HTMLElement => el instanceof HTMLElement && el !== shell && !el.hasAttribute("inert") && !["SCRIPT", "STYLE"].includes(el.tagName),
+      (el): el is HTMLElement =>
+        el instanceof HTMLElement && el !== shell && (inertBy.has(el) || !el.hasAttribute("inert")) && !["SCRIPT", "STYLE"].includes(el.tagName),
     );
-    dimmed.forEach((el) => el.setAttribute("inert", ""));
+    dimmed.forEach((el) => {
+      inertBy.set(el, (inertBy.get(el) ?? 0) + 1);
+      el.setAttribute("inert", "");
+    });
 
     const start = root.querySelector<HTMLElement>("[data-autofocus]") ?? focusables(root)[0] ?? root;
     start.focus({ preventScroll: true });
@@ -71,10 +78,16 @@ export function useDialog(ref: RefObject<HTMLElement | null>, onClose: () => voi
       window.removeEventListener("keydown", onKey, true);
       document.removeEventListener("focusin", onFocusIn);
       const at = stack.indexOf(me);
+      const top = at >= 0 && at === stack.length - 1;
       if (at >= 0) stack.splice(at, 1);
-      dimmed.forEach((el) => el.removeAttribute("inert"));
-      // o foco volta para quem abriu (se ainda existe)
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      dimmed.forEach((el) => {
+        const n = (inertBy.get(el) ?? 1) - 1;
+        if (n > 0) return void inertBy.set(el, n);
+        inertBy.delete(el);
+        el.removeAttribute("inert");
+      });
+      // o foco volta para quem abriu (se ainda existe), a não ser que outra janela já tenha aberto por cima
+      if (top && opener?.isConnected) opener.focus({ preventScroll: true });
     };
     // abre e fecha uma vez: mudanças de `opener` ou da página não devem refazer o foco
     // eslint-disable-next-line react-hooks/exhaustive-deps

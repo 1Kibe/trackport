@@ -7,6 +7,8 @@ import errno
 import io
 import json
 import os
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -15,7 +17,7 @@ import yt_dlp
 from yt_dlp.networking.exceptions import TransportError
 from yt_dlp.utils import DownloadError, ExtractorError
 
-from trackport.preview import errors, worker
+from trackport.preview import errors, fetch, worker
 
 VID = "dQw4w9WgXcQ"
 NAME = "0123456789abcdef0123456789abcdef.audio"
@@ -319,6 +321,39 @@ def test_closing_stdin_ends_the_process():
     assert not t.is_alive()
 
 
+def test_process_exits_with_its_code_while_the_server_keeps_stdin_open(tmp_path, monkeypatch):
+    # como no servidor: a entrada padrão continua aberta e a vigia continua lendo dela quando o pedido
+    # termina. A saída não pode abortar o Python: o servidor receberia um código desconhecido e mostraria
+    # "falhou" mesmo com o áudio pronto. Só o yt-dlp é trocado; o resto é o processo de verdade.
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    stub = (
+        "import sys; sys.path.insert(0, sys.argv[1]); from trackport.preview import worker; "
+        "worker.run = lambda req: 74; "
+    )
+    command = [*fetch.default_command()[:3], "-c", stub + fetch._BOOT, str(fetch._ROOT)]
+    kw = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+    proc = subprocess.Popen(
+        command,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        cwd=tmp_path,
+        env=fetch.child_env(tmp_path / "s"),
+        **kw,
+    )
+    try:
+        proc.stdin.write(json.dumps(request()).encode() + b"\n")
+        proc.stdin.flush()
+        status = proc.wait(60)
+    finally:
+        proc.kill()
+        proc.stdin.close()
+    err = proc.stderr.read().decode(errors="replace")
+    proc.stderr.close()
+    assert "Fatal Python error" not in err
+    assert status == errors.exit_code(errors.NETWORK)
+
+
 def test_main_reads_one_json_line_and_runs(here, monkeypatch):
     seen = {}
     monkeypatch.setattr(worker, "run", lambda req: seen.setdefault("req", req) and 0)
@@ -340,14 +375,30 @@ def test_plugins_are_turned_off_only_inside_the_worker_process(monkeypatch):
     assert seen["env"] == "1"
 
 
+def _exit_for_test(code: int):
+    raise SystemExit(code)  # no lugar de os._exit, que encerraria o próprio teste
+
+
 def test_run_if_requested_only_with_the_flag(monkeypatch):
     called = []
     monkeypatch.setattr(worker, "main", lambda stdin=None: called.append(1) or 0)
+    monkeypatch.setattr(os, "_exit", _exit_for_test)
     worker.run_if_requested(["TrackPort.exe", "--app"])
     assert called == []
     with pytest.raises(SystemExit) as e:
         worker.run_if_requested(["TrackPort.exe", worker.FLAG])
     assert e.value.code == 0 and called == [1]
+
+
+def test_serve_exits_with_failed_if_main_breaks(monkeypatch):
+    def broken(stdin=None):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(worker, "main", broken)
+    monkeypatch.setattr(os, "_exit", _exit_for_test)
+    with pytest.raises(SystemExit) as e:
+        worker.serve()
+    assert e.value.code == errors.exit_code(errors.FAILED)
 
 
 def test_check_progress_reads_the_file_on_disk(here):

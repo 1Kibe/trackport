@@ -1,15 +1,11 @@
-// Seda em movimento lento: ruído fractal deformado (domain warping) mapeado em 4 cores.
-// light = 0 → cores do tema escuro; light = 1 → do tema claro (a Original é azul-marinho, violeta
-// e dourado no escuro; lavanda, lilás e creme no claro). As cores vêm de background/palette.ts.
-// É desenhada numa textura a cada quadro; o vidro dos painéis (glass.wgsl) lê dela.
+// Seda em movimento lento: ruído fractal deformado (domain warping). Esta é a parte cara e suave, então
+// fica num campo em baixa resolução (field.ts), refeito só no compasso da seda:
+// r = b (posição na rampa de 4 cores), g = k (brilho das cristas), ba = D (quanto a dobra desloca a capa).
+// A cor, os tons do tema e a capa são compostos no vidro (glass.wgsl), em resolução maior.
 
 struct Params {
   time: f32,
-  light: f32,
-  size: vec2f,                   // tamanho da tela em px de CSS
-  dark_colors: array<vec4f, 4>,  // base, onda, transição e brilho do tema escuro (rgb)
-  light_colors: array<vec4f, 4>, // as mesmas do tema claro
-  tint: vec2f,                   // [escuro, claro]: 1 mantém os tons extras da Original
+  size: vec2f,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 
@@ -42,35 +38,18 @@ fn fbm(p0: vec2f, octaves: i32) -> f32 {
   return v;
 }
 
-// px em px de CSS (origem no topo) → cor da seda. Menos oitavas = seda mais lisa (vidro fosco).
-fn silk(px: vec2f, octaves: i32) -> vec3f {
+@fragment fn fs_main(@location(0) uv0: vec2f) -> @location(0) vec4f {
+  let px = uv0 * params.size;
   let uv = vec2f(px.x / params.size.x, 1.0 - px.y / params.size.y);
   let p = uv * vec2f(params.size.x / params.size.y, 1.0) * 1.25;
   let s = params.time * 0.03;
-  let q = vec2f(fbm(p + vec2f(0.0, s), octaves), fbm(p + vec2f(5.2, 1.3) - s, octaves));
+  let q = vec2f(fbm(p + vec2f(0.0, s), 5), fbm(p + vec2f(5.2, 1.3) - s, 5));
   let w = vec2f(
-    fbm(p + 1.7 * q + vec2f(1.7, 9.2) + 0.5 * s, octaves),
-    fbm(p + 1.7 * q + vec2f(8.3, 2.8) - 0.4 * s, octaves),
+    fbm(p + 1.7 * q + vec2f(1.7, 9.2) + 0.5 * s, 5),
+    fbm(p + 1.7 * q + vec2f(8.3, 2.8) - 0.4 * s, 5),
   );
-  let f = fbm(p + 1.6 * w, octaves);
+  let f = fbm(p + 1.6 * w, 5);
   let b = clamp(0.48 + 1.3 * f + 0.8 * (uv.y - 0.45) + 0.35 * (uv.x - 0.5), 0.0, 1.0);
-
-  let l = params.light;
-  let c0 = mix(params.dark_colors[0].rgb, params.light_colors[0].rgb, l);
-  let c1 = mix(params.dark_colors[1].rgb, params.light_colors[1].rgb, l);
-  let c2 = mix(params.dark_colors[2].rgb, params.light_colors[2].rgb, l);
-  let c3 = mix(params.dark_colors[3].rgb, params.light_colors[3].rgb, l);
-  var c = mix(c0, c1, smoothstep(0.04, 0.4, b));
-  c = mix(c, c2, smoothstep(0.38, 0.72, b));
-  c = mix(c, c3, smoothstep(0.68, 0.98, b));
   let k = smoothstep(0.45, 0.95, length(w));
-  // tons extras só da Original: dourado no escuro e lilás no claro; o branco vale para todas
-  c += 0.05 * (1.0 - l) * params.tint.x * vec3f(0.9, 0.7, 0.35) * k;
-  c = mix(c, vec3f(1.0), l * 0.62 * k);
-  c = mix(c, c * vec3f(0.86, 0.85, 0.98), l * params.tint.y * (1.0 - smoothstep(0.0, 0.3, b)));
-  return c;
-}
-
-@fragment fn fs_main(@location(0) uv0: vec2f) -> @location(0) vec4f {
-  return vec4f(silk(uv0 * params.size, 5), 1.0);
+  return vec4f(b, k, 0.95 * w + 0.35 * q);
 }

@@ -98,6 +98,8 @@ export interface Health {
   version: string;
   local: boolean;
   dependencies: { ffmpeg: boolean; js_runtime: string | null };
+  /** excluir playlist: só neste computador e com uma Lixeira que o TrackPort sabe usar */
+  trash?: boolean;
 }
 
 export interface Settings {
@@ -135,9 +137,11 @@ export interface LibraryPlaylist {
   songs: string[];
   /** link de origem guardado na pasta (vazio em pastas de antes disso) */
   source: string;
+  /** o link de antes, quando uma lista colada tomou o lugar dele; só um registro, nada é lido dele */
+  previous_source?: string;
   updated_at: number | null;
   /** faixas que falharam no último download e ainda não estão na pasta */
-  failed: { title: string; artist: string }[];
+  failed: { title: string; artist: string; status?: "not_found" | "failed" | string }[];
 }
 
 /** POST /api/playlists/check: o que mudou entre a lista na origem e a pasta. */
@@ -175,6 +179,52 @@ export interface Library {
   playlists: LibraryPlaylist[];
   /** ids das músicas favoritas, da mais recente para a mais antiga */
   favorites: string[];
+  /** só neste computador: o que a abertura fez com as sobras de uma exclusão interrompida */
+  trash_notice?: TrashNotice | null;
+}
+
+export interface TrashNotice {
+  restored: number;
+  kept: number;
+}
+
+export type DeleteMode = "playlist" | "songs";
+
+/** POST /api/playlists/delete/preview: o que a exclusão faria (sem caminhos) */
+export interface DeletePlan {
+  name: string;
+  songs: number;
+  others: number;
+  /** músicas com outro áudio com o mesmo nome em Todas as músicas */
+  different: number;
+  /** só a playlist: as que só estão nela e entram em Todas as músicas antes */
+  to_library: number;
+  stamp: string;
+  trash: { ok: boolean; code: string; message: string };
+  with_songs: {
+    available: boolean;
+    reason: string;
+    /** saem de Todas as músicas */
+    go: { name: string }[];
+    /** só existem na playlist: vão com a pasta */
+    with_folder: { name: string }[];
+    stay: { name: string; reason: string }[];
+    trash: number;
+    lyrics: number;
+    to_library: number;
+  };
+}
+
+/** POST /api/playlists/delete */
+export interface DeleteResult {
+  name: string;
+  mode: DeleteMode;
+  trashed: string[];
+  left: string[];
+  lyrics: number;
+  to_library: number;
+  safety_kept: number;
+  pending_gone: string[];
 }
 
 /** GET /api/library/stats */

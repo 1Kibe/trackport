@@ -233,3 +233,106 @@
     transition: none;
   }
 }
+
+/* Botão de tema enquanto o fundo acompanha a música: fica apagado e sem efeito ao passar o mouse */
+.theme-toggle[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@media (hover: hover) and (pointer: fine) {
+  .theme-toggle[aria-disabled="true"]:hover {
+    color: var(--muted);
+  }
+}
+
+/* ───────────── cartão Fundo conforme a música (Configurações) ───────────── */
+.music-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 640px) {
+  .music-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.music-options .bg-card {
+  padding: 12px;
+}
+.music-bg + .bg-colors {
+  margin-top: 8px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line-2);
+}
+
+/* ───────────── leitura do texto direto no fundo (sombra só nas letras) ─────────────
+   A camada de leitura do fundo conforme a música escurece o vidro dos painéis. O texto e os ícones que
+   ficam direto sobre a seda ganham uma sombra fina que acompanha a forma de cada letra e de cada ícone
+   (nenhuma mancha atrás, a capa fica limpa). SilkBackground define --music-veil (0 a 1) e o marcador
+   data-music-veil no <html> juntos, só enquanto a camada escurece; sem música no fundo nada disso
+   existe e nada muda. Só nas folhas (texto, ícone SVG, trilho): `filter` num ancestral quebraria o
+   backdrop-filter do vidro que há dentro e criaria contexto de empilhamento. */
+:root[data-music-veil] {
+  --glyph-shadow: 4 5 16;
+  --glyph-a: min(1, calc(var(--music-veil, 0) * 1.4));
+}
+:root[data-music-veil] .np-info > .eyebrow,
+:root[data-music-veil] .np-info > .np-title,
+:root[data-music-veil] .np-info > .np-artist,
+:root[data-music-veil] .np-info > p.faint,
+:root[data-music-veil] .np-info > .np-next,
+:root[data-music-veil] .np-info .player-progress > .mono,
+:root[data-music-veil] .np-info .lyrics-line,
+:root[data-music-veil] .np-info .lyrics-empty {
+  color: color-mix(in srgb, var(--text) 88%, var(--faint)); /* o cinza apagado perde para a capa clara: sobe para quase o branco */
+  text-shadow:
+    0 0 1px rgb(var(--glyph-shadow) / var(--glyph-a)),
+    0 0 1.5px rgb(var(--glyph-shadow) / var(--glyph-a)),
+    0 0 3px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.8)),
+    0 1px 6px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.7));
+}
+:root[data-music-veil] .np-info > .np-next .muted {
+  color: inherit;
+}
+:root[data-music-veil] .np-info .lyrics.is-synced li.is-past .lyrics-line {
+  opacity: 0.75; /* a linha que já passou não some na capa clara */
+}
+/* Ícones e barra sem filtros encadeados: cada drop-shadow é um desenho fora da tela, refeito sempre que
+   algo perto muda. Com quatro deles, a troca de faixa (a camada de leitura anda) e a barra de progresso
+   (anda sempre) faziam a GPU redesenhar tudo a cada quadro. O traço escuro por baixo do ícone (o halo,
+   em Icon.tsx) dá a força junto da linha, e um drop-shadow só dá o esfumado; a barra usa box-shadow. */
+.icon-halo {
+  display: none;
+}
+:root[data-music-veil] .np-toolbar .player-btn .icon-halo,
+:root[data-music-veil] .np-controls .player-btn:not(.np-play) .icon-halo,
+:root[data-music-veil] .np-extras .player-btn .icon-halo {
+  display: inline;
+  fill: none;
+  stroke: rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.55));
+  stroke-width: 3.9;
+}
+/* ícones cheios: traço mais fino; os mesmos seletores com .icon-fill, para vencer a regra de cima */
+:root[data-music-veil] .np-toolbar .player-btn .icon-fill .icon-halo,
+:root[data-music-veil] .np-controls .player-btn:not(.np-play) .icon-fill .icon-halo,
+:root[data-music-veil] .np-extras .player-btn .icon-fill .icon-halo {
+  stroke-width: 2.2;
+}
+:root[data-music-veil] .np-toolbar .player-btn svg,
+:root[data-music-veil] .np-controls .player-btn:not(.np-play) svg,
+:root[data-music-veil] .np-extras .player-btn svg {
+  filter: drop-shadow(0 0.5px 3px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.9)));
+}
+:root[data-music-veil] .np-info .player-range::-webkit-slider-runnable-track,
+:root[data-music-veil] .np-info .player-range::-webkit-slider-thumb {
+  box-shadow:
+    0 0 1px rgb(var(--glyph-shadow) / var(--glyph-a)),
+    0 0 3px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.8)),
+    0 1px 5px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.6));
+}
+/* o mesmo no Firefox: um seletor de outro motor invalida a regra inteira, então fica separado */
+:root[data-music-veil] .np-info .player-range::-moz-range-track,
+:root[data-music-veil] .np-info .player-range::-moz-range-thumb {
+  box-shadow:
+    0 0 1px rgb(var(--glyph-shadow) / var(--glyph-a)),
+    0 0 3px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.8)),
+    0 1px 5px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.6));
+}

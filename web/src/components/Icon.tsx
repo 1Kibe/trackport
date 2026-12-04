@@ -12,7 +12,6 @@ const PATHS = {
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7.5V12l3 2",
   folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   pause: "M8 5v14M16 5v14",
-  stop: "M7 7h10v10H7z",
   panel: "M4 5h16v14H4zM15 5v14",
   shuffle: "M4 7h3c2.2 0 3.6 1 4.8 3l.4.8c1.2 2.2 2.6 3.2 4.8 3.2h3M17 4l3 3-3 3M4 17h3c1.3 0 2.3-.4 3.1-1.1M13.8 8.1C14.6 7.4 15.6 7 17 7h3M17 14l3 3-3 3",
   repeat: "M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3",
@@ -38,11 +37,19 @@ const PATHS = {
   copy: "M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1",
   music: "M9 18V5.5l11-2V16M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM9 9.5l11-2",
   back: "M19 12H5M11 6l-6 6 6 6",
+  chevronLeft: "M15 6l-6 6 6 6",
+  chevronRight: "M9 6l6 6-6 6",
+  panelLeft: "M4 5h16v14H4zM9 5v14",
   skipBack: "M5 5h2.5v14H5zM19.5 5.5l-10 6.5 10 6.5z",
   skipForward: "M16.5 5H19v14h-2.5zM4.5 5.5l10 6.5-10 6.5z",
   volume: "M4 9.5v5h3.5L12 19V5L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11",
   headphones: "M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v5H5a1 1 0 0 1-1-1zM20 15h-3v5h2a1 1 0 0 0 1-1z",
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01",
+  chevronDown: "M6 9l6 6 6-6",
+  refresh: "M20 11a8 8 0 0 0-14.5-4M4 4v4h4M4 13a8 8 0 0 0 14.5 4M20 20v-4h-4",
+  list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+  history: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2",
+  chart: "M5 20V10M12 20V4M19 20v-7",
   volumeOff: "M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5",
 } as const;
 
@@ -58,6 +65,8 @@ export function Icon({ name, size = 20, className = "" }: { name: IconName; size
       viewBox="0 0 24 24"
       aria-hidden="true"
     >
+      {/* sombra de leitura: um traço escuro com o mesmo desenho, só visível com a camada de leitura (background.css) */}
+      <path className="icon-halo" d={PATHS[name]} />
       <path d={PATHS[name]} />
     </svg>
   );

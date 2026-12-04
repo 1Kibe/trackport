@@ -7,8 +7,10 @@ import { noticeHeadline } from "../review/logic";
 import type { Theme } from "../theme";
 import type { Health } from "../types";
 import { SongCover } from "../views/Library";
+import { ActiveMark } from "./ActiveMark";
 import { Icon, type IconName } from "./Icon";
 import { Logo } from "./Logo";
+import type { SideMode } from "./menuState";
 import { ThemeToggle } from "./ThemeToggle";
 
 export type View = "inicio" | "downloads" | "biblioteca" | "config";
@@ -28,7 +30,12 @@ interface Props {
   activeCount: number;
   health: Health | null;
   theme: Theme;
+  themeLocked?: boolean;
   onToggleTheme: (origin: HTMLElement | null) => void;
+  mode: SideMode;
+  onToggleCompact: () => void;
+  onHide: () => void;
+  toggleRef: React.RefObject<HTMLButtonElement | null>;
 }
 
 /** Playlists na barra lateral: as Favoritas primeiro, depois as pastas da biblioteca. */
@@ -92,14 +99,48 @@ function SidebarPlaylists({ view, onNavigate }: { view: View; onNavigate: (v: Vi
   );
 }
 
-export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggleTheme }: Props) {
+/** Nome do item quando o rótulo some (menu compacto): inclui o que o selo mostraria. */
+function navName(item: { view: View; label: string }, active: number, waiting: number): string {
+  if (item.view !== "downloads") return item.label;
+  const extra = [active > 0 ? plural(active, "download ativo", "downloads ativos") : "", waiting > 0 ? noticeHeadline(waiting) : ""].filter(Boolean);
+  return extra.length ? `${item.label}, ${extra.join(", ")}` : item.label;
+}
+
+/** O botão discreto que traz o menu de volta (só no computador, com o menu escondido). */
+export function SideReveal({ onShow, revealRef }: { onShow: () => void; revealRef: React.RefObject<HTMLButtonElement | null> }) {
+  return (
+    <button ref={revealRef} type="button" className="side-reveal" aria-label="Mostrar o menu" title="Mostrar o menu" onClick={onShow}>
+      <Icon name="panelLeft" size={18} />
+    </button>
+  );
+}
+
+export function Sidebar({ view, onNavigate, activeCount, health, theme, themeLocked, onToggleTheme, mode, onToggleCompact, onHide, toggleRef }: Props) {
+  const compact = mode === "compact";
+  const hidden = mode === "hidden";
   const missing = health && (!health.dependencies.ffmpeg || !health.dependencies.js_runtime);
   const { total: waiting } = useReview();
   return (
-    <aside className="sidebar glass pane" aria-label="Navegação">
+    <aside className="sidebar glass pane" aria-label="Navegação" inert={hidden}>
+      <div className="side-inner">
       <div className="brand">
         <Logo />
         <span className="brand-name">TrackPort</span>
+        <div className="side-ctrl">
+          <button
+            ref={toggleRef}
+            type="button"
+            className="side-btn"
+            aria-label={compact ? "Expandir o menu" : "Recolher o menu para só ícones"}
+            title={compact ? "Expandir o menu" : "Recolher o menu"}
+            onClick={onToggleCompact}
+          >
+            <Icon name={compact ? "chevronRight" : "chevronLeft"} size={18} />
+          </button>
+          <button type="button" className="side-btn" aria-label="Esconder o menu" title="Esconder o menu" onClick={onHide}>
+            <Icon name="panelLeft" size={18} />
+          </button>
+        </div>
       </div>
 
       <nav className="nav">
@@ -109,6 +150,8 @@ export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggle
             type="button"
             className="nav-item"
             aria-current={view === item.view ? "page" : undefined}
+            aria-label={compact ? navName(item, activeCount, waiting) : undefined}
+            title={compact ? item.label : undefined}
             onClick={() => onNavigate(item.view)}
             whileTap={{ scale: 0.97 }}
           >
@@ -135,7 +178,14 @@ export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggle
             )}
           </motion.button>
         ))}
-        <a className="nav-item" href={HELP_URL} target="_blank" rel="noreferrer">
+        <a
+          className="nav-item"
+          href={HELP_URL}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={compact ? "Ajuda (abre em outra aba)" : undefined}
+          title={compact ? "Ajuda" : undefined}
+        >
           <Icon name="help" />
           <span className="nav-label">Ajuda</span>
           <Icon name="external" size={14} className="muted" />
@@ -146,7 +196,7 @@ export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggle
 
       <div className="sidebar-foot">
         {missing && (
-          <div className="card-mini warn" role="status">
+          <div className="card-mini warn" role="status" title={compact ? "Dependência faltando" : undefined}>
             <Icon name="alert" size={16} />
             <span className="small">
               {!health.dependencies.ffmpeg ? "ffmpeg não encontrado" : "Instale Deno ou Node.js 20+"}
@@ -154,8 +204,9 @@ export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggle
           </div>
         )}
         <div className="sidebar-theme">
-          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} locked={themeLocked} />
         </div>
+      </div>
       </div>
     </aside>
   );
@@ -164,7 +215,7 @@ export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggle
 export function MobileTabs({ view, onNavigate, activeCount }: Pick<Props, "view" | "onNavigate" | "activeCount">) {
   const { total: waiting } = useReview();
   return (
-    <nav className="tabbar glass" aria-label="Navegação">
+    <nav className="tabbar glass pane" aria-label="Navegação">
       {NAV.map((item) => (
         <button
           key={item.view}
@@ -173,6 +224,8 @@ export function MobileTabs({ view, onNavigate, activeCount }: Pick<Props, "view"
           aria-current={view === item.view ? "page" : undefined}
           onClick={() => onNavigate(item.view)}
         >
+          {/* como no menu lateral: o fundo da aba escolhida desliza até a nova */}
+          <ActiveMark on={view === item.view} layoutId="tab-active" className="tab-active" />
           <span className="tab-icon">
             <Icon name={item.icon} />
             {item.view === "downloads" && activeCount > 0 && (

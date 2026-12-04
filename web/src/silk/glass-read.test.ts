@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { edgeOf, glassScale } from "./field";
 import webgl from "./webgl.ts?raw";
 import glass from "./glass.wgsl?raw";
 import { loadShader, type Value } from "./shader-eval";
@@ -78,8 +79,12 @@ function readerOf(shader: Shader, screen: Screen, index: number, pointer: number
   const calls = [0, 1].map((axis) => {
     const back = (px: Value) => Array(3).fill(nums(px)[axis]);
     const finish = (c: Value) => c;
-    const globals: Record<string, Value> = shader === "WGSL" ? { size: screen.size, pointer } : { S: screen.size, F: pointer };
-    return loadShader(shader === "WGSL" ? glass : webgl, globals, { back, finish });
+    // o nível de mip da capa (glass-lod.test.ts) não muda onde o pixel lê
+    const lod = () => [0, 0];
+    // a borda do vidro no celular (a mais larga em px de CSS; no desktop ela é mais estreita)
+    const edge = edgeOf(glassScale(true));
+    const globals: Record<string, Value> = shader === "WGSL" ? { size: screen.size, pointer, edge } : { S: screen.size, F: pointer, E: edge };
+    return loadShader(shader === "WGSL" ? glass : webgl, globals, { back, finish, lens_lod: lod, lensLod: lod });
   });
   const pane = screen.panes[index];
   const parent = pane.parent === undefined ? undefined : screen.panes[pane.parent];

@@ -31,7 +31,7 @@ export function YouTubeSetup({ settings, onChange }: { settings: Settings; onCha
   if (ANDROID) return null;
 
   return (
-    <section className="panel glass pane youtube">
+    <section className="settings-section youtube">
       <div className="setup-head">
         <h2>YouTube Music</h2>
         <span className="chip">

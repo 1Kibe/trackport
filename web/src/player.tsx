@@ -5,7 +5,8 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { bridge } from "./android";
-import { AudioEngine, type Eq } from "./audio/engine";
+import { AudioEngine } from "./audio/engine";
+import { normalizeEq, type Eq } from "./audio/eq";
 import { BLOCKED_MESSAGE, audioSrc, isBlocked } from "./swapGuard";
 import type { LibrarySong } from "./types";
 
@@ -32,12 +33,12 @@ export type Repeat = "off" | "all" | "one";
 export type Sleep = { kind: "minutes"; endsAt: number; minutes: number } | { kind: "track" } | null;
 
 export const EQ_PRESETS: Record<string, { label: string; eq: Eq }> = {
-  plano: { label: "Plano", eq: { bass: 0, mid: 0, treble: 0 } },
-  graves: { label: "Mais graves", eq: { bass: 6, mid: 0, treble: -1 } },
-  vocal: { label: "Vozes", eq: { bass: -2, mid: 4, treble: 1 } },
-  agudos: { label: "Mais agudos", eq: { bass: -1, mid: 0, treble: 5 } },
-  rock: { label: "Rock", eq: { bass: 4, mid: -2, treble: 3 } },
-  eletronica: { label: "Eletrônica", eq: { bass: 6, mid: 1, treble: 4 } },
+  plano: { label: "Plano", eq: [0, 0, 0, 0, 0, 0] },
+  graves: { label: "Mais graves", eq: [7, 5, 2, 0, 0, 0] },
+  vocal: { label: "Vozes", eq: [-2, -1, 2, 4, 3, 1] },
+  agudos: { label: "Mais agudos", eq: [0, 0, 0, 1, 4, 6] },
+  rock: { label: "Rock", eq: [5, 3, -1, -1, 3, 5] },
+  eletronica: { label: "Eletrônica", eq: [6, 4, 0, 1, 3, 5] },
 };
 
 export interface PlayerSettings {
@@ -77,6 +78,8 @@ interface PlayerState {
   playNext: (song: LibrarySong) => void;
   addToQueue: (song: LibrarySong) => void;
   removeAt: (index: number) => void;
+  /** tira da fila as músicas que foram para a Lixeira (inclusive a atual, que já estava parada) */
+  dropSongs: (ids: ReadonlySet<string>) => void;
   move: (from: number, to: number) => void;
   jumpTo: (index: number) => void;
   toggle: () => void;
@@ -170,6 +173,20 @@ export function prevStep(time: number, index: number, length: number, repeat: Re
   return { kind: "restart" };
 }
 
+/**
+ * A fila sem as músicas de `ids` (foram para a Lixeira). A atual continua no lugar certo; se ela saiu, a
+ * seguinte fica no lugar dela, ou nenhuma (-1) se não sobrou música depois. Sem nada para tirar, a mesma fila.
+ */
+export function withoutSongs<T extends { id: string }>(queue: T[], index: number, ids: ReadonlySet<string>): { queue: T[]; index: number } {
+  if (!queue.some((s) => ids.has(s.id))) return { queue, index };
+  const kept = queue.filter((s) => !ids.has(s.id));
+  if (index < 0) return { queue: kept, index: -1 };
+  const before = queue.slice(0, index).filter((s) => !ids.has(s.id)).length;
+  const current = queue[index];
+  if (current && !ids.has(current.id)) return { queue: kept, index: before };
+  return { queue: kept, index: before < kept.length ? before : -1 };
+}
+
 const HISTORY_MAX = 50;
 
 function isTyping(el: EventTarget | null): boolean {
@@ -191,7 +208,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const [time, setTime] = useState({ time: session.current?.time ?? 0, duration: 0 });
   const [sleep, setSleepState] = useState<Sleep>(null);
-  const [settings, setSettingsState] = useState<PlayerSettings>(() => load(SETTINGS_KEY, DEFAULT_SETTINGS));
+  const [settings, setSettingsState] = useState<PlayerSettings>(() => {
+    const loaded = load(SETTINGS_KEY, DEFAULT_SETTINGS);
+    // versões antigas guardavam { bass, mid, treble }
+    return { ...loaded, eq: normalizeEq(loaded.eq) };
+  });
   const current = index >= 0 ? (queue[index] ?? null) : null;
   const [blocked, setBlocked] = useState<ReadonlySet<string>>(() => new Set());
   const blockedRef = useRef(blocked);
@@ -443,6 +464,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [index, queue],
   );
 
+  const dropSongs = useCallback(
+    (ids: ReadonlySet<string>) => {
+      const out = withoutSongs(queue, index, ids);
+      if (out.queue === queue) return;
+      setQueue(out.queue);
+      setOriginal((o) => o.filter((s) => !ids.has(s.id)));
+      setIndex(out.index);
+    },
+    [index, queue],
+  );
+
   const move = useCallback(
     (from: number, to: number) => {
       if (from === to) return;
@@ -675,16 +707,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [current, toggle, prev, next, seek, setVolume, toggleMute, volume]);
 
-  // a barra do player ocupa o rodapé: o resto da tela abre espaço para ela (styles.css)
-  useEffect(() => {
-    const root = document.documentElement;
-    if (current) root.dataset.player = "on";
-    else delete root.dataset.player;
-    return () => {
-      delete root.dataset.player;
-    };
-  }, [current]);
-
   const analyser = useCallback(() => engine.current?.analyser() ?? null, []);
 
   const state = useMemo<PlayerState>(
@@ -708,6 +730,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       playNext,
       addToQueue,
       removeAt,
+      dropSongs,
       move,
       jumpTo,
       toggle,
@@ -742,6 +765,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       playNext,
       addToQueue,
       removeAt,
+      dropSongs,
       move,
       jumpTo,
       toggle,

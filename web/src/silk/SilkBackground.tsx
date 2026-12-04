@@ -1,17 +1,30 @@
-import { useEffect, useRef, useState } from "react";
-import { background } from "../background/store";
-import { usePlayer } from "../player";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type Cover, coverVeil, lerpPalette, loadCover, toShaderPalette } from "../background/cover";
+import { musicBackground, pickBackdrop } from "../background/music";
+import { background, type ShaderPalette } from "../background/store";
+import { useLibrary } from "../library";
+import { coverUrl, usePlayer } from "../player";
 import { isRevealed, reveal } from "../reveal";
 import type { Theme } from "../theme";
+import { createBackdrop, type Look, veilAt } from "./backdrop";
+import { glassScale } from "./field";
 import { createFluid } from "./fluid";
+import { due, silkFps, silkTime } from "./pace";
 import { collectPanes, createScene, type Renderer, resetPaneCache } from "./scene";
 import { createWebGLRenderer } from "./webgl";
 
-const FPS = 30;
-const SCALE = 0.5; // resolução reduzida: o fundo é suave e fica barato
+const OPENING_MS = 4000; // até aqui, depois de abrir o app, a primeira capa entra sem troca suave
 const LIGHT_EASE_MS = 260; // troca de tema: a seda acompanha a revelação em círculo
 
 type Mode = "webgpu" | "webgl" | "css";
+
+/** A base cinza da capa na seda (a mesma do mockup): a luz e a sombra da seda iluminam a capa sem tingi-la. */
+const GREY = toShaderPalette([
+  [0.02, 0.02, 0.02],
+  [0.1, 0.1, 0.11],
+  [0.3, 0.3, 0.32],
+  [0.66, 0.66, 0.68],
+]);
 
 /** `?render=webgpu`, `?render=webgl` ou `?render=css` força um modo (útil para testar ou se a GPU der problema). */
 function initialMode(): Mode {
@@ -23,8 +36,9 @@ function initialMode(): Mode {
 /**
  * Seda em movimento lento atrás da interface, com o vidro líquido dos painéis (`.pane`)
  * desenhado no mesmo shader. Tenta vgpu (WebGPU), cai para WebGL e, sem nenhum dos dois,
- * ficam o degradê e o vidro do CSS. Com movimento reduzido, a seda fica parada e só
- * redesenha quando um painel se move ou o tema muda.
+ * ficam o degradê e o vidro do CSS. Com a pessoa parada, a seda anda com menos quadros (no
+ * mesmo ritmo); com a janela sem foco ou movimento reduzido, ela fica parada e só redesenha
+ * quando um painel se move ou o tema muda (ver `pace.ts`).
  * Cada modo usa um canvas próprio: um canvas que pegou contexto WebGPU não aceita WebGL.
  */
 export function SilkBackground({ theme }: { theme: Theme }) {
@@ -39,6 +53,30 @@ export function SilkBackground({ theme }: { theme: Theme }) {
   useEffect(() => {
     lightTarget.current = theme === "light" ? 1 : 0;
   }, [theme]);
+
+  // Fundo conforme a música: qual música aparece (a que está aberta, ou a última guardada) e a capa
+  // dela, preparada uma vez. O laço de quadros lê `desired` e faz a troca suave.
+  const music = useSyncExternalStore(musicBackground.subscribe, musicBackground.get);
+  const library = useLibrary();
+  const current = player.current;
+  const wanted = pickBackdrop(music.mode, current, musicBackground.last(), library.data ? library.byId : null);
+  const wantedId = wanted?.id ?? null;
+  const desired = useRef<{ cover: Cover | null; version: number }>({ cover: null, version: 0 });
+  useEffect(() => {
+    if (music.mode !== "off" && current) musicBackground.remember(current.id);
+  }, [music.mode, current]);
+  useEffect(() => {
+    let alive = true;
+    const push = (cover: Cover | null) => {
+      if (alive) desired.current = { cover, version: desired.current.version + 1 };
+    };
+    if (!wantedId) push(null);
+    // capa que não carrega: a seda padrão, sem erro na tela; resposta de música que já passou é descartada (`alive`)
+    else loadCover(coverUrl(wantedId)).then(push, () => push(null));
+    return () => {
+      alive = false;
+    };
+  }, [wantedId]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -56,7 +94,81 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     let prev = performance.now();
     const start = prev - 45_000; // começa num ponto já "dobrado" da seda
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const touch = window.matchMedia("(hover: none) and (pointer: coarse)");
+    const scale = glassScale(touch.matches); // resolução do vidro: 0,6 no toque, 1 no computador
+    let focused = document.hasFocus();
+    let lastInput = prev;
     const fluid = createFluid();
+    // fundo conforme a música: a troca suave entre capas; `applied` é a versão de `desired` já enviada
+    const backdrop = createBackdrop();
+    let applied = -1;
+    let lastMode: "palette" | "cover" = "cover"; // o modo que valia por último: a capa que sai ainda o usa
+    let lastPrefs = musicBackground.get();
+    let coverFading = false;
+    let lastVeil = 0;
+    // a sombra das letras só existe com a camada de leitura ligada: tira a variável e o marcador juntos
+    const clearVeil = () => {
+      root.style.removeProperty("--music-veil");
+      delete root.dataset.musicVeil;
+    };
+    let firstCover = true;
+    const applyCover = (now: number, immediate: boolean) => {
+      const { cover, version } = desired.current;
+      applied = version;
+      const look: Look = { cover };
+      if (backdrop.go(look, now, immediate || motion.matches)) renderer?.setCover(cover?.canvas ?? null);
+    };
+    /** As cores, a quantidade de capa e a camada de leitura deste instante da troca. */
+    const updateBackdrop = (now: number) => {
+      const prefs = musicBackground.get();
+      if (prefs !== lastPrefs) {
+        lastPrefs = prefs;
+        dirty = true;
+      }
+      if (prefs.mode !== "off") lastMode = prefs.mode;
+      if (desired.current.version !== applied) {
+        // a primeira capa que chega logo depois de abrir o app entra sem troca (não passa pelo padrão antes)
+        const opening = firstCover && !!desired.current.cover && now < OPENING_MS;
+        if (desired.current.cover) firstCover = false;
+        applyCover(now, opening);
+      }
+      const s = backdrop.sample(now);
+      coverFading = s.fading;
+      const paletteOf = (l: Look): ShaderPalette =>
+        !l.cover ? background.shader() : lastMode === "cover" ? GREY : l.cover.shader;
+      const amountOf = (l: Look) => (l.cover && lastMode === "cover" ? prefs.intensity : 0);
+      const veilOf = (l: Look) => (l.cover ? coverVeil(l.cover, lastMode, prefs.intensity) : 0);
+      const from = paletteOf(s.from);
+      const to = paletteOf(s.to);
+      const palette = s.t >= 1 || from === to ? to : lerpPalette(from, to, s.t);
+      if (palette !== scene.palette) {
+        scene.palette = palette;
+        dirty = true;
+      }
+      const c = scene.cover;
+      const veilFrom = veilOf(s.from);
+      const veilTo = veilOf(s.to);
+      const next = {
+        from: amountOf(s.from),
+        to: amountOf(s.to),
+        t: s.t,
+        veil: s.t >= 1 ? veilTo : veilFrom + (veilTo - veilFrom) * s.t,
+      };
+      if (next.from !== c.from || next.to !== c.to || next.t !== c.t || next.veil !== c.veil) {
+        scene.cover = next;
+        dirty = true;
+      }
+      // o texto que fica direto no fundo (sem painel) lê o mesmo valor: só escreve quando ele muda, e na
+      // troca de capa em poucos degraus (cada escrita redesenha as sombras de todas as letras)
+      const text = s.fading ? veilAt(veilFrom, veilTo, s.t) : next.veil;
+      if (text !== lastVeil) {
+        lastVeil = text;
+        if (text > 0) {
+          root.style.setProperty("--music-veil", text.toFixed(3));
+          root.dataset.musicVeil = "";
+        } else clearVeil();
+      }
+    };
     let clock = (prev - start) / 1000; // tempo da seda: anda mais rápido com o grave da música
     let energy = 0;
     let bins: Uint8Array<ArrayBuffer> | null = null;
@@ -74,7 +186,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       scene.width = Math.max(1, canvas.clientWidth);
       scene.height = Math.max(1, canvas.clientHeight);
       if (mode === "webgl") {
-        renderer?.resize(Math.max(1, Math.round(scene.width * SCALE)), Math.max(1, Math.round(scene.height * SCALE)));
+        renderer?.resize(Math.max(1, Math.round(scene.width * scale)), Math.max(1, Math.round(scene.height * scale)));
       }
       dirty = true;
     };
@@ -82,6 +194,36 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       resetPaneCache();
       dirty = true;
     };
+    // Página escondida (outra aba, janela minimizada, app do celular em segundo plano ou tela
+    // apagada): o laço de quadros para de vez, sem depender de o navegador pausá-lo. A música
+    // continua; o fundo volta a desenhar quando a página aparece.
+    const onVisibility = () => {
+      if (stopped || !renderer) return;
+      cancelAnimationFrame(raf);
+      raf = 0;
+      if (!document.hidden) {
+        dirty = true;
+        // o tempo escondido não conta: a seda e o vidro seguem de onde estavam, sem salto
+        prev = performance.now();
+        raf = requestAnimationFrame(frame);
+      }
+    };
+
+    // mouse, toque, rolagem ou tecla: a seda volta aos quadros de quem está mexendo
+    const onInput = () => {
+      lastInput = performance.now();
+    };
+    // Sem foco (outra janela por cima, a cortina de notificações do celular), a seda para no
+    // quadro atual; o vidro continua acompanhando a rolagem.
+    const onFocus = () => {
+      focused = true;
+      lastInput = performance.now();
+    };
+    const onBlur = () => {
+      focused = false;
+    };
+    const INPUTS = ["pointermove", "pointerdown", "wheel", "keydown", "touchstart", "scroll"] as const;
+    const listen = { passive: true, capture: true } as const;
 
     const fail = () => {
       stopped = true;
@@ -90,41 +232,47 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       delete root.dataset.glass;
       renderer?.dispose();
       renderer = null;
+      clearVeil();
       setMode(mode === "webgpu" ? "webgl" : "css");
     };
 
     // Lê os painéis a cada quadro para o vidro acompanhar rolagem e animações; a seda em si
-    // só avança a 30 fps.
+    // avança no ritmo de `silkFps` (30, 20 no celular, 15 com a pessoa parada, 0 sem foco).
     const frame = (now: number) => {
-      if (stopped) return;
+      if (stopped || document.hidden) return; // escondida: onVisibility religa o laço
       raf = requestAnimationFrame(frame);
       const dt = now - prev;
       prev = now;
-      if (document.hidden) return;
       const moved = collectPanes(scene);
-      // as cores mudaram em Configurações: redesenha na hora, mesmo com a seda parada
-      const palette = background.shader();
-      if (palette !== scene.palette) {
-        scene.palette = palette;
-        dirty = true;
-      }
+      // as cores mudaram em Configurações, ou a capa da música: redesenha na hora, mesmo com a seda parada
+      updateBackdrop(now);
       const target = lightTarget.current;
       const fading = Math.abs(target - scene.light) > 0.001;
       if (fading) scene.light += (target - scene.light) * (1 - Math.exp(-dt / LIGHT_EASE_MS));
       else scene.light = target;
       const still = motion.matches;
-      const beat = still ? 0 : bass();
+      const fps = silkFps({
+        reduced: still,
+        focused,
+        idleMs: now - lastInput,
+        reacting: pulse.current.on,
+        touch: touch.matches,
+      });
+      // parada, a seda não anda: ao voltar, segue de onde estava
+      const running = fps > 0;
+      const beat = running ? bass() : 0;
       energy += (beat - energy) * (1 - Math.exp(-dt / 140));
-      clock += (dt / 1000) * (1 + energy * energy * 2.4);
+      if (running) clock += (dt / 1000) * (1 + energy * energy * 2.4);
       // o vidro escorrega com o ponteiro: enquanto isso, desenha em todo quadro
       let flowing = false;
       if (still) fluid.reset(scene);
       else flowing = fluid.update(scene, dt, now);
-      const tick = !still && now - last >= 1000 / FPS;
-      if (!tick && !moved && !fading && !dirty && !flowing) return;
+      const tick = due(now, last, fps);
+      if (!tick && !moved && !fading && !dirty && !flowing && !coverFading) return;
       if (tick) last = now;
       dirty = false;
-      scene.time = still ? 45 : clock;
+      // rolar e trocar de capa redesenham só o vidro: a seda anda no compasso dela
+      scene.time = silkTime({ tick, still, clock, time: scene.time });
       try {
         renderer?.draw(scene);
       } catch {
@@ -136,9 +284,9 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       try {
         if (mode === "webgpu") {
           const { createWebGPURenderer } = await import("./webgpu");
-          renderer = await createWebGPURenderer(canvas);
+          renderer = await createWebGPURenderer(canvas, scale);
         } else {
-          renderer = createWebGLRenderer(canvas);
+          renderer = createWebGLRenderer(canvas, scale);
         }
       } catch {
         renderer = null;
@@ -146,6 +294,8 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       if (stopped) return renderer?.dispose();
       if (!renderer) return fail();
       fit();
+      applyCover(performance.now(), true); // a capa que já estava pronta entra sem troca
+      updateBackdrop(performance.now());
       // desenha o primeiro quadro já com os painéis e só então mostra o canvas; o vidro do CSS
       // sai quando o canvas termina de aparecer (o fade dura 0,6 s, ou 0,2 s com movimento reduzido)
       collectPanes(scene);
@@ -176,6 +326,10 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     observer.observe(canvas);
     window.addEventListener("resize", onResize);
     motion.addEventListener("change", onResize);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("blur", onBlur);
+    for (const type of INPUTS) window.addEventListener(type, onInput, listen);
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
@@ -184,7 +338,12 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       observer.disconnect();
       window.removeEventListener("resize", onResize);
       motion.removeEventListener("change", onResize);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onBlur);
+      for (const type of INPUTS) window.removeEventListener(type, onInput, listen);
       fluid.dispose();
+      clearVeil();
       renderer?.dispose();
     };
   }, [mode]);

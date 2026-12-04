@@ -36,11 +36,15 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import asdict, fields, replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from trackport import downloader, library, matcher, naming, origin, songlock, swap
 from trackport.models import Track
 from trackport.slots import DownloadSlots
+
+if TYPE_CHECKING:
+    from trackport.deletion import Marks
 
 FILE = ".trackport-review.json"
 MAX_PENDING = 5000
@@ -433,9 +437,12 @@ class ReviewQueue:
         playlist_copies: bool = True,
         on_swapped: Callable[[Path, str], None] | None = None,
         slots: DownloadSlots | None = None,
+        marks: Marks | None = None,
     ) -> None:
         self._playlist_copies = playlist_copies  # False: sem link físico, só o .m3u8 (Android)
         self._root, self._bitrate, self._download, self._publish = root, bitrate, download, publish
+        # playlists sendo excluídas: enquanto músicas saem de "Todas as músicas", nada da fila começa
+        self._marks = marks
         self._on_resolved, self._on_discarded, self._on_swapped = on_resolved, on_discarded, on_swapped
         self._fetch_audio = fetch_audio or downloader.fetch_audio
         self._slots = slots or DownloadSlots(1)
@@ -494,6 +501,15 @@ class ReviewQueue:
     def has_swap(self, song_id: str) -> bool:
         with self._cv:
             return song_id in self._swaps and self._swaps[song_id]["_root"] == Path(self._root())
+
+    def deletion_busy(self, root: Path, *, wide: bool) -> bool:
+        """Algo da fila impede uma exclusão nesta biblioteca? Só conta para a opção que tira músicas de
+        "Todas as músicas" (`wide`): a outra não precisa esperar, porque uma escolha nunca recria a pasta de
+        uma playlist excluída e as músicas dela ficam com as travas da exclusão."""
+        if not wide:
+            return False
+        with self._cv:
+            return any(_same_root(r, root) for r, _ in self._queued)
 
     def active(self) -> int:
         """Quantas escolhas e trocas estão na fila ou baixando."""
@@ -824,6 +840,8 @@ class ReviewQueue:
             self.notify()
             requeue = False
             try:
+                if self._marks is not None:
+                    self._marks.wait_wide(self._should_cancel(work))
                 if work.swap:
                     self._run_swap(work)
                 else:
@@ -997,12 +1015,15 @@ class ReviewQueue:
             slots = current.get("slots") or {}
             for playlist, folder in self._folders(root, current):
                 if playlist not in done:
-                    if self._playlist_copies:
-                        library.place(source, folder)
-                    else:
-                        with contextlib.suppress(OSError):
-                            library.place(source, folder, copy=False)
-                    library.add_to_playlist(folder, name, slots.get(playlist))
+                    # com a trava da playlist: uma exclusão que a levou entre a leitura e aqui não a recria
+                    with library.playlist_lock(folder):
+                        if folder.is_dir() and not folder.is_symlink():
+                            if self._playlist_copies:
+                                library.place(source, folder)
+                            else:
+                                with contextlib.suppress(OSError):
+                                    library.place(source, folder, copy=False)
+                            library.add_to_playlist(folder, name, slots.get(playlist))
                     done.add(playlist)
             if remove_if_playlists(root, pid, list(current["playlists"])):
                 break

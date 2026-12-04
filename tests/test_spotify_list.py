@@ -13,6 +13,9 @@ from trackport.sources import spotify_list as sl
 CASES = json.loads((Path(__file__).parent / "fixtures" / "spotify_list_cases.json").read_text("utf-8"))[
     "cases"
 ]
+PAGE_CASES = json.loads(
+    (Path(__file__).parent / "fixtures" / "spotify_page_text_cases.json").read_text("utf-8")
+)["cases"]
 ID = "1aBcDeFgHiJkLmNoPqRsTu"
 LIMIT_SECONDS = 3.0  # generoso: a leitura leva milissegundos; o teste só pega tempo explosivo
 
@@ -26,6 +29,31 @@ def test_shared_examples(case):
 def test_examples_use_22_character_made_up_ids():
     for case in CASES:
         assert all(len(i) == 22 for i in case["ids"])
+
+
+@pytest.mark.parametrize("case", PAGE_CASES, ids=[c["name"] for c in PAGE_CASES])
+def test_page_text_shared_examples(case):
+    assert sl.looks_like_page_text(case["text"]) is case["page_text"]
+
+
+def test_page_text_examples_have_no_track_link():
+    """Os exemplos são de texto SEM links de música: com links, quem chama nem pergunta."""
+    for case in PAGE_CASES:
+        assert sl.parse_list(case["text"]).ids == [], case["name"]
+
+
+WEB_PLAYER_PAGE = (Path(__file__).parent / "fixtures" / "spotify_web_player_page.txt").read_text("utf-8")
+PLAYLIST_IN_FOOTER = "37i9dQZF1CLcTo7UzL0sYK"
+
+
+def test_web_player_page_is_page_text_even_with_a_playlist_link_in_it():
+    """O Ctrl+A no player do navegador copia a página: tem um link de playlist no rodapé e nenhuma música."""
+    assert PLAYLIST_IN_FOOTER in WEB_PLAYER_PAGE and "open.spotify.com/track/" not in WEB_PLAYER_PAGE
+    assert sl.parse_list(WEB_PLAYER_PAGE).ids == []
+    assert sl.looks_like_page_text(WEB_PLAYER_PAGE) is True
+    loose = f"https://open.spotify.com/playlist/{PLAYLIST_IN_FOOTER}"
+    assert sl.looks_like_page_text(f"{WEB_PLAYER_PAGE}\n{loose}\n") is True
+    assert sl.looks_like_page_text(loose) is False  # o link sozinho não é texto de página
 
 
 def test_only_a_valid_id_builds_an_address():
@@ -66,6 +94,24 @@ def hostile() -> list[tuple[str, str]]:
 def test_parsing_is_linear_on_one_megabyte_of_hostile_input(name, text):
     start = time.perf_counter()
     sl.parse_list(text)
+    assert time.perf_counter() - start < LIMIT_SECONDS
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("quebras", "\n" * MB),
+        ("palavras", "spotify premium\n" * (MB // 16)),
+        ("durações", "3:41\n" * (MB // 5)),
+        ("dois-pontos", ":" * MB),
+        ("dígitos e dois-pontos", "1:" * (MB // 2)),
+        ("sem quebras", "Spotify 3:41 " * (MB // 13)),
+    ],
+    ids=["quebras", "palavras", "durações", "dois-pontos", "dígitos e dois-pontos", "sem quebras"],
+)
+def test_page_text_check_is_linear_on_one_megabyte(name, text):
+    start = time.perf_counter()
+    sl.looks_like_page_text(text)
     assert time.perf_counter() - start < LIMIT_SECONDS
 
 

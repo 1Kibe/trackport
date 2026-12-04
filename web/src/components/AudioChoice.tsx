@@ -1,9 +1,13 @@
 // Janela "Qual é o áudio certo?": a pessoa escolhe, uma música por vez, o áudio das que o
 // TrackPort não teve certeza ("queue"), ou troca o áudio de uma música já baixada ("swap").
 // Nada é escolhido sozinho e nada baixa antes de a pessoa confirmar.
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ANDROID } from "../android";
 import { api } from "../api";
+import { collapseMotion } from "../motion/collapseMotion";
+import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import { clock } from "../format";
 import { usePlayer } from "../player";
 import { type SwapTarget, useReview } from "../review/context";
@@ -12,12 +16,30 @@ import type { ReviewOption, SwapOptions } from "../types";
 import { usePreviewScope } from "../preview/context";
 import { ListenCurrent } from "./PreviewControl";
 import { ManualFinder, OptionList, apiMessage } from "./AudioOptions";
+import { DialogScreens } from "./DialogScreens";
 import { Icon } from "./Icon";
 import { useDialog, useRefocus } from "./useDialog";
 
 const NEED_CHOICE = "Escolha um áudio antes.";
 const SWAP_WARNING = "O áudio atual será apagado quando o novo estiver pronto. Não será possível recuperá-lo.";
 const LATER_HINT = "Para trocar depois, abra o menu da música e escolha Trocar áudio.";
+
+/**
+ * Aviso de erro na linha de cima dos botões: abre espaço e aparece, e some do mesmo jeito. A barra de
+ * botões quebra linha; o espaço entre as linhas é a margem de cima de cada item (styles.css), que vai
+ * a zero junto com a altura.
+ */
+function FootError({ text }: { text: string }) {
+  return (
+    <AnimatePresence initial={false}>
+      {text && (
+        <motion.p key="erro" className="ac-foot tone-danger small" role="alert" {...collapseMotion({ margin: 8 })}>
+          <Icon name="alert" size={14} /> {text}
+        </motion.p>
+      )}
+    </AnimatePresence>
+  );
+}
 
 interface ShellProps {
   title: string;
@@ -35,9 +57,18 @@ export function DialogShell({ title, sub, opener, onClose, announce, children, c
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useDialog(ref, onClose, opener);
+  // saindo (AnimatePresence no ReviewProvider): não recebe mais cliques
+  const present = useIsPresent();
   return createPortal(
-    <div className="modal-backdrop ac-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div
+    <motion.div
+      className="modal-backdrop ac-backdrop"
+      style={present ? undefined : { pointerEvents: "none" }}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1, transition: { duration: 0.18, ease: EASE_OUT } }}
+      exit={{ opacity: 0, transition: { duration: 0.16, ease: EASE_IN } }}
+    >
+      <motion.div
         ref={ref}
         className={`modal glass ac-modal${className ? ` ${className}` : ""}`}
         role="dialog"
@@ -45,6 +76,9 @@ export function DialogShell({ title, sub, opener, onClose, announce, children, c
         aria-labelledby={titleId}
         tabIndex={-1}
         data-audio-dialog=""
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0, transition: { duration: 0.22, ease: EASE_OUT } }}
+        exit={{ opacity: 0, y: 6, transition: { duration: 0.14, ease: EASE_IN } }}
       >
         <header className="ac-head">
           <div>
@@ -59,13 +93,26 @@ export function DialogShell({ title, sub, opener, onClose, announce, children, c
           {announce}
         </p>
         {children}
-      </div>
-    </div>,
+      </motion.div>
+    </motion.div>,
     document.body,
   );
 }
 
-function SongBox({ title, artist, duration, headingRef }: { title: string; artist: string; duration: number; headingRef?: React.Ref<HTMLDivElement> }) {
+function SongBox({
+  title,
+  artist,
+  duration,
+  headingRef,
+  children,
+}: {
+  title: string;
+  artist: string;
+  duration: number;
+  headingRef?: React.Ref<HTMLDivElement>;
+  /** o "Ouvir o áudio atual", quando a música já tem arquivo */
+  children?: React.ReactNode;
+}) {
   return (
     <section className="ac-song" aria-label="Na sua playlist" ref={headingRef} tabIndex={-1} data-autofocus="">
       <span className="eyebrow">Na sua playlist</span>
@@ -74,6 +121,7 @@ function SongBox({ title, artist, duration, headingRef }: { title: string; artis
         {artist || "Artista desconhecido"}
         {duration > 0 ? ` · ${clock(duration)}` : ""}
       </span>
+      {children}
     </section>
   );
 }
@@ -238,104 +286,106 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
 
   if (!item) {
     return (
-      <div className="ac-body">
-        {postponed.length > 0 ? (
-          <>
+      <DialogScreens screen="fim">
+        <div className="ac-body">
+          {postponed.length > 0 ? (
+            <>
+              <p className="ac-done">
+                <Icon name="alert" size={18} className="tone-warn" />{" "}
+                {postponed.length === 1 ? "Ficou 1 música para depois." : `Ficaram ${postponed.length} músicas para depois.`}
+              </p>
+              <p className="muted small">
+                {postponed.length === 1 ? "Ela continua esperando" : "Elas continuam esperando"} a sua escolha em Downloads.
+              </p>
+            </>
+          ) : failed > 0 ? (
             <p className="ac-done">
-              <Icon name="alert" size={18} className="tone-warn" />{" "}
-              {postponed.length === 1 ? "Ficou 1 música para depois." : `Ficaram ${postponed.length} músicas para depois.`}
+              <Icon name="alert" size={18} className="tone-danger" />{" "}
+              {failed === 1 ? "1 escolha não deu certo" : `${failed} escolhas não deram certo`}
             </p>
-            <p className="muted small">
-              {postponed.length === 1 ? "Ela continua esperando" : "Elas continuam esperando"} a sua escolha em Downloads.
-            </p>
-          </>
-        ) : failed > 0 ? (
-          <p className="ac-done">
-            <Icon name="alert" size={18} className="tone-danger" />{" "}
-            {failed === 1 ? "1 escolha não deu certo" : `${failed} escolhas não deram certo`}
-          </p>
-        ) : (
-          <>
-            <p className="ac-done">
-              <Icon name="check" size={18} className="tone-ok" /> Tudo conferido
-            </p>
-            {local && <p className="muted small">{LATER_HINT}</p>}
-          </>
-        )}
-        {strip}
-        <div className="modal-actions">
-          {postponed.length > 0 && (
-            <button type="button" className="btn-ghost" onClick={() => setDeferred(new Set())}>
-              Conferir agora
-            </button>
+          ) : (
+            <>
+              <p className="ac-done">
+                <Icon name="check" size={18} className="tone-ok" /> Tudo conferido
+              </p>
+              {local && <p className="muted small">{LATER_HINT}</p>}
+            </>
           )}
-          <button type="button" className="btn-primary compact" onClick={onClose} data-autofocus="">
-            Fechar
-          </button>
+          {strip}
+          <div className="modal-actions">
+            {postponed.length > 0 && (
+              <button type="button" className="btn-ghost" onClick={() => setDeferred(new Set())}>
+                Conferir agora
+              </button>
+            )}
+            <button type="button" className="btn-primary compact" onClick={onClose} data-autofocus="">
+              Fechar
+            </button>
+          </div>
         </div>
-      </div>
+      </DialogScreens>
     );
   }
 
   const d = draft(item.id);
   const noOptions = options.length === 0;
   return (
-    <div className="ac-body">
-      <p className="ac-pos small muted">
-        {position} de {order.length}
-      </p>
-      <SongBox title={item.title} artist={item.artist} duration={item.duration} headingRef={heading} />
-      {item.state === "error" && (
-        <p className="tone-danger small" role="alert">
-          <Icon name="alert" size={14} /> {item.error || "Não consegui baixar essa música. Tente de novo."}
+    <DialogScreens screen={item.id}>
+      <div className="ac-body">
+        <p className="ac-pos small muted">
+          {position} de {order.length}
         </p>
-      )}
-      <h3 className="ac-sub" id={groupLabel}>
-        {noOptions ? "Não achei opções para escolher" : "Escolha o áudio certo"}
-      </h3>
-      {noOptions && <p className="small muted">Tente buscar com outras palavras ou cole o link de um vídeo.</p>}
-      {!noOptions && (
-        <OptionList
-          options={options}
-          manual={manual}
-          selected={d.selected}
-          onSelect={(v) => patch(item.id, { selected: v, error: "" })}
-          expanded={d.expanded}
-          onExpand={() => patch(item.id, { expanded: true })}
-          name={`ac-${item.id}`}
-          labelledBy={groupLabel}
-          listen={{ kind: "review", id: item.id }}
-        />
-      )}
-      <ManualFinder
-        key={item.id}
-        initialQuery={`${item.artist} ${item.title}`.trim()}
-        defaultOpen={noOptions}
-        onSearch={async (q) => (await api.reviewSearch(item.id, q)).candidates}
-        onLink={async (l) => (await api.reviewLink(item.id, l)).candidate}
-        onAdd={(found, pin) =>
-          setDrafts((all) => {
-            const cur = all[item.id] ?? EMPTY;
-            return { ...all, [item.id]: pin ? { ...cur, linked: [...found, ...cur.linked], expanded: true } : { ...cur, searched: [...found, ...cur.searched], expanded: true } };
-          })
-        }
-        announce={say}
-      />
-      {strip}
-      <div className="modal-actions">
-        {d.error && (
-          <p className="ac-foot tone-danger small" role="alert">
-            <Icon name="alert" size={14} /> {d.error}
-          </p>
+        <SongBox title={item.title} artist={item.artist} duration={item.duration} headingRef={heading} />
+        <AnimatePresence initial={false}>
+          {item.state === "error" && (
+            <motion.p key="erro" className="tone-danger small" role="alert" {...collapseMotion({ gap: 12 })}>
+              <Icon name="alert" size={14} /> {item.error || "Não consegui baixar essa música. Tente de novo."}
+            </motion.p>
+          )}
+        </AnimatePresence>
+        <h3 className="ac-sub" id={groupLabel}>
+          {noOptions ? "Não achei opções para escolher" : "Escolha o áudio certo"}
+        </h3>
+        {noOptions && <p className="small muted">Tente buscar com outras palavras ou cole o link de um vídeo.</p>}
+        {!noOptions && (
+          <OptionList
+            options={options}
+            manual={manual}
+            selected={d.selected}
+            onSelect={(v) => patch(item.id, { selected: v, error: "" })}
+            expanded={d.expanded}
+            onExpand={() => patch(item.id, { expanded: true })}
+            name={`ac-${item.id}`}
+            labelledBy={groupLabel}
+            listen={{ kind: "review", id: item.id }}
+          />
         )}
-        <button type="button" className="btn-ghost" onClick={later} disabled={busy === item.id}>
-          Decidir depois
-        </button>
-        <button type="button" className="btn-primary compact" onClick={confirm} disabled={busy === item.id}>
-          {busy === item.id ? <Icon name="loader" size={15} className="spin" /> : <Icon name="check" size={15} />} Usar este áudio
-        </button>
+        <ManualFinder
+          key={item.id}
+          initialQuery={`${item.artist} ${item.title}`.trim()}
+          defaultOpen={noOptions}
+          onSearch={async (q) => (await api.reviewSearch(item.id, q)).candidates}
+          onLink={async (l) => (await api.reviewLink(item.id, l)).candidate}
+          onAdd={(found, pin) =>
+            setDrafts((all) => {
+              const cur = all[item.id] ?? EMPTY;
+              return { ...all, [item.id]: pin ? { ...cur, linked: [...found, ...cur.linked], expanded: true } : { ...cur, searched: [...found, ...cur.searched], expanded: true } };
+            })
+          }
+          announce={say}
+        />
+        {strip}
+        <div className="modal-actions">
+          <FootError text={d.error} />
+          <button type="button" className="btn-ghost" onClick={later} disabled={busy === item.id}>
+            Decidir depois
+          </button>
+          <button type="button" className="btn-primary compact" onClick={confirm} disabled={busy === item.id}>
+            {busy === item.id ? <Icon name="loader" size={15} className="spin" /> : <Icon name="check" size={15} />} Usar este áudio
+          </button>
+        </div>
       </div>
-    </div>
+    </DialogScreens>
   );
 }
 
@@ -424,134 +474,140 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
   if (showingResult && item) {
     if (item.state === "queued" || item.state === "downloading") {
       return (
-        <div className="ac-body">
-          <SongBox title={song.title} artist={song.artist} duration={item.duration} />
-          <p className="ac-done" role="status">
-            <Icon name="loader" size={18} className="spin" /> {item.state === "queued" ? "Esperando a vez…" : "Trocando o áudio…"}
-          </p>
-          <div className="bar" role="progressbar" aria-label="Andamento da troca" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(item.progress * 100)}>
-            <span className="bar-fill" style={{ transform: `scaleX(${Math.max(0.02, item.progress)})` }} />
+        <DialogScreens screen="andamento">
+          <div className="ac-body">
+            <SongBox title={song.title} artist={song.artist} duration={item.duration} />
+            <p className="ac-done" role="status">
+              <Icon name="loader" size={18} className="spin" /> {item.state === "queued" ? "Esperando a vez…" : "Trocando o áudio…"}
+            </p>
+            <div className="bar" role="progressbar" aria-label="Andamento da troca" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(item.progress * 100)}>
+              <span className="bar-fill" style={{ transform: `scaleX(${Math.max(0.02, item.progress)})` }} />
+            </div>
+            <p className="small muted">Você pode fechar esta janela: a troca continua. A música não toca até terminar.</p>
+            <div className="modal-actions">
+              <button type="button" className="btn-ghost" onClick={onClose} data-autofocus="">
+                Fechar
+              </button>
+            </div>
           </div>
-          <p className="small muted">Você pode fechar esta janela: a troca continua. A música não toca até terminar.</p>
-          <div className="modal-actions">
-            <button type="button" className="btn-ghost" onClick={onClose} data-autofocus="">
-              Fechar
-            </button>
-          </div>
-        </div>
+        </DialogScreens>
       );
     }
     const ok = item.state === "done";
     const inUse = item.code === "in_use";
     return (
-      <div className="ac-body">
-        <SongBox title={song.title} artist={song.artist} duration={item.duration} />
-        {ok ? (
-          <>
-            <p className="ac-done tone-ok" role="status">
-              <Icon name="check" size={18} /> Áudio trocado
-            </p>
-            <p className="small muted">O novo áudio já está na biblioteca. Toque a música para ouvi-lo.</p>
-            {item.playlists.length > 0 && <p className="small muted">Trocado em: {item.playlists.join(", ")}.</p>}
-          </>
-        ) : (
-          <>
-            <p className="ac-done tone-danger" role="alert">
-              <Icon name="alert" size={18} /> Não consegui trocar o áudio
-            </p>
-            <p className="small">{item.error || "A música continua como estava."}</p>
-            {inUse && <p className="small muted">Pare a música em todos os lugares onde ela toca e tente de novo.</p>}
-          </>
-        )}
-        {(item.kept?.length ?? 0) > 0 && (
-          <div className="ac-note" role="note">
-            <strong className="small tone-warn">
-              <Icon name="alert" size={14} /> Estas playlists ficaram com um arquivo diferente e não foram trocadas:
-            </strong>
-            <ul className="small muted">
-              {item.kept!.map((k) => (
-                <li key={`${k.playlist}-${k.reason}`}>
-                  {k.playlist} ({KEPT_REASON[k.reason] ?? "arquivo diferente"})
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {item.backup_kept && (
-          <div className="ac-note" role="note">
-            <p className="small">
-              <Icon name="alert" size={14} className="tone-warn" /> {item.message || "O áudio antigo ficou guardado na pasta de áudios antigos da biblioteca."}
-            </p>
-            {rev.local && (
-              <button type="button" className="btn-ghost small-btn" onClick={openOld}>
-                <Icon name="folder" size={14} /> Abrir pasta dos áudios antigos
-              </button>
-            )}
-            {openError && (
-              <p className="tone-danger small" role="alert">
-                {openError}
-              </p>
-            )}
-          </div>
-        )}
-        <div className="modal-actions">
-          {draft.error && (
-            <p className="ac-foot tone-danger small" role="alert">
-              <Icon name="alert" size={14} /> {draft.error}
-            </p>
-          )}
-          {!ok && (
+      <DialogScreens screen={ok ? "pronto" : "nao-trocou"}>
+        <div className="ac-body">
+          <SongBox title={song.title} artist={song.artist} duration={item.duration} />
+          {ok ? (
             <>
-              <button
-                type="button"
-                className="btn-ghost"
-                onClick={() => {
-                  setPicking(true);
-                  setDraft(EMPTY);
-                }}
-              >
-                Escolher outro áudio
-              </button>
-              {lastVideo.current && (
-                <button type="button" className="btn-primary compact" disabled={busy} onClick={() => start(lastVideo.current)}>
-                  {busy ? <Icon name="loader" size={15} className="spin" /> : <Icon name="repeat" size={15} />} Tentar de novo
-                </button>
-              )}
+              <p className="ac-done tone-ok" role="status">
+                <Icon name="check" size={18} /> Áudio trocado
+              </p>
+              <p className="small muted">O novo áudio já está na biblioteca. Toque a música para ouvi-lo.</p>
+              {item.playlists.length > 0 && <p className="small muted">Trocado em: {item.playlists.join(", ")}.</p>}
+            </>
+          ) : (
+            <>
+              <p className="ac-done tone-danger" role="alert">
+                <Icon name="alert" size={18} /> Não consegui trocar o áudio
+              </p>
+              <p className="small">{item.error || "A música continua como estava."}</p>
+              {inUse && <p className="small muted">Pare a música em todos os lugares onde ela toca e tente de novo.</p>}
             </>
           )}
-          <button type="button" className={ok ? "btn-primary compact" : "btn-ghost"} onClick={onClose} data-autofocus="">
-            Fechar
-          </button>
+          {(item.kept?.length ?? 0) > 0 && (
+            <div className="ac-note" role="note">
+              <strong className="small tone-warn">
+                <Icon name="alert" size={14} /> Estas playlists ficaram com um arquivo diferente e não foram trocadas:
+              </strong>
+              <ul className="small muted">
+                {item.kept!.map((k) => (
+                  <li key={`${k.playlist}-${k.reason}`}>
+                    {k.playlist} ({KEPT_REASON[k.reason] ?? "arquivo diferente"})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {item.backup_kept && (
+            <div className="ac-note" role="note">
+              <p className="small">
+                <Icon name="alert" size={14} className="tone-warn" /> {item.message || "O áudio antigo ficou guardado na pasta de áudios antigos da biblioteca."}
+              </p>
+              {rev.local && !ANDROID && (
+                <button type="button" className="btn-ghost small-btn" onClick={openOld}>
+                  <Icon name="folder" size={14} /> Abrir pasta dos áudios antigos
+                </button>
+              )}
+              <AnimatePresence initial={false}>
+                {openError && (
+                  <motion.p key="erro" className="tone-danger small" role="alert" {...collapseMotion({ gap: 6 })}>
+                    {openError}
+                  </motion.p>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+          <div className="modal-actions">
+            <FootError text={draft.error} />
+            {!ok && (
+              <>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => {
+                    setPicking(true);
+                    setDraft(EMPTY);
+                  }}
+                >
+                  Escolher outro áudio
+                </button>
+                {lastVideo.current && (
+                  <button type="button" className="btn-primary compact" disabled={busy} onClick={() => start(lastVideo.current)}>
+                    {busy ? <Icon name="loader" size={15} className="spin" /> : <Icon name="repeat" size={15} />} Tentar de novo
+                  </button>
+                )}
+              </>
+            )}
+            <button type="button" className={ok ? "btn-primary compact" : "btn-ghost"} onClick={onClose} data-autofocus="">
+              Fechar
+            </button>
+          </div>
         </div>
-      </div>
+      </DialogScreens>
     );
   }
 
   // ── escolher o novo áudio ──
   if (load.state === "loading") {
     return (
-      <div className="ac-body">
-        <p className="ac-done" role="status">
-          <Icon name="loader" size={18} className="spin" /> Procurando opções de áudio…
-        </p>
-      </div>
+      <DialogScreens screen="carregando">
+        <div className="ac-body">
+          <p className="ac-done" role="status">
+            <Icon name="loader" size={18} className="spin" /> Procurando opções de áudio…
+          </p>
+        </div>
+      </DialogScreens>
     );
   }
   if (load.state === "error") {
     return (
-      <div className="ac-body">
-        <p className="tone-danger" role="alert">
-          <Icon name="alert" size={16} /> {load.error}
-        </p>
-        <div className="modal-actions">
-          <button type="button" className="btn-ghost" onClick={onClose}>
-            Fechar
-          </button>
-          <button type="button" className="btn-primary compact" onClick={() => setAttempt((n) => n + 1)} data-autofocus="">
-            Tentar de novo
-          </button>
+      <DialogScreens screen="erro">
+        <div className="ac-body">
+          <p className="tone-danger" role="alert">
+            <Icon name="alert" size={16} /> {load.error}
+          </p>
+          <div className="modal-actions">
+            <button type="button" className="btn-ghost" onClick={onClose}>
+              Fechar
+            </button>
+            <button type="button" className="btn-primary compact" onClick={() => setAttempt((n) => n + 1)} data-autofocus="">
+              Tentar de novo
+            </button>
+          </div>
         </div>
-      </div>
+      </DialogScreens>
     );
   }
 
@@ -560,60 +616,59 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
   const noOptions = options.length === 0;
   const nothingNew = !options.some((o) => !o.current); // só o áudio atual, que não pode ser escolhido
   return (
-    <div className="ac-body">
-      <SongBox title={data.song.title || song.title} artist={data.song.artist || song.artist} duration={data.song.source_duration || data.song.duration} />
-      {data.current && (
-        <p className="small muted ac-current">
-          <strong>Áudio atual:</strong> {data.current.title || "sem título"} · Canal: {data.current.channel || "desconhecido"}
-          {data.current.duration > 0 ? ` · ${clock(data.current.duration)}` : ""}
-        </p>
-      )}
-      {rev.local && <ListenCurrent songId={song.id} label={data.song.title || song.title} />}
-      <h3 className="ac-sub" id={groupLabel}>
-        {noOptions ? "Não achei opções para escolher" : nothingNew ? "Só achei o áudio atual" : "Escolha o novo áudio"}
-      </h3>
-      {nothingNew && <p className="small muted">Tente buscar com outras palavras ou cole o link de um vídeo.</p>}
-      {!noOptions && (
-        <OptionList
-          options={options}
-          manual={manual}
-          selected={draft.selected}
-          onSelect={(v) => setDraft((d) => ({ ...d, selected: v, error: "" }))}
-          expanded={draft.expanded}
-          onExpand={() => setDraft((d) => ({ ...d, expanded: true }))}
-          name={`ac-swap-${song.id}`}
-          labelledBy={groupLabel}
-          listen={{ kind: "swap", id: song.id }}
-        />
-      )}
-      <ManualFinder
-        initialQuery={`${data.song.artist || song.artist} ${data.song.title || song.title}`.trim()}
-        defaultOpen={nothingNew}
-        onSearch={async (q) => (await api.swapSearch(song.id, q)).candidates}
-        onLink={async (l) => (await api.swapLink(song.id, l)).candidate}
-        onAdd={(found, pin) =>
-          setDraft((cur) => (pin ? { ...cur, linked: [...found, ...cur.linked], expanded: true } : { ...cur, searched: [...found, ...cur.searched], expanded: true }))
-        }
-        announce={say}
-      />
-      {playingThis && <p className="small muted">Esta música está tocando: o player vai parar para a troca.</p>}
-      <div className="modal-actions">
-        <p className="ac-foot ac-warning" id={warnId} role="note">
-          <Icon name="alert" size={15} /> {SWAP_WARNING}
-        </p>
-        {draft.error && (
-          <p className="ac-foot tone-danger small" role="alert">
-            <Icon name="alert" size={14} /> {draft.error}
+    <DialogScreens screen="escolher">
+      <div className="ac-body">
+        <SongBox title={data.song.title || song.title} artist={data.song.artist || song.artist} duration={data.song.source_duration || data.song.duration}>
+          {rev.local && <ListenCurrent songId={song.id} label={data.song.title || song.title} />}
+        </SongBox>
+        {data.current && (
+          <p className="small muted ac-current">
+            <strong>Áudio atual:</strong> {data.current.title || "sem título"} · Canal: {data.current.channel || "desconhecido"}
+            {data.current.duration > 0 ? ` · ${clock(data.current.duration)}` : ""}
           </p>
         )}
-        <button type="button" className="btn-ghost" onClick={onClose} disabled={busy}>
-          Cancelar
-        </button>
-        <button type="button" className="btn-primary compact" onClick={confirm} disabled={busy} aria-describedby={warnId}>
-          {busy ? <Icon name="loader" size={15} className="spin" /> : <Icon name="repeat" size={15} />} Trocar áudio
-        </button>
+        <h3 className="ac-sub" id={groupLabel}>
+          {noOptions ? "Não achei opções para escolher" : nothingNew ? "Só achei o áudio atual" : "Escolha o novo áudio"}
+        </h3>
+        {nothingNew && <p className="small muted">Tente buscar com outras palavras ou cole o link de um vídeo.</p>}
+        {!noOptions && (
+          <OptionList
+            options={options}
+            manual={manual}
+            selected={draft.selected}
+            onSelect={(v) => setDraft((d) => ({ ...d, selected: v, error: "" }))}
+            expanded={draft.expanded}
+            onExpand={() => setDraft((d) => ({ ...d, expanded: true }))}
+            name={`ac-swap-${song.id}`}
+            labelledBy={groupLabel}
+            listen={{ kind: "swap", id: song.id }}
+          />
+        )}
+        <ManualFinder
+          initialQuery={`${data.song.artist || song.artist} ${data.song.title || song.title}`.trim()}
+          defaultOpen={nothingNew}
+          onSearch={async (q) => (await api.swapSearch(song.id, q)).candidates}
+          onLink={async (l) => (await api.swapLink(song.id, l)).candidate}
+          onAdd={(found, pin) =>
+            setDraft((cur) => (pin ? { ...cur, linked: [...found, ...cur.linked], expanded: true } : { ...cur, searched: [...found, ...cur.searched], expanded: true }))
+          }
+          announce={say}
+        />
+        {playingThis && <p className="small muted">Esta música está tocando: o player vai parar para a troca.</p>}
+        <div className="modal-actions">
+          <p className="ac-foot ac-warning" id={warnId} role="note">
+            <Icon name="alert" size={15} /> {SWAP_WARNING}
+          </p>
+          <FootError text={draft.error} />
+          <button type="button" className="btn-ghost" onClick={onClose} disabled={busy}>
+            Cancelar
+          </button>
+          <button type="button" className="btn-primary compact" onClick={confirm} disabled={busy} aria-describedby={warnId}>
+            {busy ? <Icon name="loader" size={15} className="spin" /> : <Icon name="repeat" size={15} />} Trocar áudio
+          </button>
+        </div>
       </div>
-    </div>
+    </DialogScreens>
   );
 }
 

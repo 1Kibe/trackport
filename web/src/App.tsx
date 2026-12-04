@@ -1,11 +1,16 @@
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { api } from "./api";
+import { musicBackground } from "./background/music";
 import { ControlBar } from "./components/ControlBar";
+import { DockContext } from "./components/Dock";
 import { PlayerBar } from "./components/PlayerBar";
 import { Icon } from "./components/Icon";
-import { MobileTabs, Sidebar, type View } from "./components/Sidebar";
+import { useScrollFade } from "./components/scrollFade";
+import { MobileTabs, SideReveal, Sidebar, type View } from "./components/Sidebar";
+import { useSideMode } from "./components/useSideMode";
 import { LibraryProvider } from "./library";
+import { EASE_IN, EASE_OUT, reducedMotion } from "./motion/tokens";
 import { PreviewProvider, emitPreview } from "./preview/context";
 import { emitRefresh } from "./refresh/useRefresh";
 import { ReviewProvider, useReviewData } from "./review/store";
@@ -28,16 +33,47 @@ function viewFromHash(): View {
   return VIEWS.includes(v) ? v : "inicio";
 }
 
+/**
+ * Aviso de conexão: cresce de altura zero (o espaço até a tela de baixo vem junto), em vez de empurrar
+ * o conteúdo de uma vez. Com movimento reduzido, só o fade.
+ */
+function bannerMotion() {
+  if (reducedMotion()) {
+    return {
+      initial: { opacity: 0 },
+      animate: { opacity: 1, transition: { duration: 0.15 } },
+      exit: { opacity: 0, transition: { duration: 0.12 } },
+    };
+  }
+  return {
+    initial: { opacity: 0, height: 0 },
+    animate: { opacity: 1, height: "auto", transition: { duration: 0.2, ease: EASE_OUT } },
+    exit: { opacity: 0, height: 0, transition: { duration: 0.14, ease: EASE_IN } },
+  };
+}
+
+/** A área de uma tela: esmaece o conteúdo na borda em que ainda há o que rolar (só vale onde ela rola). */
+function ViewFrame(props: ComponentProps<typeof motion.div>) {
+  const ref = useRef<HTMLDivElement>(null);
+  useScrollFade(ref);
+  return <motion.div ref={ref} {...props} />;
+}
+
 export function App() {
-  const { theme, toggle } = useTheme();
+  // com o fundo conforme a música ligado, o tema fica no escuro e o botão de tema desativado
+  const music = useSyncExternalStore(musicBackground.subscribe, musicBackground.get);
+  const { theme, toggle, locked } = useTheme(music.mode !== "off");
   useEffect(() => syncWindowTheme(theme), [theme]);
   useEffect(() => bridge()?.theme(theme), [theme]);
   const review = useReviewData();
   const { jobs, connection } = useJobs({ onReview: review.setList, onReviewProgress: review.progress, onPreview: emitPreview, onRefresh: emitRefresh, onOpen: () => { void review.reload(); emitRefresh(null); } });
+  const side = useSideMode();
   const [view, setView] = useState<View>(viewFromHash);
   const [selected, setSelected] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [settings, setSettings] = useState<SettingsData | null>(null);
+  // o espaço do player no fim da coluna principal (ver components/Dock.tsx)
+  const [dock, setDock] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     const onHash = () => setView(viewFromHash());
@@ -70,47 +106,51 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <PlayerProvider>
+      <DockContext.Provider value={dock}>
       <LibraryProvider finished={finishedCount}>
       <PreviewProvider local={health?.local ?? false}>
       <ReviewProvider data={review} local={health?.local ?? false}>
       <SilkBackground theme={theme} />
-      <div className="shell">
+      <div className="shell" data-menu={side.mode} data-last={side.last}>
         <Sidebar
+          mode={side.mode}
+          onToggleCompact={side.onToggleCompact}
+          onHide={side.onHide}
+          toggleRef={side.toggleRef}
           view={view}
           onNavigate={navigate}
           activeCount={activeCount}
           health={health}
           theme={theme}
+          themeLocked={locked}
           onToggleTheme={toggle}
         />
+        <SideReveal onShow={side.onShow} revealRef={side.revealRef} />
         <main className="main" id="conteudo">
           <div className="topbar">
             <AnimatePresence>
               {connection === "lost" && (
-                <motion.div
-                  className="banner glass"
-                  role="alert"
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                >
-                  <Icon name="wifiOff" size={18} />
-                  <span>
-                    Sem conexão com o TrackPort. Ele ainda está rodando? Inicie com <code>uv run trackport</code>.
-                  </span>
+                <motion.div key="lost" className="banner-wrap" {...bannerMotion()}>
+                  <div className="banner glass" role="alert">
+                    <Icon name="wifiOff" size={18} />
+                    <span>
+                      Sem conexão com o TrackPort. Ele ainda está rodando? Inicie com <code>uv run trackport</code>.
+                    </span>
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
 
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
+          {/* presenceAffectsLayout: sem ele, cada render daqui redesenharia todos os componentes
+              animados da tela (as linhas da lista de 2000 faixas, a cada evento do download) */}
+          <AnimatePresence mode="wait" initial={false} presenceAffectsLayout={false}>
+            <ViewFrame
               key={view}
               className="view"
               initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.2, ease: EASE_OUT } }}
+              exit={{ opacity: 0, y: -4, transition: { duration: 0.12, ease: EASE_IN } }}
             >
               {view === "inicio" && (
                 <Home
@@ -134,18 +174,20 @@ export function App() {
                   onSelect={setSelected}
                 />
               )}
-              {view === "biblioteca" && <Library local={health?.local ?? true} onCreated={onCreated} onDownloads={() => navigate("downloads")} />}
-              {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} theme={theme} onToggleTheme={toggle} />}
-            </motion.div>
+              {view === "biblioteca" && <Library local={health?.local ?? true} trash={health?.trash ?? false} onCreated={onCreated} onDownloads={() => navigate("downloads")} />}
+              {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} theme={theme} themeLocked={locked} onToggleTheme={toggle} />}
+            </ViewFrame>
           </AnimatePresence>
+          <div className="dock" ref={setDock} />
         </main>
       </div>
-      <AnimatePresence>{showControls && current && <ControlBar key={current.id} job={current} />}</AnimatePresence>
-      <PlayerBar hideSide={view === "downloads"} />
+      <ControlBar job={showControls ? current : null} />
+      <PlayerBar hideSide={view === "downloads"} hideBar={showControls} />
       <MobileTabs view={view} onNavigate={navigate} activeCount={activeCount} />
       </ReviewProvider>
       </PreviewProvider>
       </LibraryProvider>
+      </DockContext.Provider>
       </PlayerProvider>
     </MotionConfig>
   );

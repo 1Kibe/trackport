@@ -5,12 +5,14 @@ O texto colado nunca volta numa resposta (nem nos erros 413 e 422) e nunca chega
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from spotify_fakes import http_error, sid, track_of
 from test_list_jobs import LINK, WAIT, Lab, name_of
+from trackport import errors
 from trackport.errors import LIST_EMPTY, LIST_TOO_LONG, MESSAGES, PLAYLIST_EXISTS, CodedError
 from trackport.sources import spotify_list
 from trackport.web import app as web
@@ -70,6 +72,65 @@ def test_text_without_songs_is_list_empty_and_starts_nothing(lab):
     assert r.status_code == 400
     assert r.json() == {"detail": MESSAGES[LIST_EMPTY], "code": LIST_EMPTY}
     assert lab.manager.list_jobs() == [] and lab.fake.calls == []
+
+
+PAGE_TEXT = "\n".join(
+    [
+        "Início",
+        "Buscar",
+        "Sua Biblioteca",
+        "Músicas Curtidas",
+        "Playlist • 238 músicas",
+        "Título",
+        "3:41",
+        "4:05",
+    ]
+)
+
+
+def test_text_of_the_spotify_page_gets_its_own_notice_and_starts_nothing(lab):
+    c = client(lab)
+    r = paste(c, name="Lista", text=f"{PAGE_TEXT}\n{SECRET}")
+    assert r.status_code == 400
+    assert r.json() == {"detail": errors.MESSAGES[errors.LIST_PAGE_TEXT], "code": errors.LIST_PAGE_TEXT}
+    assert SECRET not in r.text and "Biblioteca" not in r.text  # o texto colado nunca volta
+    assert lab.manager.list_jobs() == [] and lab.fake.calls == []
+
+
+WEB_PLAYER_PAGE = (Path(__file__).parent / "fixtures" / "spotify_web_player_page.txt").read_text("utf-8")
+PLAYLIST_IN_FOOTER = "37i9dQZF1CLcTo7UzL0sYK"
+
+
+def test_web_player_page_with_a_playlist_link_starts_nothing(lab):
+    """O Ctrl+A no player do navegador traz a página inteira, com um link de playlist no rodapé."""
+    c = client(lab)
+    assert PLAYLIST_IN_FOOTER in WEB_PLAYER_PAGE and "open.spotify.com/track/" not in WEB_PLAYER_PAGE
+    page_with_loose_link = f"{WEB_PLAYER_PAGE}\nhttps://open.spotify.com/playlist/{PLAYLIST_IN_FOOTER}\n"
+    for text in (WEB_PLAYER_PAGE, page_with_loose_link):
+        r = paste(c, name="Lista", text=text)
+        assert r.status_code == 400
+        assert r.json() == {"detail": MESSAGES[errors.LIST_PAGE_TEXT], "code": errors.LIST_PAGE_TEXT}
+        assert PLAYLIST_IN_FOOTER not in r.text and "Biblioteca" not in r.text  # o texto nunca volta
+    assert lab.manager.list_jobs() == [] and lab.fake.calls == []  # nenhuma playlist, nenhuma música
+
+
+def test_page_text_notice_says_where_to_copy_from():
+    message = errors.MESSAGES[errors.LIST_PAGE_TEXT]
+    assert "texto da página do Spotify" in message and "não os links das músicas" in message
+    assert "app do Spotify instalado no computador" in message
+    assert "Ctrl+A" in message and "Ctrl+C" in message
+
+
+def test_page_text_does_not_change_the_normal_cases(lab):
+    c = client(lab)
+    ordinary = paste(c, name="Lista", text=f"{SECRET}\n{SECRET}\n{SECRET}")  # várias linhas, sem sinais
+    assert ordinary.json()["code"] == LIST_EMPTY
+    playlist = paste(c, name="Lista", text=f"https://open.spotify.com/playlist/{sid(1)}")
+    assert playlist.json()["code"] == LIST_EMPTY
+    with_songs = paste(c, name="Lista", text=f"{PAGE_TEXT}\n{text_of(1, 2)}")  # com links, o resto é ignorado
+    assert with_songs.status_code == 201
+    assert with_songs.json()["ignored"] == {"duplicates": 0, "invalid": 8}
+    assert lab.manager.wait(with_songs.json()["id"], WAIT)
 
 
 def test_text_over_1_mb_is_list_too_long_and_never_echoed(lab):

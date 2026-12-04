@@ -28,6 +28,7 @@ import stat
 import sys
 import threading
 from collections.abc import Callable
+from typing import NoReturn
 
 from trackport import ytdlp
 from trackport.preview import errors
@@ -263,12 +264,26 @@ def main(stdin=None) -> int:
     return run(req)
 
 
+def serve() -> NoReturn:
+    """O processo que baixa, do começo ao fim: roda o pedido e sai com o código, sem a finalização do Python.
+
+    A vigia continua lendo a entrada padrão até o fim (o servidor só a fecha depois de ler o código de
+    saída). Na finalização normal, o Python fecharia a entrada padrão com a vigia no meio da leitura e
+    abortaria ("Fatal Python error"), e o servidor receberia um código desconhecido em vez do resultado.
+    Nada se perde: este processo não escreve na saída e o yt-dlp já fechou o arquivo do áudio."""
+    code = errors.exit_code(errors.FAILED)
+    try:
+        code = main()
+    finally:
+        os._exit(code)
+
+
 def run_if_requested(argv: list[str] | None = None) -> None:
     """Para o app empacotado: `TrackPort.exe --preview-worker` vira este processo e não abre a janela."""
     argv = sys.argv if argv is None else argv
     if argv[1:2] == [FLAG]:
-        raise SystemExit(main())
+        serve()
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    serve()

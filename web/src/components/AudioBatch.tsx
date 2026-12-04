@@ -71,7 +71,7 @@ interface PanelProps {
 }
 
 /** A música aberta: duração na origem e no arquivo, áudio atual (com Ouvir) e as opções. */
-function SongPanel({ song, load, extra, selected, onSelect, onExtra, onRetry, say }: PanelProps) {
+export function SongPanel({ song, load, extra, selected, onSelect, onExtra, onRetry, say }: PanelProps) {
   const rev = useReview();
   const groupLabel = useId();
   const data = load?.data;
@@ -90,6 +90,8 @@ function SongPanel({ song, load, extra, selected, onSelect, onExtra, onRetry, sa
         <span className="small muted">
           Na origem: {durationOf(song.sourceDuration)} · No arquivo: {durationOf(song.fileDuration)}
         </span>
+        {/* o arquivo já existe: dá para ouvir antes mesmo das opções chegarem (ou se elas falharem) */}
+        {rev.local && <ListenCurrent songId={song.id} label={song.title} />}
       </section>
       {(!load || load.state === "loading") && (
         <p className="ac-done" role="status">
@@ -119,7 +121,6 @@ function SongPanel({ song, load, extra, selected, onSelect, onExtra, onRetry, sa
               {data.current.duration > 0 ? ` · ${clock(data.current.duration)}` : ""}
             </p>
           )}
-          {rev.local && <ListenCurrent songId={song.id} label={song.title} />}
           <h3 className="ac-sub" id={groupLabel}>
             {noOptions ? "Não achei opções para escolher" : nothingNew ? "Só achei o áudio atual" : "Escolha o novo áudio"}
           </h3>

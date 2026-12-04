@@ -186,10 +186,13 @@ export function Settings({ health, settings, onSettingsChange, theme, themeLocke
                     <Row label="Formato" value={quality(settings.bitrate)} mono />
                     <Row label="Downloads em paralelo" value={settings.workers} mono />
                   </div>
-                  <p className="faint small">
-                    Formato e downloads em paralelo vêm do comando que iniciou o TrackPort (<code>--bitrate</code> e{" "}
-                    <code>-j</code>).
-                  </p>
+                  {/* no celular não há linha de comando */}
+                  {!ANDROID && (
+                    <p className="faint small">
+                      Formato e downloads em paralelo vêm do comando que iniciou o TrackPort (<code>--bitrate</code> e{" "}
+                      <code>-j</code>).
+                    </p>
+                  )}
                 </>
               )}
             </section>

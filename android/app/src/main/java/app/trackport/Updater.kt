@@ -70,9 +70,15 @@ object Updater {
 
     private fun latest(installed: String): UpdateRules.Update? {
         val body = ByteArrayOutputStream()
-        fetch.fetch(
-            UpdateRules.LATEST_RELEASE_URL, UpdateRules.API_HOSTS, UpdateRules.MAX_RELEASE_BYTES, CHECK_TIMEOUT_MS, body,
-        )
+        try {
+            fetch.fetch(
+                UpdateRules.LATEST_RELEASE_URL, UpdateRules.API_HOSTS, UpdateRules.MAX_RELEASE_BYTES, CHECK_TIMEOUT_MS, body,
+            )
+        } catch (e: HttpStatusException) {
+            if (!UpdateRules.noRelease(e.code)) throw e
+            offered = null
+            return null
+        }
         return UpdateRules.select(parseRelease(body.toString("UTF-8")), installed).also { offered = it }
     }
 

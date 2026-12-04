@@ -218,7 +218,7 @@ def test_prepare_android_mode(tmp_path, monkeypatch):
         json={"path": str(new)},
         headers={**WITH_COOKIE, "origin": "http://127.0.0.1"},
     )
-    assert r.status_code == 200 and FolderSettings(data).saved() == new.resolve()
+    assert r.status_code == 404 and FolderSettings(data).saved() is None  # no celular a pasta é fixa
 
     # sem android nem token (desktop), com data_dir: as configurações também ficam lá
     p = server.prepare(out=out, port=0, data_dir=data)
@@ -226,3 +226,24 @@ def test_prepare_android_mode(tmp_path, monkeypatch):
     c = TestClient(p.app, base_url="http://127.0.0.1")
     r = c.put("/api/settings/youtube", json={"browser": "firefox"}, headers={"origin": "http://127.0.0.1"})
     assert r.status_code == 200 and YouTubeSettings(data).browser() == "firefox"
+    r = c.put("/api/settings/output-dir", json={"path": str(new)}, headers={"origin": "http://127.0.0.1"})
+    assert r.status_code == 200 and FolderSettings(data).saved() == new.resolve()
+
+
+def test_android_music_folder_is_fixed(tmp_path):
+    """A casca escolhe a pasta a cada abertura: mudar pelos Ajustes não valeria e "Voltar para o
+    padrão" levaria as músicas para a pasta interna do app, que nenhum outro app enxerga."""
+    c_android = None
+    for android in (True, False):
+        c, m = make_client(tmp_path / str(android), android=android)
+        c_android = c_android or c
+        s = c.get("/api/settings", headers=WITH_COOKIE).json()
+        assert s["output_dir"] == str(Path(m.out_root).resolve())
+        assert s["output_editable"] is not android
+        assert (s["default_output_dir"] == "") is android
+        assert s["can_pick_folder"] is False or not android
+        r = c.put("/api/settings/output-dir", json={"path": str(tmp_path / "outra")}, headers=AUTH)
+        assert (r.status_code == 404) is android
+    # "Voltar para o padrão" (sem caminho) também some; no desktop ele usaria a pasta real de Músicas
+    r = c_android.put("/api/settings/output-dir", json={"path": None}, headers=AUTH)
+    assert r.status_code == 404

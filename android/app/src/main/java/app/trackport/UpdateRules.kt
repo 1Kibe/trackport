@@ -94,6 +94,12 @@ object UpdateRules {
     }
 
     /** A resposta de checkUpdate() que a interface lê. Os valores só têm números, pontos e o "v". */
+    /**
+     * O GitHub responde 404 no último Release quando nenhum foi publicado (ou só há rascunhos e
+     * pré-lançamentos): para quem procura, é o mesmo que não haver versão nova.
+     */
+    fun noRelease(code: Int): Boolean = code == 404
+
     fun checkAnswer(update: Update?): String =
         if (update == null) {
             """{"latest":null}"""

@@ -122,7 +122,8 @@ class UpdateDownloadTest {
     @Test
     fun refusesErrorsAndBodiesOverTheLimit() {
         for (code in listOf(204, 304, 403, 404, 500)) {
-            assertThrows("$code", IOException::class.java) { fetch(FakeWeb(mapOf(start to Reply(code)))) }
+            val e = assertThrows("$code", HttpStatusException::class.java) { fetch(FakeWeb(mapOf(start to Reply(code)))) }
+            assertEquals(code, e.code) // quem procura atualização trata o 404 como "não há Release"
         }
         val declared = FakeWeb(mapOf(start to Reply(body = ByteArray(1), declaredLength = 1001)))
         assertThrows(IOException::class.java) { fetch(declared) }

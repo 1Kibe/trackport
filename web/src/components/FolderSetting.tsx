@@ -61,9 +61,11 @@ export function FolderSetting({ settings, onChange }: { settings: Settings; onCh
           <span className="mono">{settings.output_dir}</span>
         </div>
         <p className="faint small">
-          {settings.output_locked
-            ? "Definida pelo comando (-o). Para escolher aqui, inicie o TrackPort sem -o."
-            : "Para mudar, abra o TrackPort no computador onde ele está rodando."}
+          {ANDROID
+            ? "No celular, a pasta das músicas é fixa. Cada faixa fica uma vez em Todas as músicas, e cada playlist ganha um arquivo .m3u8, que os players de música abrem."
+            : settings.output_locked
+              ? "Definida pelo comando (-o). Para escolher aqui, inicie o TrackPort sem -o."
+              : "Para mudar, abra o TrackPort no computador onde ele está rodando."}
         </p>
       </div>
     );

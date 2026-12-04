@@ -22,6 +22,13 @@ class UpdateRulesTest {
     ) = Release(tag, draft, prerelease, assets)
 
     @Test
+    fun onlyA404MeansThereIsNoReleaseYet() {
+        assertTrue(UpdateRules.noRelease(404))
+        for (code in listOf(403, 429, 500, 503)) assertFalse("$code", UpdateRules.noRelease(code))
+        assertEquals("""{"latest":null}""", UpdateRules.checkAnswer(null))
+    }
+
+    @Test
     fun readsPlainVersionsWithOrWithoutTheV() {
         assertEquals("1.2.3", UpdateRules.parseVersion("1.2.3").toString())
         assertEquals("1.2.3", UpdateRules.parseVersion("v1.2.3").toString())

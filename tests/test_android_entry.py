@@ -91,3 +91,23 @@ def test_start_keeps_app_files_in_data_dir(tmp_path, monkeypatch):
     android.start(str(dirs["music"]), str(dirs["data"]), str(dirs["native"]), str(dirs["cache"]), "tk")
     assert (dirs["data"] / "previas").is_dir()  # criada ao abrir o servidor
     assert not (tmp_path / "fora").exists()
+
+
+def test_start_reports_the_app_version(tmp_path, monkeypatch):
+    """No celular o pacote não é instalado (sem metadados): a casca passa a versão do APK."""
+    import trackport
+
+    monkeypatch.setenv("PATH", os.environ["PATH"])
+    monkeypatch.setenv("TMPDIR", os.environ.get("TMPDIR", ""))
+    monkeypatch.setenv("TRACKPORT_CACHE", str(tmp_path / "fora"))
+    monkeypatch.setattr(ytdlp, "_quickjs_path", None)
+    monkeypatch.setattr(trackport, "__version__", "0.0.0")
+    dirs = {n: tmp_path / n for n in ("music", "data", "native", "cache")}
+    for d in dirs.values():
+        d.mkdir()
+    token = "t0ken-de-teste"
+    port = android.start(
+        str(dirs["music"]), str(dirs["data"]), str(dirs["native"]), str(dirs["cache"]), token, "1.2.3"
+    )
+    status, body = get(f"http://127.0.0.1:{port}/api/health", token)
+    assert status == 200 and body["version"] == "1.2.3"

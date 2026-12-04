@@ -12,6 +12,9 @@ import java.nio.file.StandardCopyOption
 import java.security.DigestOutputStream
 import java.security.MessageDigest
 
+/** Resposta HTTP que não é 200 nem redirecionamento. */
+class HttpStatusException(val code: Int) : IOException("HTTP $code")
+
 /**
  * GET só em https e nos hosts permitidos, com limite de tamanho e de tempo. Cada redirecionamento é
  * conferido antes de ser pedido. Não manda cookie, conta nem dado do aparelho.
@@ -38,7 +41,7 @@ class SecureFetch(
                 connection.setRequestProperty("Accept-Encoding", "identity")
                 val code = connection.responseCode
                 if (code !in REDIRECTS) {
-                    if (code != HttpURLConnection.HTTP_OK) throw IOException("HTTP $code")
+                    if (code != HttpURLConnection.HTTP_OK) throw HttpStatusException(code)
                     copy(connection, maxBytes, deadline, sink)
                     return
                 }

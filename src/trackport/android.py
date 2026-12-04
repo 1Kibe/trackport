@@ -56,14 +56,20 @@ def _wait_ready(port: int, token: str) -> None:
     raise RuntimeError("o servidor do TrackPort não subiu")
 
 
-def start(music_dir: str, data_dir: str, native_dir: str, cache_dir: str, token: str) -> int:
-    """Sobe o servidor numa thread daemon e devolve a porta quando ele já responde."""
+def start(
+    music_dir: str, data_dir: str, native_dir: str, cache_dir: str, token: str, version: str = ""
+) -> int:
+    """Sobe o servidor numa thread daemon e devolve a porta quando ele já responde. version: a do APK,
+    porque no celular o pacote vem direto do código, sem os metadados que dariam a versão."""
     import uvicorn
 
+    import trackport
     from trackport import ytdlp
     from trackport.datadir import remove_old_spotify_files
     from trackport.web.server import prepare
 
+    if version:
+        trackport.__version__ = version
     remove_old_spotify_files(Path(data_dir))  # como no computador: a integração com a API saiu
     bin_dir = Path(data_dir) / "bin"
     links = link_executables(Path(native_dir), bin_dir)

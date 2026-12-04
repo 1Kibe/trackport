@@ -150,6 +150,7 @@ class TrackPortService : Service() {
                 app.applicationInfo.nativeLibraryDir,
                 app.cacheDir.path,
                 token,
+                BuildConfig.VERSION_NAME, // no celular o Python não acha a versão sozinho
             ).toInt()
             return port to token
         }

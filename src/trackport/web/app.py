@@ -47,8 +47,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+import trackport
 from trackport import (
-    __version__,
     datadir,
     deletion,
     library,
@@ -378,9 +378,11 @@ def create_app(
         await asyncio.to_thread(previews.close)
         await asyncio.to_thread(manager.close)  # a fila de escolhas para de forma limpa
 
+    # lida agora, e não na importação: no Android a casca informa a versão ao subir o servidor
+    version = trackport.__version__
     app = FastAPI(
         title="TrackPort",
-        version=__version__,
+        version=version,
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
@@ -442,7 +444,7 @@ def create_app(
         here = from_here(request)
         body = {
             "status": "ok",
-            "version": __version__,
+            "version": version,
             "local": here,
             "dependencies": dependencies(),
             # excluir playlist: só aqui e só com uma Lixeira que o TrackPort sabe usar
@@ -477,10 +479,15 @@ def create_app(
             # na rede ou por proxy, só o nome da pasta: o caminho completo revelaria o usuário do sistema
             "output_dir": str(root) if here else root.name,
             "output_locked": out_locked,
-            "output_editable": here and folders is not None and not out_locked,
-            "default_output_dir": str(fold.default_output_dir()) if here else "",
+            # no Android a casca escolhe a pasta a cada abertura: ela é fixa
+            "output_editable": here and folders is not None and not out_locked and not android,
+            "default_output_dir": str(fold.default_output_dir()) if here and not android else "",
             "all_songs_dir": str(library.all_songs_dir(root)) if here else library.ALL_SONGS,
-            "can_pick_folder": here and folders is not None and not out_locked and fold.can_pick_folder(),
+            "can_pick_folder": here
+            and folders is not None
+            and not out_locked
+            and not android
+            and fold.can_pick_folder(),
             "bitrate": manager.bitrate,
             "workers": manager.workers,
             # sessão do navegador para o YouTube: nunca com a interface exposta à rede ou por proxy
@@ -501,7 +508,7 @@ def create_app(
         recover_trash(path)  # e as sobras de uma exclusão interrompida
         library.sync(path)
 
-    @app.put("/api/settings/output-dir")
+    @app.put("/api/settings/output-dir", dependencies=[Depends(desktop_only)])
     def set_output_dir(body: OutputDirIn, request: Request) -> dict:
         require_local(request)
         if folders is None or out_locked:

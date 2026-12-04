@@ -1,6 +1,6 @@
-// Vidro líquido dos painéis da interface, desenhado por cima da seda (silk.wgsl), que chega
-// pronta numa textura: o vidro só lê essa textura em pontos desviados, o que deixa o shader
-// pequeno (compila rápido) e barato. A lente segue a do liquidGL
+// Vidro líquido dos painéis da interface, desenhado por cima da seda. A seda chega como um campo em
+// baixa resolução (silk.wgsl: b, k e a dobra D); aqui, em resolução maior, ela vira cor (paleta, tons do
+// tema e a capa da música) em cada ponto que o vidro lê, desviado pela lente. A lente segue a do liquidGL
 // (https://github.com/naughtyduk/liquidGL, MIT © NaughtyDuk): o miolo amplia o que está atrás, a
 // faixa da borda desvia a leitura para fora (forte só no fio da borda, edge^10), com separação
 // de cores proporcional ao desvio, tinta leve e dois brilhos fracos que passeiam. Painéis dentro
@@ -18,24 +18,100 @@ struct Params {
   style: array<vec4f, 12>,    // x = raio do canto, y = opacidade, z = índice do painel pai (-1: nenhum), w = nível
   clip: array<vec4f, 12>,     // esquerda, topo, direita e base da área que rola em que o painel está (px de CSS)
   fade: array<vec4f, 12>,     // x = o topo da área esmaece, y = a base esmaece (0 ou 1)
+  dark_colors: array<vec4f, 4>,  // base, onda, transição e brilho do tema escuro (rgb)
+  light_colors: array<vec4f, 4>, // as mesmas do tema claro
+  tint: vec2f,                   // [escuro, claro]: 1 mantém os tons extras da Original
+  edge: vec2f,                   // meia rampa da borda e quanto ela entra no card, em px de CSS (edgeOf em field.ts)
+  // Fundo conforme a música: quanto da capa A e da capa B aparece (0 a 1) e o peso da B na mistura.
+  cover: vec4f,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var bg: texture_2d<f32>;
 @group(0) @binding(2) var bg_sampler: sampler;
+@group(0) @binding(3) var cover_a: texture_2d<f32>;
+@group(0) @binding(4) var cover_b: texture_2d<f32>;
+@group(0) @binding(5) var cover_sampler: sampler;
 
-// Meia largura da rampa de antialias da borda, em px de CSS. O canvas tem 2 px de CSS por pixel, então
-// a rampa tem 2 * EDGE de largura: cobertura do pixel por área, que o navegador reconstrói com pouca
-// variação ao esticar o canvas. O painel que contém o pixel (d + INSET < EDGE), o corte do vidro em
-// outer_glass (d + INSET > EDGE) e a rampa precisam combinar, senão a borda salta de pixel em pixel.
-const EDGE: f32 = 1.0;
-// Quanto a rampa vai para dentro do card, em px de CSS. Centrada na borda, ela deixa vidro fora da linha
-// do card: 0,38 px em média, em 80 painéis medidos. Com 0,5 px, a média cai para 0,19 px, a borda fica
-// de 0,33 a 0,70 px para dentro e o serrilhado do canto não muda.
-const INSET: f32 = 0.5;
+// Espelha a coordenada fora de 0 a 1: a capa não acaba na borda, ela reflete.
+fn mirror(t: vec2f) -> vec2f {
+  return abs(t - 2.0 * floor(t / 2.0) - vec2f(1.0));
+}
+// Capa quase pura: de 80% da intensidade da capa para cima, a seda pesa cada vez menos nela. `f` vai
+// de 0 (até 80%, o visual aprovado) a 1 (100%): as dobras deformam menos a imagem (de 1 para 0,35) e a
+// sombra da seda cai de 0,22 + 1,25 * shade para 0,85 + 0,3 * shade (a capa fica entre 0,85 e 1,15).
+fn pureness(q: f32) -> f32 {
+  return smoothstep(0.8, 1.0, q);
+}
+fn cover_light(shade: f32, f: f32) -> f32 {
+  return mix(0.22 + 1.25 * shade, 0.85 + 0.3 * shade, f);
+}
+fn cover_uv(base: vec2f, d: vec2f, f: f32) -> vec2f {
+  return mirror(base + (1.0 - 0.65 * f) * d);
+}
+// a capa sem a dobra: proporção da tela, escala e deslocamento do mockup aprovado
+fn cover_base(px: vec2f) -> vec2f {
+  let uv = vec2f(px.x / params.size.x, 1.0 - px.y / params.size.y);
+  return vec2f(uv.x * params.size.x / params.size.y, uv.y) * 0.55 + vec2f(0.13, 0.27);
+}
+// nível de mip das capas, calculado uma vez por pixel no topo de fs_main
+var<private> lod_a: f32;
+var<private> lod_b: f32;
+
+// a cor da seda no ponto px (px de CSS, origem no topo). Capa na seda: a mesma dobra deforma as
+// coordenadas da capa, e a luz e a sombra da seda (a luminância dela, de 0 sombra a 1 crista) iluminam a
+// capa. Uma capa que sai e outra que entra se misturam pelo peso de B. Conta do mockup aprovado.
+fn silk_at(px: vec2f) -> vec3f {
+  let fld = textureSampleLevel(bg, bg_sampler, px / params.size, 0.0);
+  let b = fld.x;
+  let k = fld.y;
+  let l = params.light;
+  let c0 = mix(params.dark_colors[0].rgb, params.light_colors[0].rgb, l);
+  let c1 = mix(params.dark_colors[1].rgb, params.light_colors[1].rgb, l);
+  let c2 = mix(params.dark_colors[2].rgb, params.light_colors[2].rgb, l);
+  let c3 = mix(params.dark_colors[3].rgb, params.light_colors[3].rgb, l);
+  var c = mix(c0, c1, smoothstep(0.04, 0.4, b));
+  c = mix(c, c2, smoothstep(0.38, 0.72, b));
+  c = mix(c, c3, smoothstep(0.68, 0.98, b));
+  // tons extras só da Original: dourado no escuro e lilás no claro; o branco vale para todas
+  c += 0.05 * (1.0 - l) * params.tint.x * vec3f(0.9, 0.7, 0.35) * k;
+  c = mix(c, vec3f(1.0), l * 0.62 * k);
+  c = mix(c, c * vec3f(0.86, 0.85, 0.98), l * params.tint.y * (1.0 - smoothstep(0.0, 0.3, b)));
+  let qa = params.cover.x;
+  let qb = params.cover.y;
+  if (qa > 0.0 || qb > 0.0) {
+    let lum = vec3f(0.299, 0.587, 0.114);
+    let shade = clamp(dot(c, lum) / max(dot(c3, lum), 0.001), 0.0, 1.0);
+    let base = cover_base(px);
+    var ca = c;
+    var cb = c;
+    if (qa > 0.0) {
+      let fa = pureness(qa);
+      ca = mix(c, textureSampleLevel(cover_a, cover_sampler, cover_uv(base, fld.zw, fa), lod_a).rgb * cover_light(shade, fa) + 0.10 * k * (1.0 - fa), qa);
+    }
+    if (qb > 0.0) {
+      let fb = pureness(qb);
+      cb = mix(c, textureSampleLevel(cover_b, cover_sampler, cover_uv(base, fld.zw, fb), lod_b).rgb * cover_light(shade, fb) + 0.10 * k * (1.0 - fb), qb);
+    }
+    c = mix(ca, cb, params.cover.z);
+  }
+  return c;
+}
+
+// params.edge.x: meia largura da rampa de antialias da borda, em px de CSS: meio pixel do vidro, então a
+// rampa tem um pixel de largura (cobertura do pixel por área, que o navegador reconstrói com pouca
+// variação ao esticar o canvas). O painel que contém o pixel (d + edge.y < edge.x), o corte do vidro em
+// outer_glass (d + edge.y > edge.x) e a rampa precisam combinar, senão a borda salta de pixel em pixel.
+// params.edge.y: quanto a rampa vai para dentro do card (um quarto de pixel do vidro). Centrada na borda,
+// ela deixaria vidro fora da linha do card.
+
+// Painéis longe do pixel ficam fora da conta, em px de CSS: além da margem, a sombra deles é menor que
+// meio degrau de cor (ver glass-cull.test.ts). Primeiro nível (sombra 8 px abaixo, queda de 16 px) e filhos.
+const CULL_TOP: f32 = 96.0;
+const CULL_KIDS: f32 = 64.0;
 
 // a seda no ponto px (px de CSS, origem no topo); fora da tela, repete a borda
 fn back(px: vec2f) -> vec3f {
-  return textureSampleLevel(bg, bg_sampler, px / params.size, 0.0).rgb;
+  return silk_at(px);
 }
 
 // distância até a borda de um retângulo arredondado centrado na origem (negativa dentro)
@@ -166,7 +242,7 @@ fn finish(seen: vec3f, px: vec2f, rect: vec4f, inner: bool) -> vec3f {
 // vidro de um painel de primeiro nível; fora dele, a seda pura (o vidro vai até EDGE - INSET além da borda,
 // onde a rampa de antialias termina)
 fn outer_glass(px: vec2f, rect: vec4f, style: vec4f, aberration: bool) -> vec3f {
-  if (pane_sd(px, rect, style.x) + INSET > EDGE) {
+  if (pane_sd(px, rect, style.x) + params.edge.y > params.edge.x) {
     return back(px);
   }
   return glass_at(px, rect, style, aberration);
@@ -213,6 +289,14 @@ fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f
 
 @fragment fn fs_main(@location(0) uv0: vec2f) -> @location(0) vec4f {
   let px = uv0 * params.size;
+  // nível de mip das capas: pela variação da coordenada da capa (sem a lente) de um pixel do vidro para o
+  // outro. Derivada só vale em fluxo uniforme: por isso aqui, antes de qualquer if.
+  let d0 = textureSampleLevel(bg, bg_sampler, px / params.size, 0.0).zw;
+  let base0 = cover_base(px);
+  let ta = base0 + (1.0 - 0.65 * pureness(params.cover.x)) * d0;
+  let tb = base0 + (1.0 - 0.65 * pureness(params.cover.y)) * d0;
+  lod_a = max(0.0, log2(max(length(dpdx(ta)), length(dpdy(ta))) * 512.0));
+  lod_b = max(0.0, log2(max(length(dpdx(tb)), length(dpdy(tb))) * 512.0));
   let l = params.light;
   let n = i32(params.count);
   let shadow_k = mix(0.24, 0.09, l);
@@ -233,9 +317,12 @@ fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f
     }
     let r = params.panes[i];
     let m = params.style[i];
+    if (any(px < r.xy - vec2f(CULL_TOP)) || any(px > r.xy + r.zw + vec2f(CULL_TOP))) {
+      continue;
+    }
     let di = pane_sd(px, r, m.x);
     // um painel cortado neste pixel não o toma de outro: senão abre um buraco no vidro de quem está atrás
-    if (di + INSET < EDGE && clip_fade(px, params.clip[i], params.fade[i].xy) > 0.0 && (m.w > level || (m.w == level && di < d_in))) {
+    if (di + params.edge.y < params.edge.x && clip_fade(px, params.clip[i], params.fade[i].xy) > 0.0 && (m.w > level || (m.w == level && di < d_in))) {
       inner = i;
       d_in = di;
       level = m.w;
@@ -266,7 +353,7 @@ fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f
       prect = r;
       pstyle = m;
     }
-    if (abs(m.z - f32(inner)) < 0.5) {
+    if (abs(m.z - f32(inner)) < 0.5 && all(px > r.xy - vec2f(CULL_KIDS)) && all(px < r.xy + r.zw + vec2f(CULL_KIDS))) {
       shade_kids = max(shade_kids, m.y * clip_fade(px, params.clip[k], params.fade[k].xy) * exp(-max(pane_sd(px - vec2f(0.0, 5.0), r, m.x), 0.0) / 10.0));
     }
   }
@@ -280,7 +367,7 @@ fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f
   }
   glass *= 1.0 - shade_kids * shadow_k;
 
-  let coverage = clamp(0.5 - (d_in + INSET) / (2.0 * EDGE), 0.0, 1.0) * style.y * clip_fade(px, clip, fl);
+  let coverage = clamp(0.5 - (d_in + params.edge.y) / (2.0 * params.edge.x), 0.0, 1.0) * style.y * clip_fade(px, clip, fl);
   if (coverage >= 0.999) {
     return vec4f(glass, 1.0);
   }

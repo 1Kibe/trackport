@@ -39,6 +39,7 @@ export interface Renderer {
    */
   setCover(canvas: HTMLCanvasElement | null): void;
   draw(scene: Scene): void;
+  /** Tamanho do canvas em pixels, na resolução do vidro (glassScale); o WebGPU acompanha a tela sozinho. */
   resize(width: number, height: number): void;
   dispose(): void;
 }

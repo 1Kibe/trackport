@@ -395,6 +395,16 @@ def _queries(track: Track) -> list[str]:
     return [first] if second == first else [first, second]
 
 
+def _sc_queries(track: Track) -> list[str]:
+    """As buscas do SoundCloud: as mesmas do YouTube Music e, por último, o título sem o subtítulo
+    ("TEKU-ISING (Shirako Takamoto Theme) [Hot Wheels Acceleracers]" vira "TEKU-ISING"). A busca do
+    SoundCloud quer todas as palavras: com o tema e o jogo no meio, ela não acha a faixa."""
+    out = _queries(track)
+    artist = track.artists[0] if track.artists else ""
+    short = f"{artist} {strip_symbols(_base_title(track.title))}".strip()
+    return out if short in out or short == artist else [*out, short]
+
+
 def _merge(youtube: list[Candidate], sound: list[Candidate]) -> list[Candidate]:
     """Até MAX_OPTIONS opções dos dois serviços, na ordem de `_rank`. Se o SoundCloud achou alguma, as
     melhores dele (até SOUNDCLOUD_ROOM) sempre entram: as opções do YouTube Music não as tiram da lista."""
@@ -410,7 +420,7 @@ def _find_soundcloud(track: Track, run: SoundSearches) -> tuple[dict[str, Candid
     """As opções do SoundCloud (sem as recusadas) e quantas buscas falharam. Para na primeira certa."""
     found: dict[str, Candidate] = {}
     failed = 0
-    for query in _queries(track):
+    for query in _sc_queries(track):
         try:
             results = run(query)
         except Exception:  # noqa: BLE001 — uma busca com erro não derruba as outras

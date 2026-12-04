@@ -399,6 +399,26 @@ def test_youtube_music_not_answering_is_an_error_and_soundcloud_is_not_searched(
     assert e.value.service == origin.YOUTUBE_MUSIC and sound.calls == []
 
 
+def test_soundcloud_also_searches_the_title_without_the_subtitle():
+    # o título do Spotify: com o tema e o jogo, o SoundCloud não acha nada
+    real = Track("TEKU-ISING (Shirako Takamoto Theme) [Hot Wheels Acceleracers]", ["TV-FM"], duration=173)
+
+    class OnlyShort(SC):
+        def __call__(self, query):
+            self.calls.append(query)
+            return [] if "(" in query else [sc(PATH, "TEKU-ISING", "TV-FM", 173.979)]
+
+    sound = OnlyShort()
+    res = find(real, searches=YT(), sound_searches=sound)
+    assert sound.calls == [
+        "TV-FM TEKU-ISING (Shirako Takamoto Theme) [Hot Wheels Acceleracers]",
+        "TV-FM TEKU-ISING",
+    ]
+    # achada pelo título curto; o título não é o mesmo, então a pessoa confere
+    assert [(c.video_id, c.service, c.verdict) for c in res.options] == [(PATH, "soundcloud", matcher.REVIEW)]
+    assert res.sure is None
+
+
 def test_youtube_music_answering_only_in_part_keeps_soundcloud_sure_for_the_person():
     class SongsDown(YT):
         def __call__(self, query, flt):

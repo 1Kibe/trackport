@@ -405,6 +405,14 @@ def _sc_queries(track: Track) -> list[str]:
     return out if short in out or short == artist else [*out, short]
 
 
+def _sc_manual_queries(query: str) -> list[str]:
+    """A busca à mão no SoundCloud: o texto da pessoa e, se ele tem partes entre parênteses ou colchetes,
+    o mesmo texto sem elas. A janela começa com "artista título", e com o título do Spotify inteiro a busca
+    do SoundCloud não acha nada. O " - " não corta o texto: ele pode ser "Artista - Música"."""
+    short = " ".join(_BRACKET.sub(" ", query).split())
+    return [query] if not short or short == " ".join(query.split()) else [query, short]
+
+
 def _merge(youtube: list[Candidate], sound: list[Candidate]) -> list[Candidate]:
     """Até MAX_OPTIONS opções dos dois serviços, na ordem de `_rank`. Se o SoundCloud achou alguma, as
     melhores dele (até SOUNDCLOUD_ROOM) sempre entram: as opções do YouTube Music não as tiram da lista."""
@@ -502,14 +510,19 @@ def search(
             if vid and vid not in found:
                 found[vid] = _judge(track, item, official=flt == "songs")
     sound: dict[str, Candidate] = {}
-    sound_failed = False
-    try:
-        for entry in (sound_searches or _sc_search)(query):
+    sound_queries = _sc_manual_queries(query)
+    sound_failures = 0
+    for text in sound_queries:
+        try:
+            results = (sound_searches or _sc_search)(text)
+        except Exception:  # noqa: BLE001 — uma busca com erro não derruba a outra
+            sound_failures += 1
+            continue
+        for entry in results:
             path = entry.get("id") if isinstance(entry, dict) else None
             if soundcloud.valid_path(path) and path not in sound:
                 sound[path] = judge_soundcloud(track, entry)
-    except Exception:  # noqa: BLE001
-        sound_failed = True
+    sound_failed = sound_failures == len(sound_queries)
     options = _merge(list(found.values()), list(sound.values()))
     if not options and failed:
         raise SearchError("a busca no YouTube Music não respondeu")

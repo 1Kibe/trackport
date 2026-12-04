@@ -18,6 +18,17 @@ import type {
 
 export const isSwap = (i: ReviewItem) => i.type === "swap";
 
+/**
+ * Alguma pendência (não troca) terminou ou saiu da lista desde a leitura anterior: a música escolhida
+ * pode ter entrado numa playlist, e a Biblioteca precisa reler. Uma escolha rápida pode sair da lista
+ * sem passar por "baixando" na tela; por isso conta a saída, venha de onde vier. A troca de áudio tem o
+ * seu próprio aviso.
+ */
+export function choiceEnded(before: ReviewItem[], now: ReviewItem[]): boolean {
+  const states = new Map(now.filter((i) => !isSwap(i)).map((i) => [i.id, i.state]));
+  return before.some((i) => !isSwap(i) && i.state !== "done" && (states.get(i.id) ?? "done") === "done");
+}
+
 /** Pendências que esperam a pessoa escolher (pendentes ou com erro); trocas não contam. */
 export function waitingItems(items: ReviewItem[]): ReviewItem[] {
   return items.filter((i) => !isSwap(i) && (i.state === "pending" || i.state === "error"));

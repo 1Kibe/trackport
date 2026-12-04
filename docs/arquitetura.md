@@ -4,8 +4,9 @@
 
 ```
 link ─► sources ─► matcher ─► downloader ─► tagger
-        (lista)    (YT Music)  (yt-dlp +     (ID3 +
-                               ffmpeg)        capa)
+        (lista)    (YT Music;  (yt-dlp +     (ID3 +
+                   SoundCloud   ffmpeg)       capa)
+                   se faltar)
 ```
 
 | Módulo | Responsabilidade |
@@ -20,8 +21,9 @@ link ─► sources ─► matcher ─► downloader ─► tagger
 | `trackport/datadir.py` | Pasta de dados (`TRACKPORT_CACHE` ou `~/.cache/trackport`), gravação privada de JSON e a limpeza, na abertura, dos dois arquivos que a versão antiga do Spotify deixou |
 | `trackport/sources/deezer.py` | API pública do Deezer, com paginação |
 | `trackport/sources/youtube.py` | Playlists e vídeos do YouTube/YouTube Music via yt-dlp, sem baixar |
-| `trackport/matcher.py` | Compara os resultados do YouTube Music (duração, artista, título, versões alternativas) e separa o que é certo do que a pessoa precisa conferir |
-| `trackport/downloader.py` | Baixa o melhor áudio com yt-dlp e converte para MP3 com ffmpeg |
+| `trackport/matcher.py` | Compara os resultados do YouTube Music e, quando lá não há um certo, do SoundCloud (duração, artista, título, versões alternativas) e separa o que é certo do que a pessoa precisa conferir |
+| `trackport/soundcloud.py` | Busca (`scsearch`) e leitura de uma faixa do SoundCloud pelo yt-dlp, sem conta e sem cookie; confere os links colados (só `https://soundcloud.com/<artista>/<faixa>`) e reconhece a prévia de 30 s das faixas Go+ |
+| `trackport/downloader.py` | Baixa o melhor áudio com yt-dlp (do YouTube Music ou do SoundCloud, nunca a prévia de 30 s) e converte para MP3 com ffmpeg |
 | `trackport/tagger.py` | Grava as tags ID3 v2.3 e escolhe a melhor capa disponível |
 | `trackport/identity.py` | Tags de identidade (`TRACKPORT_SPOTIFY`, `_ISRC`, `_VIDEO`, `_DURATION`): dizem se um arquivo é a mesma gravação de uma faixa |
 | `trackport/origin.py` | Origem da música e do áudio baixado, em tags próprias, separadas da identidade; valida os códigos antes de montar qualquer endereço |
@@ -41,17 +43,23 @@ link ─► sources ─► matcher ─► downloader ─► tagger
 
 Versões alternativas (ao vivo, cover, karaokê, remix, 8D, slowed, sped up, nightcore e outras) no resultado, e não na faixa, recusam o resultado. Carinhas (`</3`) e ruído entre parênteses ("official video", "feat.") não contam no título. As comparações ignoram maiúsculas, acentos e pontuação e consideram palavras inteiras.
 
+O YouTube Music vem primeiro. Só quando nenhuma das buscas dele deu um resultado **certo**, `find()` busca no SoundCloud (`soundcloud.search`, o `scsearch` do yt-dlp, só a lista) e julga cada faixa com as mesmas regras; o "canal" é quem publicou a faixa (resultado do SoundCloud nunca é "oficial"). Uma faixa certa do SoundCloud é baixada sozinha; na dúvida, as opções dos dois serviços vão juntas para a pessoa, cada uma com o serviço (`Candidate.service`), e o SoundCloud guarda até 3 lugares entre as 10. Sem resposta do YouTube Music, nada é decidido (`SearchError`) e o SoundCloud nem é procurado; se só o SoundCloud falhou e não sobrou opção, o erro diz que foi ele. A prévia de 30 s das faixas Go+ é recusada na busca (formatos marcados como prévia ou duração de 30 s quando a música tem outra), antes de baixar (só formatos de prévia: `PreviewOnly`, e as outras opções vão para a pessoa) e depois (MP3 bem mais curto que a faixa).
+
+O id do áudio diz o serviço: 11 caracteres para o vídeo do YouTube (nunca com barra) e `artista/faixa`, o caminho da página pública, para o SoundCloud (sempre com uma barra). O serviço também é gravado junto (`origin.valid_audio` confere os dois). Escolhas e tags de antes, só com o id do YouTube, valem como YouTube Music, sem migração. O id do SoundCloud nunca é código de identidade: `identity.py` não muda.
+
 ### Caminho completo de uma música
 
 1. A origem dá os **dados da música** (`Track`): título, artistas, álbum, duração, capa, ISRC, e o serviço e o código dela (`source` e `source_id`: Spotify, Deezer ou YouTube). Spotify e Deezer não fornecem áudio. Quando a origem é o YouTube, a faixa já traz o vídeo (`video_id`) e ele é baixado direto, sem busca nem comparação.
-2. `matcher.find()` busca no YouTube Music (músicas oficiais, depois vídeos, e de novo sem símbolos do título) e dá o veredito de cada resultado. Se todas as buscas falham, levanta `SearchError`: a faixa **falha**, nunca vira "não encontrada".
+2. `matcher.find()` busca no YouTube Music (músicas oficiais, depois vídeos, e de novo sem símbolos do título) e dá o veredito de cada resultado; sem um certo, busca no SoundCloud. Se todas as buscas do YouTube Music falham, levanta `SearchError`: a faixa **falha**, nunca vira "não encontrada".
 3. Com um resultado **certo**, `downloader.download()` baixa pelo yt-dlp e converte para MP3 numa pasta temporária. Sem resultado certo mas com opções, levanta `NeedsChoice` **antes de criar pasta ou arquivo**: o job grava uma pendência e segue com as outras faixas. Sem opções: `NOT_FOUND`.
 4. As tags são gravadas (identidade, origem e áudio, ver abaixo), o volume é medido e o MP3 só ganha o nome final inteiro e pronto, sem nunca sobrescrever outro arquivo.
 5. A faixa entra em "Todas as músicas" uma vez só e em cada playlist como link físico (cópia se não der).
 
 ### Quando espera a pessoa
 
-Pendências ficam em `<pasta das músicas>/.trackport-review.json` (junto das outras anotações da biblioteca), uma por música, mesmo que ela esteja em várias playlists. Cada uma guarda todos os dados da faixa (inclusive a origem), as playlists, o nome planejado do arquivo em cada uma e as opções. Escolher baixa uma música por vez (fila própria), coloca o arquivo em todas as playlists da pendência que ainda existem, na posição que ele tinha na lista (`order` no `.trackport.json`), e só então tira a pendência. A escolha fica em `choices` (junto da origem) e vale para os próximos downloads da mesma música. O vídeo escolhido nunca vira código de identidade: ele só diz à busca qual vídeo baixar (`audio_id`).
+Pendências ficam em `<pasta das músicas>/.trackport-review.json` (junto das outras anotações da biblioteca), uma por música, mesmo que ela esteja em várias playlists. Cada uma guarda todos os dados da faixa (inclusive a origem), as playlists, o nome planejado do arquivo em cada uma e as opções. Escolher baixa uma música por vez (fila própria), coloca o arquivo em todas as playlists da pendência que ainda existem, na posição que ele tinha na lista (`order` no `.trackport.json`), e só então tira a pendência. A escolha fica em `choices` (o id do áudio, o serviço e a origem) e vale para os próximos downloads da mesma música. O áudio escolhido nunca vira código de identidade: ele só diz à busca qual áudio baixar (`audio_id`).
+
+**Escolher o áudio** de uma música não encontrada cria a mesma pendência, sem opções (a pessoa busca nos dois serviços ou cola um link): pelo download (`POST /api/jobs/{id}/tracks/{n}/choose`, a faixa passa a "Para conferir") ou pelo aviso da playlist na Biblioteca (`POST /api/library/failed/choose`, achada pelo nome planejado). Para isso, cada falha do `.trackport.json` guarda também a faixa inteira (`track`); falhas de antes só têm título e artista, e a pendência é montada com eles.
 
 ### Trocar o áudio (`swap.py`)
 
@@ -75,7 +83,7 @@ Recuperação (`swap.recover`, antes de qualquer download, troca ou sincronizaç
 - depois de uma recuperação completa, marca `rolled_back`, remove só os `.part` daquela troca (pelo carimbo, nas pastas registradas) e apaga a cópia de segurança se toda cópia registrada voltou ao áudio antigo; uma limpeza que parou no meio também é terminada, repetindo todas as conferências do passo 6;
 - tudo que vem do manifesto é validado (nomes simples, sem `..`, separadores, caminho absoluto, unidade do Windows ou link simbólico; pastas reais da biblioteca). Falhas (arquivo em uso, por exemplo) não impedem o programa de abrir: ficam para a próxima vez, e rodar de novo é seguro.
 
-**Telas e player** (`web/src`): a lista de `/api/review` (pendências e trocas) é lida ao abrir o app, atualizada pelos eventos `review` (lista completa) e `review_progress` (só andamento) e relida quando o SSE reconecta. A lógica pura (contagens por playlist, rótulos, junção de opções sem repetir vídeo, com o limite de 10 só para as que o TrackPort achou, navegação entre músicas, textos dos avisos, checagem de endereços) fica em `review/logic.ts`, e as regras do player durante a troca em `swapGuard.ts`, ambas com testes. Antes de pedir uma troca, o player bloqueia a música, para e **solta o arquivo em todos os `<audio>`** que podem segurá-lo (o que toca, o da próxima pré-carregada ou do crossfade e qualquer endereço que não dê para identificar); o bloqueio só acaba quando o servidor termina ou desiste da troca (também se a página for recarregada no meio). O endereço do áudio ganha uma versão (`?v=<tamanho>-<contador local de trocas>`, guardado no navegador) para o navegador nunca reaproveitar o arquivo antigo (a rota manda `max-age=3600`); o service worker só guarda arquivos da interface (nada de `/api`), então não mexe nisso. Só abrem endereços devolvidos pelo servidor se forem `https` de `open.spotify.com`, `www.deezer.com` ou `music.youtube.com`; o endereço do **Ouvir** é montado só com um id de 11 caracteres válidos.
+**Telas e player** (`web/src`): a lista de `/api/review` (pendências e trocas) é lida ao abrir o app, atualizada pelos eventos `review` (lista completa) e `review_progress` (só andamento) e relida quando o SSE reconecta. A lógica pura (contagens por playlist, rótulos, junção de opções sem repetir vídeo, com o limite de 10 só para as que o TrackPort achou, navegação entre músicas, textos dos avisos, checagem de endereços) fica em `review/logic.ts`, e as regras do player durante a troca em `swapGuard.ts`, ambas com testes. Antes de pedir uma troca, o player bloqueia a música, para e **solta o arquivo em todos os `<audio>`** que podem segurá-lo (o que toca, o da próxima pré-carregada ou do crossfade e qualquer endereço que não dê para identificar); o bloqueio só acaba quando o servidor termina ou desiste da troca (também se a página for recarregada no meio). O endereço do áudio ganha uma versão (`?v=<tamanho>-<contador local de trocas>`, guardado no navegador) para o navegador nunca reaproveitar o arquivo antigo (a rota manda `max-age=3600`); o service worker só guarda arquivos da interface (nada de `/api`), então não mexe nisso. Só abrem endereços devolvidos pelo servidor se forem `https` de `open.spotify.com`, `www.deezer.com`, `music.youtube.com` ou `soundcloud.com`; o endereço do **Ouvir** é montado só com um id válido (11 caracteres do YouTube ou `artista/faixa` do SoundCloud), e a interface manda o serviço junto com a escolha.
 
 A pasta `.trackport-audios-antigos` começa com ponto, então `playlist_dirs`, a leitura da biblioteca e a sincronização a ignoram; o nome não é o dos temporários de download, então a limpeza de 24 h não a alcança.
 
@@ -87,9 +95,9 @@ Três grupos de tags `TXXX`, separados de propósito:
 |---|---|---|
 | Identidade | `TRACKPORT_SPOTIFY`, `TRACKPORT_ISRC`, `TRACKPORT_VIDEO`, `TRACKPORT_DURATION` | Provam que duas músicas são a mesma gravação. `TRACKPORT_VIDEO` só existe quando a origem é o YouTube; o vídeo do áudio nunca entra aqui |
 | Origem da música | `TRACKPORT_ORIGIN` (`spotify`, `deezer`, `youtube`), `TRACKPORT_ORIGIN_ID` | Para mostrar e abrir a página da música |
-| Áudio baixado | `TRACKPORT_AUDIO_VIDEO`, `_TITLE`, `_CHANNEL`, `_DURATION`, `_ARTIST_CHANNEL` (`1`/`0`), `_CHOSEN` (`1`/`0`) | O que o yt-dlp contou do vídeo realmente baixado. Títulos e canais têm até 200 caracteres, sem caracteres de controle. A troca atualiza só este grupo |
+| Áudio baixado | `TRACKPORT_AUDIO_SERVICE` (`youtube_music` ou `soundcloud`), `TRACKPORT_AUDIO_VIDEO` (o id do vídeo ou `artista/faixa`), `_TITLE`, `_CHANNEL`, `_DURATION`, `_ARTIST_CHANNEL` (`1`/`0`), `_CHOSEN` (`1`/`0`) | O que o yt-dlp contou do áudio realmente baixado (no SoundCloud, o canal é quem publicou). Sem `_SERVICE` (arquivos de antes), vale o YouTube Music. Títulos e canais têm até 200 caracteres, sem caracteres de controle. A troca atualiza só este grupo |
 
-O link colado e parâmetros como `pt=` e `si=` nunca são gravados no MP3. O link da playlist fica no campo `source` do `.trackport.json` da pasta dela, como sempre ficou, para a atualização (sem o `pt=`, uma playlist privada compartilhada pode não abrir). As tags podem ser editadas por outros programas, então os códigos lidos delas são conferidos de novo (Spotify: letras e números; Deezer: só dígitos; YouTube: 11 caracteres `[A-Za-z0-9_-]`) antes de virar endereço ou resposta da API; um valor inválido é tratado como "não registrado". **Arquivos de antes não têm origem nem áudio**: a API devolve `null` e a interface mostra "Não registrada"; nada é adivinhado nem buscado sozinho, e o áudio passa a ser registrado se for trocado.
+O link colado e parâmetros como `pt=` e `si=` nunca são gravados no MP3. O link da playlist fica no campo `source` do `.trackport.json` da pasta dela, como sempre ficou, para a atualização (sem o `pt=`, uma playlist privada compartilhada pode não abrir). As tags podem ser editadas por outros programas, então os códigos lidos delas são conferidos de novo (Spotify: letras e números; Deezer: só dígitos; YouTube: 11 caracteres `[A-Za-z0-9_-]`; SoundCloud: `artista/faixa`, conferido com o serviço gravado) antes de virar endereço ou resposta da API; um valor inválido é tratado como "não registrado". **Arquivos de antes não têm origem nem áudio**: a API devolve `null` e a interface mostra "Não registrada"; nada é adivinhado nem buscado sozinho, e o áudio passa a ser registrado se for trocado.
 
 ### Ordem das travas
 

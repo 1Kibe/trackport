@@ -1,6 +1,8 @@
 // Interação fluida, no modelo da do liquidGL (com a força padrão dele, interactionStrength 0.5):
 // o vidro perto do ponteiro escorrega na direção do movimento e volta devagar, como um líquido
 // viscoso. Só a imagem dentro do vidro se mexe; a borda do painel fica onde está.
+// Só com mouse e caneta: no toque, o dedo quase sempre está rolando a tela, e o vidro escorregando
+// obrigava a redesenhar o vidro inteiro a cada quadro enquanto a lista rolava (no celular, a GPU não dava conta).
 import type { Scene } from "./scene";
 
 const MAX_PUSH = 20; // px de CSS, no máximo
@@ -29,7 +31,13 @@ export function createFluid(): Fluid {
     ptr.vx = 0;
     ptr.vy = 0;
   };
+  /**
+   * Só mouse e caneta mexem o vidro. O toque (e um ponteiro de tipo desconhecido) fica de fora, nem
+   * interrompe o mouse que estiver sobre a janela.
+   */
+  const glides = (e: PointerEvent) => e.pointerType === "mouse" || e.pointerType === "pen";
   const onMove = (e: PointerEvent) => {
+    if (!glides(e)) return;
     const now = performance.now();
     const gap = now - ptr.time;
     if (ptr.inside && gap > 0 && gap < 100) {
@@ -43,24 +51,27 @@ export function createFluid(): Fluid {
     ptr.time = now;
     ptr.inside = true;
   };
-  const onLeave = () => {
+  const leave = () => {
     ptr.inside = false;
     stop();
   };
+  const onCancel = (e: PointerEvent) => {
+    if (glides(e)) leave();
+  };
   const onUp = (e: PointerEvent) => {
-    if (e.pointerType !== "mouse") onLeave();
+    if (e.pointerType === "pen") leave();
   };
   const onOut = (e: PointerEvent) => {
-    if (!e.relatedTarget) onLeave(); // saiu da janela
+    if (glides(e) && !e.relatedTarget) leave(); // saiu da janela
   };
 
   const opts = { capture: true, passive: true } as const;
   window.addEventListener("pointermove", onMove, opts);
   window.addEventListener("pointerdown", onMove, opts);
   window.addEventListener("pointerup", onUp, opts);
-  window.addEventListener("pointercancel", onLeave, opts);
+  window.addEventListener("pointercancel", onCancel, opts);
   window.addEventListener("pointerout", onOut, opts);
-  window.addEventListener("blur", onLeave);
+  window.addEventListener("blur", leave);
 
   const write = (scene: Scene) => {
     scene.pointer[0] = x;
@@ -110,9 +121,9 @@ export function createFluid(): Fluid {
       window.removeEventListener("pointermove", onMove, opts);
       window.removeEventListener("pointerdown", onMove, opts);
       window.removeEventListener("pointerup", onUp, opts);
-      window.removeEventListener("pointercancel", onLeave, opts);
+      window.removeEventListener("pointercancel", onCancel, opts);
       window.removeEventListener("pointerout", onOut, opts);
-      window.removeEventListener("blur", onLeave);
+      window.removeEventListener("blur", leave);
     },
   };
 }

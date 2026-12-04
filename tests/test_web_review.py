@@ -84,6 +84,7 @@ def test_list_has_the_documented_shape(s):
         "playlists": ["Lista"],
         "options": [
             {
+                "service": "youtube_music",
                 "video_id": VID,
                 "title": "Opção",
                 "channel": "Canal",
@@ -192,6 +193,7 @@ def test_search_returns_candidates_including_rejected(s, monkeypatch):
     out = r.json()["candidates"]
     assert [c["verdict"] for c in out] == ["review", "rejected"]
     assert set(out[0]) == {
+        "service",
         "video_id",
         "title",
         "channel",

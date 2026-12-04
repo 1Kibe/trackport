@@ -1,8 +1,12 @@
-"""Compara os resultados do YouTube Music com a faixa pedida.
+"""Compara os resultados do YouTube Music e do SoundCloud com a faixa pedida.
 
 Cada resultado vira um `Candidate` com um veredito: `sure` (pode baixar sem perguntar), `review` (a
 pessoa confere) ou `rejected` (outra música). Na dúvida, o TrackPort não escolhe sozinho: o que não é
 `sure` espera a escolha da pessoa.
+
+O YouTube Music vem primeiro. O SoundCloud só é procurado quando ele não traz nenhuma opção certa, e os
+resultados de lá são julgados com as mesmas regras (o canal é quem publicou a faixa no SoundCloud). A
+prévia de 30 s das faixas Go+ é sempre recusada.
 """
 
 from __future__ import annotations
@@ -15,11 +19,12 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from urllib.parse import parse_qs, urlsplit
 
-from trackport import ytmusic
+from trackport import origin, soundcloud, ytmusic
 from trackport.models import Track
 
 SURE, REVIEW, REJECTED = "sure", "review", "rejected"
 MAX_OPTIONS = 10
+SOUNDCLOUD_ROOM = 3  # lugares das opções guardados para o SoundCloud, se ele achou alguma
 
 SURE_WORDS = 0.8  # parte das palavras (nos dois sentidos) para ser `sure`
 REVIEW_WORDS = 0.6  # parte das palavras pedidas para ser `review`
@@ -68,19 +73,24 @@ _OFFICIAL_AUDIO = "MUSIC_VIDEO_TYPE_ATV"  # faixa de áudio oficial no YouTube M
 
 
 class SearchError(Exception):
-    """Nenhuma busca respondeu (rede, serviço): não é o mesmo que "não encontrada"."""
+    """Nenhuma busca respondeu (rede, serviço): não é o mesmo que "não encontrada". `service` diz qual."""
+
+    def __init__(self, message: str, service: str = origin.YOUTUBE_MUSIC) -> None:
+        super().__init__(message)
+        self.service = service
 
 
 class InvalidLink(ValueError):
-    """O link colado não é de um vídeo do YouTube que o TrackPort aceita."""
+    """O link colado não é de um vídeo do YouTube nem de uma faixa do SoundCloud que o TrackPort aceita."""
 
 
 class NotFound(LookupError):
-    """O vídeo do link não existe ou não pôde ser lido."""
+    """O vídeo ou a faixa do link não existe ou não pôde ser lido."""
 
 
 @dataclass
 class Candidate:
+    # o id do áudio no serviço: o vídeo do YouTube ou `artista/faixa` do SoundCloud
     video_id: str
     title: str
     channel: str
@@ -88,7 +98,9 @@ class Candidate:
     official: bool  # veio de "songs" (áudio oficial)
     verdict: str  # sure | review | rejected
     diff: int | None  # duração do resultado menos a da faixa; None se alguma é desconhecida
-    reasons: list[str] = field(default_factory=list)  # title, artist, channel, duration, version, number
+    # title, artist, channel, duration, version, number, preview
+    reasons: list[str] = field(default_factory=list)
+    service: str = origin.YOUTUBE_MUSIC  # de onde vem o áudio: youtube_music ou soundcloud
 
 
 @dataclass
@@ -98,6 +110,8 @@ class Result:
 
 
 Searches = Callable[[str, str], list[dict]]
+# busca do SoundCloud: texto -> faixas como `soundcloud.search` devolve
+SoundSearches = Callable[[str], list[dict]]
 
 
 def norm(s: str) -> str:
@@ -274,7 +288,7 @@ def channel_is_artist(track: Track, channel: str, official: bool = False) -> boo
     return _artist_check(track, official)(channel)
 
 
-def _judge(track: Track, result: dict, official: bool) -> Candidate:
+def _judge(track: Track, result: dict, official: bool, service: str = origin.YOUTUBE_MUSIC) -> Candidate:
     title = result.get("title") or ""
     artists = [a.get("name", "") for a in result.get("artists") or []]
     channel = ", ".join(a for a in artists if a)
@@ -330,7 +344,32 @@ def _judge(track: Track, result: dict, official: bool) -> Candidate:
             near = any_artist and reach >= SURE_WORDS
         if near:
             verdict = REVIEW if reasons else SURE
-    return Candidate(result.get("videoId") or "", title, channel, secs, official, verdict, diff, reasons)
+    vid = result.get("videoId") or ""
+    return Candidate(vid, title, channel, secs, official, verdict, diff, reasons, service)
+
+
+def looks_like_preview(seconds: float, track: Track) -> bool:
+    """Uma faixa do SoundCloud com a duração da prévia (30 s) quando a música pedida é outra coisa: é o
+    trecho de uma faixa Go+, como a busca do yt-dlp informa. Se a música pedida também tem uns 30 s, não."""
+    if abs(seconds - soundcloud.PREVIEW_SECONDS) > 1:
+        return False
+    return not (track.duration and abs(track.duration - seconds) <= REVIEW_SECONDS)
+
+
+def judge_soundcloud(track: Track, entry: dict) -> Candidate:
+    """Julga uma faixa do SoundCloud com as regras de sempre. O canal é quem publicou: "publicado pelo
+    artista" vale quando é o próprio artista. A prévia de 30 s é sempre recusada."""
+    item = {
+        "videoId": entry.get("id") or "",
+        "title": entry.get("title") or "",
+        "artists": [{"name": entry.get("uploader") or ""}],
+        "duration_seconds": int(entry.get("duration") or 0),
+    }
+    cand = _judge(track, item, official=False, service=origin.SOUNDCLOUD)
+    if entry.get("preview") or looks_like_preview(float(entry.get("duration") or 0), track):
+        cand.verdict = REJECTED
+        cand.reasons = [*cand.reasons, "preview"]
+    return cand
 
 
 _ORDER = {SURE: 0, REVIEW: 1, REJECTED: 2}
@@ -345,30 +384,80 @@ def _search(query: str, flt: str) -> list[dict]:
     return ytmusic.client().search(query, filter=flt, limit=10)
 
 
-def find(track: Track, *, searches: Searches | None = None) -> Result:
-    """Procura a faixa no YouTube Music. `sure` é o resultado que pode ser baixado sem perguntar;
-    `options` são até 10 (certos e a conferir) para a pessoa escolher. Só levanta SearchError se
-    nenhuma busca respondeu."""
-    direct = track.audio_id or track.video_id
-    if direct:  # a origem já é o YouTube, ou a pessoa escolheu o áudio: sem comparar
-        picked = Candidate(direct, track.title, "", track.duration, False, SURE, None, [])
-        return Result(picked, [picked])
-    run = searches or _search
+def _sc_search(query: str) -> list[dict]:
+    return soundcloud.search(query)
+
+
+def _queries(track: Track) -> list[str]:
     artist = track.artists[0] if track.artists else ""
     first = f"{artist} {track.title}".strip()
     second = f"{artist} {strip_symbols(track.title)}".strip()
-    steps = [(first, "songs"), (first, "videos")]
-    if second != first:
-        steps += [(second, "songs"), (second, "videos")]
+    return [first] if second == first else [first, second]
+
+
+def _sc_queries(track: Track) -> list[str]:
+    """As buscas do SoundCloud: as mesmas do YouTube Music e, por último, o título sem o subtítulo
+    ("TEKU-ISING (Shirako Takamoto Theme) [Hot Wheels Acceleracers]" vira "TEKU-ISING"). A busca do
+    SoundCloud quer todas as palavras: com o tema e o jogo no meio, ela não acha a faixa."""
+    out = _queries(track)
+    artist = track.artists[0] if track.artists else ""
+    short = f"{artist} {strip_symbols(_base_title(track.title))}".strip()
+    return out if short in out or short == artist else [*out, short]
+
+
+def _merge(youtube: list[Candidate], sound: list[Candidate]) -> list[Candidate]:
+    """Até MAX_OPTIONS opções dos dois serviços, na ordem de `_rank`. Se o SoundCloud achou alguma, as
+    melhores dele (até SOUNDCLOUD_ROOM) sempre entram: as opções do YouTube Music não as tiram da lista."""
+    youtube, sound = sorted(youtube, key=_rank), sorted(sound, key=_rank)
+    kept = sound[:SOUNDCLOUD_ROOM]
+    picked = youtube[: MAX_OPTIONS - len(kept)] + kept
+    rest = sorted([c for c in youtube + sound if c not in picked], key=_rank)
+    picked += rest[: MAX_OPTIONS - len(picked)]
+    return sorted(picked, key=_rank)
+
+
+def _find_soundcloud(track: Track, run: SoundSearches) -> tuple[dict[str, Candidate], int]:
+    """As opções do SoundCloud (sem as recusadas) e quantas buscas falharam. Para na primeira certa."""
     found: dict[str, Candidate] = {}
-    answered = failed = 0
+    failed = 0
+    for query in _sc_queries(track):
+        try:
+            results = run(query)
+        except Exception:  # noqa: BLE001 — uma busca com erro não derruba as outras
+            failed += 1
+            continue
+        for entry in results:
+            path = entry.get("id") if isinstance(entry, dict) else None
+            if soundcloud.valid_path(path) and path not in found:
+                cand = judge_soundcloud(track, entry)
+                if cand.verdict != REJECTED:
+                    found[path] = cand
+        if any(c.verdict == SURE for c in found.values()):
+            break
+    return found, failed
+
+
+def find(
+    track: Track, *, searches: Searches | None = None, sound_searches: SoundSearches | None = None
+) -> Result:
+    """Procura a faixa no YouTube Music e, se lá não há uma certa, no SoundCloud. `sure` é o resultado que
+    pode ser baixado sem perguntar; `options` são até 10 (certos e a conferir, dos dois serviços) para a
+    pessoa escolher. Só levanta SearchError se alguma busca falhou e nada foi achado."""
+    direct = track.audio_id or track.video_id
+    if direct:  # a origem já é o YouTube, ou a pessoa escolheu o áudio: sem comparar
+        service = origin.audio_service(direct) or origin.YOUTUBE_MUSIC
+        picked = Candidate(direct, track.title, "", track.duration, False, SURE, None, [], service)
+        return Result(picked, [picked])
+    run = searches or _search
+    steps = [(q, flt) for q in _queries(track) for flt in ("songs", "videos")]
+    found: dict[str, Candidate] = {}
+    failed = 0
     for query, flt in steps:
         try:
             results = run(query, flt)
         except Exception:  # noqa: BLE001 — uma busca com erro não derruba as outras
             failed += 1
             continue
-        answered += 1
         for item in results:
             vid = item.get("videoId")
             if vid and vid not in found:
@@ -377,31 +466,56 @@ def find(track: Track, *, searches: Searches | None = None) -> Result:
                     found[vid] = cand
         if any(c.verdict == SURE for c in found.values()):
             break
-    if failed and not found:  # uma busca que falhou pode esconder o resultado certo
+    if any(c.verdict == SURE for c in found.values()):
+        options = sorted(found.values(), key=_rank)[:MAX_OPTIONS]
+        return Result(options[0], options)
+    if failed == len(steps):  # o YouTube Music vem primeiro: sem resposta dele, nada é decidido
         raise SearchError("a busca no YouTube Music não respondeu")
-    options = sorted(found.values(), key=_rank)[:MAX_OPTIONS]
-    return Result(options[0] if options and options[0].verdict == SURE else None, options)
+    sound, sound_failed = _find_soundcloud(track, sound_searches or _sc_search)
+    options = _merge(list(found.values()), list(sound.values()))
+    if (failed or sound_failed) and not options:  # uma busca que falhou pode esconder o resultado certo
+        if failed:
+            raise SearchError("a busca no YouTube Music não respondeu")
+        raise SearchError("a busca no SoundCloud não respondeu", origin.SOUNDCLOUD)
+    # com uma busca do YouTube Music sem resposta, a certa do SoundCloud não baixa sozinha: o áudio oficial
+    # pode estar justamente na busca que falhou. Ela fica entre as opções e a pessoa decide.
+    sure = options[0] if options and options[0].verdict == SURE and not failed else None
+    return Result(sure, options)
 
 
-def search(query: str, track: Track, *, searches: Searches | None = None) -> list[Candidate]:
-    """Busca manual: até 10 resultados, inclusive os recusados (com os motivos), para a pessoa decidir."""
+def search(
+    query: str, track: Track, *, searches: Searches | None = None, sound_searches: SoundSearches | None = None
+) -> list[Candidate]:
+    """Busca manual no YouTube Music e no SoundCloud: até 10 resultados, inclusive os recusados (com os
+    motivos), para a pessoa decidir."""
     run = searches or _search
     found: dict[str, Candidate] = {}
-    answered = failed = 0
+    failed = 0
     for flt in ("songs", "videos"):
         try:
             results = run(query, flt)
         except Exception:  # noqa: BLE001
             failed += 1
             continue
-        answered += 1
         for item in results:
             vid = item.get("videoId")
             if vid and vid not in found:
                 found[vid] = _judge(track, item, official=flt == "songs")
-    if failed and not found:
+    sound: dict[str, Candidate] = {}
+    sound_failed = False
+    try:
+        for entry in (sound_searches or _sc_search)(query):
+            path = entry.get("id") if isinstance(entry, dict) else None
+            if soundcloud.valid_path(path) and path not in sound:
+                sound[path] = judge_soundcloud(track, entry)
+    except Exception:  # noqa: BLE001
+        sound_failed = True
+    options = _merge(list(found.values()), list(sound.values()))
+    if not options and failed:
         raise SearchError("a busca no YouTube Music não respondeu")
-    return sorted(found.values(), key=_rank)[:MAX_OPTIONS]
+    if not options and sound_failed:
+        raise SearchError("a busca no SoundCloud não respondeu", origin.SOUNDCLOUD)
+    return options
 
 
 def video_id_from_link(link: str) -> str:
@@ -428,10 +542,28 @@ def video_id_from_link(link: str) -> str:
     return vid
 
 
+def audio_from_link(link: str) -> tuple[str, str]:
+    """(serviço, id do áudio) de um link colado: um vídeo do YouTube ou uma faixa do SoundCloud. Só olha o
+    texto do link. InvalidLink para o resto."""
+    try:
+        host = (urlsplit(link.strip()).hostname or "").lower()
+    except ValueError:
+        raise InvalidLink("link inválido") from None
+    if soundcloud.is_host(host):
+        try:
+            return origin.SOUNDCLOUD, soundcloud.path_from_link(link)
+        except soundcloud.BadLink as e:
+            raise InvalidLink(str(e)) from None
+    return origin.YOUTUBE_MUSIC, video_id_from_link(link)
+
+
 def from_link(link: str, track: Track) -> Candidate:
-    """Compara com a faixa o vídeo de um link colado. Nunca acessa o endereço colado: monta a consulta
-    só com o id."""
-    vid = video_id_from_link(link)
+    """Compara com a faixa o vídeo ou a faixa de um link colado. Nunca acessa o endereço colado: monta a
+    consulta só com o id (ou o caminho `artista/faixa`) conferido."""
+    service, audio_id = audio_from_link(link)
+    if service == origin.SOUNDCLOUD:
+        return _from_soundcloud(audio_id, track)
+    vid = audio_id
     try:
         details = (ytmusic.client().get_song(vid) or {}).get("videoDetails")
     except Exception:  # noqa: BLE001
@@ -449,3 +581,13 @@ def from_link(link: str, track: Track) -> Candidate:
         "duration_seconds": secs,
     }
     return _judge(track, item, official=details.get("musicVideoType") == _OFFICIAL_AUDIO)
+
+
+def _from_soundcloud(path: str, track: Track) -> Candidate:
+    try:
+        entry = soundcloud.track(path)
+    except soundcloud.Unavailable:
+        raise NotFound("faixa não encontrada") from None
+    except Exception:  # noqa: BLE001
+        raise SearchError("o SoundCloud não respondeu", origin.SOUNDCLOUD) from None
+    return judge_soundcloud(track, entry)

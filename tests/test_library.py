@@ -330,7 +330,9 @@ def test_failed_notice_is_listed_and_dismissed_for_good(tmp_path):
     kept = dict(source="lista:spotify", name="Minha Lista", files=["Bach - Air"], truncated=False)
     library.write_meta(folder, failed=failed, **kept)
     listed = c.get("/api/library").json()["playlists"][0]
-    assert listed["failed"] == [{"title": "x", "artist": "overrated", "status": "not_found"}]
+    assert listed["failed"] == [
+        {"title": "x", "artist": "overrated", "status": "not_found", "file": "overrated - x"}
+    ]
     body = {"playlist": "Minha Lista"}
     assert c.post("/api/library/dismiss-failed", json=body, headers=SAME_ORIGIN).status_code == 200
     assert c.get("/api/library").json()["playlists"][0]["failed"] == []

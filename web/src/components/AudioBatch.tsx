@@ -24,7 +24,7 @@ import {
   withoutSongs,
 } from "../review/batch";
 import { type BatchOptions, useReview } from "../review/context";
-import { composeOptions, diffLabel } from "../review/logic";
+import { composeOptions, diffLabel, optionSource } from "../review/logic";
 import { stateLabel } from "../review/swapCard";
 import type { ReviewOption, SwapOptions } from "../types";
 import { DialogShell } from "./AudioChoice";
@@ -117,14 +117,14 @@ export function SongPanel({ song, load, extra, selected, onSelect, onExtra, onRe
         <>
           {data.current && (
             <p className="small muted ac-current">
-              <strong>Áudio atual:</strong> {data.current.title || "sem título"} · Canal: {data.current.channel || "desconhecido"}
+              <strong>Áudio atual:</strong> {data.current.title || "sem título"} · {optionSource(data.current)}
               {data.current.duration > 0 ? ` · ${clock(data.current.duration)}` : ""}
             </p>
           )}
           <h3 className="ac-sub" id={groupLabel}>
             {noOptions ? "Não achei opções para escolher" : nothingNew ? "Só achei o áudio atual" : "Escolha o novo áudio"}
           </h3>
-          {nothingNew && <p className="small muted">Tente buscar com outras palavras ou cole o link de um vídeo.</p>}
+          {nothingNew && <p className="small muted">Tente buscar com outras palavras ou cole o link de um vídeo do YouTube ou de uma faixa do SoundCloud.</p>}
           {!noOptions && (
             <OptionList
               options={options}
@@ -365,7 +365,7 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
               <li key={song.id}>
                 <strong className="small ac-wrap">{label(song)}</strong>
                 <span className="small muted ac-wrap">
-                  Novo áudio: {pick.title || "sem título"} · Canal: {pick.channel || "desconhecido"}
+                  Novo áudio: {pick.title || "sem título"} · {optionSource({ video_id: pick.videoId, channel: pick.channel })}
                 </span>
                 <span className="small muted">
                   {pick.duration > 0 ? clock(pick.duration) : "Sem duração"} · {diffLabel(pick.diff)}

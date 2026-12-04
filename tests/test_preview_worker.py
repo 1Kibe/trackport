@@ -406,3 +406,96 @@ def test_check_progress_reads_the_file_on_disk(here):
     worker.check_progress({"downloaded_bytes": 5}, NAME, 20)
     with pytest.raises(worker.Limit):
         worker.check_progress({"downloaded_bytes": 5}, NAME, 9)
+
+
+# ───────────── SoundCloud ─────────────
+
+SC_PATH = "tv-fm/teku-ising-shirako-takamoto-tributo"
+
+
+def sc_request(**kw) -> dict:
+    return request(service="soundcloud", video=SC_PATH, **kw)
+
+
+def sc_info(**kw) -> dict:
+    base = {
+        "_type": "video",
+        "id": "123456789",
+        "extractor_key": "Soundcloud",
+        "webpage_url": f"https://soundcloud.com/{SC_PATH}",
+        "duration": 173.979,
+        "ext": "m4a",
+        "acodec": "mp4a.40.2",
+        "vcodec": "none",
+        "protocol": "m3u8_native",
+        "format_id": "hls_aac_160k",
+        "url": "https://playback.media-streaming.soundcloud.cloud/x/aac_160k/playlist.m3u8",
+        "live_status": "not_live",
+    }
+    return {**base, **kw}
+
+
+def test_soundcloud_options_use_only_its_extractor_and_the_aac_audio():
+    opts = worker.options(NAME, MAX_BYTES, hook=lambda d: None, service="soundcloud")
+    assert opts["allowed_extractors"] == ["soundcloud"] and opts["format"] == worker.SOUNDCLOUD_FORMAT
+    assert "[ext=m4a]" in worker.SOUNDCLOUD_FORMAT and "[format_id!*=preview]" in worker.SOUNDCLOUD_FORMAT
+    assert "+" not in worker.SOUNDCLOUD_FORMAT and "/" not in worker.SOUNDCLOUD_FORMAT
+    for key in ("cookiefile", "cookiesfrombrowser", "netrc_cmd"):
+        assert opts.get(key) is None, key
+    assert opts["usenetrc"] is False and opts["noplaylist"] is True
+
+
+def test_soundcloud_preview_downloads_from_the_address_built_with_the_path(here):
+    fake = FakeYDL(sc_info())
+    assert worker.run(sc_request(), fake) == 0
+    assert fake.url == f"https://soundcloud.com/{SC_PATH}" and fake.download_flag is False
+    assert fake.opts["allowed_extractors"] == ["soundcloud"]
+    assert [p.name for p in here.iterdir()] == [NAME]
+
+
+@pytest.mark.parametrize(
+    "found",
+    [
+        sc_info(format_id="hls_aac_preview"),  # só a prévia de 30 s
+        sc_info(protocol="http_dash_segments"),
+        sc_info(ext="mp3", acodec="mp3"),
+        sc_info(url="http://playback.media-streaming.soundcloud.cloud/x.m3u8"),
+        sc_info(extractor_key="Youtube"),
+        sc_info(webpage_url="https://soundcloud.com/tv-fm/sets/lista"),
+        sc_info(webpage_url="https://evil.com/tv-fm/x"),
+        sc_info(_type="playlist"),
+        sc_info(vcodec="avc1"),
+    ],
+)
+def test_soundcloud_refused_before_downloading_anything(here, found):
+    fake = FakeYDL(found)
+    assert worker.run(sc_request(), fake) == errors.exit_code(errors.UNSUPPORTED)
+    assert not hasattr(fake, "processed") and list(here.iterdir()) == []
+
+
+def test_soundcloud_too_long_is_refused_like_youtube(here):
+    assert worker.run(sc_request(), FakeYDL(sc_info(duration=1201))) == errors.exit_code(errors.TOO_LONG)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"service": "soundcloud", "video": VID},
+        {"service": "soundcloud", "video": "tv-fm/sets"},
+        {"service": "soundcloud", "video": f"https://soundcloud.com/{SC_PATH}"},
+        {"service": "youtube_music", "video": SC_PATH},
+        {"service": "tidal", "video": VID},
+        {"video": SC_PATH},  # sem serviço: YouTube Music
+    ],
+)
+def test_soundcloud_requests_with_the_wrong_id_do_nothing(here, bad):
+    fake = FakeYDL(sc_info())
+    assert worker.run(request(**bad), fake) == errors.exit_code(errors.FAILED)
+    assert not hasattr(fake, "url")
+
+
+def test_old_requests_without_the_service_are_youtube_music(here):
+    fake = FakeYDL(info())
+    req = request()
+    req.pop("service", None)
+    assert worker.run(req, fake) == 0 and fake.url == f"https://music.youtube.com/watch?v={VID}"

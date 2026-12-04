@@ -63,3 +63,14 @@ def test_windows_disk_full_codes_are_no_space():
         e = OSError(None, "disco cheio")
         e.winerror = winerror
         assert errors.code_for(e) == errors.NO_SPACE
+
+
+def test_messages_name_the_service_of_the_audio():
+    assert errors.message(errors.TOO_LONG) == errors.MESSAGES[errors.TOO_LONG]
+    assert errors.message(errors.TOO_LONG, "youtube_music").endswith("Ouça no YouTube Music.")
+    for code in errors.CODES:
+        text = errors.message(code, "soundcloud")
+        assert "YouTube" not in text, code
+    assert errors.message(errors.NETWORK, "soundcloud").startswith("Não consegui falar com o SoundCloud.")
+    assert errors.message(errors.FAILED, "soundcloud").endswith("Ouça no SoundCloud.")
+    assert errors.message("estranho", "soundcloud") == errors.message(errors.FAILED, "soundcloud")

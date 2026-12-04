@@ -1,9 +1,10 @@
 """As opções que o servidor já mostrou, por música: só elas podem virar prévia.
 
-Quem chama registra os vídeos de cada música ou pendência (a lista de opções, o resultado de uma busca,
-o vídeo de um link colado). Um pedido com um id fora do registro daquela música é recusado, mesmo que o
-id tenha o formato certo. Cada opção vale por um tempo, cada música guarda um número limitado de opções
-e o registro guarda um número limitado de músicas: o mais antigo sai primeiro.
+Quem chama registra os áudios de cada música ou pendência (a lista de opções, o resultado de uma busca,
+o vídeo ou a faixa de um link colado): o id do vídeo do YouTube ou `artista/faixa` do SoundCloud. Um
+pedido com um id fora do registro daquela música é recusado, mesmo que o id tenha o formato certo. Cada
+opção vale por um tempo, cada música guarda um número limitado de opções e o registro guarda um número
+limitado de músicas: o mais antigo sai primeiro.
 """
 
 from __future__ import annotations
@@ -22,7 +23,8 @@ MAX_KEY = 200  # caracteres da chave da música
 
 
 def valid_video(video_id: object) -> bool:
-    return isinstance(video_id, str) and origin.valid("youtube", video_id)
+    """Um id de áudio de algum serviço: o vídeo do YouTube ou `artista/faixa` do SoundCloud."""
+    return origin.audio_service(video_id) is not None
 
 
 def _check_key(key: object) -> str:

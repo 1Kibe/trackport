@@ -241,8 +241,9 @@ Versões anteriores guardavam as credenciais e o login do Spotify em `spotify_ap
 
 ```
 link ─► lista de faixas ─► busca no YouTube Music ─► comparação ─► yt-dlp ─► ffmpeg (MP3) ─► mutagen (tags + capa)
-                                                        │
-                                                        └─ sem certeza ─► espera a sua escolha (Para conferir)
+                                      │                 │
+                                      │                 └─ sem certeza ─► espera a sua escolha (Para conferir)
+                                      └─ nada certo ─► busca no SoundCloud ─► mesma comparação
 ```
 
 | Origem | Como a lista é lida |
@@ -253,7 +254,7 @@ link ─► lista de faixas ─► busca no YouTube Music ─► comparação �
 
 ### O que cada serviço fornece
 
-- **Spotify e Deezer** fornecem só os **dados da música**: título, artistas, álbum, duração, capa e códigos como o ISRC. O áudio nunca vem deles: vem do YouTube Music.
+- **Spotify e Deezer** fornecem só os **dados da música**: título, artistas, álbum, duração, capa e códigos como o ISRC. O áudio nunca vem deles: vem do YouTube Music ou, quando ele não tem a música, do SoundCloud.
 - **YouTube e YouTube Music**: o vídeo do link é o próprio áudio. O TrackPort baixa exatamente aquele vídeo, sem buscar outro.
 
 ### Como o áudio é escolhido
@@ -267,9 +268,15 @@ Para links do Spotify e do Deezer, o TrackPort busca a música no YouTube Music 
 
 Só baixa sozinho um resultado **certo**: título quase igual, artista no canal e duração até 3 segundos de diferença. Nenhuma comparação é perfeita: ela reduz o risco de baixar a música errada, não o elimina. Por isso existe a troca de áudio, descrita abaixo.
 
+O YouTube Music vem sempre primeiro. **Só quando ele não tem um resultado certo**, o TrackPort busca também no **SoundCloud** (pelo yt-dlp, sem conta e sem cookie) e compara cada faixa do mesmo jeito; ali, "publicado pelo artista" é quando o perfil que publicou a faixa é o do artista. Uma faixa certa do SoundCloud é baixada sozinha, no melhor formato que ele oferece; se alguma busca do YouTube Music falhou, ela vai para **Para conferir**, porque o áudio oficial pode estar na busca que falhou. A prévia de 30 segundos das faixas Go+ (só para assinantes) nunca é baixada: ela é recusada na busca e conferida de novo depois do download. Se o YouTube Music não responder, o TrackPort não decide nada pelo SoundCloud: a música falha e pode ser tentada de novo.
+
 ### Quando o TrackPort espera por você
 
-Se nenhum resultado é certo, mas há opções parecidas (outro canal, alguns segundos de diferença, uma palavra a mais no título), a música **não é baixada** nem entra na biblioteca ou na playlist: ela fica **Para conferir**. As outras músicas da lista continuam normalmente. Em Downloads (no cartão do download, com ele ainda rodando também) e na Biblioteca (na playlist aberta) aparece o aviso "3 músicas esperam sua escolha" com o botão **Conferir**, e o menu lateral e a barra do celular mostram quantas esperam; músicas que sobraram de antes de reiniciar o programa também ficam alcançáveis em Downloads. A janela **Qual é o áudio certo?** mostra uma música por vez ("1 de 3"), com a música da sua playlist no topo e até 5 opções (com **Mostrar mais**, até 10), cada uma com canal, duração, a diferença para a sua música e o motivo da dúvida. Dá para **Ouvir** (abre o vídeo no YouTube Music em outra aba e pausa o player), **Buscar com outras palavras**, **Colar outro link** ou **Decidir depois** (que nunca apaga a música da espera). O que você busca ou cola aparece sempre, além dessas opções, e os resultados recusados mostram o que não combina. Nenhuma opção vem marcada, e nada é baixado até você apertar **Usar este áudio**; depois disso a janela passa para a próxima música enquanto a anterior baixa. Se não aparece nada plausível, a música é marcada como **não encontrada**; se todas as buscas falham (por exemplo, sem internet), ela falha, em vez de ser dada como não encontrada. A sua escolha é lembrada para essa música nos próximos downloads.
+Se nenhum resultado é certo, mas há opções parecidas (outro canal, alguns segundos de diferença, uma palavra a mais no título), a música **não é baixada** nem entra na biblioteca ou na playlist: ela fica **Para conferir**. As outras músicas da lista continuam normalmente. Em Downloads (no cartão do download, com ele ainda rodando também) e na Biblioteca (na playlist aberta) aparece o aviso "3 músicas esperam sua escolha" com o botão **Conferir**, e o menu lateral e a barra do celular mostram quantas esperam; músicas que sobraram de antes de reiniciar o programa também ficam alcançáveis em Downloads. A janela **Qual é o áudio certo?** mostra uma música por vez ("1 de 3"), com a música da sua playlist no topo e até 5 opções (com **Mostrar mais**, até 10), cada uma com o serviço de onde vem (YouTube Music ou SoundCloud), o canal ou o perfil que publicou, a duração, a diferença para a sua música e o motivo da dúvida. Dá para **Ouvir** (abre o áudio no YouTube Music ou no SoundCloud em outra aba e pausa o player), **Buscar com outras palavras** (nos dois serviços), **Colar outro link** (de um vídeo do YouTube ou de uma faixa do SoundCloud) ou **Decidir depois** (que nunca apaga a música da espera). O que você busca ou cola aparece sempre, além dessas opções, e os resultados recusados mostram o que não combina. Nenhuma opção vem marcada, e nada é baixado até você apertar **Usar este áudio**; depois disso a janela passa para a próxima música enquanto a anterior baixa. Se não aparece nada plausível em nenhum dos dois, a música é marcada como **não encontrada**; se todas as buscas falham (por exemplo, sem internet), ela falha, em vez de ser dada como não encontrada. A sua escolha é lembrada para essa música nos próximos downloads.
+
+Uma música **não encontrada** ganha o botão **Escolher o áudio**, em Downloads (na lista do download) e na Biblioteca (no aviso das faixas que não foram baixadas, na playlist aberta). Ele abre a mesma janela, sem opções prontas: você busca com outras palavras ou cola um link, ouve e escolhe. O áudio escolhido é baixado, entra na playlist e fica lembrado como os outros.
+
+Do SoundCloud, só são aceitos links de uma faixa, no formato `https://soundcloud.com/<artista>/<faixa>` (também com `www.` ou `m.`). Links com usuário, senha ou porta, de playlists (`/sets/`), de perfis, encurtados (`on.soundcloud.com`) e de outros endereços são recusados. O TrackPort nunca abre o link como foi colado: ele monta o endereço de novo só com o artista e a faixa.
 
 Na linha de comando, o TrackPort não baixa essas músicas: no fim, mostra quantas e quais ficaram para conferir, e a escolha é feita na interface.
 
@@ -289,9 +296,9 @@ Além do título, artistas, álbum, número da faixa, capa e volume, o MP3 guard
 |---|---|---|
 | Identidade | `TRACKPORT_SPOTIFY`, `TRACKPORT_ISRC`, `TRACKPORT_VIDEO` (só quando a origem é o YouTube), `TRACKPORT_DURATION` | Saber se dois arquivos são a mesma gravação. O vídeo do áudio nunca entra aqui |
 | Origem da música | `TRACKPORT_ORIGIN` (`spotify`, `deezer` ou `youtube`) e `TRACKPORT_ORIGIN_ID` | Mostrar de onde veio a música e abrir a página dela |
-| Áudio baixado | `TRACKPORT_AUDIO_VIDEO`, `_TITLE`, `_CHANNEL`, `_DURATION`, `_ARTIST_CHANNEL` (veio do canal do artista) e `_CHOSEN` (foi escolha sua) | Mostrar de onde veio o áudio e abrir o vídeo no YouTube Music |
+| Áudio baixado | `TRACKPORT_AUDIO_SERVICE` (`youtube_music` ou `soundcloud`), `TRACKPORT_AUDIO_VIDEO` (o vídeo, ou `artista/faixa` no SoundCloud), `_TITLE`, `_CHANNEL`, `_DURATION`, `_ARTIST_CHANNEL` (veio do canal ou do perfil do artista) e `_CHOSEN` (foi escolha sua) | Mostrar de onde veio o áudio e abri-lo no YouTube Music ou no SoundCloud. Arquivos sem `TRACKPORT_AUDIO_SERVICE`, de antes, contam como YouTube Music |
 
-O MP3 **não** guarda o link que você colou nem parâmetros como `pt=` e `si=`: os endereços são montados só com os códigos, depois de conferidos. O link da playlist inteira fica só no `.trackport.json` da pasta dela, porque **Atualizar** precisa dele (uma playlist privada compartilhada pode depender do `pt=`). Se for compartilhar essa pasta, lembre que o link vai junto. Em **Detalhes da música** (menu da música ou botão em Tocando agora), a tela mostra "Música escolhida em…" e "Áudio baixado de…" com **Abrir** e **Trocar áudio**; em Downloads, as músicas concluídas ganham uma linha curta como "Áudio: YouTube Music · canal".
+O MP3 **não** guarda o link que você colou nem parâmetros como `pt=` e `si=`: os endereços são montados só com os códigos, depois de conferidos. O link da playlist inteira fica só no `.trackport.json` da pasta dela, porque **Atualizar** precisa dele (uma playlist privada compartilhada pode depender do `pt=`). Se for compartilhar essa pasta, lembre que o link vai junto. Em **Detalhes da música** (menu da música ou botão em Tocando agora), a tela mostra "Música escolhida em…" e "Áudio baixado de…" com **Abrir** e **Trocar áudio**; em Downloads, as músicas concluídas ganham uma linha curta como "Áudio: YouTube Music · canal" ou "Áudio: SoundCloud · perfil".
 
 **Músicas baixadas antes dessa versão não têm origem nem áudio registrados**: aparecem como "Não registrada". O TrackPort não adivinha nem busca isso sozinho; o áudio passa a ser registrado se você o trocar.
 
@@ -299,15 +306,15 @@ Mais detalhes em [docs/arquitetura.md](docs/arquitetura.md).
 
 ### Sobre a qualidade do áudio
 
-A fonte do YouTube tem por volta de 130–160 kbps (Opus/AAC). Converter para MP3 comprime o áudio de novo, com uma pequena perda que costuma ser difícil de notar. O padrão do TrackPort é **MP3 VBR V0** (~245 kbps), uma taxa maior que a da fonte, para essa perda ser pequena. O MP3 nunca fica melhor que a fonte. Converter com `--bitrate 320` só deixa o arquivo maior, sem ganho de qualidade; por isso o TrackPort não anuncia "320 kbps" nem promete som idêntico ao do serviço de origem.
+A fonte do YouTube tem por volta de 130–160 kbps (Opus/AAC); a do SoundCloud costuma ser parecida ou menor (AAC ou MP3 de 128 kbps, conforme a faixa), e o TrackPort pega o melhor formato que ela oferecer. Converter para MP3 comprime o áudio de novo, com uma pequena perda que costuma ser difícil de notar. O padrão do TrackPort é **MP3 VBR V0** (~245 kbps), uma taxa maior que a da fonte, para essa perda ser pequena. O MP3 nunca fica melhor que a fonte. Converter com `--bitrate 320` só deixa o arquivo maior, sem ganho de qualidade; por isso o TrackPort não anuncia "320 kbps" nem promete som idêntico ao do serviço de origem.
 
 ## Solução de problemas
 
 | Sintoma | O que fazer |
 |---|---|
 | `ffmpeg não encontrado no PATH` | Instale o ffmpeg (veja o [começo rápido](#começo-rápido)) e abra um terminal novo. |
-| Faixa marcada como `não encontrado` | Nenhum resultado parecido o bastante apareceu no YouTube Music. O TrackPort não baixa um resultado só por ser o primeiro: com dúvida, a música fica **Para conferir** e espera a sua escolha; sem nenhuma opção plausível, fica como não encontrada. Nenhuma comparação é perfeita: se uma música baixada estiver com o áudio errado, use **Trocar áudio**. |
-| Música em `Para conferir` | O TrackPort achou opções, mas nenhuma certa. Use o botão **Conferir** na tela Downloads ou na Biblioteca e escolha uma opção (ou busque, ou cole o link de um vídeo); nada é baixado até lá. |
+| Faixa marcada como `não encontrado` | Nenhum resultado parecido o bastante apareceu no YouTube Music nem no SoundCloud. O TrackPort não baixa um resultado só por ser o primeiro: com dúvida, a música fica **Para conferir** e espera a sua escolha; sem nenhuma opção plausível, fica como não encontrada. Use **Escolher o áudio** (em Downloads ou na Biblioteca) para buscar com outras palavras ou colar um link. Nenhuma comparação é perfeita: se uma música baixada estiver com o áudio errado, use **Trocar áudio**. |
+| Música em `Para conferir` | O TrackPort achou opções, mas nenhuma certa. Use o botão **Conferir** na tela Downloads ou na Biblioteca e escolha uma opção (ou busque, ou cole o link de um vídeo do YouTube ou de uma faixa do SoundCloud); nada é baixado até lá. |
 | `A música está em uso` ao trocar o áudio | No Windows, outro programa (ou o próprio player) está com o arquivo aberto. Pare a música e tente de novo; nada foi mudado. |
 | Pasta `.trackport-audios-antigos` na pasta das músicas | Guarda o áudio antigo de uma troca que não pôde ser apagada com segurança (arquivo em uso, cópia que mudou, dúvida na conferência). O TrackPort tenta limpá-la de novo na próxima abertura; você também pode apagá-la quando tiver certeza de que o áudio novo está bom. |
 | Erros do YouTube (`Sign in to confirm`, formatos ausentes, 403) | Atualize o yt-dlp: `uv sync --upgrade-package yt-dlp`. Confira também se o Deno (ou Node 20+) está instalado. |

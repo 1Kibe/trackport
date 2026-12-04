@@ -34,6 +34,9 @@ export interface ReviewCtx {
   swapOf: (songId: string) => ReviewItem | undefined;
   /** abre a janela de escolha; `scope`: só estes ids (uma playlist, um download) */
   openReview: (scope?: string[], opener?: HTMLElement | null) => void;
+  /** "Escolher o áudio" de uma não encontrada: `create` faz dela uma pendência (devolve o id), e a janela
+   * de escolha abre só com ela. Falha com o erro da API, sem abrir nada. */
+  chooseAudio: (create: () => Promise<{ id: string }>, opener?: HTMLElement | null) => Promise<void>;
   openSwap: (song: SwapTarget, opener?: HTMLElement | null) => void;
   /** abre a janela Conferir (trocar várias músicas) */
   openBatch: (songs: BatchSong[], options?: BatchOptions) => void;

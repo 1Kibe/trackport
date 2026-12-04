@@ -660,7 +660,9 @@ def test_failures_are_saved_and_cleared_when_they_work(lab):
     snap = lab.run([1, 2, 3])
     assert [t["status"] for t in snap["tracks"]] == ["done", "not_found", "done"]
     failed = lab.meta()["failed"]
+    saved = failed[0].pop("track")  # a faixa inteira, para "Escolher o áudio" depois
     assert failed == [{"file": name_of(2), "title": "Música 2", "artist": "Artista 2", "status": "not_found"}]
+    assert saved["title"] == "Música 2" and saved["source_id"] == sid(2) and "audio_id" not in saved
     plan = library.compare(lab.folder, Collection("Lista", [track_of(sid(n)) for n in (1, 2, 3)]))
     assert [t.title for t in plan["retry"]] == ["Música 2"] and plan["added"] == []
     lab.not_found = set()

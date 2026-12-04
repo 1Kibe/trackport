@@ -15,7 +15,8 @@ class Track:
     track_no: int | None = None
     isrc: str = ""
     video_id: str = ""  # preenchido quando a origem já é o YouTube
-    # só diz ao matcher qual vídeo baixar (escolha da pessoa); nunca é código de identidade da gravação
+    # só diz ao matcher qual áudio baixar (escolha da pessoa): o vídeo do YouTube ou `artista/faixa` do
+    # SoundCloud (o formato diz o serviço, ver origin.audio_service); nunca é código de identidade da gravação
     audio_id: str = ""
     # de onde a música veio ("spotify", "deezer" ou "youtube") e o id dela lá: só para mostrar e gravar
     # a origem; não são códigos de identidade da gravação

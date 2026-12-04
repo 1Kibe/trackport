@@ -6,7 +6,7 @@ import { listenMode } from "../preview/controller";
 import { usePreview } from "../preview/context";
 import { clock } from "../format";
 import { usePlayer } from "../player";
-import { diffLabel, errorText, reasonLabels, videoUrl, visibleOptions } from "../review/logic";
+import { audioServiceName, diffLabel, errorText, optionSource, reasonLabels, videoUrl, visibleOptions } from "../review/logic";
 import type { ReviewOption } from "../types";
 import { Icon } from "./Icon";
 import { ListenInline } from "./PreviewControl";
@@ -24,8 +24,9 @@ export function apiMessage(e: unknown): string {
 }
 
 /**
- * "Ouvir": neste computador toca a prévia na própria janela; nos outros aparelhos abre o vídeo no
- * YouTube Music em outra aba. Nos dois casos pausa o player e não escolhe a opção.
+ * "Ouvir": neste computador toca a prévia na própria janela; nos outros aparelhos abre o áudio no
+ * serviço dele (YouTube Music ou SoundCloud) em outra aba. Nos dois casos pausa o player e não escolhe a
+ * opção.
  */
 function Listen({ option, scope }: { option: ReviewOption; scope?: ListenScope }) {
   const player = usePlayer();
@@ -42,7 +43,7 @@ function Listen({ option, scope }: { option: ReviewOption; scope?: ListenScope }
       href={url}
       target="_blank"
       rel="noreferrer"
-      aria-label={`Ouvir ${option.title} no YouTube Music (abre em outra aba)`}
+      aria-label={`Ouvir ${option.title} no ${audioServiceName(option.video_id, option.service)} (abre em outra aba)`}
       onClick={() => {
         if (player.playing) player.toggle();
       }}
@@ -63,7 +64,7 @@ interface OptionListProps {
   /** nome do grupo de botões de opção (único por música) */
   name: string;
   labelledBy: string;
-  /** de quem são as opções (para ouvir na janela); sem isso, "Ouvir" abre o YouTube Music */
+  /** de quem são as opções (para ouvir na janela); sem isso, "Ouvir" abre o serviço do áudio */
   listen?: ListenScope;
 }
 
@@ -98,7 +99,7 @@ export function OptionList({ options, manual, selected, onSelect, expanded, onEx
                   />
                   <span className="ac-opt-text">
                     <span className="ac-opt-title">{o.title || "Sem título"}</span>
-                    <span className="small muted ac-opt-channel">Canal: {o.channel || "desconhecido"}</span>
+                    <span className="small muted ac-opt-channel">{optionSource(o)}</span>
                     <span className="small muted" id={`${id}-info`}>
                       {o.duration > 0 ? clock(o.duration) : "Sem duração"} · {diffLabel(o.diff)}
                     </span>
@@ -175,8 +176,8 @@ export function ManualFinder({ initialQuery, defaultOpen, onSearch, onLink, onAd
         const found = await onLink(text);
         onAdd([found], true);
         setLink("");
-        setNote("Vídeo adicionado às opções.");
-        announce("Vídeo adicionado às opções.");
+        setNote("Áudio adicionado às opções.");
+        announce("Áudio adicionado às opções.");
       }
     } catch (err) {
       const msg = apiMessage(err);
@@ -213,14 +214,14 @@ export function ManualFinder({ initialQuery, defaultOpen, onSearch, onLink, onAd
         {linkOpen && (
           <motion.form key="link" id={`${uid}-link`} className="ac-form" onSubmit={(e) => run("link", e)} {...reveal}>
             <label className="sr-only" htmlFor={`${uid}-l`}>
-              Link do vídeo no YouTube ou YouTube Music
+              Link do vídeo no YouTube ou YouTube Music, ou da faixa no SoundCloud
             </label>
             <input
               id={`${uid}-l`}
               className="field-input"
               value={link}
               maxLength={500}
-              placeholder="https://music.youtube.com/watch?v=…"
+              placeholder="Link do YouTube Music ou do SoundCloud"
               onChange={(e) => setLink(e.target.value)}
               spellCheck={false}
               inputMode="url"

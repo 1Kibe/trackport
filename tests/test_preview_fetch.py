@@ -22,7 +22,7 @@ FAKE = textwrap.dedent(
     import json, os, subprocess, sys, threading, time
     req = json.loads(sys.stdin.readline())
     video, name = req["video"], req["name"]
-    kind = "code" if video.startswith("code") else video.rstrip("0")
+    kind = "code" if video.startswith("code") else video.split("/")[0].rstrip("0")
     block = [sys.executable, "-c", "import threading; threading.Event().wait()"]
     if kind == "ok":
         open(name, "wb").write(b"\\0" * 1000)
@@ -244,12 +244,26 @@ def test_child_gets_a_sandbox_for_caches_and_no_plugins(slot, fake, tmp_path, mo
     assert data["PYTHONDONTWRITEBYTECODE"] == "1"
     assert Path(data["cwd"]) == slot.folder  # acentos no caminho
     assert data["req"] == {
+        "service": "youtube_music",
         "video": "env00000000",
         "name": slot.audio.name,
         "seconds": 1200,
         "bytes": 40_000,
         "deadline": 60,
     }
+
+
+def test_soundcloud_request_names_its_service(slot, fake, tmp_path):
+    run(slot, tmp_path / "s", Control(60), fake, "env/faixa-do-soundcloud")
+    req = json.loads(slot.audio.read_text(encoding="utf-8"))["req"]
+    assert req["service"] == "soundcloud" and req["video"] == "env/faixa-do-soundcloud"
+
+
+@pytest.mark.parametrize("bad", ["env/sets", "https://soundcloud.com/env/x", "env/x/y", "../x"])
+def test_ids_of_no_service_never_start_the_worker(slot, fake, tmp_path, bad):
+    with pytest.raises(PreviewError) as e:
+        run(slot, tmp_path / "s", Control(60), fake, bad)
+    assert e.value.code == errors.NOT_ALLOWED and not slot.audio.exists()
 
 
 # ───────────── resultado ─────────────

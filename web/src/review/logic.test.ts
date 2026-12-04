@@ -3,17 +3,24 @@ import type { Job, ReviewItem, ReviewOption } from "../types";
 import {
   applyProgress,
   audioLine,
+  audioService,
+  audioServiceName,
+  canChooseAudio,
+  canChooseFailed,
   composeOptions,
   countWaiting,
   countsByPlaylist,
   detailsAudioLabel,
   diffLabel,
   errorText,
+  isAudioId,
+  isSoundCloudPath,
   isVideoId,
   mergeReviewList,
   nextToReview,
   noticeDetail,
   noticeHeadline,
+  optionSource,
   orphanPending,
   reasonLabels,
   safeExternalUrl,
@@ -96,6 +103,7 @@ describe("rótulos", () => {
     expect(reasonLabels(["channel", "duration", "title"])).toEqual(["Outro canal", "Palavras diferentes no título"]);
     expect(reasonLabels(["version", "xyz"])).toEqual(["Versão diferente"]);
     expect(reasonLabels([])).toEqual([]);
+    expect(reasonLabels(["preview"])).toEqual(["Só a prévia de 30 s"]);
   });
 });
 
@@ -205,6 +213,39 @@ describe("endereços", () => {
     expect(safeExternalUrl(null)).toBeNull();
     expect(safeExternalUrl("https://deezer.com/track/1")).toBeNull();
   });
+
+  it("SoundCloud: o id é `artista/faixa` e o endereço é montado só com ele", () => {
+    expect(isSoundCloudPath("tv-fm/teku-ising-shirako-takamoto-tributo")).toBe(true);
+    expect(audioService("tv-fm/teku-ising-shirako-takamoto-tributo")).toBe("soundcloud");
+    expect(audioService("dQw4w9WgXcQ")).toBe("youtube_music");
+    expect(videoUrl("tv-fm/teku-ising")).toBe("https://soundcloud.com/tv-fm/teku-ising");
+    expect(safeExternalUrl("https://soundcloud.com/tv-fm/teku-ising")).toBe("https://soundcloud.com/tv-fm/teku-ising");
+    expect(safeExternalUrl("https://soundcloud.com.evil.com/tv-fm/x")).toBeNull();
+    expect(safeExternalUrl("https://on.soundcloud.com/abc")).toBeNull();
+  });
+
+  it("SoundCloud: sets, perfis, páginas do site e caminhos estranhos não são áudio", () => {
+    for (const bad of [
+      "tv-fm/sets",
+      "tv-fm/likes",
+      "discover/sets",
+      "search/sounds",
+      "tv-fm",
+      "tv-fm/sets/x",
+      "/tv-fm/x",
+      "tv-fm/x/",
+      "../x",
+      "tv fm/x",
+      "tv-fm/x?si=1",
+      "https://soundcloud.com/tv-fm/x",
+      "a/" + "b".repeat(256),
+      "",
+    ]) {
+      expect(isSoundCloudPath(bad), bad).toBe(false);
+      expect(isAudioId(bad), bad).toBe(false);
+      expect(videoUrl(bad), bad).toBeNull();
+    }
+  });
 });
 
 describe("textos do áudio", () => {
@@ -214,6 +255,32 @@ describe("textos do áudio", () => {
     expect(audioLine({ ...audio, channel: "" })).toBe("Áudio: YouTube Music");
     expect(audioLine(null)).toBeNull();
     expect(audioLine(undefined)).toBeNull();
+  });
+
+  it("linha do Downloads com áudio do SoundCloud", () => {
+    const sc = { ...audio, service: "soundcloud" as const, video_id: "tv-fm/teku-ising", channel: "TV-FM" };
+    expect(audioLine(sc)).toBe("Áudio: SoundCloud · TV-FM");
+    expect(audioLine({ ...sc, channel: "" })).toBe("Áudio: SoundCloud");
+  });
+
+  it("nome do serviço: o gravado vale; sem ele, o formato do id; sem nada, YouTube Music", () => {
+    expect(audioServiceName("dQw4w9WgXcQ", "soundcloud")).toBe("SoundCloud");
+    expect(audioServiceName("tv-fm/teku-ising")).toBe("SoundCloud");
+    expect(audioServiceName("dQw4w9WgXcQ")).toBe("YouTube Music");
+    expect(audioServiceName(undefined)).toBe("YouTube Music");
+    expect(audioServiceName("x", "outro")).toBe("YouTube Music");
+  });
+
+  it("cada opção diz de onde é", () => {
+    expect(optionSource({ video_id: "dQw4w9WgXcQ", channel: "Canal" })).toBe("YouTube Music · Canal: Canal");
+    expect(optionSource({ video_id: "tv-fm/teku-ising", service: "soundcloud", channel: "TV-FM" })).toBe("SoundCloud · Perfil: TV-FM");
+    expect(optionSource({ video_id: "tv-fm/teku-ising", channel: "" })).toBe("SoundCloud · Perfil: desconhecido");
+  });
+
+  it("rótulo de quem publicou no SoundCloud", () => {
+    const sc = { ...audio, service: "soundcloud" as const, video_id: "tv-fm/teku-ising", duration: 0 };
+    expect(detailsAudioLabel(sc)).toBe("Publicado pelo artista");
+    expect(detailsAudioLabel({ ...sc, artist_channel: false, chosen: true })).toBe("Publicado por outro perfil, escolhido por você");
   });
 
   it("rótulo do canal e escolha da pessoa", () => {
@@ -265,9 +332,31 @@ describe("erros", () => {
     expect(errorText({ status: 429, code: "busy", message: "x" })).toMatch(/Espere/);
     expect(errorText({ status: 400, code: "invalid_link", message: "Link inválido." })).toBe("Link inválido.");
     expect(errorText({ status: 502, code: "search_failed", message: "" })).toMatch(/busca/i);
+    expect(errorText({ status: 502, code: "search_failed", message: "não consegui buscar no SoundCloud agora" })).toMatch(
+      /busca no SoundCloud/,
+    );
+    expect(errorText({ status: 502, code: "search_failed", message: "não consegui buscar no YouTube Music agora" })).toMatch(
+      /busca no YouTube Music/,
+    );
     expect(errorText({ status: 422, code: "", message: "Erro 422" })).toMatch(/Confira/);
     expect(errorText({ status: 0, code: "", message: "Failed to fetch" })).toBe("Não consegui falar com o TrackPort.");
     expect(errorText({ status: 500, code: "", message: "Erro 500" })).toBe("Algo deu errado. Tente de novo.");
     expect(errorText({ status: 403, code: "", message: "Erro 403" })).toMatch(/computador onde o TrackPort está aberto/);
+  });
+});
+
+describe("Escolher o áudio", () => {
+  it("aparece só nas faixas não encontradas", () => {
+    expect(canChooseAudio({ status: "not_found" })).toBe(true);
+    for (const status of ["done", "skipped", "review", "failed", "cancelled", "queued", "searching"] as const) {
+      expect(canChooseAudio({ status }), status).toBe(false);
+    }
+  });
+
+  it("no aviso da playlist, só nas não encontradas com o nome planejado", () => {
+    expect(canChooseFailed({ status: "not_found", file: "Artista - Música" })).toBe(true);
+    expect(canChooseFailed({ status: "not_found" })).toBe(false); // aviso gravado antes disso
+    expect(canChooseFailed({ status: "failed", file: "Artista - Música" })).toBe(false);
+    expect(canChooseFailed({ file: "Artista - Música" })).toBe(false);
   });
 });

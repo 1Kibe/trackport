@@ -114,6 +114,14 @@ export function ReviewProvider({ data, local, children }: { data: ReviewData; lo
     (scope?: string[], opener?: HTMLElement | null) => setDialog({ kind: "queue", scope, opener: opener ?? activeElement() }),
     [],
   );
+  const chooseAudio = useCallback(
+    async (create: () => Promise<{ id: string }>, opener?: HTMLElement | null) => {
+      const { id } = await create();
+      await reload(); // a pendência nova precisa estar na lista antes de a janela abrir
+      setDialog({ kind: "queue", scope: [id], opener: opener ?? activeElement() });
+    },
+    [reload],
+  );
   const openSwap = useCallback(
     (song: SwapTarget, opener?: HTMLElement | null) => setDialog({ kind: "swap", song, opener: opener ?? activeElement() }),
     [],
@@ -180,11 +188,11 @@ export function ReviewProvider({ data, local, children }: { data: ReviewData; lo
   const swapDialogFor = dialog?.kind === "swap" ? dialog.song.id : null;
   const value = useMemo<ReviewCtx>(
     () => ({
-      items, loaded, totals, trimmed, waiting, total, byPlaylist, local, swapOf, openReview, openSwap, openBatch, hideNotices, hiddenNotices,
+      items, loaded, totals, trimmed, waiting, total, byPlaylist, local, swapOf, openReview, chooseAudio, openSwap, openBatch, hideNotices, hiddenNotices,
       cancelQueued, clearFinished, retryItem, openDetails, closeDialog, reload, startSwap, clearSwap, swapDialogFor,
     }),
     [
-      items, loaded, totals, trimmed, waiting, total, byPlaylist, local, swapOf, openReview, openSwap, openBatch, hideNotices, hiddenNotices,
+      items, loaded, totals, trimmed, waiting, total, byPlaylist, local, swapOf, openReview, chooseAudio, openSwap, openBatch, hideNotices, hiddenNotices,
       cancelQueued, clearFinished, retryItem, openDetails, closeDialog, reload, startSwap, clearSwap, swapDialogFor,
     ],
   );

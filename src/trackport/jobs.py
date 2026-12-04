@@ -73,6 +73,8 @@ _RESULT = {
     downloader.FAILED: FAILED,
 }
 MSG_SEARCH = "Não consegui buscar no YouTube Music"
+MSG_SEARCH_SOUNDCLOUD = "Não consegui buscar no SoundCloud"
+MSG_PREVIEW = "O SoundCloud só deu a prévia de 30 s do áudio escolhido. Escolha outro."
 MSG_REVIEW_STORE = "Não consegui guardar essa música para conferir"
 MSG_REVIEW_FULL = "Há músicas demais esperando a sua escolha"
 MSG_REVIEW_PLACE = "A música foi baixada, mas não entrou nessa playlist"
@@ -142,6 +144,8 @@ class Job:
     # bytes de cada arquivo pronto (índice da faixa -> tamanho), lidos uma vez quando ele fica pronto e de
     # novo depois de uma escolha ou troca de áudio: o resumo sai a cada evento e não pode olhar o disco
     sizes: dict[int, int] = field(default_factory=dict, repr=False)
+    # as faixas da lista, na ordem de `tracks` (só do servidor): a não encontrada vira pendência com elas
+    sources: list[Track] = field(default_factory=list, repr=False)
 
     def summary(self) -> dict:
         counts = {s: 0 for s in (QUEUED, *ACTIVE, *FINISHED)}
@@ -461,6 +465,33 @@ class JobManager:
         """Essas pendências saíram da playlist `outdir` (excluída, por exemplo)."""
         if pids:
             self._review_left(Path(root), Path(outdir), frozenset(pids))
+
+    def choose_not_found(self, job_id: str, index: int) -> str | None:
+        """A faixa "não encontrada" do job vira uma pendência sem opções, para a pessoa escolher o áudio
+        (busca e link colado, na mesma janela das que esperam escolha). Devolve o id da pendência; None se
+        o job ou a faixa não existe, se ela não está "não encontrada" ou se a pasta das músicas mudou desde
+        o job. review.StoreError se a pendência não pôde ser guardada."""
+        root = Path(self.out_root)
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or not self._in_root(job, root) or not 0 <= index < len(job.sources):
+                return None
+            if index >= len(job.tracks) or job.tracks[index].status != NOT_FOUND:
+                return None
+            sources, outdir = list(job.sources), Path(job.outdir)
+        track = sources[index]
+        slot = naming.plan_names(sources, library.all_songs_dir(root), outdir)[index]
+        pid = review.add(root, track, outdir.name, slot, None)
+        with self._lock:
+            state = job.tracks[index]
+            changed = state.status == NOT_FOUND
+            if changed:
+                state.status, state.review_id, state.error = REVIEW, pid, ""
+        if changed:
+            self._emit_track(job, state)
+            self._emit_job(job)
+        self.review.notify()
+        return pid
 
     def playlist_busy(self, folder: Path, link: str = "") -> bool:
         """Já há download rodando (ou esperando) dessa playlist? Só olha a lista de jobs: não espera trava
@@ -794,6 +825,7 @@ class JobManager:
                 TrackState(i, t.title, t.artist, t.album, t.duration, t.cover_url)
                 for i, t in enumerate(col.tracks)
             ]
+            job.sources = list(col.tracks)
             job.started_at = time.time()
             if job.status == RESOLVING:
                 job.status = PAUSED if ctrl.paused else RUNNING
@@ -1063,8 +1095,12 @@ class JobManager:
                     continue
                 self.review.notify()
                 return
-            except matcher.SearchError:
-                self._set(job, state, status=FAILED, error=MSG_SEARCH, progress=0.0, speed=None)
+            except matcher.SearchError as e:
+                message = MSG_SEARCH_SOUNDCLOUD if e.service == origin.SOUNDCLOUD else MSG_SEARCH
+                self._set(job, state, status=FAILED, error=message, progress=0.0, speed=None)
+                return
+            except downloader.PreviewOnly:  # o áudio escolhido antes virou só a prévia de 30 s
+                self._set(job, state, status=FAILED, error=MSG_PREVIEW, progress=0.0, speed=None)
                 return
             except Exception as e:  # noqa: BLE001 — uma faixa com erro não derruba a playlist
                 self._set(job, state, status=FAILED, error=e.__class__.__name__, progress=0.0, speed=None)
@@ -1094,7 +1130,16 @@ def _outcomes(
         elif (outdir / f"{name}.mp3").is_file():
             names.append(name)
         elif status in (NOT_FOUND, FAILED):
-            failed.append({"file": name, "title": t.title, "artist": t.artist, "status": status})
+            # a faixa inteira vai junto: a pessoa pode escolher o áudio dela depois, na Biblioteca
+            failed.append(
+                {
+                    "file": name,
+                    "title": t.title,
+                    "artist": t.artist,
+                    "status": status,
+                    "track": review.saved_track(t),
+                }
+            )
         elif status == CANCELLED and name in before:
             failed.append(before[name])
     return names, failed, planned

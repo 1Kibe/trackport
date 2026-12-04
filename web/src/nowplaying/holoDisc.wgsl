@@ -150,6 +150,12 @@ fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
   }
   let r = length(p);
   let aa = max(length(fwidth(p)) * 1.2, 0.0012);
+  // o que gira com o disco (rótulo, granulado) e a coordenada da capa com as derivadas dela: tudo aqui,
+  // antes do return da sombra, porque derivada só vale em fluxo uniforme. O nível de mip sai delas.
+  let pl = rotate(p, params.spin);
+  let coverUv = pl / (2.0 * LABEL_OUT) + 0.5;
+  let cdx = dpdx(coverUv);
+  let cdy = dpdy(coverUv);
   let coverage = select(0.0, (1.0 - smoothstep(1.0 - aa, 1.0 + aa, r)) * smoothstep(HOLE - aa, HOLE + aa, r), onPlane);
 
   // sombra macia no "chão", fora do disco: estreita junto com o disco quando ele vira de lado
@@ -182,7 +188,6 @@ fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
   let lightBand = exp(-sweep * sweep);
   let across = p / max(r, 1e-4); // sulcos concêntricos: perpendicular = radial
   let rainbow = diffraction(across, lightAndView, 1.6) * illumination;
-  let pl = rotate(p, params.spin); // o que gira com o disco (rótulo, granulado)
   let noise = grain(pl);
   let silver = vec3f(0.62, 0.64, 0.69) + noise * 0.035;
   let engraved = engraving(pl, r);
@@ -217,10 +222,9 @@ fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
     let label = band(r, LABEL_IN, LABEL_OUT, aa);
     let mirror = band(r, HUB, LABEL_IN, aa);
     let rim = band(r, LABEL_OUT, 1.0, aa);
-    let coverUv = pl / (2.0 * LABEL_OUT) + 0.5;
     let raw = mix(
-      textureSampleLevel(coverPrev, linear, coverUv, 0.0).rgb,
-      textureSampleLevel(cover, linear, coverUv, 0.0).rgb,
+      textureSampleGrad(coverPrev, linear, coverUv, cdx, cdy).rgb,
+      textureSampleGrad(cover, linear, coverUv, cdx, cdy).rgb,
       params.fade
     );
     // impressão offset sobre verniz: acetinada, um pouco menos saturada e contrastada que a tela

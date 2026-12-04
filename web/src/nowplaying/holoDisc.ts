@@ -2,6 +2,7 @@
 // Inclina seguindo o ponteiro, vira com um clique (lado do rótulo / lado de dados), gira tocando e
 // desacelera ao pausar. Sem WebGPU, createHoloDisc levanta erro e a tela usa o CD em CSS.
 import { effect, frameLoop, init, sampler, surface, texture, type Gpu } from "vgpu";
+import { generateMips, mipLevels } from "../silk/mips";
 import shader from "./holoDisc.wgsl";
 
 export interface HoloDisc {
@@ -44,16 +45,19 @@ export async function createHoloDisc(canvas: HTMLCanvasElement, opts: { reducedM
   const gpu: Gpu = await init();
   let disposed = false;
   try {
-    const output = surface(gpu, canvas, { dpr: [1, 2], alphaMode: "premultiplied", clearColor: [0, 0, 0, 0], autoResize: true });
+    const output = surface(gpu, canvas, { dpr: [1, 1.5], alphaMode: "premultiplied", clearColor: [0, 0, 0, 0], autoResize: true });
     const makeTexture = (bitmap: ImageBitmap) => {
       const t = texture(gpu, {
         kind: "2d",
         size: [bitmap.width, bitmap.height],
         format: "rgba8unorm",
+        mipLevelCount: mipLevels(bitmap.width, bitmap.height),
         usage: ["texture_binding", "copy_dst", "render_attachment"],
         label: "capa",
       });
+      // a capa e as versões reduzidas dela (mipmaps): o rótulo girando não serrilha nem cintila
       gpu.gpu.queue.copyExternalImageToTexture({ source: bitmap }, { texture: t.gpu }, [bitmap.width, bitmap.height]);
+      generateMips(gpu.gpu, t.gpu);
       bitmap.close();
       return t;
     };
@@ -64,7 +68,7 @@ export async function createHoloDisc(canvas: HTMLCanvasElement, opts: { reducedM
         params: { resolution: output.size, tilt: [0, 0], pointer: [0, 0], hover: 0, spin: 0, flip: 0, time: 0, progress: 0, playing: 0, fade: 1 },
         cover: coverTex,
         coverPrev: coverTex,
-        linear: sampler(gpu, { minFilter: "linear", magFilter: "linear" }),
+        linear: sampler(gpu, { minFilter: "linear", magFilter: "linear", mipmapFilter: "linear" }),
       },
     });
     await disc.compile({ colors: [output.format] });

@@ -6,7 +6,7 @@ import { useLibrary } from "../library";
 import { coverUrl, usePlayer } from "../player";
 import { isRevealed, reveal } from "../reveal";
 import type { Theme } from "../theme";
-import { createBackdrop, type Look, veilDue } from "./backdrop";
+import { createBackdrop, type Look, veilAt } from "./backdrop";
 import { glassScale } from "./field";
 import { createFluid } from "./fluid";
 import { due, silkFps, silkTime } from "./pace";
@@ -146,22 +146,25 @@ export function SilkBackground({ theme }: { theme: Theme }) {
         dirty = true;
       }
       const c = scene.cover;
+      const veilFrom = veilOf(s.from);
+      const veilTo = veilOf(s.to);
       const next = {
         from: amountOf(s.from),
         to: amountOf(s.to),
         t: s.t,
-        veil: s.t >= 1 ? veilOf(s.to) : veilOf(s.from) + (veilOf(s.to) - veilOf(s.from)) * s.t,
+        veil: s.t >= 1 ? veilTo : veilFrom + (veilTo - veilFrom) * s.t,
       };
       if (next.from !== c.from || next.to !== c.to || next.t !== c.t || next.veil !== c.veil) {
         scene.cover = next;
         dirty = true;
       }
       // o texto que fica direto no fundo (sem painel) lê o mesmo valor: só escreve quando ele muda, e na
-      // troca de capa em degraus (cada escrita redesenha as sombras de todas as letras)
-      if (veilDue(next.veil, lastVeil, s.t >= 1 || !s.fading)) {
-        lastVeil = next.veil;
-        if (next.veil > 0) {
-          root.style.setProperty("--music-veil", next.veil.toFixed(3));
+      // troca de capa em poucos degraus (cada escrita redesenha as sombras de todas as letras)
+      const text = s.fading ? veilAt(veilFrom, veilTo, s.t) : next.veil;
+      if (text !== lastVeil) {
+        lastVeil = text;
+        if (text > 0) {
+          root.style.setProperty("--music-veil", text.toFixed(3));
           root.dataset.musicVeil = "";
         } else clearVeil();
       }

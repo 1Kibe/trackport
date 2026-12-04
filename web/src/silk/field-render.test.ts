@@ -25,9 +25,14 @@ describe("campo da seda e vidro que compõe a cor", () => {
   });
 
   it("nível do mip pela variação da coordenada da capa", () => {
-    expect(glass).toContain("log2(max(length(dpdx(ta)), length(dpdy(ta))) * 512.0)");
+    // sem a lente aqui; perto da borda, pela leitura desviada (glass-lod.test.ts)
+    expect(glass).toContain("grad_a = vec4f(dpdx(ta), dpdy(ta));");
+    expect(glass).toContain("lod_a = cover_mip(grad_a, vec2f(1.0, 0.0), vec2f(0.0, 1.0));");
+    expect(glass).toContain("log2(max(length(g.xy * jx.x + g.zw * jx.y), length(g.xy * jy.x + g.zw * jy.y)) * 512.0)");
     expect(glass).toContain("textureSampleLevel(cover_a, cover_sampler, cover_uv(");
-    expect(webgl).toContain("log2(max(length(dFdx(ta)), length(dFdy(ta))) * 512.0)");
+    expect(webgl).toContain("gradA = vec4(dFdx(ta), dFdy(ta));");
+    expect(webgl).toContain("lodA = coverMip(gradA, vec2(1.0, 0.0), vec2(0.0, 1.0));");
+    expect(webgl).toContain("log2(max(length(g.xy * jx.x + g.zw * jx.y), length(g.xy * jy.x + g.zw * jy.y)) * 512.0)");
     expect(webgl).toContain("textureLod(CA, coverUv(");
   });
 

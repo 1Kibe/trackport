@@ -32,6 +32,7 @@ const BUILTINS: Record<string, (...args: Value[]) => Value> = {
   sign: (a) => each(Math.sign, a),
   sqrt: (a) => each(Math.sqrt, a),
   pow: (a, b) => each(Math.pow, a, b),
+  log2: (a) => each(Math.log2, a),
   min: (a, b) => each((x, y) => Math.min(x, y), a, b),
   max: (a, b) => each((x, y) => Math.max(x, y), a, b),
   clamp: (x, a, b) => each((v, lo, hi) => Math.min(Math.max(v, lo), hi), x, a, b),
@@ -172,14 +173,16 @@ export function loadShader(
         expect(";");
         return value;
       }
-      if (tokens[at + 1] !== "=") at++; // let, var, float, vec2... (sem isso, é uma atribuição)
+      const declared = tokens[at + 1] !== "=";
+      if (declared) at++; // let, var, float, vec2... (sem isso, é uma atribuição)
       const name = tokens[at++];
       if (take(":")) at++; // tipo no WGSL
-      if (take(";")) return () => undefined; // declarada sem valor
+      if (take(";")) return (env) => void env.set(name, 0); // declarada sem valor
       expect("=");
       const value = ternary();
       expect(";");
-      return (env) => void env.set(name, value(env));
+      // atribuição a um nome que a função não declarou: a variável do módulo (var<private> no WGSL)
+      return (env) => void (declared || env.has(name) ? env : base).set(name, value(env));
     }
 
     const body: Stmt[] = [];
@@ -213,5 +216,6 @@ export function loadShader(
   }
 
   for (const [, name, value] of src.matchAll(/\bconst (?:float )?(\w+)(?:: f32)? = (\d[\d.]*);/g)) base.set(name, Number(value));
-  return call;
+  // `global(nome)`: o valor atual de uma variável do módulo (o que as funções já escreveram nela)
+  return Object.assign(call, { global: (name: string) => base.get(name) });
 }

@@ -8,7 +8,7 @@ antigo inteiro ou o novo inteiro, nunca um pedaço.
 Passos, com a trava da música (`songlock`) segurada em todos:
   0. a recuperação de uma troca interrompida antes (`ensure_recovered`) já terminou nesta biblioteca;
   1. baixar e converter o áudio novo numa pasta temporária própria dentro de "Todas as músicas", e
-     conferir se ele abre e não é mais curto que o vídeo (os hashes só provam que as cópias são iguais);
+     conferir se ele abre e não é mais curto que o original (os hashes só provam que as cópias são iguais);
   2. copiar para ele as tags do arquivo antigo (título, artista, álbum, faixa, capa, letra, códigos da
      origem...), trocar só a parte do áudio, tirar o ReplayGain antigo, medir o novo e forçá-lo para o
      disco (as cópias completas do passo 4 também);
@@ -85,11 +85,12 @@ MANIFEST_VERSION = 2
 STAGE_PREFIX = ".trackport-swap-"
 UNDO_PREFIX = ".trackport-undo-"
 MANIFEST = "manifest.json"
-SHORT_SECONDS = 3  # quanto o MP3 novo pode ser mais curto que o vídeo
+SHORT_SECONDS = 3  # quanto o MP3 novo pode ser mais curto que o original (vídeo ou faixa)
 CHUNK = 1 << 20
 
 MSG_IN_USE = "A música está em uso. Pare a música e tente de novo."
 MSG_DOWNLOAD = "Não consegui baixar esse áudio. Tente de novo."
+MSG_PREVIEW = "O SoundCloud só deu a prévia de 30 s desse áudio. Nada foi mudado; escolha outro."
 MSG_INCOMPLETE = "O áudio novo veio incompleto. Nada foi mudado; tente de novo ou escolha outro."
 MSG_TAGS = "Não consegui preparar o novo áudio. Nada foi mudado."
 MSG_CHANGED = "A música mudou durante a troca. Nada foi mudado; tente de novo."
@@ -293,7 +294,8 @@ def run(
     wait: bool = True,
     on_hold: Callable[[], None] | None = None,
 ) -> Result:
-    """Troca o áudio do arquivo `name` de "Todas as músicas" pelo do vídeo `video_id`. Levanta SwapError
+    """Troca o áudio do arquivo `name` de "Todas as músicas" pelo áudio `video_id` (vídeo do YouTube ou
+    `artista/faixa` do SoundCloud). Levanta SwapError
     (nada mudou, ou tudo foi desfeito) ou downloader.Cancelled (nada mudou).
 
     A vaga de download (`slots`) e as travas da música são pegas juntas, sem esperar uma segurando a outra.
@@ -344,6 +346,8 @@ def _run_locked(root, lib, name, old, video_id, fetch_audio, bitrate, on_progres
             ready, info = fetch_audio(track, video_id, work, bitrate, notify, cancelled)
         except downloader.Cancelled:
             raise
+        except downloader.PreviewOnly:
+            raise SwapError("preview_only", MSG_PREVIEW) from None
         except Exception:  # noqa: BLE001 — a pessoa vê a mensagem curta, nunca o erro interno
             raise SwapError("download_failed", MSG_DOWNLOAD) from None
         if not ready or not Path(ready).is_file() or Path(ready).stat().st_size == 0:
@@ -370,8 +374,8 @@ def _run_locked(root, lib, name, old, video_id, fetch_audio, bitrate, on_progres
 
 
 def _check_audio(ready: Path, info: dict) -> None:
-    """O MP3 novo abre e não é mais curto que o vídeo. Os hashes só provam que as cópias são iguais a ele,
-    não que ele veio inteiro. Sem a duração do vídeo, basta abrir."""
+    """O MP3 novo abre e não é mais curto que o original (vídeo ou faixa). Os hashes só provam que as
+    cópias são iguais a ele, não que ele veio inteiro. Sem a duração do original, basta abrir."""
     from mutagen.mp3 import MP3
 
     length = MP3(ready).info.length
@@ -393,7 +397,8 @@ def _prepare(old: Path, ready: Path, track: Track, video_id: str, info: dict) ->
         tags = ID3()
     for desc in (loudness.GAIN_TAG, loudness.PEAK_TAG):
         tags.delall(f"TXXX:{desc}")
-    direct = matcher.Candidate(video_id, "", "", 0, False, matcher.SURE, None, [])
+    service = origin.audio_service(video_id) or origin.YOUTUBE_MUSIC
+    direct = matcher.Candidate(video_id, "", "", 0, False, matcher.SURE, None, [], service)
     origin.write_audio(tags, downloader.audio_info(track, direct, info))
     tags.update_to_v23()  # de ID3v2.4: TDRC vira TYER/TDAT, TIPL vira IPLS... em vez de se perderem
     tags.save(ready, v2_version=3, v23_sep=", ")

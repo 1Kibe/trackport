@@ -5,6 +5,7 @@
     <pasta>/dono-<32 hex>/                as prévias desse TrackPort
         <32 hex>.reserva                  prévia em andamento: conta o máximo até ser conferida
         <32 hex>.audio                    o áudio (parcial enquanto baixa)
+        <32 hex>.audio-Frag<N>            um pedaço do áudio em pedaços (SoundCloud), enquanto é juntado
 
 Cada TrackPort aberto cria o seu dono, com um nome aleatório, e segura a trava dele até fechar. Se o
 programa cair, o sistema solta a trava: na próxima abertura (ou quando faltar espaço), outro TrackPort
@@ -48,9 +49,10 @@ AUDIO, RESERVED = ".audio", ".reserva"
 OWNER = re.compile(r"dono-[0-9a-f]{32}")
 OWNER_LOCK = re.compile(r"(dono-[0-9a-f]{32})\.trava")
 SLOT_FILE = re.compile(r"([0-9a-f]{32})(\.audio|\.reserva)")
-# o que o yt-dlp deriva do nome do áudio enquanto baixa (retomada, parcial, temporário)
+# o que o yt-dlp deriva do nome do áudio enquanto baixa (retomada, parcial, temporário e os pedaços do HLS)
 EXTRA_SUFFIXES = (".ytdl", ".part", ".temp")
-SLOT_EXTRAS = re.compile(r"[0-9a-f]{32}\.audio(\.ytdl|\.part|\.temp)")
+SLOT_EXTRAS = re.compile(r"[0-9a-f]{32}\.audio(\.ytdl|\.part|\.temp|-Frag[0-9]{1,6}(\.part)?)")
+_FRAGMENT = re.compile(r"-Frag[0-9]{1,6}(\.part)?")
 _SLOT_NAME = re.compile(r"[0-9a-f]{32}")
 _PACKAGE = Path(__file__).resolve().parents[1]  # o próprio programa: a pasta nunca fica aí dentro
 
@@ -324,6 +326,10 @@ class PreviewFolder:
         ok = _unlink_plain(slot.audio)
         for suffix in EXTRA_SUFFIXES:
             ok = _unlink_plain(slot.folder / f"{slot.audio.name}{suffix}") and ok
+        prefix = slot.audio.name
+        for entry in _scan(slot.folder):  # pedaços que sobraram de um áudio em pedaços cortado no meio
+            if entry.name.startswith(prefix) and _FRAGMENT.fullmatch(entry.name[len(prefix) :]):
+                ok = _unlink_plain(Path(entry.path)) and ok
         return _unlink_plain(slot.reserve) and ok
 
     def _mine(self, slot: Slot) -> bool:

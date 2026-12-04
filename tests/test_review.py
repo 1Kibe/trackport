@@ -562,6 +562,7 @@ def test_item_view_has_the_documented_fields(env):
     assert item["id"] == pid and item["artist"] == "Art" and item["cover_url"] == "https://i.scdn.co/c"
     assert item["state"] == "pending" and item["progress"] == 0.0 and item["playlists"] == ["Lista A"]
     assert set(item["options"][0]) == {
+        "service",
         "video_id",
         "title",
         "channel",
@@ -821,3 +822,121 @@ def test_remove_if_playlists_only_removes_an_unchanged_item(tmp_path):
     assert review.remove_if_playlists(tmp_path, pid, ["A", "B"]) is True
     assert review.entries(tmp_path) == []
     assert review.remove_if_playlists(tmp_path, pid, ["A", "B"]) is False
+
+
+# ───────────── SoundCloud: escolhas com o serviço, e as de antes ─────────────
+
+SC_PATH = "tv-fm/teku-ising-shirako-takamoto-tributo"
+
+
+def test_soundcloud_choice_is_saved_with_its_service(tmp_path):
+    t = track()
+    review.set_choice(tmp_path, t, SC_PATH)
+    saved = json.loads((tmp_path / review.FILE).read_text(encoding="utf-8"))["choices"][review.track_key(t)]
+    assert saved["video_id"] == SC_PATH and saved["service"] == "soundcloud"
+    assert review.choice(tmp_path, t) == SC_PATH
+    assert review.with_choice(t, review.choices(tmp_path)).audio_id == SC_PATH
+    review.set_choice(tmp_path, t, "abcdefghijk")
+    saved = json.loads((tmp_path / review.FILE).read_text(encoding="utf-8"))["choices"][review.track_key(t)]
+    assert saved["service"] == "youtube_music"
+    review.set_choice(tmp_path, t, "tv-fm/sets")  # não é de nenhum serviço: nada muda
+    assert review.choice(tmp_path, t) == "abcdefghijk"
+
+
+def test_old_choices_with_only_the_youtube_id_still_count(tmp_path):
+    t = track()
+    old = {
+        "version": 1,
+        "items": {},
+        "choices": {review.track_key(t): {"video_id": "abcdefghijk", "at": 1.0}},
+    }
+    (tmp_path / review.FILE).write_text(json.dumps(old), encoding="utf-8")
+    assert review.choice(tmp_path, t) == "abcdefghijk"
+    assert review.with_choice(t, review.choices(tmp_path)).audio_id == "abcdefghijk"
+
+
+@pytest.mark.parametrize(
+    ("service", "video"),
+    [
+        (None, SC_PATH),  # sem serviço vale o YouTube Music, e o caminho não é dele
+        ("youtube_music", SC_PATH),
+        ("soundcloud", "abcdefghijk"),
+        ("tidal", "abcdefghijk"),
+        ("soundcloud", "tv-fm/sets"),
+        ("soundcloud", "https://soundcloud.com/tv-fm/x"),
+    ],
+)
+def test_saved_choice_whose_service_does_not_match_the_id_is_ignored(tmp_path, service, video):
+    t = track()
+    entry = {"video_id": video, "at": 1.0}
+    if service is not None:
+        entry["service"] = service
+    data = {"version": 1, "items": {}, "choices": {review.track_key(t): entry}}
+    (tmp_path / review.FILE).write_text(json.dumps(data), encoding="utf-8")
+    assert review.choice(tmp_path, t) is None and review.choices(tmp_path) == {}
+
+
+def test_view_says_the_service_of_each_option(tmp_path):
+    t = track()
+    sound = cand(SC_PATH, service="soundcloud", reasons=["artist"])
+    review.add(tmp_path, t, "L", "n", [cand("abcdefghijk"), sound])
+    queue = review.ReviewQueue(lambda: tmp_path, lambda: "0", lambda *a, **k: None, lambda e, d: None)
+    try:
+        [item] = queue.items()
+    finally:
+        queue.close()
+    assert [(o["video_id"], o["service"]) for o in item["options"]] == [
+        ("abcdefghijk", "youtube_music"),
+        (SC_PATH, "soundcloud"),
+    ]
+
+
+def test_add_without_options_keeps_the_ones_there_were(tmp_path):
+    t = track()
+    review.add(tmp_path, t, "L", "n", [cand("abcdefghijk")])
+    review.add(tmp_path, t, "Outra", "n", None)  # "Escolher o áudio" de uma não encontrada
+    [entry] = review.entries(tmp_path)
+    assert [o["video_id"] for o in entry["options"]] == ["abcdefghijk"]
+    assert entry["playlists"] == ["L", "Outra"]
+    fresh = track("Nova")
+    review.add(tmp_path, fresh, "L", "m", None)
+    assert review.get(tmp_path, review.track_key(fresh))["options"] == []
+
+
+def test_failed_track_uses_the_saved_track_or_falls_back_to_title_and_artist():
+    t = track(spotify_id="4uLU6hMCjMI75M1A2tKUQC", source="spotify", source_id="4uLU6hMCjMI75M1A2tKUQC")
+    saved = review.saved_track(t)
+    assert "audio_id" not in saved
+    back = review.failed_track({"title": "x", "artist": "y", "track": saved})
+    assert review.track_key(back) == review.track_key(t) and back.duration == 100
+    hostile = {**saved, "cover_url": "https://evil.com/x.jpg", "audio_id": SC_PATH}
+    back = review.failed_track({"track": hostile})
+    assert back.cover_url == "" and back.audio_id == ""
+    old = review.failed_track({"title": "Música", "artist": "A, B", "status": "not_found"})
+    assert (old.title, old.artists) == ("Música", ["A", "B"])
+    junk = review.failed_track({"title": "Música", "artist": "A", "track": {"title": 5}})
+    assert (junk.title, junk.artists) == ("Música", ["A"])
+
+
+def test_choosing_a_soundcloud_track_downloads_it_and_saves_the_choice(env):
+    env.playlist("Lista A")
+    pid = env.pend()
+    assert env.queue.choose(pid, SC_PATH) == "queued"
+    assert env.queue.wait_idle(5)
+    assert env.calls == [(SC_PATH, "Faixa")]
+    assert review.entries(env.root) == []
+    assert review.choice(env.root, track()) == SC_PATH  # a próxima atualização não marca como não encontrada
+
+
+def test_chosen_preview_keeps_the_pending_with_a_short_message(env):
+    env.playlist("Lista A")
+    pid = env.pend()
+
+    def preview(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
+        raise downloader.PreviewOnly
+
+    env.queue._download = preview
+    env.queue.choose(pid, SC_PATH)
+    assert env.queue.wait_idle(5)
+    [entry] = review.entries(env.root)
+    assert entry["error"] == review.MSG_PREVIEW and review.choice(env.root, track()) is None

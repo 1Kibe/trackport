@@ -2,7 +2,7 @@
 
 Estados de uma prévia (`status`): "preparing" (esperando a vez, baixando ou conferindo, em `stage`),
 "ready" (tem o código do áudio), "error" ou "cancelled" (com `code` e `message`). Em todos, `link` é o
-endereço do vídeo no YouTube Music, a alternativa que a tela sempre oferece.
+endereço do áudio no serviço dele (YouTube Music ou SoundCloud), a alternativa que a tela sempre oferece.
 
 Regras:
 * `allow`/`add` registram as opções de cada música (ver `allowed.py`). Pedir uma opção fora do registro
@@ -639,7 +639,7 @@ class Previews:
             "state": job.state,
             "stage": job.stage if job.state == PREPARING else None,
             "code": job.code or None,
-            "message": errors.MESSAGES[job.code] if job.code else None,
+            "message": errors.message(job.code, origin.audio_service(job.video)) if job.code else None,
             "bytes": 0,
             "audio": None,
             "link": origin.audio_url(job.video),

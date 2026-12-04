@@ -132,6 +132,49 @@ def test_audio_roundtrip_limits_text_and_cleans_control_characters():
     assert read["service"] == "youtube_music"
 
 
+SC_PATH = "tv-fm/teku-ising-shirako-takamoto-tributo"
+
+
+def test_soundcloud_audio_roundtrip_records_the_service():
+    tags = ID3()
+    origin.write_audio(tags, origin.AudioInfo(SC_PATH, "TEKU-ISING", "TV-FM", 173, True, False))
+    assert str(tags[f"TXXX:{origin.AUDIO_SERVICE_TAG}"]) == "soundcloud"
+    assert str(tags[f"TXXX:{origin.AUDIO_VIDEO_TAG}"]) == SC_PATH
+    read = origin.read_audio(tags)
+    assert read["service"] == "soundcloud" and read["video_id"] == SC_PATH
+    assert read["url"] == f"https://soundcloud.com/{SC_PATH}" and read["channel"] == "TV-FM"
+    assert "TXXX:TRACKPORT_VIDEO" not in tags  # o áudio do SoundCloud nunca é código de identidade
+    # o YouTube depois do SoundCloud: o serviço gravado acompanha
+    origin.write_audio(tags, origin.AudioInfo(VID, "T", "C", 1, False, True))
+    assert origin.read_audio(tags)["service"] == "youtube_music"
+
+
+def test_old_audio_tags_without_the_service_are_youtube_music():
+    old = tags_with(
+        **{origin.AUDIO_VIDEO_TAG: VID, origin.AUDIO_TITLE_TAG: "t", origin.AUDIO_CHANNEL_TAG: "c"}
+    )
+    read = origin.read_audio(old)
+    assert read["service"] == "youtube_music" and read["url"] == f"https://music.youtube.com/watch?v={VID}"
+
+
+@pytest.mark.parametrize(
+    ("service", "video"),
+    [
+        ("", SC_PATH),  # sem serviço vale o YouTube Music, e o caminho não é dele
+        ("youtube_music", SC_PATH),
+        ("soundcloud", VID),
+        ("tidal", VID),
+        ("soundcloud", "tv-fm/sets"),
+        ("soundcloud", f"https://soundcloud.com/{SC_PATH}"),
+    ],
+)
+def test_edited_audio_tags_whose_service_does_not_match_are_not_used(service, video):
+    frames = {origin.AUDIO_VIDEO_TAG: video}
+    if service:
+        frames[origin.AUDIO_SERVICE_TAG] = service
+    assert origin.read_audio(tags_with(**frames)) is None
+
+
 def test_audio_with_a_bad_video_id_is_not_stored_or_returned():
     tags = ID3()
     origin.write_audio(tags, origin.AudioInfo("../etc", "T", "C", 1, False, False))

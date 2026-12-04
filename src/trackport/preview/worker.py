@@ -4,7 +4,11 @@ Roda separado do servidor (`python -B -m trackport.preview.worker`, ou `TrackPor
 no app empacotado), para o servidor poder encerrá-lo a qualquer momento junto com o que ele abriu (o
 runtime JS do yt-dlp roda sem tempo limite). Recebe na entrada padrão uma linha JSON:
 
-    {"video": "<11 caracteres>", "name": "<32 hex>.audio", "seconds": 1200, "bytes": 40000000, "deadline": 60}
+    {"service": "youtube_music", "video": "<11 caracteres>", "name": "<32 hex>.audio", "seconds": 1200,
+     "bytes": 40000000, "deadline": 60}
+
+(`"service": "soundcloud"` com `"video": "<artista>/<faixa>"` para uma faixa do SoundCloud; sem o serviço,
+vale o YouTube Music)
 
 e só grava `name` na pasta atual (a pasta das prévias do dono). Não escreve nada na saída: o resultado é
 só o código de saída (`errors.exit_code`), sem nenhum texto do yt-dlp. Se a entrada padrão fechar (o
@@ -12,7 +16,11 @@ servidor fechou ou caiu) ou o prazo passar, encerra na hora, com o que ele tiver
 
 O yt-dlp roda sem cookies, sem sessão do navegador, sem netrc, sem plugins, sem cache, sem configuração
 do usuário (a API não lê arquivos de configuração), sem pós-processamento nem ffmpeg, sem legendas, capas
-ou outros arquivos, e só com o extrator do YouTube, um vídeo e o formato original.
+ou outros arquivos, e só com o extrator do serviço (YouTube ou SoundCloud), um áudio e o formato original.
+
+O SoundCloud só entrega o áudio em pedaços (HLS): só passa o AAC (os pedaços são MP4 fragmentado, que o
+yt-dlp junta sozinho num arquivo só e `media.py` confere), nunca a prévia de 30 s das faixas Go+. Enquanto
+baixa, o yt-dlp grava cada pedaço ao lado (`<nome>-FragN`) e apaga logo depois de juntar.
 """
 
 from __future__ import annotations
@@ -30,7 +38,7 @@ import threading
 from collections.abc import Callable
 from typing import NoReturn
 
-from trackport import ytdlp
+from trackport import soundcloud, ytdlp
 from trackport.preview import errors
 
 FLAG = "--preview-worker"
@@ -41,6 +49,9 @@ FORMAT = (
     "bestaudio[ext=m4a][acodec^=mp4a][vcodec=none][protocol=https]"
     "/bestaudio[ext=webm][acodec=opus][vcodec=none][protocol=https]"
 )
+# SoundCloud: o AAC (HLS em MP4 fragmentado, ou um arquivo só), nunca a prévia de 30 s
+SOUNDCLOUD_FORMAT = "bestaudio[ext=m4a][acodec^=mp4a][vcodec=none][format_id!*=preview]"
+YOUTUBE_MUSIC, SOUNDCLOUD = "youtube_music", soundcloud.SERVICE
 BLOCK = 64 * 1024  # bytes por leitura: o limite de tamanho é conferido a cada bloco
 MAX_LINE = 4096
 SOCKET_TIMEOUT = 15
@@ -49,6 +60,7 @@ _VIDEO = re.compile(r"[A-Za-z0-9_-]{11}")
 _NAME = re.compile(r"[0-9a-f]{32}\.audio")
 _LIVE = {"is_live", "is_upcoming", "post_live"}
 _EXTS = {"m4a", "webm"}
+_SOUNDCLOUD_PROTOCOLS = {"https", "http", "m3u8_native"}  # "http" é o nome que o extrator dá ao arquivo só
 
 
 class Limit(Exception):
@@ -68,16 +80,17 @@ class _Quiet:
     info = warning = error = debug
 
 
-def options(name: str, max_bytes: int, hook: Callable[[dict], None]) -> dict:
+def options(name: str, max_bytes: int, hook: Callable[[dict], None], service: str = YOUTUBE_MUSIC) -> dict:
+    sound = service == SOUNDCLOUD
     return ytdlp.options(
         quiet=True,
         no_warnings=True,
         noprogress=True,
         logger=_Quiet(),
-        format=FORMAT,
+        format=SOUNDCLOUD_FORMAT if sound else FORMAT,
         outtmpl={"default": name},  # só o nome: fica na pasta atual, que é a das prévias
         noplaylist=True,
-        allowed_extractors=["youtube"],
+        allowed_extractors=["soundcloud" if sound else "youtube"],
         cachedir=False,
         cookiefile=None,
         cookiesfrombrowser=None,
@@ -131,27 +144,59 @@ def _number(value: object) -> float | None:
     return float(value) if _positive(value) else None
 
 
-def _parse(req: object) -> tuple[str, str, float, int]:
+def _parse(req: object) -> tuple[str, str, str, float, int]:
     if not isinstance(req, dict):
         raise ValueError
     video, name, seconds, size = req["video"], req["name"], req["seconds"], req["bytes"]
-    if not (isinstance(video, str) and _VIDEO.fullmatch(video)):
+    service = req.get("service", YOUTUBE_MUSIC)
+    if service == YOUTUBE_MUSIC:
+        if not (isinstance(video, str) and _VIDEO.fullmatch(video)):
+            raise ValueError
+    elif service != SOUNDCLOUD or not soundcloud.valid_path(video):
         raise ValueError
     if not (isinstance(name, str) and _NAME.fullmatch(name)):
         raise ValueError
     if not (_positive(seconds) and isinstance(size, int) and _positive(size) and _positive(req["deadline"])):
         raise ValueError
-    return video, name, float(seconds), size
+    return service, video, name, float(seconds), size
 
 
-def _before(found: object, video: str, max_seconds: float, max_bytes: int) -> None:
-    """O que o yt-dlp contou do vídeo e do formato escolhido, antes de baixar. Sem duração ou tamanho
+def url_for(service: str, video: str) -> str:
+    """O endereço montado só com o id já conferido em `_parse`."""
+    if service == SOUNDCLOUD:
+        return f"{soundcloud.BASE}{video}"
+    return f"https://music.youtube.com/watch?v={video}"
+
+
+def _same_audio(found: dict, service: str, video: str) -> bool:
+    """O que o yt-dlp achou é o áudio pedido. No SoundCloud o id é um número: vale o extrator e o endereço
+    da faixa (o nome pode ter mudado, mas continua sendo uma faixa do SoundCloud)."""
+    if service == SOUNDCLOUD:
+        return (
+            found.get("extractor_key") == "Soundcloud"
+            and soundcloud.path_from_page(found.get("webpage_url")) is not None
+        )
+    return found.get("id") == video
+
+
+def _before(
+    found: object, video: str, max_seconds: float, max_bytes: int, service: str = YOUTUBE_MUSIC
+) -> None:
+    """O que o yt-dlp contou do áudio e do formato escolhido, antes de baixar. Sem duração ou tamanho
     informados, segue: a conferência continua durante o download e depois, pelo conteúdo."""
-    if not isinstance(found, dict) or found.get("_type", "video") != "video" or found.get("id") != video:
+    if not isinstance(found, dict) or found.get("_type", "video") != "video":
+        raise Limit(errors.UNSUPPORTED)
+    if not _same_audio(found, service, video):
         raise Limit(errors.UNSUPPORTED)
     if found.get("is_live") or found.get("live_status") in _LIVE or found.get("requested_formats"):
         raise Limit(errors.UNSUPPORTED)
-    if found.get("protocol") != "https" or found.get("ext") not in _EXTS:
+    if service == SOUNDCLOUD:
+        url = found.get("url")
+        if found.get("protocol") not in _SOUNDCLOUD_PROTOCOLS or found.get("ext") != "m4a":
+            raise Limit(errors.UNSUPPORTED)
+        if not isinstance(url, str) or not url.startswith("https://") or soundcloud.is_preview_format(found):
+            raise Limit(errors.UNSUPPORTED)
+    elif found.get("protocol") != "https" or found.get("ext") not in _EXTS:
         raise Limit(errors.UNSUPPORTED)
     if found.get("vcodec") not in (None, "none"):
         raise Limit(errors.UNSUPPORTED)
@@ -204,7 +249,7 @@ def _classify(exc: BaseException) -> str:
 def run(req: object, ydl_class=None) -> int:
     """Baixa a prévia pedida e devolve o código de saída."""
     try:
-        video, name, max_seconds, max_bytes = _parse(req)
+        service, video, name, max_seconds, max_bytes = _parse(req)
     except (KeyError, TypeError, ValueError):
         return errors.exit_code(errors.FAILED)
     if ydl_class is None:
@@ -212,9 +257,10 @@ def run(req: object, ydl_class=None) -> int:
 
         ydl_class = yt_dlp.YoutubeDL
     try:
-        with ydl_class(options(name, max_bytes, lambda d: check_progress(d, name, max_bytes))) as ydl:
-            found = ydl.extract_info(f"https://music.youtube.com/watch?v={video}", download=False)
-            _before(found, video, max_seconds, max_bytes)
+        hook = lambda d: check_progress(d, name, max_bytes)  # noqa: E731
+        with ydl_class(options(name, max_bytes, hook, service)) as ydl:
+            found = ydl.extract_info(url_for(service, video), download=False)
+            _before(found, video, max_seconds, max_bytes, service)
             ydl.process_info(found)
         _after(name, max_bytes)
     except Exception as e:  # noqa: BLE001 — só o código sai daqui, nunca o texto

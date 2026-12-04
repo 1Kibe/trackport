@@ -10,7 +10,7 @@ import pytest
 # Antes de importar o pacote: qualquer código que resolva a pasta na importação já vê uma temporária.
 os.environ["TRACKPORT_CACHE"] = tempfile.mkdtemp(prefix="trackport-cache-")
 
-from trackport import net
+from trackport import net, soundcloud
 
 
 def next_data_html(data: dict) -> str:
@@ -31,6 +31,18 @@ class FakeResponse:
 def isolated_data_dir(tmp_path_factory, monkeypatch):
     """A pasta de dados do TrackPort nunca é a real: cada teste usa uma temporária."""
     monkeypatch.setenv("TRACKPORT_CACHE", str(tmp_path_factory.mktemp("trackport-cache")))
+
+
+@pytest.fixture(autouse=True)
+def no_soundcloud(monkeypatch):
+    """A busca e a leitura de faixas do SoundCloud nunca saem para a internet nos testes: sem resultado,
+    a não ser que o teste troque (`sound_searches=`, ou trocando estas funções)."""
+    monkeypatch.setattr(soundcloud, "search", lambda query, limit=soundcloud.SEARCH_LIMIT: [])
+
+    def no_track(path):
+        raise soundcloud.Unavailable("rede desligada no teste")
+
+    monkeypatch.setattr(soundcloud, "track", no_track)
 
 
 @pytest.fixture

@@ -30,6 +30,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from trackport import origin
 from trackport.preview import errors, worker
 from trackport.preview.errors import PreviewError
 from trackport.preview.folder import Slot
@@ -312,13 +313,18 @@ def download(
     command: list[str] | None = None,
     poll: float = POLL,
 ) -> None:
-    """Baixa a opção `video_id` para `slot.audio`. Volta quando o arquivo está lá; levanta PreviewError
-    em qualquer outro caso (o processo e o que ele abriu já foram encerrados)."""
+    """Baixa a opção `video_id` (vídeo do YouTube ou `artista/faixa` do SoundCloud) para `slot.audio`. Volta
+    quando o arquivo está lá; levanta PreviewError em qualquer outro caso (o processo e o que ele abriu já
+    foram encerrados)."""
     control.check()
+    service = origin.audio_service(video_id)
+    if service is None:
+        raise PreviewError(errors.NOT_ALLOWED)
     command = command if command is not None else default_command()
     if not command:
         raise PreviewError(errors.FAILED)
     request = {
+        "service": service,
         "video": video_id,
         "name": slot.audio.name,
         "seconds": max_seconds,

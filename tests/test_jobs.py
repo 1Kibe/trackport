@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from trackport import downloader, library, matcher, review
+from trackport import downloader, library, matcher, origin, review
 from trackport import loudness as loudness_mod
 from trackport.jobs import JobManager
 from trackport.models import Collection, Track
@@ -291,6 +291,17 @@ def test_search_failure_is_a_short_failure_not_not_found(tmp_path):
     [track] = m.snapshot(job.id)["tracks"]
     assert track["status"] == "failed" and "segredo" not in track["error"] and track["error"]
     assert review.entries(tmp_path) == []
+
+
+def test_soundcloud_search_failure_names_soundcloud(tmp_path):
+    def download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
+        raise matcher.SearchError("detalhe interno", origin.SOUNDCLOUD)
+
+    m, _ = manager(tmp_path, download, n=1)
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    [track] = m.snapshot(job.id)["tracks"]
+    assert track["status"] == "failed" and "SoundCloud" in track["error"] and "interno" not in track["error"]
 
 
 def test_manager_exposes_the_review_queue_with_its_own_download(tmp_path):

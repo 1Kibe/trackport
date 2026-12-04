@@ -399,6 +399,20 @@ def test_youtube_music_not_answering_is_an_error_and_soundcloud_is_not_searched(
     assert e.value.service == origin.YOUTUBE_MUSIC and sound.calls == []
 
 
+def test_youtube_music_answering_only_in_part_keeps_soundcloud_sure_for_the_person():
+    class SongsDown(YT):
+        def __call__(self, query, flt):
+            if flt == "songs":
+                raise RuntimeError("rede caiu")
+            return super().__call__(query, flt)
+
+    sound = SC([sc(PATH, "TEKU-ISING", "TV-FM", 173)])
+    res = find(TEKU, searches=SongsDown(), sound_searches=sound)
+    # o áudio oficial pode estar justamente na busca que falhou: a certa do SoundCloud não baixa sozinha
+    assert res.sure is None
+    assert [(c.video_id, c.verdict) for c in res.options] == [(PATH, matcher.SURE)]
+
+
 def test_soundcloud_options_keep_their_room_among_the_ten():
     videos = [yt(f"v{i:010d}", "TEKU-ISING", "Fã Clube", 174) for i in range(12)]
     sound = SC([sc(f"perfil/teku-{i}", "TEKU-ISING", "Repostador", 175) for i in range(5)])

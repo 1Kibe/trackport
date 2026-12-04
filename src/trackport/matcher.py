@@ -467,7 +467,10 @@ def find(
         if failed:
             raise SearchError("a busca no YouTube Music não respondeu")
         raise SearchError("a busca no SoundCloud não respondeu", origin.SOUNDCLOUD)
-    return Result(options[0] if options and options[0].verdict == SURE else None, options)
+    # com uma busca do YouTube Music sem resposta, a certa do SoundCloud não baixa sozinha: o áudio oficial
+    # pode estar justamente na busca que falhou. Ela fica entre as opções e a pessoa decide.
+    sure = options[0] if options and options[0].verdict == SURE and not failed else None
+    return Result(sure, options)
 
 
 def search(

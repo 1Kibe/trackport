@@ -74,6 +74,7 @@ _RESULT = {
 }
 MSG_SEARCH = "Não consegui buscar no YouTube Music"
 MSG_SEARCH_SOUNDCLOUD = "Não consegui buscar no SoundCloud"
+MSG_PREVIEW = "O SoundCloud só deu a prévia de 30 s do áudio escolhido. Escolha outro."
 MSG_REVIEW_STORE = "Não consegui guardar essa música para conferir"
 MSG_REVIEW_FULL = "Há músicas demais esperando a sua escolha"
 MSG_REVIEW_PLACE = "A música foi baixada, mas não entrou nessa playlist"
@@ -1097,6 +1098,9 @@ class JobManager:
             except matcher.SearchError as e:
                 message = MSG_SEARCH_SOUNDCLOUD if e.service == origin.SOUNDCLOUD else MSG_SEARCH
                 self._set(job, state, status=FAILED, error=message, progress=0.0, speed=None)
+                return
+            except downloader.PreviewOnly:  # o áudio escolhido antes virou só a prévia de 30 s
+                self._set(job, state, status=FAILED, error=MSG_PREVIEW, progress=0.0, speed=None)
                 return
             except Exception as e:  # noqa: BLE001 — uma faixa com erro não derruba a playlist
                 self._set(job, state, status=FAILED, error=e.__class__.__name__, progress=0.0, speed=None)

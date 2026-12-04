@@ -9,7 +9,7 @@ import pytest
 
 from trackport import downloader, library, matcher, origin, review
 from trackport import loudness as loudness_mod
-from trackport.jobs import JobManager
+from trackport.jobs import MSG_PREVIEW, JobManager
 from trackport.models import Collection, Track
 
 
@@ -302,6 +302,17 @@ def test_soundcloud_search_failure_names_soundcloud(tmp_path):
     assert m.wait(job.id, 5)
     [track] = m.snapshot(job.id)["tracks"]
     assert track["status"] == "failed" and "SoundCloud" in track["error"] and "interno" not in track["error"]
+
+
+def test_chosen_soundcloud_preview_says_so_in_words(tmp_path):
+    def download(t, outdir, bitrate, on_progress=None, should_cancel=None, name=None):
+        raise downloader.PreviewOnly
+
+    m, _ = manager(tmp_path, download, n=1)
+    job = m.create("x")
+    assert m.wait(job.id, 5)
+    [track] = m.snapshot(job.id)["tracks"]
+    assert track["status"] == "failed" and track["error"] == MSG_PREVIEW
 
 
 def test_manager_exposes_the_review_queue_with_its_own_download(tmp_path):

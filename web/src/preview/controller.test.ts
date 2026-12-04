@@ -35,6 +35,11 @@ describe("Ouvir: dentro da janela ou no YouTube Music", () => {
   it("fora deste computador abre o YouTube Music", () => {
     expect(listenMode(false, "aaaaaaaaaaa")).toBe("link");
   });
+  it("faixa do SoundCloud também toca na janela ou abre o SoundCloud", () => {
+    expect(listenMode(true, "tv-fm/teku-ising")).toBe("inline");
+    expect(listenMode(false, "tv-fm/teku-ising")).toBe("link");
+    expect(listenMode(true, "tv-fm/sets")).toBe("none");
+  });
   it("id de vídeo fora do formato não toca nem abre", () => {
     expect(listenMode(true, "x")).toBe("none");
     expect(listenMode(false, "")).toBe("none");
@@ -152,6 +157,14 @@ describe("áudio pronto que o navegador não toca", () => {
     ctl.fail("Não consegui tocar esse áudio aqui. Ouça no YouTube Music.");
     expect(ctl.state).toMatchObject({ phase: "error", message: "Não consegui tocar esse áudio aqui. Ouça no YouTube Music." });
   });
+
+  it("sem texto, o aviso diz o serviço da opção (SoundCloud)", async () => {
+    const { ctl } = fake();
+    await ctl.play(target("tv-fm/teku-ising"));
+    ctl.receive(snap("p1", { video: "tv-fm/teku-ising", state: "ready", audio: ready }));
+    ctl.fail();
+    expect(ctl.state).toMatchObject({ phase: "error", message: "Não consegui tocar esse áudio aqui. Ouça no SoundCloud." });
+  });
 });
 
 describe("prazo da tela: 'Preparando…' nunca fica girando para sempre", () => {
@@ -191,6 +204,15 @@ describe("prazo da tela: 'Preparando…' nunca fica girando para sempre", () => 
     expect(api.cancel).toHaveBeenCalledWith("p1");
     ctl.receive(snap("p1", { state: "ready", audio: ready })); // o que chegar depois não vale mais
     expect(ctl.state.phase).toBe("error");
+  });
+
+  it("faixa do SoundCloud: o aviso do prazo manda ouvir no SoundCloud", async () => {
+    const { api, ctl, clock } = clocked();
+    api.status.mockRejectedValue(new Error("sem servidor"));
+    await ctl.play(target("tv-fm/teku-ising"));
+    clock.now += PREPARE_LIMIT_MS;
+    await ctl.poll();
+    expect(ctl.state).toMatchObject({ phase: "error", code: "timeout", message: "A prévia demorou demais. Tente de novo ou ouça no SoundCloud." });
   });
 
   it("o prazo conta de novo a cada Ouvir", async () => {

@@ -1459,6 +1459,10 @@ h2 {
 .update-list li {
   overflow-wrap: anywhere;
 }
+.failed-choose {
+  font-size: 12px;
+  white-space: nowrap;
+}
 .link-btn {
   background: none;
   border: 0;
@@ -3482,6 +3486,13 @@ button.lyrics-line:focus-visible {
     width: 100%;
     justify-content: center;
   }
+}
+
+/* "Escolher o áudio" de uma faixa não encontrada, embaixo do estado */
+.track-choose {
+  align-self: flex-start;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 /* linha do áudio nas faixas do download */

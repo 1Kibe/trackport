@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
+import { apiMessage } from "../components/AudioOptions";
 import { DeletePlaylistDialog } from "../components/DeletePlaylistDialog";
 import { Icon } from "../components/Icon";
 import { PageHead, type HeadAction } from "../components/PageHead";
@@ -19,6 +20,7 @@ import { FAVORITES, useLibrary } from "../library";
 import { usePlayer } from "../player";
 import { useRefresh } from "../refresh/useRefresh";
 import { useReview } from "../review/context";
+import { canChooseFailed } from "../review/logic";
 import { useMedia } from "../useMedia";
 import type { DeleteResult, Job, LibraryPlaylist, LibrarySong } from "../types";
 
@@ -426,6 +428,11 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
     setTab("playlists");
     void lib.reload();
   };
+  // "Escolher o áudio" de uma não encontrada do aviso: vira pendência desta playlist e a janela abre com ela
+  const chooseFailed = (name: string, file: string, opener: HTMLElement) => {
+    setError("");
+    rev.chooseAudio(() => api.failedChoose(name, file), opener).catch((e) => setError(apiMessage(e)));
+  };
   const dismissFailed = (name: string) =>
     api
       .dismissFailed(name)
@@ -610,13 +617,32 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
               </button>
             </div>
             <ul className="update-list small muted">
-              {playlist.failed.map((f) => (
-                <li key={`${f.artist}-${f.title}`}>{f.artist ? `${f.artist} - ${f.title}` : f.title}</li>
-              ))}
+              {playlist.failed.map((f) => {
+                const name = f.artist ? `${f.artist} - ${f.title}` : f.title;
+                return (
+                  <li key={`${f.artist}-${f.title}`}>
+                    {name}
+                    {canChooseFailed(f) && (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          className="link-btn small failed-choose"
+                          aria-label={`Escolher o áudio de ${name}`}
+                          onClick={(e) => chooseFailed(playlist.name, f.file ?? "", e.currentTarget)}
+                        >
+                          Escolher o áudio
+                        </button>
+                      </>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
             {playlist.failed.some((f) => f.status === "not_found") && (
               <p className="small faint">
-                O YouTube Music não tem essa música com esse nome. Tentar de novo só ajuda se a busca tiver falhado; se não, dispense o aviso.
+                Nem o YouTube Music nem o SoundCloud acharam essa música com esse nome. Em “Escolher o áudio” você busca com
+                outras palavras ou cola um link. Tentar de novo só ajuda se a busca tiver falhado.
               </p>
             )}
           </section>

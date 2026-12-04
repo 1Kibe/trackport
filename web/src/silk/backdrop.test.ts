@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Cover } from "../background/cover";
-import { createBackdrop, FADE_MS, type Look, VEIL_STEP, veilDue } from "./backdrop";
+import { createBackdrop, FADE_MS, type Look, VEIL_STEP, veilAt } from "./backdrop";
 
 const look = (): Look => ({ cover: {} as Cover });
 
@@ -77,17 +77,49 @@ describe("troca suave do fundo", () => {
 });
 
 // A camada de leitura (--music-veil) redesenha as sombras de todas as letras e ícones do Tocando agora
-// quando muda: na troca de faixa ela anda em degraus, e o valor certo entra quando a troca acaba.
+// quando muda: na troca de faixa ela anda em poucos degraus iguais, presos ao progresso da troca.
 describe("camada de leitura durante a troca", () => {
-  it("na troca, a camada de leitura só muda em degraus de 0,08", () => {
-    expect(VEIL_STEP).toBe(0.08);
-    expect(veilDue(0.35, 0.3, false)).toBe(false);
-    expect(veilDue(0.38, 0.3, false)).toBe(true);
-    expect(veilDue(0.22, 0.3, false)).toBe(true);
+  /** Os valores distintos que a camada assume numa troca de `from` para `to`, com t de 0 a 1. */
+  const writes = (from: number, to: number) => {
+    const seen: { t: number; v: number }[] = [];
+    for (let i = 0; i <= 1000; i++) {
+      const t = i / 1000;
+      const v = veilAt(from, to, t);
+      if (!seen.length || seen[seen.length - 1].v !== v) seen.push({ t, v });
+    }
+    return seen;
+  };
+
+  it("começa no valor de antes e termina no exato", () => {
+    expect(veilAt(0.3, 0.5, 0)).toBe(0.3);
+    expect(veilAt(0.3, 0.5, 1)).toBe(0.5);
+    expect(veilAt(0.42, 0.42, 0.5)).toBe(0.42);
   });
 
-  it("fora da troca, qualquer mudança vale (o fim da troca acerta o valor)", () => {
-    expect(veilDue(0.31, 0.3, true)).toBe(true);
-    expect(veilDue(0.3, 0.3, true)).toBe(false);
+  it("capas parecidas: muda no meio da troca, não depois que o vidro parou", () => {
+    // antes, uma diferença menor que um degrau ficava parada e pulava inteira no fim
+    const w = writes(0.3, 0.36);
+    expect(w.map((x) => x.v)).toEqual([0.3, 0.36]);
+    expect(w[1].t).toBeCloseTo(0.5, 2);
+  });
+
+  it("diferença grande: degraus iguais de no máximo VEIL_STEP, o último antes do fim", () => {
+    expect(VEIL_STEP).toBe(0.08);
+    const w = writes(0, 0.45);
+    const steps = w.slice(1).map((x, i) => x.v - w[i].v);
+    expect(steps.length).toBe(6);
+    for (const s of steps) {
+      expect(s).toBeCloseTo(0.075, 9);
+      expect(s).toBeLessThanOrEqual(VEIL_STEP);
+    }
+    expect(w[w.length - 1].v).toBe(0.45);
+    expect(w[w.length - 1].t).toBeLessThan(1);
+  });
+
+  it("também descendo", () => {
+    const w = writes(0.5, 0.1);
+    expect(w[w.length - 1].v).toBe(0.1);
+    expect(w.every((x, i) => i === 0 || x.v < w[i - 1].v)).toBe(true);
+    expect(w.length - 1).toBe(5);
   });
 });

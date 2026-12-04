@@ -63,6 +63,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Corrigido
 
+- Troca de faixa com o fundo conforme a música: a sombra de leitura das letras e dos ícones não pula mais no fim. Entre capas parecidas, ela ficava parada durante a troca e mudava de uma vez depois que o vidro já tinha parado. Agora muda em poucos degraus iguais ao longo da troca, e o último cai antes do fim.
 - Aviso "faixa não foi encontrada" da playlist: ganhou o vidro com a borda holográfica dos outros cards (faltava a classe `pane`), um botão X para dispensar (fica gravado no `.trackport.json` da playlist e não volta ao recarregar; um novo erro de download mostra o aviso de novo) e, quando a música não existe no YouTube Music, um texto dizendo que Tentar de novo não resolve. Rota `POST /api/library/dismiss-failed`.
 - Favoritas, reproduções e "Está certa": se o arquivo existe mas não dá para ler (em uso, sem permissão, corrompido), o TrackPort não o trata mais como vazio nem o sobrescreve; a gravação é recusada com um aviso e o arquivo fica intacto.
 - "Analisar volume" não grava mais as tags direto no MP3: espera a trava da música, grava numa cópia conferida e a coloca pela troca segura de áudio (links físicos mantidos). Falha, queda ou troca de áudio no meio deixam o MP3 original inteiro.

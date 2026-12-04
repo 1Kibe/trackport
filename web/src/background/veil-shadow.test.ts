@@ -28,6 +28,31 @@ describe("sombra de leitura sem filtros encadeados", () => {
     expect(css).toMatch(/\.icon-fill \.icon-halo \{\s*stroke-width: 2\.2;/);
   });
 
+  // Especificidade (ids, classes/atributos/pseudo-classes, tipos), só com o que estas regras usam.
+  const spec = (sel: string): number => {
+    let rest = sel.replace(/:not\(([^)]*)\)/g, " $1");
+    const classes = (rest.match(/\.[\w-]+|\[[^\]]*\]|:(?!:)[\w-]+/g) ?? []).length;
+    rest = rest.replace(/\.[\w-]+|\[[^\]]*\]|::?[\w-]+/g, " ");
+    const types = (rest.match(/[a-z][\w-]*/gi) ?? []).length;
+    return classes * 100 + types;
+  };
+  const rule = (decl: string) => {
+    const i = css.indexOf(decl);
+    const start = css.lastIndexOf("}", i) + 1;
+    return { at: i, selectors: css.slice(start, css.indexOf("{", start)).replace(/\/\*[\s\S]*?\*\//g, "").split(",").map((x) => x.trim()) };
+  };
+
+  it("halo dos ícones cheios (2,2) vence o halo comum (3,9) na cascata", () => {
+    const base = rule("stroke-width: 3.9;");
+    const fill = rule("stroke-width: 2.2;");
+    expect(fill.at).toBeGreaterThan(base.at);
+    expect(fill.selectors).toHaveLength(base.selectors.length);
+    base.selectors.forEach((b, i) => {
+      expect(fill.selectors[i]).toContain(".icon-fill");
+      expect(spec(fill.selectors[i])).toBeGreaterThan(spec(b));
+    });
+  });
+
   it("barra sem filter: box-shadow na trilha e na bolinha, no Chrome e no Firefox", () => {
     expect(css).not.toMatch(/\.player-range\s*\{[^}]*filter/);
     for (const part of ["::-webkit-slider-runnable-track", "::-webkit-slider-thumb", "::-moz-range-track", "::-moz-range-thumb"]) {

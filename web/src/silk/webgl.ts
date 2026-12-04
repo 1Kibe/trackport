@@ -8,9 +8,11 @@ import { MAX_PANES, type Renderer, type Scene } from "./scene";
 
 const VERTEX = `#version 300 es
 in vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
-// GLSL ES 3.00: a diretiva de versão tem que ser a primeira linha
+// GLSL ES 3.00: a diretiva de versão tem que ser a primeira linha. O sampler2D do fragmento é lowp por
+// padrão: em GPU que leva isso a sério, a dobra lida do campo perderia precisão e a capa tremeria.
 const PRECISION = `#version 300 es
 precision highp float;
+precision highp sampler2D;
 `;
 
 // O campo da seda, a mesma conta de silk.wgsl: r = b (rampa de cores), g = k (brilho das cristas),

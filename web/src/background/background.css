@@ -310,7 +310,10 @@
   stroke: rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.55));
   stroke-width: 3.9;
 }
-:root[data-music-veil] .icon-fill .icon-halo {
+/* ícones cheios: traço mais fino; os mesmos seletores com .icon-fill, para vencer a regra de cima */
+:root[data-music-veil] .np-toolbar .player-btn .icon-fill .icon-halo,
+:root[data-music-veil] .np-controls .player-btn:not(.np-play) .icon-fill .icon-halo,
+:root[data-music-veil] .np-extras .player-btn .icon-fill .icon-halo {
   stroke-width: 2.2;
 }
 :root[data-music-veil] .np-toolbar .player-btn svg,

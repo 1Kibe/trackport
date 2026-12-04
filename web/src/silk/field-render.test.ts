@@ -37,4 +37,8 @@ describe("campo da seda e vidro que compõe a cor", () => {
       expect(src).toContain("gate.due(");
     }
   });
+
+  it("GLSL lê o campo e as capas em alta precisão (o padrão do sampler2D no fragmento é lowp)", () => {
+    expect(webgl).toContain("precision highp float;" + String.fromCharCode(10) + "precision highp sampler2D;");
+  });
 });

@@ -56,7 +56,7 @@ describe("sombra de leitura sem filtros encadeados", () => {
   it("barra sem filter: box-shadow na trilha e na bolinha, no Chrome e no Firefox", () => {
     expect(css).not.toMatch(/\.player-range\s*\{[^}]*filter/);
     for (const part of ["::-webkit-slider-runnable-track", "::-webkit-slider-thumb", "::-moz-range-track", "::-moz-range-thumb"]) {
-      expect(css).toMatch(new RegExp(`\.player-range${part}[^{]*\{[^}]*box-shadow:`));
+      expect(css).toMatch(new RegExp(`\\.player-range${part}[^{]*\\{[^}]*box-shadow:`));
     }
   });
 });

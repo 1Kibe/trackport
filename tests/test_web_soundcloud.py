@@ -219,6 +219,11 @@ def test_playlist_notice_route_refuses_what_it_cannot_do(lab):
     data["failed"][0]["status"] = "failed"
     path.write_text(json.dumps(data), encoding="utf-8")
     assert post("/api/library/failed/choose", playlist="Lista", file=name).json()["code"] == "not_not_found"
+    # um nome guardado à mão com caminho também é recusado: o nome usado é o da playlist, não o do pedido
+    data["failed"][0].update(status="not_found", file="../fora")
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert post("/api/library/failed/choose", playlist="Lista", file="../fora").status_code == 404
+    assert lab.client.get("/api/review").json()["items"] == []
 
 
 def test_old_notice_without_the_saved_track_uses_title_and_artist(tmp_path):

@@ -1213,8 +1213,8 @@ def create_app(
             ),
             None,
         )
-        name = body.file
-        if found is None or Path(name).name != name or name.startswith("."):
+        name = found.get("file") if found is not None else None  # o nome guardado, nunca o do pedido
+        if not isinstance(name, str) or not name or Path(name).name != name or name.startswith("."):
             return coded(404, "not_found", "música não encontrada")
         if found.get("status") != "not_found":
             return coded(409, "not_not_found", "essa música não está como não encontrada")

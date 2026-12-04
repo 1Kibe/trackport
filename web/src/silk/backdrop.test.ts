@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Cover } from "../background/cover";
-import { createBackdrop, FADE_MS, type Look } from "./backdrop";
+import { createBackdrop, FADE_MS, type Look, VEIL_STEP, veilDue } from "./backdrop";
 
 const look = (): Look => ({ cover: {} as Cover });
 
@@ -73,5 +73,21 @@ describe("troca suave do fundo", () => {
     expect(s.fading).toBe(true);
     expect(s.from).toBe(a);
     expect(s.to.cover).toBeNull();
+  });
+});
+
+// A camada de leitura (--music-veil) redesenha as sombras de todas as letras e ícones do Tocando agora
+// quando muda: na troca de faixa ela anda em degraus, e o valor certo entra quando a troca acaba.
+describe("camada de leitura durante a troca", () => {
+  it("na troca, a camada de leitura só muda em degraus de 0,08", () => {
+    expect(VEIL_STEP).toBe(0.08);
+    expect(veilDue(0.35, 0.3, false)).toBe(false);
+    expect(veilDue(0.38, 0.3, false)).toBe(true);
+    expect(veilDue(0.22, 0.3, false)).toBe(true);
+  });
+
+  it("fora da troca, qualquer mudança vale (o fim da troca acerta o valor)", () => {
+    expect(veilDue(0.31, 0.3, true)).toBe(true);
+    expect(veilDue(0.3, 0.3, true)).toBe(false);
   });
 });

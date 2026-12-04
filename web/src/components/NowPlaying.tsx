@@ -35,12 +35,16 @@ export function useCoverColor(song: LibrarySong | null): string {
     if (!song.has_cover) return;
     let alive = true;
     const img = new Image();
-    img.onload = () => {
+    // Ler pixels de um canvas na GPU faz a página esperar a GPU, ocupada com a seda e o CD (na troca de
+    // faixa, de 245 a 514 ms): a capa é reduzida a 12×12 antes e lida de um canvas na memória.
+    img.onload = async () => {
       try {
+        const bmp = await createImageBitmap(img, { resizeWidth: 12, resizeHeight: 12, resizeQuality: "medium" });
         const c = document.createElement("canvas");
         c.width = c.height = 12;
-        const g = c.getContext("2d")!;
-        g.drawImage(img, 0, 0, 12, 12);
+        const g = c.getContext("2d", { willReadFrequently: true })!;
+        g.drawImage(bmp, 0, 0, 12, 12); // escala explícita: vale também onde o resize de createImageBitmap não existe
+        bmp.close();
         const d = g.getImageData(0, 0, 12, 12).data;
         let r = 0;
         let gr = 0;

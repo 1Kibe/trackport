@@ -33,3 +33,11 @@ export function silkFps({ reduced, focused, idleMs, reacting, touch }: PaceInput
 export function due(now: number, last: number, fps: number): boolean {
   return fps > 0 && now - last >= 1000 / fps - SLACK_MS;
 }
+
+/**
+ * Tempo da seda neste quadro. Só anda no compasso dela (`tick`): rolar, mexer painéis e trocar de capa
+ * redesenham o vidro, mas a seda continua a mesma. Com movimento reduzido, fica parada em 45.
+ */
+export function silkTime(o: { tick: boolean; still: boolean; clock: number; time: number }): number {
+  return o.still ? 45 : o.tick ? o.clock : o.time;
+}

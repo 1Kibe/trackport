@@ -6,14 +6,14 @@ import { useLibrary } from "../library";
 import { coverUrl, usePlayer } from "../player";
 import { isRevealed, reveal } from "../reveal";
 import type { Theme } from "../theme";
-import { createBackdrop, type Look } from "./backdrop";
+import { createBackdrop, type Look, veilDue } from "./backdrop";
+import { glassScale } from "./field";
 import { createFluid } from "./fluid";
-import { due, silkFps } from "./pace";
+import { due, silkFps, silkTime } from "./pace";
 import { collectPanes, createScene, type Renderer, resetPaneCache } from "./scene";
 import { createWebGLRenderer } from "./webgl";
 
 const OPENING_MS = 4000; // até aqui, depois de abrir o app, a primeira capa entra sem troca suave
-const SCALE = 0.5; // resolução reduzida: o fundo é suave e fica barato
 const LIGHT_EASE_MS = 260; // troca de tema: a seda acompanha a revelação em círculo
 
 type Mode = "webgpu" | "webgl" | "css";
@@ -95,6 +95,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     const start = prev - 45_000; // começa num ponto já "dobrado" da seda
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const touch = window.matchMedia("(hover: none) and (pointer: coarse)");
+    const scale = glassScale(touch.matches); // resolução do vidro: 0,6 no toque, 1 no computador
     let focused = document.hasFocus();
     let lastInput = prev;
     const fluid = createFluid();
@@ -155,8 +156,9 @@ export function SilkBackground({ theme }: { theme: Theme }) {
         scene.cover = next;
         dirty = true;
       }
-      // o texto que fica direto no fundo (sem painel) lê o mesmo valor: só escreve quando ele muda
-      if (next.veil !== lastVeil) {
+      // o texto que fica direto no fundo (sem painel) lê o mesmo valor: só escreve quando ele muda, e na
+      // troca de capa em degraus (cada escrita redesenha as sombras de todas as letras)
+      if (veilDue(next.veil, lastVeil, s.t >= 1 || !s.fading)) {
         lastVeil = next.veil;
         if (next.veil > 0) {
           root.style.setProperty("--music-veil", next.veil.toFixed(3));
@@ -181,7 +183,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       scene.width = Math.max(1, canvas.clientWidth);
       scene.height = Math.max(1, canvas.clientHeight);
       if (mode === "webgl") {
-        renderer?.resize(Math.max(1, Math.round(scene.width * SCALE)), Math.max(1, Math.round(scene.height * SCALE)));
+        renderer?.resize(Math.max(1, Math.round(scene.width * scale)), Math.max(1, Math.round(scene.height * scale)));
       }
       dirty = true;
     };
@@ -266,7 +268,8 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       if (!tick && !moved && !fading && !dirty && !flowing && !coverFading) return;
       if (tick) last = now;
       dirty = false;
-      scene.time = still ? 45 : clock;
+      // rolar e trocar de capa redesenham só o vidro: a seda anda no compasso dela
+      scene.time = silkTime({ tick, still, clock, time: scene.time });
       try {
         renderer?.draw(scene);
       } catch {
@@ -278,9 +281,9 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       try {
         if (mode === "webgpu") {
           const { createWebGPURenderer } = await import("./webgpu");
-          renderer = await createWebGPURenderer(canvas);
+          renderer = await createWebGPURenderer(canvas, scale);
         } else {
-          renderer = createWebGLRenderer(canvas);
+          renderer = createWebGLRenderer(canvas, scale);
         }
       } catch {
         renderer = null;

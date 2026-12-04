@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { LibrarySong } from "../types";
+import source from "./NowPlaying.tsx?raw";
 
 // Fechar o player (o X da barra) chama p.close(), que zera a música atual. A tela Tocando agora ainda
 // fica na tela durante a animação de saída, e o Info dela lia p.current!.title: com current nulo,
@@ -76,5 +77,15 @@ describe("Info (Tocando agora)", () => {
     state.current = null;
     const html = renderToStaticMarkup(<Info song={{ ...song, artist: "" }} lyrics={false} />);
     expect(html).toContain("Artista desconhecido");
+  });
+});
+
+// Ler pixels de um canvas que mora na GPU faz a página esperar a GPU, ocupada com a seda e o CD: na
+// troca de faixa isso levava 245 a 514 ms. A capa é reduzida a 12×12 antes e lida de um canvas na memória.
+describe("cor da capa sem esperar a GPU", () => {
+  it("reduz a capa com createImageBitmap e lê de um canvas na memória", () => {
+    expect(source).toContain("createImageBitmap(img, { resizeWidth: 12, resizeHeight: 12");
+    expect(source).toContain('getContext("2d", { willReadFrequently: true })');
+    expect(source).toContain("drawImage(bmp, 0, 0, 12, 12)");
   });
 });

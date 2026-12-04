@@ -36,7 +36,12 @@ import requests
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
+
+try:
+    from pydantic import field_validator as validates
+except ImportError:  # pydantic 1: o do Android, onde não existe pydantic-core
+    from pydantic import validator as validates  # type: ignore[no-redef]
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import HTTPConnection
@@ -183,11 +188,15 @@ class RefreshRetryIn(BaseModel):
 
 
 class RefreshDownloadIn(BaseModel):
-    names: list[str] = Field(max_length=1000)  # nomes das pastas; o servidor confere cada um
+    # nomes das pastas; o servidor confere cada um. O limite fica no validador, e não em Field(max_length),
+    # que o pydantic 1 (Android) não aceita em lista
+    names: list[str]
 
-    @field_validator("names")
+    @validates("names")
     @classmethod
     def _short_names(cls, names: list[str]) -> list[str]:
+        if len(names) > 1000:
+            raise ValueError("nomes demais")
         if any(len(n) > 255 for n in names):
             raise ValueError("nome grande demais")
         return names

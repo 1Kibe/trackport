@@ -11,7 +11,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from test_jobs import collection, fake_download
 from test_library import mp3
-from trackport import folders, library
+from trackport import folders, library, swap, trash
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
 from trackport.web import app as web
@@ -160,6 +160,30 @@ def test_android_health_flag_and_hidden_routes(tmp_path, monkeypatch):
     assert m.wait(job["id"], 5)
     assert desktop_only_calls(c, job["id"]) == [200, 200, 200, 200]
     assert len(opened) == 2 and len(picked) == 1
+
+
+def test_android_hides_trash_safety_and_old_audios(tmp_path, monkeypatch):
+    """As pastas existem e mesmo assim, no celular, não há explorador para abri-las."""
+    opened = []
+    monkeypatch.setattr(web, "_open_folder", opened.append)
+    for android in (True, False):
+        c, m = make_client(tmp_path / str(android), android=android)
+        root = Path(m.out_root)
+        (root / trash.SAFETY_DIR).mkdir(parents=True)
+        swap.old_audios_dir(root).mkdir(parents=True)
+        codes = [
+            c.post(p, headers=AUTH).status_code
+            for p in ("/api/library/open-trash-safety", "/api/library/open-old-audios")
+        ]
+        assert codes == ([404, 404] if android else [200, 200])
+    assert len(opened) == 2  # só fora do modo Android
+
+
+def test_refresh_download_limits(tmp_path):
+    """Sem Field(max_length) em lista (o pydantic 1 do Android recusa): o validador faz os dois limites."""
+    c, _ = make_client(tmp_path)
+    assert c.post("/api/refresh/download", json={"names": ["x"] * 1001}, headers=AUTH).status_code == 422
+    assert c.post("/api/refresh/download", json={"names": ["x" * 256]}, headers=AUTH).status_code == 422
 
 
 def test_desktop_unchanged_without_token(tmp_path):

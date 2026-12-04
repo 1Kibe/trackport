@@ -99,9 +99,16 @@ vec2 coverBase(vec2 px) {
 }
 // o campo no ponto px (px de CSS, origem no topo; a textura do GL começa embaixo)
 vec4 field(vec2 px) { return texture(B, vec2(px.x / S.x, 1.0 - px.y / S.y)); }
-// nível de mip das capas, calculado uma vez por pixel no topo de main
+// nível de mip das capas no ponto que o pixel lê (lod_a e lod_b em glass.wgsl) e a variação da coordenada
+// delas (sem a lente) de um pixel do vidro para o vizinho: x em xy, y em zw
 float lodA;
 float lodB;
+vec4 gradA;
+vec4 gradB;
+// nível de mip de uma capa pela leitura (cover_mip em glass.wgsl)
+float coverMip(vec4 g, vec2 jx, vec2 jy) {
+  return max(0.0, log2(max(length(g.xy * jx.x + g.zw * jx.y), length(g.xy * jy.x + g.zw * jy.y)) * 512.0));
+}
 vec3 silkAt(vec2 px) {
   vec4 fld = field(px);
   float b = fld.x;
@@ -168,6 +175,8 @@ vec2 still(vec2 px, vec4 rect, bool inner) {
   vec2 focus = vis.xy + vis.zw * 0.5;
   return focus + (px - focus) / (inner ? 1.05 : 1.12);
 }
+// quanto o desvio da última lente cresce por px em direção à borda (squeeze em glass.wgsl)
+float squeeze;
 vec4 lens(vec2 px, vec4 rect, float radius, bool inner) {
   vec2 b = rect.zw * 0.5;
   vec2 center = rect.xy + b;
@@ -180,6 +189,8 @@ vec4 lens(vec2 px, vec4 rect, float radius, bool inner) {
   float edge = 1.0 - smoothstep(0.0, bevel, c.z);
   float amount = (edge * 0.022 + pow(edge, 10.0) * (inner ? 0.07 : 0.13)) * S.x;
   float centreBlend = smoothstep(0.15, 0.45, length(p / shortSide));
+  float u = clamp(c.z / bevel, 0.0, 1.0);
+  squeeze = (0.022 + 10.0 * pow(edge, 9.0) * (inner ? 0.07 : 0.13)) * S.x * 6.0 * u * (1.0 - u) / bevel * centreBlend;
   return vec4(still(pd, rect, inner), c.xy * amount * centreBlend);
 }
 vec4 room(vec4 rect, vec4 area, bool inner) {
@@ -192,6 +203,19 @@ vec2 reach(vec2 start, vec2 to, vec4 space) {
   vec2 knee = 0.5 * vec2(d.x > 0.0 ? space.z : space.x, d.y > 0.0 ? space.w : space.y);
   vec2 over = max(abs(d) - knee, vec2(0.0));
   return start + sign(d) * (min(abs(d), knee) + over * knee / (over + knee));
+}
+// derivada de reach e níveis de mip das capas pela leitura espremida perto da borda (reach_slope e
+// lens_lod em glass.wgsl)
+vec2 reachSlope(vec2 start, vec2 to, vec4 space) {
+  vec2 d = to - start;
+  vec2 knee = 0.5 * vec2(d.x > 0.0 ? space.z : space.x, d.y > 0.0 ? space.w : space.y);
+  vec2 r = knee / (max(abs(d) - knee, vec2(0.0)) + knee);
+  return r * r;
+}
+vec2 lensLod(vec2 n, vec2 g) {
+  vec2 jx = vec2(1.0, 0.0) + g * n * n.x;
+  vec2 jy = vec2(0.0, 1.0) + g * n * n.y;
+  return vec2(coverMip(gradA, jx, jy), coverMip(gradB, jx, jy));
 }
 vec3 finish(vec3 seen, vec2 px, vec4 rect, bool inner) {
   // camada de leitura do fundo conforme a música (a mesma conta de glass.wgsl): só no vidro de primeiro nível
@@ -208,13 +232,18 @@ vec3 finish(vec3 seen, vec2 px, vec4 rect, bool inner) {
 }
 vec3 glassAt(vec2 px, vec4 rect, vec4 style, bool aberration) {
   vec4 o = lens(px, rect, style.x, false);
+  float sq = squeeze;
   vec2 start = still(px, rect, false);
   vec4 space = room(rect, vec4(vec2(0.0), S), false);
   vec2 s = o.xy + o.zw;
   vec3 c;
   if (aberration && dot(o.zw, o.zw) > 0.25) {
+    vec2 q = reach(start, s, space);
+    vec2 lods = lensLod(normalize(o.zw), sq * reachSlope(start, s, space));
+    lodA = lods.x;
+    lodB = lods.y;
     vec2 ch = o.zw * 0.75 * smoothstep(0.5, 1.0, length(o.zw));
-    c = vec3(back(reach(start, s - ch, space)).r, back(reach(start, s, space)).g, back(reach(start, s + ch, space)).b);
+    c = vec3(back(reach(start, s - ch, space)).r, back(q).g, back(reach(start, s + ch, space)).b);
   } else {
     c = back(reach(start, s, space));
   }
@@ -236,13 +265,18 @@ vec3 outerGlass(vec2 px, vec4 rect, vec4 style, bool aberration) {
 }
 vec3 innerGlass(vec2 px, vec4 rect, vec4 style, vec4 prect, vec4 pstyle) {
   vec4 o = lens(px, rect, style.x, true);
+  float sq = squeeze;
   vec2 start = still(px, rect, true);
   vec4 space = room(rect, visible(prect), true);
   vec2 s = o.xy + o.zw;
   vec3 c;
   if (dot(o.zw, o.zw) > 0.25) {
+    vec2 q = reach(start, s, space);
+    vec2 lods = lensLod(normalize(o.zw), sq * reachSlope(start, s, space));
+    lodA = lods.x;
+    lodB = lods.y;
     vec2 ch = o.zw * 0.24 * smoothstep(0.5, 1.0, length(o.zw));
-    c = vec3(glassAt(reach(start, s - ch, space), prect, pstyle, false).r, glassAt(reach(start, s, space), prect, pstyle, false).g,
+    c = vec3(glassAt(reach(start, s - ch, space), prect, pstyle, false).r, glassAt(q, prect, pstyle, false).g,
              glassAt(reach(start, s + ch, space), prect, pstyle, false).b);
   } else {
     c = glassAt(reach(start, s, space), prect, pstyle, false);
@@ -257,8 +291,12 @@ void main() {
   vec2 base0 = coverBase(px);
   vec2 ta = base0 + (1.0 - 0.65 * pureness(CV.x)) * d0;
   vec2 tb = base0 + (1.0 - 0.65 * pureness(CV.y)) * d0;
-  lodA = max(0.0, log2(max(length(dFdx(ta)), length(dFdy(ta))) * 512.0));
-  lodB = max(0.0, log2(max(length(dFdx(tb)), length(dFdy(tb))) * 512.0));
+  gradA = vec4(dFdx(ta), dFdy(ta));
+  gradB = vec4(dFdx(tb), dFdy(tb));
+  lodA = coverMip(gradA, vec2(1.0, 0.0), vec2(0.0, 1.0));
+  lodB = coverMip(gradB, vec2(1.0, 0.0), vec2(0.0, 1.0));
+  float lodA0 = lodA;
+  float lodB0 = lodB;
   float shadowK = mix(0.24, 0.09, L);
   float inner = -1.0;
   float dIn = 1e6;
@@ -295,6 +333,9 @@ void main() {
   bool nested = style.z > -0.5;
   vec3 glass = nested ? innerGlass(px, rect, style, prect, pstyle) : outerGlass(px, rect, style, true);
   glass *= 1.0 - shadeKids * shadowK;
+  // o que fica atrás da borda do vidro é lido sem a lente
+  lodA = lodA0;
+  lodB = lodB0;
 
   float coverage = clamp(0.5 - (dIn + E.y) / (2.0 * E.x), 0.0, 1.0) * style.y * clipFade(px, clip, fl);
   if (coverage >= 0.999) { frag = vec4(glass, 1.0); return; }

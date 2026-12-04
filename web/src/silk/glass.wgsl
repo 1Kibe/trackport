@@ -53,9 +53,19 @@ fn cover_base(px: vec2f) -> vec2f {
   let uv = vec2f(px.x / params.size.x, 1.0 - px.y / params.size.y);
   return vec2f(uv.x * params.size.x / params.size.y, uv.y) * 0.55 + vec2f(0.13, 0.27);
 }
-// nível de mip das capas, calculado uma vez por pixel no topo de fs_main
+// nível de mip das capas no ponto que o pixel lê (sem a lente, calculado no topo de fs_main; na faixa da
+// borda do vidro, pela leitura desviada: ver lens_lod)
 var<private> lod_a: f32;
 var<private> lod_b: f32;
+// variação da coordenada das capas A e B (sem a lente) de um pixel do vidro para o vizinho: x em xy, y em zw
+var<private> grad_a: vec4f;
+var<private> grad_b: vec4f;
+
+// Nível de mip de uma capa: g é a variação da coordenada dela por pixel do vidro (x em xy, y em zw); jx e
+// jy, quanto o ponto lido anda, em pixels do vidro, quando o pixel anda um pixel em x e em y.
+fn cover_mip(g: vec4f, jx: vec2f, jy: vec2f) -> f32 {
+  return max(0.0, log2(max(length(g.xy * jx.x + g.zw * jx.y), length(g.xy * jy.x + g.zw * jy.y)) * 512.0));
+}
 
 // a cor da seda no ponto px (px de CSS, origem no topo). Capa na seda: a mesma dobra deforma as
 // coordenadas da capa, e a luz e a sombra da seda (a luminância dela, de 0 sombra a 1 crista) iluminam a
@@ -179,8 +189,12 @@ fn still(px: vec2f, rect: vec4f, inner: bool) -> vec2f {
   return focus + (px - focus) / select(1.12, 1.05, inner);
 }
 
+// Quanto o desvio da última lente calculada cresce, por px de CSS, em direção à borda (a derivada dele pela
+// profundidade): na faixa da borda, a leitura anda isso a mais por px nessa direção (ver lens_lod).
+var<private> squeeze: f32;
+
 // Lente: para o pixel px dentro do painel, devolve onde ele enxerga (xy, já ampliado) e o desvio
-// da borda (zw). inner = painel dentro de outro (lente menor, mais rasa).
+// da borda (zw). inner = painel dentro de outro (lente menor, mais rasa). Guarda também squeeze.
 fn lens(px: vec2f, rect: vec4f, radius: f32, inner: bool) -> vec4f {
   let b = rect.zw * 0.5;
   let center = rect.xy + b;
@@ -199,6 +213,8 @@ fn lens(px: vec2f, rect: vec4f, radius: f32, inner: bool) -> vec4f {
   let edge = 1.0 - smoothstep(0.0, bevel, c.z);
   let amount = (edge * 0.022 + pow(edge, 10.0) * select(0.13, 0.07, inner)) * params.size.x;
   let centre_blend = smoothstep(0.15, 0.45, length(p / short));
+  let u = clamp(c.z / bevel, 0.0, 1.0);
+  squeeze = (0.022 + 10.0 * pow(edge, 9.0) * select(0.13, 0.07, inner)) * params.size.x * 6.0 * u * (1.0 - u) / bevel * centre_blend;
   return vec4f(still(pd, rect, inner), c.xy * amount * centre_blend);
 }
 
@@ -218,6 +234,24 @@ fn reach(start: vec2f, to: vec2f, space: vec4f) -> vec2f {
   let knee = 0.5 * select(space.xy, space.zw, d > vec2f(0.0));
   let over = max(abs(d) - knee, vec2f(0.0));
   return start + sign(d) * (min(abs(d), knee) + over * knee / (over + knee));
+}
+
+// A derivada de reach em cada eixo: perto da borda da tela, onde o desvio é contido, a leitura anda menos.
+fn reach_slope(start: vec2f, to: vec2f, space: vec4f) -> vec2f {
+  let d = to - start;
+  let knee = 0.5 * select(space.xy, space.zw, d > vec2f(0.0));
+  let r = knee / (max(abs(d) - knee, vec2f(0.0)) + knee);
+  return r * r;
+}
+
+// Perto da borda, a lente espreme o fundo: o desvio para fora cresce em direção à borda, então um pixel do
+// vidro chega a ler vários px de CSS nessa direção. A capa é lida no nível de mip dessa leitura; com o nível
+// sem a lente, a faixa colorida da refração saía em degraus. n é a direção do desvio e g, quanto a leitura
+// anda a mais em cada eixo por px na direção n (squeeze × reach_slope). Devolve os níveis de A e de B.
+fn lens_lod(n: vec2f, g: vec2f) -> vec2f {
+  let jx = vec2f(1.0, 0.0) + g * n * n.x;
+  let jy = vec2f(0.0, 1.0) + g * n * n.y;
+  return vec2f(cover_mip(grad_a, jx, jy), cover_mip(grad_b, jx, jy));
 }
 
 // camada de leitura (escurece a seda refratada pelo `veil`, antes da tinta e dos brilhos: a borda
@@ -252,6 +286,7 @@ fn outer_glass(px: vec2f, rect: vec4f, style: vec4f, aberration: bool) -> vec3f 
 // que ele lê junto da borda do de fora continua no mesmo vidro em vez de saltar para a seda
 fn glass_at(px: vec2f, rect: vec4f, style: vec4f, aberration: bool) -> vec3f {
   let o = lens(px, rect, style.x, false);
+  let sq = squeeze;
   let start = still(px, rect, false);
   let space = room(rect, vec4f(vec2f(0.0), params.size), false);
   let s = o.xy + o.zw;
@@ -259,8 +294,12 @@ fn glass_at(px: vec2f, rect: vec4f, style: vec4f, aberration: bool) -> vec3f {
   // sem fosco: o vidro mostra a seda com todo o detalhe; a separação de cores (aberration
   // 0.75) é proporcional ao desvio, então só aparece na borda, e cresce aos poucos
   if (aberration && dot(o.zw, o.zw) > 0.25) {
+    let q = reach(start, s, space);
+    let lods = lens_lod(normalize(o.zw), sq * reach_slope(start, s, space));
+    lod_a = lods.x;
+    lod_b = lods.y;
     let ch = o.zw * 0.75 * smoothstep(0.5, 1.0, length(o.zw));
-    c = vec3f(back(reach(start, s - ch, space)).r, back(reach(start, s, space)).g, back(reach(start, s + ch, space)).b);
+    c = vec3f(back(reach(start, s - ch, space)).r, back(q).g, back(reach(start, s + ch, space)).b);
   } else {
     c = back(reach(start, s, space));
   }
@@ -270,15 +309,21 @@ fn glass_at(px: vec2f, rect: vec4f, style: vec4f, aberration: bool) -> vec3f {
 // vidro de um painel dentro de outro: refrata o vidro de fora, sem ler além da parte dele que está na tela
 fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f) -> vec3f {
   let o = lens(px, rect, style.x, true);
+  let sq = squeeze;
   let start = still(px, rect, true);
   let space = room(rect, visible(prect), true);
   let s = o.xy + o.zw;
   var c: vec3f;
   if (dot(o.zw, o.zw) > 0.25) {
+    // só a lente deste painel: a do vidro de fora, onde ele lê, fica de fora da conta
+    let q = reach(start, s, space);
+    let lods = lens_lod(normalize(o.zw), sq * reach_slope(start, s, space));
+    lod_a = lods.x;
+    lod_b = lods.y;
     let ch = o.zw * 0.24 * smoothstep(0.5, 1.0, length(o.zw));
     c = vec3f(
       glass_at(reach(start, s - ch, space), prect, pstyle, false).r,
-      glass_at(reach(start, s, space), prect, pstyle, false).g,
+      glass_at(q, prect, pstyle, false).g,
       glass_at(reach(start, s + ch, space), prect, pstyle, false).b,
     );
   } else {
@@ -295,8 +340,12 @@ fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f
   let base0 = cover_base(px);
   let ta = base0 + (1.0 - 0.65 * pureness(params.cover.x)) * d0;
   let tb = base0 + (1.0 - 0.65 * pureness(params.cover.y)) * d0;
-  lod_a = max(0.0, log2(max(length(dpdx(ta)), length(dpdy(ta))) * 512.0));
-  lod_b = max(0.0, log2(max(length(dpdx(tb)), length(dpdy(tb))) * 512.0));
+  grad_a = vec4f(dpdx(ta), dpdy(ta));
+  grad_b = vec4f(dpdx(tb), dpdy(tb));
+  lod_a = cover_mip(grad_a, vec2f(1.0, 0.0), vec2f(0.0, 1.0));
+  lod_b = cover_mip(grad_b, vec2f(1.0, 0.0), vec2f(0.0, 1.0));
+  let lod_a0 = lod_a;
+  let lod_b0 = lod_b;
   let l = params.light;
   let n = i32(params.count);
   let shadow_k = mix(0.24, 0.09, l);
@@ -366,6 +415,9 @@ fn inner_glass(px: vec2f, rect: vec4f, style: vec4f, prect: vec4f, pstyle: vec4f
     glass = outer_glass(px, rect, style, true);
   }
   glass *= 1.0 - shade_kids * shadow_k;
+  // o que fica atrás da borda do vidro é lido sem a lente
+  lod_a = lod_a0;
+  lod_b = lod_b0;
 
   let coverage = clamp(0.5 - (d_in + params.edge.y) / (2.0 * params.edge.x), 0.0, 1.0) * style.y * clip_fade(px, clip, fl);
   if (coverage >= 0.999) {

@@ -33,8 +33,12 @@ export interface TrackState {
   audio?: AudioSummary | null;
 }
 
+/** De onde veio o áudio baixado. */
+export type AudioService = "youtube_music" | "soundcloud";
+
 export interface AudioSummary {
-  service: "youtube_music";
+  service: AudioService;
+  /** id do áudio: o vídeo do YouTube ou `artista/faixa` do SoundCloud */
   video_id: string;
   url: string;
   title: string;
@@ -141,7 +145,13 @@ export interface LibraryPlaylist {
   previous_source?: string;
   updated_at: number | null;
   /** faixas que falharam no último download e ainda não estão na pasta */
-  failed: { title: string; artist: string; status?: "not_found" | "failed" | string }[];
+  failed: {
+    title: string;
+    artist: string;
+    status?: "not_found" | "failed" | string;
+    /** nome planejado da faixa (sem caminho): "Escolher o áudio" acha a falha por ele */
+    file?: string;
+  }[];
 }
 
 /** POST /api/playlists/check: o que mudou entre a lista na origem e a pasta. */
@@ -250,6 +260,9 @@ export interface LoudnessStatus {
 
 /** Opção de áudio de uma pendência ou de uma troca (GET /api/review, rotas de troca). */
 export interface ReviewOption {
+  /** de onde é o áudio (ausente: YouTube Music) */
+  service?: AudioService;
+  /** id do áudio: o vídeo do YouTube ou `artista/faixa` do SoundCloud */
   video_id: string;
   title: string;
   channel: string;
@@ -257,7 +270,7 @@ export interface ReviewOption {
   duration: number;
   /** duração do resultado menos a da faixa (negativo: mais curto); null: desconhecida */
   diff: number | null;
-  /** veio de "músicas" do YouTube Music */
+  /** veio de "músicas" do YouTube Music (no SoundCloud, nunca) */
   official: boolean;
   verdict: "sure" | "review" | "rejected";
   reasons: string[];

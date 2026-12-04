@@ -1,7 +1,8 @@
 import { motion } from "motion/react";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ANDROID } from "../android";
 import { api } from "../api";
+import { apiMessage } from "../components/AudioOptions";
 import { Icon } from "../components/Icon";
 import { LinkForm } from "../components/LinkForm";
 import { ListJobNotes } from "../components/ListJobNotes";
@@ -67,6 +68,17 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
   const soloRef = useSoloScroll();
   const rev = useReview();
   const [opening, setOpening] = useState(false);
+  // "Escolher o áudio" de uma não encontrada: vira pendência e a janela de escolha abre com ela
+  const [chooseError, setChooseError] = useState<{ job: string; text: string } | null>(null);
+  const jobId = job?.id ?? "";
+  const { chooseAudio } = rev;
+  const choose = useCallback(
+    (index: number, opener: HTMLElement) => {
+      setChooseError(null);
+      chooseAudio(() => api.jobTrackChoose(jobId, index), opener).catch((e) => setChooseError({ job: jobId, text: apiMessage(e) }));
+    },
+    [chooseAudio, jobId],
+  );
   const wide = useMedia("(min-width: 1241px)");
   // celular deitado: resumo e músicas rolam juntos dentro do card parado, com as bordas esmaecendo
   const body = useRef<HTMLDivElement>(null);
@@ -218,9 +230,14 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
               )}
               <ListJobNotes job={job} local={health?.local ?? false} onCreated={onCreated} />
               <ReviewNotice count={mine.length} detail={noticeDetail(job.summary)} onOpen={(el) => rev.openReview(mine.map((i) => i.id), el)} />
+              {chooseError?.job === job.id && (
+                <p className="job-error" role="alert">
+                  <Icon name="alert" size={16} /> {chooseError.text}
+                </p>
+              )}
             </div>
             {!wide && <JobDetails job={job} settings={settings} />}
-            {tracks.length > 0 && <TrackList tracks={tracks} />}
+            {tracks.length > 0 && <TrackList tracks={tracks} onChoose={choose} />}
           </div>
         </section>
 

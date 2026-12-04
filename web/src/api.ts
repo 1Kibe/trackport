@@ -16,6 +16,7 @@ import type {
   SwapOptions,
 } from "./types";
 import type { PreviewSnap } from "./preview/controller";
+import { audioService } from "./review/logic";
 import type { DownloadResponse, RefreshState } from "./refresh/logic";
 
 export class ApiError extends Error {
@@ -93,8 +94,12 @@ export const api = {
   openLibrary: (playlist?: string) =>
     request<{ ok: boolean }>("/api/library/open", { method: "POST", body: JSON.stringify({ playlist: playlist ?? null }) }),
   review: () => request<{ items: ReviewItem[] }>("/api/review"),
+  /** o serviço vai junto, pelo formato do id (o servidor confere os dois) */
   reviewChoose: (id: string, video_id: string) =>
-    request<{ id: string; state: string }>(`/api/review/${id}/choose`, { method: "POST", body: JSON.stringify({ video_id }) }),
+    request<{ id: string; state: string }>(`/api/review/${id}/choose`, {
+      method: "POST",
+      body: JSON.stringify({ video_id, service: audioService(video_id) }),
+    }),
   reviewSearch: (id: string, query: string) =>
     request<{ candidates: ReviewOption[] }>(`/api/review/${id}/search`, { method: "POST", body: JSON.stringify({ query }) }),
   reviewLink: (id: string, link: string) =>
@@ -108,12 +113,15 @@ export const api = {
   swapLink: (id: string, link: string) =>
     request<{ candidate: ReviewOption }>(`/api/library/song/${id}/audio/link`, { method: "POST", body: JSON.stringify({ link }) }),
   swapChoose: (id: string, video_id: string) =>
-    request<{ id: string; state: string }>(`/api/library/song/${id}/audio/choose`, { method: "POST", body: JSON.stringify({ video_id }) }),
+    request<{ id: string; state: string }>(`/api/library/song/${id}/audio/choose`, {
+      method: "POST",
+      body: JSON.stringify({ video_id, service: audioService(video_id) }),
+    }),
   /** "Está certa": guarda que a duração diferente é esperada; nunca troca nada */
   confirmAudio: (id: string) => request<{ ok: boolean }>(`/api/library/song/${id}/audio/confirm`, { method: "POST" }),
   /** Ouvir na janela (só neste computador): prepara uma prévia de uma opção que o servidor já mostrou */
   previewStart: (kind: "swap" | "review", id: string, video_id: string) =>
-    request<PreviewSnap>("/api/preview", { method: "POST", body: JSON.stringify({ kind, id, video_id }) }),
+    request<PreviewSnap>("/api/preview", { method: "POST", body: JSON.stringify({ kind, id, video_id, service: audioService(video_id) }) }),
   previewStatus: (id: string) => request<PreviewSnap>(`/api/preview/${id}`),
   previewCancel: (id: string) => request<{ cancelled: boolean }>(`/api/preview/${id}`, { method: "DELETE" }),
   /** fila de escolhas e trocas (só neste computador) */
@@ -134,6 +142,12 @@ export const api = {
   /** manda para a Lixeira se o plano ainda é o de `stamp`; se mudou, ApiError plan_changed com o plano novo */
   deletePlaylist: (playlist: string, mode: DeleteMode, stamp: string) =>
     request<DeleteResult>("/api/playlists/delete", { method: "POST", body: JSON.stringify({ playlist, mode, stamp }) }),
+  /** "Escolher o áudio" de uma faixa não encontrada do download: vira uma pendência; devolve o id dela */
+  jobTrackChoose: (jobId: string, index: number) =>
+    request<{ id: string }>(`/api/jobs/${jobId}/tracks/${index}/choose`, { method: "POST" }),
+  /** "Escolher o áudio" de uma música não encontrada do aviso da playlist (pelo nome planejado) */
+  failedChoose: (playlist: string, file: string) =>
+    request<{ id: string }>("/api/library/failed/choose", { method: "POST", body: JSON.stringify({ playlist, file }) }),
   /** fecha, de vez, o aviso das faixas não encontradas da playlist (fica gravado nos dados dela) */
   dismissFailed: (playlist: string) =>
     request<{ ok: boolean }>("/api/library/dismiss-failed", { method: "POST", body: JSON.stringify({ playlist }) }),

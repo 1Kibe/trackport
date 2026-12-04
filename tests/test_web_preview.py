@@ -450,3 +450,32 @@ def test_review_search_and_link_from_outside_do_not_fill_the_previews_registry(
     finally:
         setup.previews.close()
         setup.manager.close()
+
+
+# ───────────── SoundCloud ─────────────
+
+SC_PATH = "tv-fm/teku-ising-shirako-takamoto-tributo"
+
+
+def test_soundcloud_options_can_be_previewed_with_their_service(s, monkeypatch):
+    sound = matcher.Candidate(SC_PATH, "Opção", "TV-FM", 100, False, "review", 0, ["artist"], "soundcloud")
+    monkeypatch.setattr(matcher, "from_link", lambda link, t: sound)
+    assert s.post(f"/api/review/{s.pid}/link", link=f"https://soundcloud.com/{SC_PATH}").status_code == 200
+    # sem o serviço vale o YouTube Music, e o caminho não é dele
+    r = s.post("/api/preview", kind="review", id=s.pid, video_id=SC_PATH)
+    assert r.status_code == 400 and s.fetch.calls == []
+    r = s.post("/api/preview", kind="review", id=s.pid, video_id=SC_PATH, service="soundcloud")
+    assert r.status_code == 200, r.text
+    snap = s.watcher.wait(s.previews, r.json()["id"], "ready")
+    assert snap["video"] == SC_PATH and snap["link"] == f"https://soundcloud.com/{SC_PATH}"
+    assert s.fetch.calls == [SC_PATH]
+
+
+def test_soundcloud_preview_errors_name_soundcloud(s, monkeypatch):
+    sound = matcher.Candidate(SC_PATH, "Opção", "TV-FM", 100, False, "review", 0, ["artist"], "soundcloud")
+    monkeypatch.setattr(matcher, "from_link", lambda link, t: sound)
+    s.post(f"/api/review/{s.pid}/link", link=f"https://soundcloud.com/{SC_PATH}")
+    s.fetch.error[SC_PATH] = preview.errors.TOO_LONG
+    r = s.post("/api/preview", kind="review", id=s.pid, video_id=SC_PATH, service="soundcloud")
+    snap = s.watcher.wait(s.previews, r.json()["id"], "error")
+    assert "SoundCloud" in snap["message"] and "YouTube" not in snap["message"]

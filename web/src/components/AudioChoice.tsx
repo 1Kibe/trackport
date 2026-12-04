@@ -11,7 +11,7 @@ import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import { clock } from "../format";
 import { usePlayer } from "../player";
 import { type SwapTarget, useReview } from "../review/context";
-import { composeOptions, nextToReview, sessionOrder, stillOffered, waitingItems } from "../review/logic";
+import { composeOptions, nextToReview, optionSource, sessionOrder, stillOffered, waitingItems } from "../review/logic";
 import type { ReviewOption, SwapOptions } from "../types";
 import { usePreviewScope } from "../preview/context";
 import { ListenCurrent } from "./PreviewControl";
@@ -346,7 +346,7 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
         <h3 className="ac-sub" id={groupLabel}>
           {noOptions ? "Não achei opções para escolher" : "Escolha o áudio certo"}
         </h3>
-        {noOptions && <p className="small muted">Tente buscar com outras palavras ou cole o link de um vídeo.</p>}
+        {noOptions && <p className="small muted">Tente buscar com outras palavras ou cole o link de um vídeo do YouTube ou de uma faixa do SoundCloud.</p>}
         {!noOptions && (
           <OptionList
             options={options}
@@ -623,14 +623,14 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
         </SongBox>
         {data.current && (
           <p className="small muted ac-current">
-            <strong>Áudio atual:</strong> {data.current.title || "sem título"} · Canal: {data.current.channel || "desconhecido"}
+            <strong>Áudio atual:</strong> {data.current.title || "sem título"} · {optionSource(data.current)}
             {data.current.duration > 0 ? ` · ${clock(data.current.duration)}` : ""}
           </p>
         )}
         <h3 className="ac-sub" id={groupLabel}>
           {noOptions ? "Não achei opções para escolher" : nothingNew ? "Só achei o áudio atual" : "Escolha o novo áudio"}
         </h3>
-        {nothingNew && <p className="small muted">Tente buscar com outras palavras ou cole o link de um vídeo.</p>}
+        {nothingNew && <p className="small muted">Tente buscar com outras palavras ou cole o link de um vídeo do YouTube ou de uma faixa do SoundCloud.</p>}
         {!noOptions && (
           <OptionList
             options={options}

@@ -513,7 +513,7 @@ def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
             listed = list(meta.get("files", []))
             _insert_after_neighbor(listed, name, order, key)
             meta["files"] = listed
-            meta["failed"] = [f for f in meta.get("failed", []) if f.get("file") != name]
+            meta["failed"] = [f for f in meta.get("failed", []) if f.get("file") not in (name, key)]
             _save_meta(folder, current, meta)
 
 
@@ -828,6 +828,8 @@ class LibraryIndex:
                         "title": str(f.get("title", "")),
                         "artist": str(f.get("artist", "")),
                         "status": str(f.get("status", "")),
+                        # o nome planejado (não é caminho): "Escolher o áudio" acha a falha por ele
+                        "file": str(f.get("file", "")),
                     }
                     for f in meta.get("failed", [])
                     if isinstance(f, dict) and f.get("file") not in have

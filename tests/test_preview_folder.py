@@ -234,10 +234,31 @@ def test_remove_deletes_the_extra_files_ytdlp_derives_from_the_slot(tmp_path, su
     f.close()
 
 
+def test_remove_deletes_the_pieces_of_a_cut_hls_download(tmp_path):
+    # o SoundCloud vem em pedaços (HLS): o yt-dlp grava `<nome>-FragN` até juntar tudo
+    f = small(tmp_path / "p")
+    a, b = f.new_slot(), f.new_slot()
+    pieces = [a.folder / f"{a.audio.name}-Frag{n}" for n in (1, 2, 30)]
+    pieces.append(a.folder / f"{a.audio.name}-Frag3.part")
+    for p in pieces:
+        p.write_bytes(b"x")
+    others = [
+        a.folder / f"{b.audio.name}-Frag1",
+        a.folder / f"{a.audio.name}-Fragx",
+        a.folder / "outro-Frag1",
+    ]
+    for p in others:
+        p.write_bytes(b"x")
+    assert f.remove(a)
+    assert not any(p.exists() for p in pieces)
+    assert all(p.exists() for p in others)  # o que não é desta prévia fica
+    f.close()
+
+
 def test_close_removes_the_owner_even_with_ytdlp_leftovers(tmp_path):
     f = small(tmp_path / "p")
     a = f.new_slot()
-    for suffix in (".ytdl", ".part", ".temp"):
+    for suffix in (".ytdl", ".part", ".temp", "-Frag1", "-Frag2.part"):
         (a.folder / (a.audio.name + suffix)).write_bytes(b"x")
     owner = f.owner_dir
     assert f.close()

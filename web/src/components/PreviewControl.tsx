@@ -1,9 +1,10 @@
 // Controles do "Ouvir" dentro da janela: tocar e pausar, barra de tempo, "Preparando…", o motivo do
-// erro e "Abrir no YouTube Music". Uma prévia por vez para o app inteiro (ver preview/context.tsx).
+// erro e "Abrir no YouTube Music" (ou "Abrir no SoundCloud"). Uma prévia por vez para o app inteiro (ver
+// preview/context.tsx).
 import { clock as fmt } from "../format";
 import type { Target } from "../preview/controller";
 import { type PreviewCtx, usePreview } from "../preview/context";
-import { videoUrl } from "../review/logic";
+import { audioServiceName, videoUrl } from "../review/logic";
 import { songIdOfUrl } from "../swapGuard";
 import { Icon } from "./Icon";
 
@@ -36,7 +37,7 @@ function Seek({ pv, label }: { pv: PreviewCtx; label: string }) {
 interface Props {
   /** nome da música ou da opção, para os leitores de tela */
   label: string;
-  /** o vídeo no YouTube Music, para "Abrir no YouTube Music" */
+  /** o id do áudio (vídeo do YouTube ou `artista/faixa` do SoundCloud), para "Abrir no ..." */
   videoId: string;
 }
 
@@ -75,7 +76,7 @@ export function ListenInline({ label, videoId, target }: Props & { target: Targe
           )}
           {url && (
             <a className="link-btn small" href={url} target="_blank" rel="noreferrer">
-              Abrir no YouTube Music
+              Abrir no {audioServiceName(videoId)}
             </a>
           )}
         </div>

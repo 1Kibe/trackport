@@ -129,6 +129,7 @@ MSG_BUSY_DOWNLOADS = "Há downloads rodando. Espere terminarem (ou cancele) e te
 MSG_BUSY_REVIEW = "Há escolhas ou trocas de áudio na fila. Espere terminarem e tente de novo."
 MSG_BUSY_LOUDNESS = "A medição de volume está rodando. Espere terminar e tente de novo."
 MSG_DELETING_LOUDNESS = "Uma playlist está sendo excluída. Tente de novo em instantes."
+MSG_INVALID_AUDIO = "áudio inválido"
 
 
 class LinkIn(BaseModel):
@@ -145,7 +146,9 @@ class CheckIn(BaseModel):
 
 
 class ChooseIn(BaseModel):
-    video_id: str = Field(min_length=1, max_length=64)  # a rota confere o formato (11 caracteres do YouTube)
+    # o id do áudio: o vídeo do YouTube ou `artista/faixa` do SoundCloud; a rota confere com o serviço
+    video_id: str = Field(min_length=1, max_length=255)
+    service: str | None = Field(default=None, max_length=32)  # sem ele, YouTube Music
 
 
 class ManualSearchIn(BaseModel):
@@ -164,6 +167,12 @@ class PreviewIn(BaseModel):
     kind: str
     id: str
     video_id: str
+    service: str | None = None  # sem ele, YouTube Music
+
+
+class FailedChooseIn(BaseModel):
+    playlist: str = Field(min_length=1, max_length=255)  # nome da pasta, como a Biblioteca lista
+    file: str = Field(min_length=1, max_length=255)  # o nome planejado da faixa, como o aviso lista
 
 
 class FolderIn(BaseModel):
@@ -1183,8 +1192,8 @@ def create_app(
     def review_choose(pid: str, body: ChooseIn):
         if pending_track(pid) is None:
             return coded(404, "not_found", "música não encontrada")
-        if not re.fullmatch(r"[A-Za-z0-9_-]{11}", body.video_id):
-            return coded(400, "invalid_video_id", "vídeo inválido")
+        if not origin.valid_audio(body.service, body.video_id):
+            return coded(400, "invalid_video_id", MSG_INVALID_AUDIO)
         try:
             result = manager.review.choose(pid, body.video_id)
         except review.Unknown:
@@ -1223,11 +1232,14 @@ def create_app(
         try:
             return lookup(track)
         except matcher.InvalidLink:
-            return coded(400, "invalid_link", "esse não é um link de vídeo do YouTube")
+            return coded(
+                400, "invalid_link", "esse não é um link de vídeo do YouTube nem de uma faixa do SoundCloud"
+            )
         except matcher.NotFound:
-            return coded(404, "not_found", "não encontrei esse vídeo")
-        except matcher.SearchError:
-            return coded(502, "search_failed", "não consegui buscar no YouTube Music agora")
+            return coded(404, "not_found", "não encontrei esse áudio")
+        except matcher.SearchError as e:
+            where = "no SoundCloud" if e.service == origin.SOUNDCLOUD else "no YouTube Music"
+            return coded(502, "search_failed", f"não consegui buscar {where} agora")
         finally:
             manual.release()
 
@@ -1247,6 +1259,53 @@ def create_app(
         if not isinstance(out, JSONResponse) and from_here(request):
             previews.add(f"review:{pid}", [out["candidate"]["video_id"]])
         return out
+
+    def review_store_error(e: review.StoreError) -> JSONResponse:
+        if isinstance(e, review.StoreFull):
+            return coded(409, "review_full", "há músicas demais esperando a sua escolha")
+        return coded(500, "save_failed", "não consegui guardar essa música para conferir")
+
+    @app.post("/api/jobs/{job_id}/tracks/{index}/choose")
+    def job_track_choose(job_id: str, index: int):
+        """ "Escolher o áudio" de uma faixa não encontrada do download: ela vira uma pendência sem opções
+        (a pessoa busca ou cola um link na janela de sempre). Devolve o id da pendência."""
+        job_or_404(job_id)
+        try:
+            pid = manager.choose_not_found(job_id, index)
+        except review.StoreError as e:
+            return review_store_error(e)
+        if pid is None:
+            return coded(409, "not_not_found", "essa música não está como não encontrada")
+        return {"id": pid}
+
+    @app.post("/api/library/failed/choose")
+    def failed_choose(body: FailedChooseIn):
+        """ "Escolher o áudio" de uma música não encontrada do aviso da playlist: ela vira uma pendência sem
+        opções, nesta playlist. Devolve o id da pendência. A música é achada pelo nome planejado (nunca por
+        um caminho do pedido)."""
+        root = Path(manager.out_root)
+        folder = playlist_to_delete(root, body.playlist)
+        found = next(
+            (
+                f
+                for f in library.read_meta(folder).get("failed", [])
+                if isinstance(f, dict) and f.get("file") == body.file
+            ),
+            None,
+        )
+        name = found.get("file") if found is not None else None  # o nome guardado, nunca o do pedido
+        if not isinstance(name, str) or not name or Path(name).name != name or name.startswith("."):
+            return coded(404, "not_found", "música não encontrada")
+        if found.get("status") != "not_found":
+            return coded(409, "not_not_found", "essa música não está como não encontrada")
+        if os.path.lexists(folder / f"{name}.mp3"):
+            return coded(409, "already_there", "essa música já está na playlist")
+        try:
+            pid = review.add(root, review.failed_track(found), folder.name, name, None)
+        except review.StoreError as e:
+            return review_store_error(e)
+        manager.review.notify()
+        return {"id": pid}
 
     # ───────────── trocar o áudio de uma música da biblioteca ─────────────
 
@@ -1340,8 +1399,8 @@ def create_app(
         if isinstance(got, JSONResponse):
             return got
         path, track = got
-        if not re.fullmatch(r"[A-Za-z0-9_-]{11}", body.video_id):
-            return coded(400, "invalid_video_id", "vídeo inválido")
+        if not origin.valid_audio(body.service, body.video_id):
+            return coded(400, "invalid_video_id", MSG_INVALID_AUDIO)
         current = origin.read(path)[1]
         if current and current["video_id"] == body.video_id:
             return coded(409, "same_audio", "essa música já usa esse áudio")
@@ -1378,8 +1437,8 @@ def create_app(
             return coded(400, "invalid_kind", "tipo inválido")
         if not re.fullmatch(r"[0-9a-f]{16}", body.id):
             return coded(400, "invalid_id", "música inválida")
-        if not re.fullmatch(r"[A-Za-z0-9_-]{11}", body.video_id):
-            return coded(400, "invalid_video_id", "vídeo inválido")
+        if not origin.valid_audio(body.service, body.video_id):
+            return coded(400, "invalid_video_id", MSG_INVALID_AUDIO)
         key = f"{body.kind}:{body.id}"
         if body.kind == "review":
             # as opções guardadas da pendência já foram mostradas pelo evento `review`

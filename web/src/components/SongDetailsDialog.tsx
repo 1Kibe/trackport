@@ -1,10 +1,10 @@
-// "Detalhes da música": de onde veio a música (o serviço do link) e de onde veio o áudio (o vídeo
-// do YouTube Music que foi baixado). Cada parte pode faltar sozinha em arquivos antigos.
+// "Detalhes da música": de onde veio a música (o serviço do link) e de onde veio o áudio (o vídeo do
+// YouTube Music ou a faixa do SoundCloud que foi baixada). Cada parte pode faltar sozinha em arquivos antigos.
 import { useEffect, useId, useState } from "react";
 import { api } from "../api";
 import { clock } from "../format";
 import { type SwapTarget } from "../review/context";
-import { SERVICE_NAME, detailsAudioLabel, safeExternalUrl } from "../review/logic";
+import { SERVICE_NAME, audioServiceName, detailsAudioLabel, isSoundCloudAudio, safeExternalUrl } from "../review/logic";
 import type { SongDetails } from "../types";
 import { apiMessage } from "./AudioOptions";
 import { DialogShell } from "./AudioChoice";
@@ -102,7 +102,8 @@ export function SongDetailsDialog({ songId, opener, onClose, onSwap }: Props) {
                     </p>
                     {origin.service !== "youtube" && (
                       <p className="small muted">
-                        O {name} informa qual é a música. O áudio vem do YouTube Music.
+                        O {name} informa qual é a música. O áudio vem do{" "}
+                        {audio ? audioServiceName(audio.video_id, audio.service) : "YouTube Music ou do SoundCloud"}.
                       </p>
                     )}
                     <OpenLink url={origin.url} label={`Abrir no ${name}`} />
@@ -124,15 +125,21 @@ export function SongDetailsDialog({ songId, opener, onClose, onSwap }: Props) {
                 {audio ? (
                   <>
                     <p>
-                      <strong>YouTube Music</strong>
+                      <strong>{audioServiceName(audio.video_id, audio.service)}</strong>
                     </p>
                     {audio.title && <p className="ac-wrap">{audio.title}</p>}
                     <p className="small muted ac-wrap">
-                      {audio.channel ? `Canal: ${audio.channel}` : "Canal desconhecido"}
+                      {isSoundCloudAudio(audio)
+                        ? audio.channel
+                          ? `Publicado por: ${audio.channel}`
+                          : "Quem publicou é desconhecido"
+                        : audio.channel
+                          ? `Canal: ${audio.channel}`
+                          : "Canal desconhecido"}
                       {audio.duration > 0 ? ` · ${clock(audio.duration)}` : ""}
                     </p>
                     <p className="small">{detailsAudioLabel(audio)}</p>
-                    <OpenLink url={audio.url} label="Abrir no YouTube Music" />
+                    <OpenLink url={audio.url} label={`Abrir no ${audioServiceName(audio.video_id, audio.service)}`} />
                   </>
                 ) : (
                   <>

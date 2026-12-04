@@ -4,6 +4,8 @@ Quando nenhum resultado é certo, a música não é baixada: vira uma pendência
 no arquivo `.trackport-review.json` na raiz da biblioteca (junto das outras anotações da biblioteca,
 como as favoritas; trocar a pasta de músicas troca as pendências). A mesma música em várias playlists
 é uma pendência só. Junto ficam as escolhas já feitas (`choices`), usadas nos próximos downloads.
+Uma escolha guarda o id do áudio (`video_id`: o vídeo do YouTube ou `artista/faixa` do SoundCloud) e o
+serviço dele (`service`); as de antes, sem o serviço, valem como YouTube Music.
 
 Travas, nesta ordem (quem segura uma nunca pede uma anterior):
   1. `songlock` da música (dentro de `library.fetch`), solta antes de mexer em playlists e pendências;
@@ -64,6 +66,7 @@ SWAP = "swap:"  # prefixo da chave de uma troca de áudio na fila (o id de uma p
 MAX_SWAP_ITEMS = 500  # trocas na lista em memória; passou disso, saem as concluídas mais antigas
 
 MSG_FAILED = "Não consegui baixar essa música. Tente de novo."
+MSG_PREVIEW = "O SoundCloud só deu a prévia de 30 s desse áudio. Escolha outro."
 MSG_ERROR = "Algo deu errado ao baixar. Tente de novo."
 
 VERSION = 1
@@ -150,7 +153,8 @@ def _valid_entry(pid: object, entry: object) -> bool:
 
 
 def _valid_choice(choice: object) -> bool:
-    return isinstance(choice, dict) and origin.valid("youtube", choice.get("video_id"))
+    """Uma escolha guardada: o id do áudio, conferido com o serviço (sem o serviço, YouTube Music)."""
+    return isinstance(choice, dict) and origin.valid_audio(choice.get("service"), choice.get("video_id"))
 
 
 def _safe_cover(url: object) -> str:
@@ -252,9 +256,29 @@ def track_of(entry: dict) -> Track:
     return Track(**{k: v for k, v in entry["track"].items() if k in _TRACK_FIELDS})
 
 
-def add(root: Path, t: Track, playlist: str, slot: str, options: list[matcher.Candidate]) -> str:
+def saved_track(t: Track) -> dict:
+    """A faixa como fica guardada junto de uma falha da playlist (`.trackport.json`), para a pessoa
+    escolher o áudio depois. Sem `audio_id`: uma escolha nunca vai junto."""
+    return {k: v for k, v in asdict(t).items() if k != "audio_id"}
+
+
+def failed_track(failed: dict) -> Track:
+    """A faixa de uma falha guardada nos dados da playlist. Com a faixa completa (`track`, gravada desde que
+    dá para escolher o áudio das não encontradas), a pendência tem o mesmo id das próximas atualizações;
+    nas falhas de antes, só título e artista. O arquivo pode ter sido mexido por fora: tudo é conferido."""
+    data = failed.get("track")
+    if _valid_track(data):
+        fields_ = {k: v for k, v in data.items() if k in _TRACK_FIELDS and k != "audio_id"}
+        return Track(**{**fields_, "cover_url": _safe_cover(fields_.get("cover_url"))})
+    artist = str(failed.get("artist") or "")
+    artists = [a.strip() for a in artist.split(", ") if a.strip()]
+    return Track(title=str(failed.get("title") or ""), artists=artists)
+
+
+def add(root: Path, t: Track, playlist: str, slot: str, options: list[matcher.Candidate] | None) -> str:
     """Cria a pendência da faixa, ou acrescenta a playlist a que já existe (sem duplicar). `slot` é o
-    nome planejado do arquivo nessa playlist. As opções ficam as da busca mais recente."""
+    nome planejado do arquivo nessa playlist. As opções ficam as da busca mais recente; com `options`
+    None (a pessoa pediu para escolher o áudio de uma não encontrada), as que já havia continuam."""
     pid = track_key(t)
 
     def change(data: dict) -> None:
@@ -277,7 +301,8 @@ def add(root: Path, t: Track, playlist: str, slot: str, options: list[matcher.Ca
         entry.setdefault("slots", {})[playlist] = slot
         # muda a cada vez que ela entra nesta playlist: a conferência antes de tirá-la percebe
         entry.setdefault("added", {})[playlist] = secrets.token_hex(8)
-        entry["options"] = [asdict(o) for o in options]
+        if options is not None:
+            entry["options"] = [asdict(o) for o in options]
 
     _update(root, change)
     return pid
@@ -355,32 +380,37 @@ def set_error(root: Path, pid: str, error: str) -> None:
 
 
 def choice(root: Path, t: Track) -> str | None:
-    """O vídeo que a pessoa já escolheu para essa faixa, se houver."""
+    """O áudio (o id dele; o formato diz o serviço) que a pessoa já escolheu para essa faixa, se houver."""
     with _store_lock:
         hit = _view(root)["choices"].get(track_key(t))
     return hit["video_id"] if hit else None
 
 
 def choices(root: Path) -> dict[str, str]:
-    """Todas as escolhas já feitas (id da faixa -> vídeo), lidas uma vez para uma lista inteira."""
+    """Todas as escolhas já feitas (id da faixa -> id do áudio), lidas uma vez para uma lista inteira."""
     with _store_lock:
         return {k: v["video_id"] for k, v in _view(root)["choices"].items()}
 
 
 def with_choice(t: Track, known: dict[str, str]) -> Track:
-    """A faixa com o vídeo que a pessoa já escolheu para ela (se houver e a faixa ainda não tem um).
-    Vai em `audio_id`: só diz qual vídeo baixar, nunca vira código de identidade da gravação."""
+    """A faixa com o áudio que a pessoa já escolheu para ela (se houver e a faixa ainda não tem um).
+    Vai em `audio_id`: só diz qual áudio baixar, nunca vira código de identidade da gravação."""
     video_id = known.get(track_key(t))
     return replace(t, audio_id=video_id) if video_id and not (t.video_id or t.audio_id) else t
 
 
 def set_choice(root: Path, t: Track, video_id: str) -> None:
+    """Guarda o áudio escolhido para a faixa (`video_id`: o vídeo do YouTube ou `artista/faixa` do
+    SoundCloud), com o serviço dele. Um id que não é de nenhum serviço não é guardado."""
     key = track_key(t)
+    service = origin.audio_service(video_id)
+    if service is None:
+        return
 
     def change(data: dict) -> None:
         choices = data["choices"]
         choices.pop(key, None)
-        choices[key] = {"video_id": video_id, "at": time.time()}
+        choices[key] = {"video_id": video_id, "service": service, "at": time.time()}
         if origin.valid(t.source, t.source_id):  # de onde veio a música, junto da escolha
             choices[key].update(source=t.source, source_id=t.source_id)
         while len(choices) > MAX_CHOICES:
@@ -527,17 +557,21 @@ class ReviewQueue:
             state = ERROR if entry.get("error") else PENDING
         options = [
             {
-                k: o.get(k)
-                for k in (
-                    "video_id",
-                    "title",
-                    "channel",
-                    "duration",
-                    "diff",
-                    "official",
-                    "verdict",
-                    "reasons",
-                )
+                **{
+                    k: o.get(k)
+                    for k in (
+                        "video_id",
+                        "title",
+                        "channel",
+                        "duration",
+                        "diff",
+                        "official",
+                        "verdict",
+                        "reasons",
+                    )
+                },
+                # opções guardadas antes do SoundCloud não têm o serviço: o id diz qual é
+                "service": origin.audio_service(o.get("video_id")) or origin.YOUTUBE_MUSIC,
             }
             for o in entry["options"]
             if isinstance(o, dict)
@@ -851,6 +885,11 @@ class ReviewQueue:
                 requeue = True
             except downloader.Cancelled:
                 self._cancelled(work)
+            except downloader.PreviewOnly:  # o áudio escolhido é só a prévia de 30 s do SoundCloud
+                if work.swap:  # a troca já avisa por conta própria; isto é só a rede de segurança
+                    self._swap_update(work.song_id, state=ERROR, error=MSG_PREVIEW, code="preview_only")
+                else:
+                    self._quiet_error(work.root, work.pid, MSG_PREVIEW)
             except Exception:  # noqa: BLE001 — a pessoa vê a mensagem curta, nunca o erro interno
                 if work.swap:
                     self._swap_update(work.song_id, state=ERROR, error=MSG_ERROR, code="failed")

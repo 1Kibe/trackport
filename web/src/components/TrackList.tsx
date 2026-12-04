@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { clock, percent } from "../format";
-import { audioLine } from "../review/logic";
+import { audioLine, canChooseAudio } from "../review/logic";
 import { useLibrary } from "../library";
 import { usePlayer } from "../player";
 import type { LibrarySong, TrackState, TrackStatus } from "../types";
@@ -51,9 +51,11 @@ interface RowProps {
   /** a mesma função para todas as linhas: uma linha só redesenha quando a faixa dela muda */
   onPlay: (i: number) => void;
   current?: boolean;
+  /** "Escolher o áudio" de uma faixa não encontrada (pelo número dela no download) */
+  onChoose?: (index: number, opener: HTMLElement) => void;
 }
 
-const Row = memo(function Row({ track, playAt, onPlay, current }: RowProps) {
+export const TrackRow = memo(function Row({ track, playAt, onPlay, current, onChoose }: RowProps) {
   const s = STATUS[track.status];
   const showBar = track.status === "downloading" || track.status === "converting" || track.status === "tagging";
   const fraction = track.status === "downloading" ? track.progress : 1;
@@ -93,6 +95,16 @@ const Row = memo(function Row({ track, playAt, onPlay, current }: RowProps) {
           </span>
           <span className="status-label">{label}</span>
         </span>
+        {onChoose && canChooseAudio(track) && (
+          <button
+            type="button"
+            className="link-btn small track-choose"
+            aria-label={`Escolher o áudio de ${track.title}`}
+            onClick={(e) => onChoose(track.index, e.currentTarget)}
+          >
+            Escolher o áudio
+          </button>
+        )}
         {showBar && (
           <span className="bar" aria-hidden="true">
             <motion.span
@@ -108,7 +120,7 @@ const Row = memo(function Row({ track, playAt, onPlay, current }: RowProps) {
   );
 });
 
-export function TrackList({ tracks }: { tracks: TrackState[] }) {
+export function TrackList({ tracks, onChoose }: { tracks: TrackState[]; onChoose?: RowProps["onChoose"] }) {
   const lib = useLibrary();
   const player = usePlayer();
   // faixas prontas que já estão na biblioteca, na ordem do download
@@ -143,12 +155,13 @@ export function TrackList({ tracks }: { tracks: TrackState[] }) {
         {tracks.map((t) => {
           const i = position.get(t.index);
           return (
-            <Row
+            <TrackRow
               key={t.index}
               track={t}
               current={i !== undefined && player.current?.id === songs[i].id}
               playAt={i}
               onPlay={play}
+              onChoose={onChoose}
             />
           );
         })}

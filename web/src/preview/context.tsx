@@ -135,7 +135,7 @@ export function PreviewProvider({ local, children }: { local: boolean; children:
         onEnded={(e) => sync(e.currentTarget)}
         onTimeUpdate={(e) => sync(e.currentTarget)}
         onDurationChange={(e) => sync(e.currentTarget)}
-        onError={(e) => e.currentTarget.getAttribute("src") && ctl.fail("Não consegui tocar esse áudio aqui. Ouça no YouTube Music.")}
+        onError={(e) => e.currentTarget.getAttribute("src") && ctl.fail()}
       />
     </PreviewContext.Provider>
   );

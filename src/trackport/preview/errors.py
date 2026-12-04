@@ -1,7 +1,8 @@
 """Erros da prévia: um código estável para a interface e um texto curto para a pessoa.
 
 O texto nunca leva caminho, endereço, id de vídeo nem a mensagem original do erro. Em qualquer erro, a
-tela continua oferecendo "Abrir no YouTube Music".
+tela continua oferecendo abrir o áudio no serviço dele ("Abrir no YouTube Music" ou "Abrir no SoundCloud"),
+e `message` diz o nome do serviço certo.
 """
 
 from __future__ import annotations
@@ -32,6 +33,16 @@ MESSAGES = {
     FAILED: "Não consegui preparar a prévia. Ouça no YouTube Music.",
 }
 CODES = tuple(MESSAGES)
+SOUNDCLOUD = "soundcloud"
+
+
+def message(code: str, service: str | None = None) -> str:
+    """O texto do código, com o nome do serviço do áudio (sem serviço, vale o YouTube Music)."""
+    text = MESSAGES.get(code, MESSAGES[FAILED])
+    if service == SOUNDCLOUD:
+        text = text.replace("YouTube Music", "SoundCloud").replace("YouTube", "SoundCloud")
+    return text
+
 
 # o processo que baixa só devolve o código de saída: nada do texto do yt-dlp chega ao servidor
 _EXIT = {FAILED: 70, TOO_LONG: 71, TOO_LARGE: 72, UNSUPPORTED: 73, NETWORK: 74, NO_SPACE: 75}

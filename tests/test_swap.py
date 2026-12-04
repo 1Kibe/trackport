@@ -238,6 +238,26 @@ def test_download_failure_changes_nothing(lib):
     settled(lib)
 
 
+def test_soundcloud_preview_only_changes_nothing_and_says_so(lib):
+    def preview(track, vid, work, bitrate, notify, cancelled):
+        (work / "audio.mp3").write_bytes(b"trinta segundos")
+        raise downloader.PreviewOnly
+
+    with pytest.raises(swap.SwapError) as e:
+        swap.run(lib.root, NAME, "tv-fm/teku-ising", preview, "0")
+    assert e.value.code == "preview_only" and "30 s" in e.value.message
+    settled(lib)
+    assert lib.backups() == []
+
+
+def test_swap_to_a_soundcloud_track_records_its_service(lib):
+    calls = []
+    swap.run(lib.root, NAME, "tv-fm/teku-ising", lib.fetch(calls=calls), "0")
+    assert calls == [("tv-fm/teku-ising", "tv-fm/teku-ising")]  # a escolha vai em `audio_id`
+    audio = origin.read_audio(ID3(lib.lib / NAME))
+    assert audio["service"] == "soundcloud" and audio["video_id"] == "tv-fm/teku-ising" and audio["chosen"]
+
+
 def test_cancel_after_the_download_changes_nothing(lib):
     flag = {"stop": False}
 

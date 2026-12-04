@@ -295,12 +295,41 @@
 :root[data-music-veil] .np-info .lyrics.is-synced li.is-past .lyrics-line {
   opacity: 0.75; /* a linha que já passou não some na capa clara */
 }
+/* Ícones e barra sem filtros encadeados: cada drop-shadow é um desenho fora da tela, refeito sempre que
+   algo perto muda. Com quatro deles, a troca de faixa (a camada de leitura anda) e a barra de progresso
+   (anda sempre) faziam a GPU redesenhar tudo a cada quadro. O traço escuro por baixo do ícone (o halo,
+   em Icon.tsx) dá a força junto da linha, e um drop-shadow só dá o esfumado; a barra usa box-shadow. */
+.icon-halo {
+  display: none;
+}
+:root[data-music-veil] .np-toolbar .player-btn .icon-halo,
+:root[data-music-veil] .np-controls .player-btn:not(.np-play) .icon-halo,
+:root[data-music-veil] .np-extras .player-btn .icon-halo {
+  display: inline;
+  fill: none;
+  stroke: rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.55));
+  stroke-width: 3.9;
+}
+:root[data-music-veil] .icon-fill .icon-halo {
+  stroke-width: 2.2;
+}
 :root[data-music-veil] .np-toolbar .player-btn svg,
 :root[data-music-veil] .np-controls .player-btn:not(.np-play) svg,
-:root[data-music-veil] .np-extras .player-btn svg,
-:root[data-music-veil] .np-info .player-range {
-  filter: drop-shadow(0 0 1px rgb(var(--glyph-shadow) / var(--glyph-a)))
-    drop-shadow(0 0 1.5px rgb(var(--glyph-shadow) / var(--glyph-a)))
-    drop-shadow(0 0 3px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.8)))
-    drop-shadow(0 1px 5px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.6)));
+:root[data-music-veil] .np-extras .player-btn svg {
+  filter: drop-shadow(0 0.5px 3px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.9)));
+}
+:root[data-music-veil] .np-info .player-range::-webkit-slider-runnable-track,
+:root[data-music-veil] .np-info .player-range::-webkit-slider-thumb {
+  box-shadow:
+    0 0 1px rgb(var(--glyph-shadow) / var(--glyph-a)),
+    0 0 3px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.8)),
+    0 1px 5px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.6));
+}
+/* o mesmo no Firefox: um seletor de outro motor invalida a regra inteira, então fica separado */
+:root[data-music-veil] .np-info .player-range::-moz-range-track,
+:root[data-music-veil] .np-info .player-range::-moz-range-thumb {
+  box-shadow:
+    0 0 1px rgb(var(--glyph-shadow) / var(--glyph-a)),
+    0 0 3px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.8)),
+    0 1px 5px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.6));
 }

@@ -65,6 +65,8 @@ export function Icon({ name, size = 20, className = "" }: { name: IconName; size
       viewBox="0 0 24 24"
       aria-hidden="true"
     >
+      {/* sombra de leitura: um traço escuro com o mesmo desenho, só visível com a camada de leitura (background.css) */}
+      <path className="icon-halo" d={PATHS[name]} />
       <path d={PATHS[name]} />
     </svg>
   );

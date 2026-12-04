@@ -6,7 +6,7 @@ import { useLibrary } from "../library";
 import { coverUrl, usePlayer } from "../player";
 import { isRevealed, reveal } from "../reveal";
 import type { Theme } from "../theme";
-import { createBackdrop, type Look } from "./backdrop";
+import { createBackdrop, type Look, veilDue } from "./backdrop";
 import { createFluid } from "./fluid";
 import { due, silkFps } from "./pace";
 import { collectPanes, createScene, type Renderer, resetPaneCache } from "./scene";
@@ -155,8 +155,9 @@ export function SilkBackground({ theme }: { theme: Theme }) {
         scene.cover = next;
         dirty = true;
       }
-      // o texto que fica direto no fundo (sem painel) lê o mesmo valor: só escreve quando ele muda
-      if (next.veil !== lastVeil) {
+      // o texto que fica direto no fundo (sem painel) lê o mesmo valor: só escreve quando ele muda, e na
+      // troca de capa em degraus (cada escrita redesenha as sombras de todas as letras)
+      if (veilDue(next.veil, lastVeil, s.t >= 1 || !s.fading)) {
         lastVeil = next.veil;
         if (next.veil > 0) {
           root.style.setProperty("--music-veil", next.veil.toFixed(3));

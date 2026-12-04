@@ -5,6 +5,18 @@ import type { Cover } from "../background/cover";
 /** Duração da troca de uma capa para outra. */
 export const FADE_MS = 800;
 
+/** Passo da camada de leitura durante a troca de capa (ver veilDue). */
+export const VEIL_STEP = 0.08;
+
+/**
+ * Se a camada de leitura (`--music-veil`) deve ser escrita agora. Cada escrita redesenha as sombras de
+ * todas as letras e ícones do Tocando agora: durante a troca (`settled` falso) ela anda em degraus de
+ * VEIL_STEP, e o valor exato entra quando a troca termina.
+ */
+export function veilDue(next: number, last: number, settled: boolean): boolean {
+  return next !== last && (settled || Math.abs(next - last) >= VEIL_STEP - 1e-9); // 0,38 - 0,3 dá 0,07999…
+}
+
 /** O que o fundo mostra: uma capa, ou null para a seda de sempre (com as cores escolhidas). */
 export interface Look {
   cover: Cover | null;

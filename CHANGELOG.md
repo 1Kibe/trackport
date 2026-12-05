@@ -68,6 +68,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Corrigido
 
+- Música falhando com o TrackPort em segundo plano no celular, enquanto outro app usa o processador: o áudio era processado em blocos de 3 ms, e um prazo perdido virava falha no som. Agora são blocos de 21 ms, com 256 ms de folga na saída, e a interface escondida só recebe o tempo da música a cada 5 s, sem se redesenhar à toa.
 - Música sem capa quando só se sabia o título e o artista (por exemplo, a escolha feita a partir de um aviso de não encontrada antigo): agora ela ganha a capa do próprio áudio, a quadrada do álbum no YouTube Music ou a capa da faixa no SoundCloud (500 px). A troca de áudio de uma música sem capa também traz a do novo áudio.
 - Janela de trocar o áudio: o áudio atual mostra só a duração, sem "Duração desconhecida" ao lado e sem os avisos de diferença; o aviso de que o áudio atual será apagado e o botão **Trocar áudio** só aparecem ativos com outro áudio escolhido. Nas outras opções, sem a duração da faixa para comparar, aparece só a duração do áudio.
 - Celular: as abas de Ajustes ficam mais juntas em telas estreitas, e o campo de link de Downloads tem um texto que cabe ("Link de playlist, álbum ou faixa").

@@ -184,7 +184,8 @@ export function Settings({ health, settings, onSettingsChange, theme, themeLocke
                   <FolderSetting settings={settings} onChange={onSettingsChange} />
                   <div className="kv-list">
                     <Row label="Formato" value={quality(settings.bitrate)} mono />
-                    <Row label="Downloads em paralelo" value={settings.workers} mono />
+                    {/* no celular não há como mudar: só o formato fica, que diz como as músicas saem */}
+                    {!ANDROID && <Row label="Downloads em paralelo" value={settings.workers} mono />}
                   </div>
                   {/* no celular não há linha de comando */}
                   {!ANDROID && (
@@ -210,11 +211,16 @@ export function Settings({ health, settings, onSettingsChange, theme, themeLocke
               <h2>Sistema</h2>
               {health && (
                 <div className="kv-list">
-                  <Row label="ffmpeg" value={<Ok ok={health.dependencies.ffmpeg} yes="instalado" no="não encontrado" />} />
-                  <Row
-                    label="Runtime JS"
-                    value={<Ok ok={!!health.dependencies.js_runtime} yes={health.dependencies.js_runtime ?? ""} no="instale Deno ou Node.js 20+" />}
-                  />
+                  {/* no celular, ffmpeg e o runtime JS vêm dentro do app: nada a conferir */}
+                  {!ANDROID && (
+                    <>
+                      <Row label="ffmpeg" value={<Ok ok={health.dependencies.ffmpeg} yes="instalado" no="não encontrado" />} />
+                      <Row
+                        label="Runtime JS"
+                        value={<Ok ok={!!health.dependencies.js_runtime} yes={health.dependencies.js_runtime ?? ""} no="instale Deno ou Node.js 20+" />}
+                      />
+                    </>
+                  )}
                   {!ANDROID && <Row label="Endereço" value={location.host} mono />}
                   <Row label="Acesso" value={health.local ? `neste ${deviceWord()}` : "pela rede"} />
                   <Row label="Versão" value={health.version} mono />

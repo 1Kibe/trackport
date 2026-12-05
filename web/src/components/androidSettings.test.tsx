@@ -44,6 +44,17 @@ describe("pasta das músicas", () => {
     expect(html).not.toContain("<input");
   });
 
+  it("o caminho só quebra de linha depois das barras", () => {
+    device.android = true;
+    const dir = "/storage/emulated/0/Android/data/app.trackport/files/Music/TrackPort";
+    const html = renderToStaticMarkup(
+      <FolderSetting settings={{ ...settings, output_dir: dir }} onChange={noop} />,
+    );
+    expect(html).toContain("app.trackport/<wbr/></span>");
+    expect(html).toContain("/<wbr/>");
+    expect(html.replace(/<\/?(span|wbr)[^>]*>/g, "")).toContain(dir);
+  });
+
   it("no computador, sem poder editar, manda abrir o TrackPort onde ele roda", () => {
     const html = renderToStaticMarkup(<FolderSetting settings={settings} onChange={noop} />);
     expect(html).toContain("Para mudar, abra o TrackPort no computador onde ele está rodando.");

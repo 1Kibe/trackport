@@ -5,6 +5,25 @@ import { ANDROID } from "../android";
 import type { Settings } from "../types";
 import { Icon } from "./Icon";
 
+/** Caminho que só quebra de linha depois das barras (e no meio de uma parte só se ela sozinha não couber). */
+export function PathText({ path }: { path: string }) {
+  const parts = path.split("/");
+  return (
+    <>
+      {parts.map((part, i) => (
+        <span key={i}>
+          {part}
+          {i < parts.length - 1 && (
+            <>
+              /<wbr />
+            </>
+          )}
+        </span>
+      ))}
+    </>
+  );
+}
+
 /**
  * Pasta das músicas: caminho digitado ou escolhido no seletor de pastas do sistema (aberto
  * pelo TrackPort neste computador). O servidor valida, cria a pasta e guarda a escolha.
@@ -58,7 +77,9 @@ export function FolderSetting({ settings, onChange }: { settings: Settings; onCh
       <div className="folder-setting">
         <div className="kv">
           <span className="muted">Pasta das músicas</span>
-          <span className="mono">{settings.output_dir}</span>
+          <span className="mono">
+            <PathText path={settings.output_dir} />
+          </span>
         </div>
         <p className="faint small">
           {ANDROID

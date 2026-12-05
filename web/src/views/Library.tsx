@@ -468,7 +468,9 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
   const showing: Tab | "playlist" = open ? "playlist" : tab;
   const emptyText =
     tab === "favoritas" || isFav
-      ? "Nenhuma favorita ainda. Use o coração no menu de uma música (clique direito ou ⋯)."
+      ? ANDROID
+        ? "Nenhuma favorita ainda. Use o coração no menu ⋯ de uma música."
+        : "Nenhuma favorita ainda. Use o coração no menu de uma música (clique direito ou ⋯)."
       : tab === "recentes" || tab === "mais"
         ? "Toque algumas músicas e elas aparecem aqui."
         : "Nada encontrado.";

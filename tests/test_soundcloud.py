@@ -549,7 +549,7 @@ def studio(monkeypatch):
             return st.opts.get("progress_hooks", [])
 
     monkeypatch.setattr(yt_dlp, "YoutubeDL", DownloadYDL)
-    monkeypatch.setattr(tagger, "fetch_cover", lambda t: None)
+    monkeypatch.setattr(tagger, "fetch_cover", lambda t, *a: None)
     monkeypatch.setattr(loudness, "measure", lambda path: None)
     return st
 
@@ -679,7 +679,7 @@ def test_youtube_download_is_unchanged(tmp_path, monkeypatch):
             open(base + ".mp3", "wb").close()
 
     monkeypatch.setattr(yt_dlp, "YoutubeDL", YouTubeYDL)
-    monkeypatch.setattr(tagger, "fetch_cover", lambda t: None)
+    monkeypatch.setattr(tagger, "fetch_cover", lambda t, *a: None)
     monkeypatch.setattr(loudness, "measure", lambda path: None)
     cand = matcher.Candidate(VID, "TEKU-ISING", "TV-FM", 173, True, matcher.SURE, 0, [])
     with_find(monkeypatch, cand, [cand])

@@ -13,6 +13,7 @@ import {
   countsByPlaylist,
   detailsAudioLabel,
   diffLabel,
+  durationLine,
   errorText,
   isAudioId,
   isSoundCloudPath,
@@ -98,6 +99,14 @@ describe("rótulos", () => {
     expect(diffLabel(null)).toBe("Duração desconhecida");
     expect(diffLabel(undefined as unknown as null)).toBe("Duração desconhecida");
     expect(diffLabel(65)).toBe("1:05 a mais");
+  });
+
+  it("linha de duração: sem rótulo de diferença desconhecida quando a duração é conhecida", () => {
+    expect(durationLine(173, null)).toBe("2:53");
+    expect(durationLine(173, 4)).toBe("2:53 · 4 s a mais");
+    expect(durationLine(173, 4, true)).toBe("2:53"); // áudio atual: nada a comparar
+    expect(durationLine(0, null)).toBe("Sem duração");
+    expect(durationLine(0, null, true)).toBe("Sem duração");
   });
 
   it("motivos em texto curto, sem repetir a duração e sem códigos desconhecidos", () => {

@@ -69,7 +69,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from trackport import downloader, library, loudness, matcher, naming, origin, songlock
+from trackport import downloader, library, loudness, matcher, naming, origin, songlock, tagger
 from trackport.models import Track
 
 try:
@@ -388,8 +388,9 @@ def _check_audio(ready: Path, info: dict) -> None:
 
 
 def _prepare(old: Path, ready: Path, track: Track, video_id: str, info: dict) -> None:
-    """Passo 2: as tags do antigo no novo, só o áudio atualizado e sem o ReplayGain antigo."""
-    from mutagen.id3 import ID3, ID3NoHeaderError
+    """Passo 2: as tags do antigo no novo, só o áudio atualizado e sem o ReplayGain antigo. O antigo sem capa
+    ganha a do novo áudio, se houver (`tagger.fetch_cover`)."""
+    from mutagen.id3 import APIC, ID3, ID3NoHeaderError
 
     try:
         tags = ID3(old)
@@ -399,9 +400,23 @@ def _prepare(old: Path, ready: Path, track: Track, video_id: str, info: dict) ->
         tags.delall(f"TXXX:{desc}")
     service = origin.audio_service(video_id) or origin.YOUTUBE_MUSIC
     direct = matcher.Candidate(video_id, "", "", 0, False, matcher.SURE, None, [], service)
-    origin.write_audio(tags, downloader.audio_info(track, direct, info))
+    audio = downloader.audio_info(track, direct, info)
+    origin.write_audio(tags, audio)
+    if not tags.getall("APIC"):
+        img = _cover(track, audio, info)
+        if img:
+            mime = "image/png" if img[:4] == b"\x89PNG" else "image/jpeg"
+            tags.add(APIC(encoding=3, mime=mime, type=3, desc="Cover", data=img))
     tags.update_to_v23()  # de ID3v2.4: TDRC vira TYER/TDAT, TIPL vira IPLS... em vez de se perderem
     tags.save(ready, v2_version=3, v23_sep=", ")
+
+
+def _cover(track: Track, audio: origin.AudioInfo, info: dict) -> bytes | None:
+    """A capa para a música que não tinha nenhuma. Sem capa, a troca vale do mesmo jeito."""
+    try:
+        return tagger.fetch_cover(track, audio, str(info.get("thumbnail") or ""))
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _copies(root: Path, name: str, old: Path) -> tuple[list[tuple[str, Path]], list[dict]]:

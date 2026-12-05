@@ -446,7 +446,7 @@ def test_choice_finished_while_the_job_runs_keeps_its_planned_position_even_with
 ):
     from trackport import tagger
 
-    monkeypatch.setattr(tagger, "fetch_cover", lambda t: None)
+    monkeypatch.setattr(tagger, "fetch_cover", lambda t, *a: None)
     monkeypatch.setattr(loudness_mod, "measure", lambda path: None)
     gate = threading.Event()
     tracks = [
@@ -482,7 +482,7 @@ def test_choice_finished_while_the_job_runs_keeps_its_planned_position_even_with
 def test_discarded_or_removed_songs_are_not_re_added_by_the_job(tmp_path, monkeypatch):
     from trackport import tagger
 
-    monkeypatch.setattr(tagger, "fetch_cover", lambda t: None)
+    monkeypatch.setattr(tagger, "fetch_cover", lambda t, *a: None)
     monkeypatch.setattr(loudness_mod, "measure", lambda path: None)
     gate = threading.Event()
     tracks = [
@@ -664,7 +664,7 @@ def audio_download(t, outdir, bitrate, on_progress=None, should_cancel=None, nam
 def test_finished_tracks_carry_a_short_audio_summary_without_server_paths(tmp_path, monkeypatch):
     from trackport import tagger
 
-    monkeypatch.setattr(tagger, "fetch_cover", lambda t: None)
+    monkeypatch.setattr(tagger, "fetch_cover", lambda t, *a: None)
     m, events = manager(tmp_path, audio_download, n=2)
     job = m.create("x")
     assert m.wait(job.id, 5)

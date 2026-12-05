@@ -673,7 +673,7 @@ def test_chosen_video_is_not_an_identity_code_even_for_the_same_video(tmp_path, 
             Path(base + ".mp3").write_bytes(b"MP3 " + urls[0].encode())
 
     monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
-    monkeypatch.setattr(tagger, "fetch_cover", lambda t: None)
+    monkeypatch.setattr(tagger, "fetch_cover", lambda t, *a: None)
     monkeypatch.setattr(loudness, "measure", lambda path: None)
     e = Env(tmp_path)
     e.queue._download = downloader.download

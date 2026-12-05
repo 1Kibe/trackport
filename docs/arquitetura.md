@@ -117,6 +117,9 @@ Em ordem de preferência:
 1. origem YouTube: capa quadrada do álbum no YouTube Music (1200 px), quando existe;
 2. capa informada pela fonte (Deezer 1000 px, álbum da embed do Spotify);
 3. playlist pela embed do Spotify: capa por faixa via oEmbed, pedindo 640 px e caindo para 300 px.
+4. sem nenhuma delas (só título e artista, como num aviso de não encontrada antigo): a capa do próprio áudio baixado. Do YouTube Music, a quadrada do álbum, se o vídeo for uma música dele (a miniatura 16:9 do vídeo não vira capa). Do SoundCloud, a capa da faixa que o yt-dlp informou, pedida em 500 px: só `https://i*.sndcdn.com/artworks-…`, até 2 MB e 30 s, e só se for JPEG ou PNG (a foto do perfil, que o yt-dlp dá quando a faixa não tem capa, fica de fora).
+
+A troca de áudio mantém a capa do arquivo antigo. Se ele não tinha nenhuma, ganha a do novo áudio, pelas mesmas regras; sem capa, a troca vale do mesmo jeito.
 
 ## Interface visual (planejada)
 

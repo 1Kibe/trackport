@@ -112,6 +112,16 @@ export function diffLabel(diff: number | null | undefined): string {
   return `${amount} ${diff < 0 ? "a menos" : "a mais"}`;
 }
 
+/**
+ * A linha de duração de uma opção: "2:53 · 4 s a mais". Sem a duração da faixa para comparar, só a
+ * duração do áudio; no áudio atual, também só a duração (não há o que comparar com ele mesmo).
+ */
+export function durationLine(duration: number, diff: number | null | undefined, current = false): string {
+  const own = duration > 0 ? clock(duration) : "Sem duração";
+  const comparable = !current && diff !== null && diff !== undefined && Number.isFinite(diff);
+  return comparable ? `${own} · ${diffLabel(diff)}` : own;
+}
+
 const REASONS: Record<string, string> = {
   title: "Palavras diferentes no título",
   number: "Números diferentes",

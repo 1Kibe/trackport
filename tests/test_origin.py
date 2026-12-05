@@ -195,7 +195,7 @@ def test_write_audio_replaces_only_the_audio_part():
 
 
 def test_tag_mp3_writes_origin_and_audio_but_keeps_identity_codes(tmp_path, monkeypatch):
-    monkeypatch.setattr(tagger, "fetch_cover", lambda t: None)
+    monkeypatch.setattr(tagger, "fetch_cover", lambda t, *a: None)
     mp3 = tmp_path / "a.mp3"
     mp3.write_bytes(b"")
     t = Track("T", ["A"], duration=100, source="youtube", source_id=VID, video_id=VID)
@@ -230,7 +230,7 @@ def fake_convert(info: dict | None = None):
 def offline(monkeypatch):
     from trackport import loudness
 
-    monkeypatch.setattr(tagger, "fetch_cover", lambda t: None)
+    monkeypatch.setattr(tagger, "fetch_cover", lambda t, *a: None)
     monkeypatch.setattr(loudness, "measure", lambda path: None)
 
 

@@ -12,8 +12,8 @@ import { DialogScreens } from "./DialogScreens";
 import { Icon } from "./Icon";
 
 const NOT_RECORDED = "Não registrada";
-const OLD_FILE =
-  "Provavelmente o arquivo foi baixado antes de o TrackPort guardar esse dado. As tags também podem ter sido editadas ou escritas por outro programa.";
+const NO_ORIGIN = "O arquivo não diz de onde veio a música.";
+const NO_AUDIO_ORIGIN = "O arquivo não diz de onde veio o áudio.";
 
 function OpenLink({ url, label }: { url: string | null | undefined; label: string }) {
   const safe = safeExternalUrl(url);
@@ -113,7 +113,7 @@ export function SongDetailsDialog({ songId, opener, onClose, onSwap }: Props) {
                     <p>
                       <strong>{NOT_RECORDED}</strong>
                     </p>
-                    <p className="small muted">{OLD_FILE}</p>
+                    <p className="small muted">{NO_ORIGIN}</p>
                   </>
                 )}
               </section>
@@ -146,7 +146,7 @@ export function SongDetailsDialog({ songId, opener, onClose, onSwap }: Props) {
                     <p>
                       <strong>{NOT_RECORDED}</strong>
                     </p>
-                    <p className="small muted">{OLD_FILE}</p>
+                    <p className="small muted">{NO_AUDIO_ORIGIN}</p>
                     {onSwap && <p className="small muted">Se trocar o áudio, a origem do novo fica registrada.</p>}
                   </>
                 )}

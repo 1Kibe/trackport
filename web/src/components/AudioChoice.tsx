@@ -614,6 +614,7 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
   const playingThis = player.current?.id === song.id;
   const noOptions = options.length === 0;
   const nothingNew = !options.some((o) => !o.current); // só o áudio atual, que não pode ser escolhido
+  const canSwap = stillOffered(options, draft.selected); // um áudio diferente do atual está escolhido
   return (
     <DialogScreens screen="escolher">
       <div className="ac-body">
@@ -655,14 +656,16 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
         />
         {playingThis && <p className="small muted">Esta música está tocando: o player vai parar para a troca.</p>}
         <div className="modal-actions">
-          <p className="ac-foot ac-warning" id={warnId} role="note">
-            <Icon name="alert" size={15} /> {SWAP_WARNING}
-          </p>
+          {canSwap && (
+            <p className="ac-foot ac-warning" id={warnId} role="note">
+              <Icon name="alert" size={15} /> {SWAP_WARNING}
+            </p>
+          )}
           <FootError text={draft.error} />
           <button type="button" className="btn-ghost" onClick={onClose} disabled={busy}>
             Cancelar
           </button>
-          <button type="button" className="btn-primary compact" onClick={confirm} disabled={busy} aria-describedby={warnId}>
+          <button type="button" className="btn-primary compact" onClick={confirm} disabled={busy || !canSwap} aria-describedby={canSwap ? warnId : undefined}>
             {busy ? <Icon name="loader" size={15} className="spin" /> : <Icon name="repeat" size={15} />} Trocar áudio
           </button>
         </div>

@@ -150,7 +150,7 @@ def download(
         if not ready:
             return FAILED, name
         notify(TAGGING, None, None)
-        tagger.tag_mp3(ready, t, audio_info(t, found.sure, info))
+        tagger.tag_mp3(ready, t, audio_info(t, found.sure, info), thumb=str(info.get("thumbnail") or ""))
         loudness.apply(ready)  # ReplayGain: se falhar, a faixa fica sem ganho e o download vale
         # outro processo pode ter terminado a mesma música enquanto este baixava: fica o dele
         return (OK if publish_new(ready, final) else SKIPPED), name
@@ -190,7 +190,7 @@ def fetch_audio(t: Track, vid: str, work: Path, bitrate: str, notify, cancelled)
 
 def _convert(t, vid, work: Path, bitrate: str, notify, cancelled) -> tuple[Path | None, dict]:
     """Baixa o áudio e converte para MP3 dentro de `work`. Devolve o MP3 (ou None se não saiu) e o que o
-    yt-dlp contou dele (título, canal, duração). O endereço do SoundCloud é montado só com o caminho
+    yt-dlp contou dele (título, canal, duração, imagem). O endereço do SoundCloud é montado só com o caminho
     conferido."""
     import yt_dlp
     from yt_dlp.utils import DownloadCancelled
@@ -202,7 +202,11 @@ def _convert(t, vid, work: Path, bitrate: str, notify, cancelled) -> tuple[Path 
     def remember(d: dict) -> None:
         if isinstance(d.get("info_dict"), dict):
             seen.update(
-                {k: v for k, v in d["info_dict"].items() if k in ("title", "channel", "uploader", "duration")}
+                {
+                    k: v
+                    for k, v in d["info_dict"].items()
+                    if k in ("title", "channel", "uploader", "duration", "thumbnail")
+                }
             )
 
     def progress_hook(d: dict) -> None:

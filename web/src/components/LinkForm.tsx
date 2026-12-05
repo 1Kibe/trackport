@@ -65,7 +65,7 @@ export function LinkForm({ size = "normal", onCreated, inputRef }: Props) {
             inputMode="url"
             autoComplete="off"
             spellCheck={false}
-            placeholder={size === "large" ? "https://open.spotify.com/playlist/…" : "Cole o link de uma playlist, álbum ou faixa"}
+            placeholder={size === "large" ? "https://open.spotify.com/playlist/…" : "Link de playlist, álbum ou faixa"}
             value={link}
             onChange={(e) => {
               setLink(e.target.value);

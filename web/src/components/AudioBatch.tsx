@@ -24,7 +24,7 @@ import {
   withoutSongs,
 } from "../review/batch";
 import { type BatchOptions, useReview } from "../review/context";
-import { composeOptions, diffLabel, optionSource } from "../review/logic";
+import { composeOptions, durationLine, optionSource } from "../review/logic";
 import { stateLabel } from "../review/swapCard";
 import type { ReviewOption, SwapOptions } from "../types";
 import { DialogShell } from "./AudioChoice";
@@ -368,7 +368,7 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
                   Novo áudio: {pick.title || "sem título"} · {optionSource({ video_id: pick.videoId, channel: pick.channel })}
                 </span>
                 <span className="small muted">
-                  {pick.duration > 0 ? clock(pick.duration) : "Sem duração"} · {diffLabel(pick.diff)}
+                  {durationLine(pick.duration, pick.diff)}
                 </span>
               </li>
             ))}

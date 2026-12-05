@@ -30,7 +30,7 @@ def tagged(path: Path, t: Track) -> Path:
 
 
 def test_tag_mp3_writes_identity(tmp_path, monkeypatch):
-    monkeypatch.setattr(tagger, "fetch_cover", lambda t: None)
+    monkeypatch.setattr(tagger, "fetch_cover", lambda t, *a: None)
     path = tmp_path / "a.mp3"
     path.write_bytes(b"x")
     tagger.tag_mp3(path, track(sid="sp1", dur=200, isrc="BR1", vid="yt1"))

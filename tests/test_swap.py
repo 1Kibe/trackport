@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1, TXXX, USLT
 
-from trackport import downloader, identity, library, loudness, matcher, origin, songlock, swap
+from trackport import downloader, identity, library, loudness, matcher, origin, songlock, swap, tagger
 
 NAME = "Art - Song.mp3"
 OLD_AUDIO = b"OLD-AUDIO-" * 50
@@ -256,6 +256,53 @@ def test_swap_to_a_soundcloud_track_records_its_service(lib):
     assert calls == [("tv-fm/teku-ising", "tv-fm/teku-ising")]  # a escolha vai em `audio_id`
     audio = origin.read_audio(ID3(lib.lib / NAME))
     assert audio["service"] == "soundcloud" and audio["video_id"] == "tv-fm/teku-ising" and audio["chosen"]
+
+
+def _without_cover(lib) -> None:
+    for path in lib.song_paths():
+        tags = ID3(path)
+        tags.delall("APIC")
+        tags.save(path)
+
+
+def test_song_without_cover_gets_the_cover_of_the_new_audio(lib, monkeypatch):
+    _without_cover(lib)
+    asked = []
+
+    def cover(track, audio, thumb):
+        asked.append((audio.video_id, thumb))
+        return PNG
+
+    monkeypatch.setattr(tagger, "fetch_cover", cover)
+    art = "https://i1.sndcdn.com/artworks-abc-original.jpg"
+
+    def fetch(track, vid, work, bitrate, notify, cancelled):
+        (work / "audio.mp3").write_bytes(NEW_AUDIO)
+        return work / "audio.mp3", {"title": "Faixa", "duration": NEW_SECONDS, "thumbnail": art}
+
+    swap.run(lib.root, NAME, "tv-fm/teku-ising", fetch, "0")
+    assert asked == [("tv-fm/teku-ising", art)]
+    for path in lib.song_paths():
+        pic = ID3(path).getall("APIC")[0]
+        assert pic.data == PNG and pic.mime == "image/png", path
+
+
+def test_song_with_cover_keeps_it_and_is_not_looked_up(lib, monkeypatch):
+    monkeypatch.setattr(tagger, "fetch_cover", lambda *a: pytest.fail("não devia buscar capa"))
+    lib.swap()
+    assert ID3(lib.lib / NAME).getall("APIC")[0].data == PNG
+
+
+def test_cover_failure_does_not_stop_the_swap(lib, monkeypatch):
+    _without_cover(lib)
+
+    def boom(*a):
+        raise RuntimeError("sem rede")
+
+    monkeypatch.setattr(tagger, "fetch_cover", boom)
+    lib.swap()
+    for path in lib.song_paths():
+        assert lib.audio_of(path) == NEW_AUDIO and ID3(path).getall("APIC") == [], path
 
 
 def test_cancel_after_the_download_changes_nothing(lib):

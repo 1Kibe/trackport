@@ -91,7 +91,7 @@ def studio(request, monkeypatch, no_network) -> Studio:
 
     monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
     monkeypatch.setattr(matcher, "find", find)
-    monkeypatch.setattr(tagger, "fetch_cover", lambda t: None)
+    monkeypatch.setattr(tagger, "fetch_cover", lambda t, *a: None)
     monkeypatch.setattr(loudness, "measure", lambda path: None)
     if request.param == "copy":
 
@@ -279,9 +279,9 @@ def test_final_name_appears_only_after_tags_and_loudness(tmp_path, studio, monke
     seen: dict[str, bool] = {}
     real_tag = tagger.tag_mp3
 
-    def tag(path, t, audio=None):
+    def tag(path, t, audio=None, thumb=""):
         seen["tag"] = (lib / "A - T.mp3").exists()
-        real_tag(path, t, audio)
+        real_tag(path, t, audio, thumb)
 
     def measure(path):
         seen["loud"] = (lib / "A - T.mp3").exists()

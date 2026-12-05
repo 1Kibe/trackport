@@ -14,6 +14,13 @@ uma leitura de rede lenta não tem como ser interrompida numa thread. Daqui, o s
   padrão fechar (o servidor caiu) ou se o prazo dele passar.
 
 O resultado vem só do código de saída: nenhum texto do processo é lido.
+
+No Android o Python roda dentro do app (Chaquopy): não há um executável Python para abrir. Lá (`in_process`)
+o mesmo `worker.run` roda numa thread do servidor (`_InProcess`), com a mesma conferência de tamanho, prazo
+e cancelamento feita daqui e o mesmo código de saída. O que só existe para um processo não vale na thread: o
+ambiente enxuto, a pasta atual, o Job e o grupo de processos, o `-I` e a vigia da entrada padrão. O
+cancelamento chega ao yt-dlp pelo gancho de progresso e uma leitura parada termina pelo tempo limite do
+socket (`THREAD_SOCKET_TIMEOUT`), não na hora.
 """
 
 from __future__ import annotations
@@ -36,6 +43,9 @@ from trackport.preview.errors import PreviewError
 from trackport.preview.folder import Slot
 
 POLL = 0.1  # segundos entre uma conferência e outra
+THREAD_SOCKET_TIMEOUT = 5  # na thread não dá para matar a leitura: ela precisa terminar sozinha, logo
+THREAD_JOIN = 1  # segundos que o servidor espera a thread depois de cancelar: ela não pode ser morta, e o
+# prazo do servidor não pode atrasar por causa dela
 _ROOT = Path(__file__).resolve().parents[2]  # a pasta que contém o pacote trackport
 # Só isto do ambiente do servidor chega ao processo que baixa (ele não precisa de nenhum segredo): o que
 # o Windows e o runtime JS do yt-dlp exigem para abrir, onde ficam o perfil e as pastas temporárias, o
@@ -182,6 +192,51 @@ def _spawn(command: list[str], cwd: Path, env: dict[str, str]) -> subprocess.Pop
     return subprocess.Popen(command, **kw)
 
 
+class _InProcess:
+    """O que `download` usa de um `Popen` (`poll`, `wait`, `kill`, `returncode`, `stdin`), mas rodando
+    `worker.run` numa thread daemon deste processo. Só para quando não dá para abrir outro (Android).
+
+    Nunca mata nada à força: `kill` só avisa o gancho de progresso do yt-dlp, que levanta na próxima
+    leitura; uma leitura de rede parada acaba pelo tempo limite do socket."""
+
+    stdin = None  # o pedido vai direto na criação; não há entrada padrão para vigiar
+
+    def __init__(self, request: dict, folder: Path, ydl_class=None) -> None:
+        self.returncode: int | None = None
+        self._cancel = threading.Event()
+        self._done = threading.Event()
+        self._request, self._folder, self._ydl_class = request, str(folder), ydl_class
+        threading.Thread(target=self._run, name="preview-thread", daemon=True).start()
+
+    def _run(self) -> None:
+        code = errors.exit_code(errors.FAILED)
+        try:
+            worker.disable_plugins()
+            code = worker.run(
+                self._request,
+                self._ydl_class,
+                folder=self._folder,
+                cancel=self._cancel,
+                socket_timeout=THREAD_SOCKET_TIMEOUT,
+            )
+        except BaseException:  # noqa: BLE001 — SystemExit ou qualquer coisa: vira o código de falha
+            pass
+        finally:
+            self.returncode = code
+            self._done.set()
+
+    def poll(self) -> int | None:
+        return self.returncode if self._done.is_set() else None
+
+    def wait(self, timeout: float | None = None) -> int:
+        if not self._done.wait(timeout):
+            raise subprocess.TimeoutExpired("preview-thread", timeout)
+        return self.returncode
+
+    def kill(self) -> None:
+        self._cancel.set()
+
+
 def _send(proc: subprocess.Popen, request: dict) -> None:
     """O pedido vai numa linha; a entrada fica aberta até o fim (fechada, o processo se encerra)."""
     with contextlib.suppress(OSError, ValueError):
@@ -312,17 +367,22 @@ def download(
     max_bytes: int,
     command: list[str] | None = None,
     poll: float = POLL,
+    in_process: bool = False,
+    ydl_class=None,
 ) -> None:
     """Baixa a opção `video_id` (vídeo do YouTube ou `artista/faixa` do SoundCloud) para `slot.audio`. Volta
     quando o arquivo está lá; levanta PreviewError em qualquer outro caso (o processo e o que ele abriu já
-    foram encerrados)."""
+    foram encerrados).
+
+    `in_process`: sem processo à parte, o download roda numa thread (só no Android; ver o topo do módulo)."""
     control.check()
     service = origin.audio_service(video_id)
     if service is None:
         raise PreviewError(errors.NOT_ALLOWED)
-    command = command if command is not None else default_command()
-    if not command:
-        raise PreviewError(errors.FAILED)
+    if not in_process:
+        command = command if command is not None else default_command()
+        if not command:
+            raise PreviewError(errors.FAILED)
     request = {
         "service": service,
         "video": video_id,
@@ -331,14 +391,18 @@ def download(
         "bytes": max_bytes,
         "deadline": max(1, math.ceil(control.remaining())),
     }
+    if in_process:
+        proc, tree = _InProcess(request, slot.folder, ydl_class), None
+    else:
+        try:
+            proc = _spawn(command, slot.folder, child_env(sandbox))
+        except OSError:
+            raise PreviewError(errors.FAILED) from None
+        tree = _Tree(proc)
     try:
-        proc = _spawn(command, slot.folder, child_env(sandbox))
-    except OSError:
-        raise PreviewError(errors.FAILED) from None
-    tree = _Tree(proc)
-    try:
-        tree.attach()
-        _send(proc, request)
+        if tree is not None:
+            tree.attach()
+            _send(proc, request)
         while (status := proc.poll()) is None:
             if _size(slot.audio) > max_bytes:
                 raise PreviewError(errors.TOO_LARGE)
@@ -353,9 +417,14 @@ def download(
     except OSError:
         raise PreviewError(errors.FAILED) from None
     finally:
-        tree.kill()
-        with contextlib.suppress(OSError, ValueError):
-            proc.stdin.close()
+        if tree is not None:
+            tree.kill()
+        else:
+            proc.kill()
+        if proc.stdin is not None:
+            with contextlib.suppress(OSError, ValueError):
+                proc.stdin.close()
         with contextlib.suppress(subprocess.TimeoutExpired):
-            proc.wait(10)
-        tree.close()
+            proc.wait(THREAD_JOIN if tree is None else 10)
+        if tree is not None:
+            tree.close()

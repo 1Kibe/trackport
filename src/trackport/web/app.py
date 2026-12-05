@@ -357,6 +357,7 @@ def create_app(
             datadir.data_dir() / "previas",
             avoid=lambda: [Path(manager.out_root)],
             on_change=lambda snap: manager.publish("preview", snap),
+            in_process=android,  # no celular não há outro processo Python para baixar: roda numa thread
         )
 
     # Atualizar tudo: lê as playlists com link, uma por vez, e só informa; quem baixa é a confirmação

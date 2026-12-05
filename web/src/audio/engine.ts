@@ -97,7 +97,9 @@ export class AudioEngine {
   private ensureGraph() {
     if (this.ctx || !this.webAudioAllowed) return;
     try {
-      const ctx = new AudioContext();
+      // "playback": blocos maiores. No celular, o padrão ("interactive") processa o som a cada 3 ms; com outro app
+      // ocupando o processador, um prazo perdido vira falha no som. Música não precisa de atraso tão baixo.
+      const ctx = new AudioContext({ latencyHint: "playback" });
       const bands = EQ_BANDS.map((b) => {
         const node = ctx.createBiquadFilter();
         node.type = b.type;
@@ -347,6 +349,11 @@ export class AudioEngine {
 
   get time(): number {
     return this.current.el.currentTime;
+  }
+
+  get duration(): number {
+    const d = this.current.el.duration;
+    return Number.isFinite(d) ? d : 0;
   }
 
   get paused(): boolean {

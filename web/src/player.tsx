@@ -17,6 +17,7 @@ const RESTART_AFTER = 3; // segundos: "anterior" depois disso volta ao começo d
 const SLEEP_FADE = 8; // segundos de volume baixando antes do timer pausar
 const VERSIONS_KEY = "trackport:audio-versions";
 const RELEASE_WAIT = 400; // ms: o navegador solta o arquivo um instante depois de tirar o endereço
+const HIDDEN_TICK_MS = 5000; // tela escondida: o tempo da música vai para a interface no máximo a cada 5 s
 
 /** Contador local de trocas por música (sobrevive a recarregar a página): entra no endereço do áudio. */
 function loadVersions(): Record<string, number> {
@@ -235,10 +236,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const live = useRef({ queue, index, repeat, sleep });
   live.current = { queue, index, repeat, sleep };
 
+  const lastTick = useRef(0);
   const engine = useRef<AudioEngine | null>(null);
   if (!engine.current && typeof Audio !== "undefined") {
     engine.current = new AudioEngine({
-      time: (t, d) => setTime({ time: t, duration: d }),
+      time: (t, d) => {
+        // tela escondida (app em segundo plano): o tempo só vai para a tela de vez em quando, sem redesenhar à toa
+        const now = performance.now();
+        if (document.hidden && now - lastTick.current < HIDDEN_TICK_MS) return;
+        lastTick.current = now;
+        setTime({ time: t, duration: d });
+      },
       playing: setPlaying,
       error: setError,
       ended: () => {
@@ -337,6 +345,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("pagehide", write);
     };
   }, [context, queue, original, index, shuffle, repeat, current]);
+
+  // a tela voltou: o tempo atual na hora, sem esperar o próximo timeupdate
+  useEffect(() => {
+    const onVisibility = () => {
+      const e = engine.current;
+      if (!document.hidden && e) setTime({ time: e.time, duration: e.duration });
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
 
   // conta como tocada depois de 30 s (ou metade de uma música curta)
   useEffect(() => {

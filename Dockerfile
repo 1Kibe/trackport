@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # 1) interface web (React + Vite), compilada para dentro do pacote Python
-FROM node:24-slim AS web
+FROM node:26-slim AS web
 WORKDIR /build/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-fund --no-audit

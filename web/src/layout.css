@@ -1210,6 +1210,16 @@ body {
 .tabs .nav-active {
   border: 1px solid var(--line-2);
 }
+/* telas estreitas (celular): abas mais juntas para caberem mais; o resto rola, com o esmaecido da borda */
+@media (max-width: 420px) {
+  .tabs {
+    gap: 0;
+  }
+  .tab-btn {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+}
 @media (hover: hover) and (pointer: fine) {
   .tab-btn:hover {
     color: var(--text);

@@ -4,9 +4,8 @@ import { ApiError } from "../api";
 import { collapseMotion } from "../motion/collapseMotion";
 import { listenMode } from "../preview/controller";
 import { usePreview } from "../preview/context";
-import { clock } from "../format";
 import { usePlayer } from "../player";
-import { audioServiceName, diffLabel, errorText, optionSource, reasonLabels, videoUrl, visibleOptions } from "../review/logic";
+import { audioServiceName, durationLine, errorText, optionSource, reasonLabels, videoUrl, visibleOptions } from "../review/logic";
 import type { ReviewOption } from "../types";
 import { Icon } from "./Icon";
 import { ListenInline } from "./PreviewControl";
@@ -80,7 +79,7 @@ export function OptionList({ options, manual, selected, onSelect, expanded, onEx
     <div className="ac-options" role="radiogroup" aria-labelledby={labelledBy}>
       <AnimatePresence initial={false}>
         {shown.map((o) => {
-          const reasons = reasonLabels(o.reasons);
+          const reasons = o.current ? [] : reasonLabels(o.reasons); // no áudio atual, avisos de diferença não fazem sentido
           const rejected = o.verdict === "rejected";
           const id = `${name}-${o.video_id}`;
           return (
@@ -101,7 +100,7 @@ export function OptionList({ options, manual, selected, onSelect, expanded, onEx
                     <span className="ac-opt-title">{o.title || "Sem título"}</span>
                     <span className="small muted ac-opt-channel">{optionSource(o)}</span>
                     <span className="small muted" id={`${id}-info`}>
-                      {o.duration > 0 ? clock(o.duration) : "Sem duração"} · {diffLabel(o.diff)}
+                      {durationLine(o.duration, o.diff, !!o.current)}
                     </span>
                     <span className="ac-chips">
                       {o.current && <span className="ac-chip tone-accent">Áudio atual</span>}

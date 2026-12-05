@@ -63,6 +63,20 @@ class SC:
         return list(self.entries)
 
 
+# o título do Spotify: com o tema e o jogo, o SoundCloud não acha nada
+REAL = Track("TEKU-ISING (Shirako Takamoto Theme) [Hot Wheels Acceleracers]", ["TV-FM"], duration=173)
+
+
+class OnlyShort(SC):
+    """O SoundCloud de verdade: com parênteses ou colchetes na busca, não acha a faixa."""
+
+    def __call__(self, query):
+        self.calls.append(query)
+        if self.fail and "(" not in query:
+            raise DownloadError("rede caiu")
+        return [] if "(" in query else [sc(PATH, "TEKU-ISING", "TV-FM", 173.979)]
+
+
 def services(result_or_list):
     options = getattr(result_or_list, "options", result_or_list)
     return {c.video_id: c.service for c in options}
@@ -400,16 +414,8 @@ def test_youtube_music_not_answering_is_an_error_and_soundcloud_is_not_searched(
 
 
 def test_soundcloud_also_searches_the_title_without_the_subtitle():
-    # o título do Spotify: com o tema e o jogo, o SoundCloud não acha nada
-    real = Track("TEKU-ISING (Shirako Takamoto Theme) [Hot Wheels Acceleracers]", ["TV-FM"], duration=173)
-
-    class OnlyShort(SC):
-        def __call__(self, query):
-            self.calls.append(query)
-            return [] if "(" in query else [sc(PATH, "TEKU-ISING", "TV-FM", 173.979)]
-
     sound = OnlyShort()
-    res = find(real, searches=YT(), sound_searches=sound)
+    res = find(REAL, searches=YT(), sound_searches=sound)
     assert sound.calls == [
         "TV-FM TEKU-ISING (Shirako Takamoto Theme) [Hot Wheels Acceleracers]",
         "TV-FM TEKU-ISING",
@@ -448,6 +454,26 @@ def test_manual_search_looks_in_both_services():
     assert services(out) == {VID: "youtube_music", PATH: "soundcloud", "x/outra": "soundcloud"}
     assert sound.calls == ["teku ising"]
     assert [c.verdict for c in out] == ["sure", "sure", "rejected"]
+
+
+def test_manual_search_also_tries_soundcloud_without_what_is_in_brackets():
+    # a janela começa com "artista título": com o título do Spotify, o SoundCloud não acharia nada
+    sound = OnlyShort()
+    query = "TV-FM TEKU-ISING (Shirako Takamoto Theme) [Hot Wheels Acceleracers]"
+    out = search(query, REAL, searches=YT(), sound_searches=sound)
+    assert sound.calls == [query, "TV-FM TEKU-ISING"]
+    assert [c.video_id for c in out if c.service == origin.SOUNDCLOUD] == [PATH]
+    # sem parênteses, uma busca só; e o " - " de "Artista - Música" não corta o texto
+    for typed in ("TEKU-ISING TV-FM", "TV-FM - TEKU-ISING"):
+        sound = OnlyShort()
+        search(typed, REAL, searches=YT(), sound_searches=sound)
+        assert sound.calls == [typed]
+
+
+def test_manual_search_answers_if_one_soundcloud_search_fails():
+    sound = OnlyShort(fail=True)  # a busca curta falha; a longa responde, sem nada
+    out = search("TV-FM TEKU-ISING (Tema)", REAL, searches=YT(), sound_searches=sound)
+    assert out == [] and len(sound.calls) == 2
 
 
 def test_manual_search_with_only_soundcloud_failing_still_answers():

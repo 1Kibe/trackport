@@ -7,6 +7,7 @@ import {
   audioServiceName,
   canChooseAudio,
   canChooseFailed,
+  choiceEnded,
   composeOptions,
   countWaiting,
   countsByPlaylist,
@@ -358,5 +359,24 @@ describe("Escolher o áudio", () => {
     expect(canChooseFailed({ status: "not_found" })).toBe(false); // aviso gravado antes disso
     expect(canChooseFailed({ status: "failed", file: "Artista - Música" })).toBe(false);
     expect(canChooseFailed({ file: "Artista - Música" })).toBe(false);
+  });
+});
+
+describe("choiceEnded", () => {
+  it("diz que a Biblioteca precisa reler quando uma escolha terminou ou saiu da lista", () => {
+    const before = [item("a", { state: "queued" }), item("b")];
+    expect(choiceEnded(before, [item("a", { state: "done" }), item("b")])).toBe(true);
+    expect(choiceEnded(before, [item("b")])).toBe(true); // baixou e saiu da lista
+    expect(choiceEnded([item("a"), item("b")], [item("b")])).toBe(true); // rápida: de pendente direto para fora
+  });
+
+  it("não relê por nada: lista igual, só progresso, primeira leitura, ou troca de áudio", () => {
+    const before = [item("a", { state: "downloading" }), item("b")];
+    expect(choiceEnded(before, before)).toBe(false);
+    expect(choiceEnded(before, [item("a", { state: "downloading", progress: 0.5 }), item("b")])).toBe(false);
+    expect(choiceEnded(before, [item("a", { state: "error", error: "x" }), item("b")])).toBe(false);
+    expect(choiceEnded([], [item("a")])).toBe(false);
+    expect(choiceEnded([item("a", { state: "done" })], [])).toBe(false); // já tinha terminado
+    expect(choiceEnded([item("s", { type: "swap", state: "downloading" })], [])).toBe(false); // a troca tem o seu
   });
 });

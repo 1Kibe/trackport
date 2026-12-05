@@ -14,7 +14,7 @@ import type { BatchSong } from "./batch";
 import { type BatchOptions, ReviewContext, type ReviewCtx, type SwapTarget } from "./context";
 import { SwapNotices } from "../components/SwapNotices";
 import { SongDetailsDialog } from "../components/SongDetailsDialog";
-import { applyProgress, countWaiting, countsByPlaylist, isSwap, mergeReviewList, waitingItems } from "./logic";
+import { applyProgress, choiceEnded, countWaiting, countsByPlaylist, isSwap, mergeReviewList, waitingItems } from "./logic";
 
 type Dialog =
   | { kind: "queue"; scope?: string[]; opener: HTMLElement | null }
@@ -109,6 +109,15 @@ export function ReviewProvider({ data, local, children }: { data: ReviewData; lo
       }
     }
   }, [items, loaded, blocked, tick, prepareSwap, finishSwap, reloadLibrary]);
+
+  // Uma escolha que terminou de baixar põe a música na playlist: a Biblioteca relê (a tela da playlist
+  // tira o aviso de não encontrada e mostra a música nova).
+  const lastItems = useRef<ReviewItem[]>([]);
+  useEffect(() => {
+    if (!loaded) return;
+    if (choiceEnded(lastItems.current, items)) void reloadLibrary();
+    lastItems.current = items;
+  }, [items, loaded, reloadLibrary]);
 
   const openReview = useCallback(
     (scope?: string[], opener?: HTMLElement | null) => setDialog({ kind: "queue", scope, opener: opener ?? activeElement() }),

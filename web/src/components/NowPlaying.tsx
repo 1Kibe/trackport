@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useLibrary } from "../library";
 import { fadeChrome } from "../motion/chromeFade";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
-import type { HoloDisc } from "../nowplaying/holoDisc";
+import { canDrawDisc, createDisc, type HoloDisc } from "../nowplaying/disc";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { useReview } from "../review/context";
 import type { LibrarySong } from "../types";
@@ -81,7 +81,7 @@ function CssDisc({ song, playing }: { song: LibrarySong; playing: boolean }) {
   );
 }
 
-/** CD holográfico (vgpu): inclina com o ponteiro, vira com um clique, gira tocando. */
+/** CD holográfico (WebGL2 no toque, WebGPU no resto): inclina com o ponteiro, vira com um clique, gira tocando. */
 function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: boolean; onFail: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const ctl = useRef<HoloDisc | null>(null);
@@ -95,8 +95,7 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
     let alive = true;
     const el = canvas.current;
     if (!el) return;
-    import("../nowplaying/holoDisc")
-      .then(({ createHoloDisc }) => createHoloDisc(el, { reducedMotion: reduced }))
+    createDisc(el, { reducedMotion: reduced })
       .then((disc) => {
         if (!alive) return disc.dispose();
         ctl.current = disc;
@@ -126,9 +125,9 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
   );
 }
 
-/** O CD da música atual: holográfico com WebGPU, em CSS sem. */
+/** O CD da música atual: holográfico com GPU (WebGL2 ou WebGPU), em CSS sem. */
 export function Art({ song, playing, compact = false }: { song: LibrarySong; playing: boolean; compact?: boolean }) {
-  const [gpu, setGpu] = useState(() => typeof navigator !== "undefined" && "gpu" in navigator);
+  const [gpu, setGpu] = useState(canDrawDisc);
   return (
     <div className={`np-art ${compact ? "is-compact" : ""}`}>
       {gpu ? <HoloDiscView song={song} playing={playing} onFail={() => setGpu(false)} /> : <CssDisc song={song} playing={playing} />}

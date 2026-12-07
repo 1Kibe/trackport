@@ -37,6 +37,12 @@ export const isAppleMobile = () =>
   (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
 const PRELOAD_BEFORE = 12; // segundos antes do fim para carregar a próxima
+/**
+ * Pausado por este tempo, o Web Audio é suspenso. Sem isso ele segue processando silêncio: no
+ * celular, a saída de áudio gastava ~10% de um núcleo com a música parada. O play o retoma antes
+ * do som sair; pausar e voltar logo não mexe nele.
+ */
+export const SUSPEND_AFTER_MS = 3000;
 const MAX_BOOST_DB = 9; // música baixa sobe no máximo isso
 
 function makeAudio(): HTMLAudioElement {
@@ -70,6 +76,8 @@ export class AudioEngine {
   private readonly webAudioAllowed: boolean;
   private disposed = false;
   private listeners: (() => void)[] = [];
+  private idleTimer = 0;
+  private suspending: Promise<void> | null = null;
 
   constructor(private events: EngineEvents) {
     this.webAudioAllowed = typeof AudioContext !== "undefined" && !isAppleMobile();
@@ -157,8 +165,14 @@ export class AudioEngine {
       this.maybeCrossfade();
     });
     on("durationchange", () => isCur() && this.events.time(el.currentTime, Number.isFinite(el.duration) ? el.duration : 0));
-    on("play", () => isCur() && this.events.playing(true));
-    on("pause", () => isCur() && !this.fading && this.events.playing(false));
+    on("play", () => {
+      void this.resumeAudio(); // o play pode vir de fora do play() (troca de música, controles do sistema)
+      if (isCur()) this.events.playing(true);
+    });
+    on("pause", () => {
+      if (isCur() && !this.fading) this.events.playing(false);
+      this.suspendSoon();
+    });
     on("ended", () => {
       if (!isCur()) return;
       if (this.nextReady && this.other.url) this.handOff(false);
@@ -282,9 +296,35 @@ export class AudioEngine {
     this.applyDeckGain(d, 0);
   }
 
+  /** Com tudo pausado por `SUSPEND_AFTER_MS`, suspende o Web Audio (ver a constante). */
+  private suspendSoon() {
+    if (!this.ctx) return;
+    window.clearTimeout(this.idleTimer);
+    this.idleTimer = window.setTimeout(() => {
+      this.idleTimer = 0;
+      const ctx = this.ctx;
+      if (this.disposed || !ctx || ctx.state !== "running" || this.fading) return;
+      if (this.decks.some((d) => !d.el.paused)) return;
+      this.suspending = ctx
+        .suspend()
+        .catch(() => undefined)
+        .then(() => {
+          this.suspending = null;
+        });
+    }, SUSPEND_AFTER_MS);
+  }
+
+  /** Retoma o Web Audio suspenso (esperando uma suspensão que ainda esteja em andamento). */
+  private async resumeAudio() {
+    window.clearTimeout(this.idleTimer);
+    this.idleTimer = 0;
+    if (this.suspending) await this.suspending;
+    if (this.ctx?.state === "suspended" && !this.disposed) await this.ctx.resume().catch(() => undefined);
+  }
+
   async play() {
     this.ensureGraph();
-    if (this.ctx?.state === "suspended") await this.ctx.resume().catch(() => undefined);
+    await this.resumeAudio();
     const el = this.current.el;
     if (!el.getAttribute("src")) return;
     await el.play().catch(() => this.events.playing(false));
@@ -401,6 +441,7 @@ export class AudioEngine {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    window.clearTimeout(this.idleTimer);
     this.stop();
     for (const off of this.listeners) off();
     void this.ctx?.close();

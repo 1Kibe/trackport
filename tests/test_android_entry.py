@@ -1,5 +1,7 @@
 import json
 import os
+import socket
+import threading
 import urllib.error
 import urllib.request
 
@@ -111,3 +113,52 @@ def test_start_reports_the_app_version(tmp_path, monkeypatch):
     )
     status, body = get(f"http://127.0.0.1:{port}/api/health", token)
     assert status == 200 and body["version"] == "1.2.3"
+
+
+def _dirs(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", os.environ["PATH"])
+    monkeypatch.setenv("TMPDIR", os.environ.get("TMPDIR", ""))
+    monkeypatch.setenv("TRACKPORT_CACHE", str(tmp_path / "fora"))
+    monkeypatch.setattr(ytdlp, "_quickjs_path", None)
+    dirs = {n: tmp_path / n for n in ("music", "data", "native", "cache")}
+    for d in dirs.values():
+        d.mkdir()
+    return [str(dirs[n]) for n in ("music", "data", "native", "cache")]
+
+
+def test_start_keeps_the_port_from_the_first_bind(tmp_path, monkeypatch):
+    """A porta escolhida nunca fica solta: outro processo não consegue prendê-la antes do servidor, e a
+    espera não manda o token por HTTP (ele iria para quem estivesse na porta)."""
+
+    def no_http(*a, **k):
+        raise AssertionError("a espera não pode fazer pedido HTTP")
+
+    monkeypatch.setattr(urllib.request, "urlopen", no_http)
+    port = android.start(*_dirs(tmp_path, monkeypatch), "tk")
+    monkeypatch.undo()
+    intruder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        with pytest.raises(OSError):
+            intruder.bind(("127.0.0.1", port))
+    finally:
+        intruder.close()
+    assert get(f"http://127.0.0.1:{port}/api/health", "tk")[0] == 200
+
+
+def test_start_thread_keeps_the_port_for_the_kotlin_shell(tmp_path, monkeypatch):
+    """TrackPortService.leftoverServer lê a porta em _kwargs["port"] da thread "trackport-server"."""
+    port = android.start(*_dirs(tmp_path, monkeypatch), "tk")
+    threads = [t for t in threading.enumerate() if t.name == "trackport-server" and t.is_alive()]
+    assert any(getattr(t, "_kwargs", {}).get("port") == port for t in threads)
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_start_fails_fast_when_the_server_dies(tmp_path, monkeypatch):
+    import uvicorn
+
+    def broken(self, sockets=None):
+        raise OSError("falhou")
+
+    monkeypatch.setattr(uvicorn.Server, "run", broken)
+    with pytest.raises(RuntimeError, match="não subiu"):
+        android.start(*_dirs(tmp_path, monkeypatch), "tk")

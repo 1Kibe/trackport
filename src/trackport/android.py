@@ -6,7 +6,6 @@ import os
 import socket
 import threading
 import time
-import urllib.request
 from pathlib import Path
 
 __all__ = ["start"]
@@ -33,26 +32,35 @@ def link_executables(native_dir: Path, bin_dir: Path) -> dict[str, Path]:
     return created
 
 
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+def _bind_loopback() -> socket.socket:
+    """Prende uma porta livre em 127.0.0.1 e a mantém presa até o servidor escutar nela. Escolher a porta,
+    soltá-la e só depois escutar deixaria uma brecha: outro app do celular pegaria a porta nesse meio-tempo
+    e receberia a interface (e o token) no lugar do TrackPort."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.bind(("127.0.0.1", 0))
+    except OSError:
+        sock.close()
+        raise
+    return sock
 
 
-def _wait_ready(port: int, token: str) -> None:
-    """Espera /api/health responder 200. O token vai só no cabeçalho, nunca na URL nem nas mensagens."""
-    request = urllib.request.Request(
-        f"http://127.0.0.1:{port}/api/health", headers={"X-TrackPort-Token": token}
-    )
+def _serve(server, sockets: list[socket.socket], port: int) -> None:
+    """Roda o uvicorn nos sockets já presos. port não é usado aqui: fica nos argumentos da thread porque a
+    casca Kotlin lê dali a porta de um servidor que ainda está subindo (TrackPortService.leftoverServer)."""
+    server.run(sockets=sockets)
+
+
+def _wait_ready(server, thread: threading.Thread) -> None:
+    """Espera o uvicorn avisar que já escuta. Nada sai pela rede: um pedido HTTP com o token poderia
+    chegar a outro processo se algo desse errado com a porta."""
     deadline = time.monotonic() + READY_TIMEOUT
     while time.monotonic() < deadline:
-        try:
-            with urllib.request.urlopen(request, timeout=1) as response:
-                if response.status == 200:
-                    return
-        except OSError:
-            pass
-        time.sleep(0.1)
+        if server.started:
+            return
+        if not thread.is_alive():
+            break
+        time.sleep(0.05)
     raise RuntimeError("o servidor do TrackPort não subiu")
 
 
@@ -101,14 +109,26 @@ def start(
         places.configure(
             root=Path(music_dir), state=Path(state_dir), work=Path(work_dir), on_change=_notify_media_index
         )
-    port = _free_port()
-    prepared = prepare(out=Path(music_dir), port=port, android=True, token=token, data_dir=Path(data_dir))
-    threading.Thread(
-        target=uvicorn.run,
-        args=(prepared.app,),
-        kwargs={"host": "127.0.0.1", "port": prepared.port, "log_level": "warning"},
-        name="trackport-server",
-        daemon=True,
-    ).start()
-    _wait_ready(prepared.port, token)
-    return prepared.port
+    sock = _bind_loopback()
+    port = sock.getsockname()[1]
+    try:
+        # port=0: a porta de verdade é a do socket preso acima, que vai direto para o uvicorn
+        prepared = prepare(out=Path(music_dir), port=0, android=True, token=token, data_dir=Path(data_dir))
+        server = uvicorn.Server(uvicorn.Config(prepared.app, log_level="warning"))
+        thread = threading.Thread(
+            target=_serve,
+            kwargs={"server": server, "sockets": [sock], "port": port},
+            name="trackport-server",
+            daemon=True,
+        )
+        thread.start()
+    except BaseException:
+        sock.close()
+        raise
+    try:
+        _wait_ready(server, thread)
+    except RuntimeError:
+        if not thread.is_alive():  # ainda subindo, a casca espera por ele (ServerStart.Plan.Reuse)
+            sock.close()
+        raise
+    return port

@@ -130,6 +130,10 @@ MSG_BUSY_REVIEW = "Há escolhas ou trocas de áudio na fila. Espere terminarem e
 MSG_BUSY_LOUDNESS = "A medição de volume está rodando. Espere terminar e tente de novo."
 MSG_DELETING_LOUDNESS = "Uma playlist está sendo excluída. Tente de novo em instantes."
 MSG_INVALID_AUDIO = "áudio inválido"
+# no Android a troca de áudio e a análise de volume (arquivos que a pasta Música recusa) ainda não existem
+ANDROID_UNSUPPORTED = "android_unsupported"
+MSG_ANDROID_SWAP = "Trocar o áudio de uma música ainda não está disponível no Android."
+MSG_ANDROID_LOUDNESS = "Analisar o volume ainda não está disponível no Android."
 
 
 class LinkIn(BaseModel):
@@ -433,6 +437,10 @@ def create_app(
         # adicionado por último, roda primeiro: antes do guard, do Host, das rotas e dos estáticos
         app.add_middleware(TokenMiddleware, token=token)
 
+    def android_refusal(message: str) -> JSONResponse | None:
+        """No Android: a resposta 409 que recusa a operação, antes de qualquer arquivo; senão None."""
+        return coded(409, ANDROID_UNSUPPORTED, message) if android else None
+
     def desktop_only() -> None:
         """No Android não há gerenciador de arquivos para abrir, seletor de pastas do sistema nem
         navegador de onde ler a sessão do YouTube: a rota não existe."""
@@ -663,6 +671,8 @@ def create_app(
     def start_loudness(request: Request) -> dict:
         """Mede o volume das músicas que ainda não têm (em segundo plano)."""
         require_local(request)
+        if android:
+            raise CodedError(ANDROID_UNSUPPORTED, MSG_ANDROID_LOUDNESS, status=409)
         if not shutil.which("ffmpeg"):
             raise HTTPException(501, "o ffmpeg não foi encontrado")
         with analysis_lock:
@@ -1180,6 +1190,8 @@ def create_app(
         require_local(request)
         if not re.fullmatch(r"[0-9a-f]{16}", pid):
             return coded(404, "not_found", "música não encontrada")
+        if manager.review.has_swap(pid) and (refused := android_refusal(MSG_ANDROID_SWAP)):
+            return refused
         try:
             state = manager.review.retry(pid)
         except review.Unknown:
@@ -1191,6 +1203,8 @@ def create_app(
 
     @app.post("/api/review/{pid}/choose", status_code=202)
     def review_choose(pid: str, body: ChooseIn):
+        if manager.review.has_swap(pid) and (refused := android_refusal(MSG_ANDROID_SWAP)):
+            return refused  # escolher o áudio de uma pendência (que baixa) continua valendo
         if pending_track(pid) is None:
             return coded(404, "not_found", "música não encontrada")
         if not origin.valid_audio(body.service, body.video_id):
@@ -1313,6 +1327,8 @@ def create_app(
     def swap_target(song_id: str):
         """(caminho, faixa pelas tags) de uma música de "Todas as músicas" pelo id listado (nunca por
         caminho do pedido); ou a resposta de erro. A duração da origem vem do servidor, nunca do cliente."""
+        if refused := android_refusal(MSG_ANDROID_SWAP):
+            return refused
         try:
             path = known_song(song_id)
         except HTTPException:

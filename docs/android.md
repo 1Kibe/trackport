@@ -115,11 +115,13 @@ O app aparece no menu "Compartilhar" do Android para links de texto. No Spotify,
 
 ### Músicas no celular
 
-- Pasta fixa: `Música/TrackPort` (`/storage/emulated/0/Music/TrackPort`). No Android 11+, o app cria e lê os próprios arquivos ali por caminho normal, sem permissão, e o sistema indexa cada MP3 novo: os outros players enxergam na hora.
-- O app pede a permissão de ler áudio (`READ_MEDIA_AUDIO`, ou `READ_EXTERNAL_STORAGE` até o Android 12) só para enxergar MP3 que já estavam lá ou que ficaram de uma instalação anterior.
+- Pasta fixa: `Música/TrackPort` (`/storage/emulated/0/Music/TrackPort`); a versão de depuração usa `Música/TrackPort-Teste`, para nunca mexer na biblioteca de verdade. No Android 11+, o app cria e lê os próprios arquivos ali por caminho normal, sem permissão. Depois de criar, trocar ou apagar uma música, uma playlist ou uma letra, o app avisa o índice de músicas do Android (`MediaScannerConnection.scanFile`): sem isso, os outros players veem a música nova como pendente.
+- A pasta Música só aceita áudio, `.m3u8` e `.lrc` (medido num Android 15: `.json`, `.tmp`, `.part`, `.webm` e arquivos sem extensão dão `EPERM`). Por isso o download acontece numa pasta da área interna do app e só o MP3 pronto é copiado para a biblioteca, com um nome oculto ao lado (`.trackport-novo-….mp3`) que depois vira o nome final, sem sobrescrever outro arquivo.
+- Músicas e playlists ficam na pasta mesmo se o app for desinstalado. Ler as de uma instalação anterior, e decidir o que fazer com elas, depende de um teste ainda não feito; até lá o app não pede a permissão de ler áudio.
+- Trocar o áudio de uma música e analisar o volume das músicas antigas ficam desligados no Android até os testes do celular para eles (o download já grava o volume).
 - **Playlists:** o armazenamento compartilhado do Android não aceita links físicos, e hoje o TrackPort copiaria cada faixa para a pasta de cada playlist, ocupando o espaço de novo. No Android, cada playlist vira só o arquivo `.m3u8` (que os players de música abrem), com caminhos relativos para `Todas as músicas` (`../Todas as músicas/Faixa.mp3`), como já é hoje. A pasta da playlist guarda só esse arquivo.
 - A leitura da biblioteca, no desktop e no Android, passa a montar a playlist pelo `.m3u8` quando a pasta não tem os MP3. Assim uma biblioteca copiada do celular para o computador abre normal, e a do computador (com links ou cópias) continua abrindo no celular. A forma de gravar no desktop não muda.
-- Favoritas e estatísticas continuam junto da biblioteca (`.trackport-favorites.json` e `.trackport-stats.json` em `Música/TrackPort`), como no computador. As configurações do app ficam na pasta interna dele, que só ele lê.
+- As anotações que no computador ficam junto da biblioteca (favoritas, reproduções, fila Conferir, áudios confirmados e o `.trackport.json` de cada playlist) ficam na área interna do app, em `biblioteca/`, com os mesmos nomes e a mesma organização por pasta. Desinstalar o app ou limpar os dados dele apaga essas anotações, mas não as músicas. As configurações do app também ficam na pasta interna, que só ele lê.
 
 ### Segurança
 

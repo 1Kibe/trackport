@@ -5,6 +5,7 @@
     <string name="start_failed">Não consegui abrir o TrackPort.</string>
     <string name="server_still_starting">O servidor ainda está subindo. Espere um pouco e tente de novo.</string>
     <string name="server_stuck">O servidor da tentativa anterior não responde. Feche o TrackPort e abra de novo.</string>
+    <string name="music_folder_failed">Não consegui criar a pasta das músicas (%1$s).</string>
     <string name="page_failed">A interface não carregou.</string>
     <string name="web_crashed">O navegador interno do Android fechou sozinho.</string>
     <string name="retry">Tentar de novo</string>

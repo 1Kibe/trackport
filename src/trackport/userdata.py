@@ -12,6 +12,7 @@ import threading
 import time
 from pathlib import Path
 
+from trackport import places
 from trackport.library import _write_atomic
 
 STATS_FILE = ".trackport-stats.json"
@@ -68,9 +69,9 @@ def _save(path: Path, data) -> None:
 
 
 def _stats_data(root: Path) -> dict:
-    data = _read(Path(root) / STATS_FILE, dict) or {}
+    data = _read(places.control(Path(root) / STATS_FILE), dict) or {}
     if not isinstance(data.get("plays", {}), dict) or not isinstance(data.get("recent", []), list):
-        raise _refuse(Path(root) / STATS_FILE, "entender")
+        raise _refuse(places.control(Path(root) / STATS_FILE), "entender")
     plays = data.get("plays", {})
     return {"plays": plays, "recent": [n for n in data.get("recent", []) if isinstance(n, str)]}
 
@@ -89,7 +90,7 @@ def record_play(root: Path, name: str) -> None:
         count = entry.get("count", 0) if isinstance(entry, dict) else 0
         data["plays"][name] = {"count": int(count) + 1, "last": time.time()}
         data["recent"] = [name, *(n for n in data["recent"] if n != name)][:RECENT_MAX]
-        _save(Path(root) / STATS_FILE, data)
+        _save(places.control(Path(root) / STATS_FILE), data)
 
 
 def stats(root: Path) -> dict:
@@ -110,18 +111,18 @@ def favorite_names(root: Path) -> list[str]:
     """Como `favorites`, mas UserDataError se o arquivo existe e não pôde ser lido: para quem decide o que
     pode sair da biblioteca, "não li" nunca vira "nenhuma favorita"."""
     with _lock:
-        data = _read(Path(root) / FAVORITES_FILE, list) or []
+        data = _read(places.control(Path(root) / FAVORITES_FILE), list) or []
     return [n for n in data if isinstance(n, str)]
 
 
 def set_favorite(root: Path, name: str, on: bool) -> list[str]:
     with _lock:
-        data = _read(Path(root) / FAVORITES_FILE, list) or []
+        data = _read(places.control(Path(root) / FAVORITES_FILE), list) or []
         names = [n for n in data if isinstance(n, str)]
         names = [n for n in names if n != name]
         if on:
             names.insert(0, name)
-        _save(Path(root) / FAVORITES_FILE, names)
+        _save(places.control(Path(root) / FAVORITES_FILE), names)
     return names
 
 
@@ -129,7 +130,7 @@ def audio_confirmed(root: Path) -> dict[str, str]:
     """Nome do arquivo -> impressão do áudio (`library.audio_signature`) que a pessoa confirmou."""
     with _lock:
         try:
-            data = _read(Path(root) / AUDIO_OK_FILE, dict) or {}
+            data = _read(places.control(Path(root) / AUDIO_OK_FILE), dict) or {}
         except UserDataError:
             return {}
     return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)}
@@ -138,10 +139,10 @@ def audio_confirmed(root: Path) -> dict[str, str]:
 def confirm_audio(root: Path, name: str, signature: str) -> None:
     """Guarda que o áudio desse arquivo está certo. Só vale enquanto o áudio for o mesmo."""
     with _lock:
-        data = _read(Path(root) / AUDIO_OK_FILE, dict) or {}
+        data = _read(places.control(Path(root) / AUDIO_OK_FILE), dict) or {}
         data = {k: v for k, v in data.items() if isinstance(v, str)}
         data.pop(name, None)
         data[name] = signature
         while len(data) > AUDIO_OK_MAX:
             del data[next(iter(data))]
-        _save(Path(root) / AUDIO_OK_FILE, data)
+        _save(places.control(Path(root) / AUDIO_OK_FILE), data)

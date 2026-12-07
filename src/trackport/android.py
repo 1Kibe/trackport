@@ -56,15 +56,32 @@ def _wait_ready(port: int, token: str) -> None:
     raise RuntimeError("o servidor do TrackPort não subiu")
 
 
+def _notify_media_index(paths: list[str]) -> None:
+    """Avisa o índice de músicas do Android (MediaScannerConnection, do lado Kotlin) dos arquivos que
+    mudaram. O Chaquopy converte a lista de str em String[]."""
+    from java import jclass  # só existe dentro do Chaquopy
+
+    jclass("app.trackport.MediaIndex").scan([str(p) for p in paths])
+
+
 def start(
-    music_dir: str, data_dir: str, native_dir: str, cache_dir: str, token: str, version: str = ""
+    music_dir: str,
+    data_dir: str,
+    native_dir: str,
+    cache_dir: str,
+    token: str,
+    version: str = "",
+    state_dir: str = "",
+    work_dir: str = "",
 ) -> int:
     """Sobe o servidor numa thread daemon e devolve a porta quando ele já responde. version: a do APK,
-    porque no celular o pacote vem direto do código, sem os metadados que dariam a versão."""
+    porque no celular o pacote vem direto do código, sem os metadados que dariam a versão. state_dir e
+    work_dir: onde ficam as anotações (.json) e os downloads em andamento, na área do app, porque a pasta
+    Música só aceita arquivos de áudio, de lista e de letra; vazios (APK antigo), tudo fica em music_dir."""
     import uvicorn
 
     import trackport
-    from trackport import ytdlp
+    from trackport import places, ytdlp
     from trackport.datadir import remove_old_spotify_files
     from trackport.web.server import prepare
 
@@ -80,6 +97,10 @@ def start(
     os.environ["TRACKPORT_CACHE"] = data_dir
     ytdlp.use_quickjs(str(links["qjs"]) if "qjs" in links else None)
 
+    if state_dir and work_dir:
+        places.configure(
+            root=Path(music_dir), state=Path(state_dir), work=Path(work_dir), on_change=_notify_media_index
+        )
     port = _free_port()
     prepared = prepare(out=Path(music_dir), port=port, android=True, token=token, data_dir=Path(data_dir))
     threading.Thread(

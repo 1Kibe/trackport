@@ -141,6 +141,11 @@ android {
     buildTypes {
         getByName("release") {
             signingConfig = signingConfigs.findByName("release")
+            buildConfigField("String", "LIBRARY_FOLDER", "\"TrackPort\"")
+        }
+        getByName("debug") {
+            // a versão de depuração nunca mexe na biblioteca de verdade, só numa pasta própria de testes
+            buildConfigField("String", "LIBRARY_FOLDER", "\"TrackPort-Teste\"")
         }
     }
 

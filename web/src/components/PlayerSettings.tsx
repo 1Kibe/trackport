@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { ANDROID } from "../android";
 import { api } from "../api";
 import { EQ_PRESETS, usePlayer } from "../player";
 import { EqGraph } from "./EqGraph";
@@ -48,7 +49,7 @@ function Slider({ label, value, min, max, step, unit, disabled, onChange }: { la
 }
 
 /** Volume igualado das músicas antigas: o ffmpeg mede cada uma uma vez (fica na tag). */
-function LoudnessScan({ local }: { local: boolean }) {
+export function LoudnessScan({ local }: { local: boolean }) {
   const [status, setStatus] = useState<LoudnessStatus | null>(null);
   const [error, setError] = useState("");
 
@@ -72,7 +73,7 @@ function LoudnessScan({ local }: { local: boolean }) {
     };
   }, [status?.running]);
 
-  if (!local) return null;
+  if (!local || ANDROID) return null; // no celular a medição ainda não existe: ela troca o arquivo da música
   const start = async () => {
     setError("");
     try {

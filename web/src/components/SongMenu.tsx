@@ -53,7 +53,7 @@ export function useSongMenu() {
           label: fav ? "Tirar das favoritas" : "Adicionar às favoritas",
           run: () => void lib.toggleFavorite(menu.song.id),
         },
-        ...(review.local
+        ...(review.canSwap
           ? [
               {
                 icon: "repeat" as const,

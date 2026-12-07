@@ -5,6 +5,7 @@
 import { AnimatePresence } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
+import { ANDROID } from "../android";
 import { useLibrary } from "../library";
 import { usePlayer } from "../player";
 import type { ReviewItem, ReviewProgress, ReviewTotals } from "../types";
@@ -194,14 +195,15 @@ export function ReviewProvider({ data, local, children }: { data: ReviewData; lo
     [reload],
   );
 
+  const canSwap = local && !ANDROID;
   const swapDialogFor = dialog?.kind === "swap" ? dialog.song.id : null;
   const value = useMemo<ReviewCtx>(
     () => ({
-      items, loaded, totals, trimmed, waiting, total, byPlaylist, local, swapOf, openReview, chooseAudio, openSwap, openBatch, hideNotices, hiddenNotices,
+      items, loaded, totals, trimmed, waiting, total, byPlaylist, local, canSwap, swapOf, openReview, chooseAudio, openSwap, openBatch, hideNotices, hiddenNotices,
       cancelQueued, clearFinished, retryItem, openDetails, closeDialog, reload, startSwap, clearSwap, swapDialogFor,
     }),
     [
-      items, loaded, totals, trimmed, waiting, total, byPlaylist, local, swapOf, openReview, chooseAudio, openSwap, openBatch, hideNotices, hiddenNotices,
+      items, loaded, totals, trimmed, waiting, total, byPlaylist, local, canSwap, swapOf, openReview, chooseAudio, openSwap, openBatch, hideNotices, hiddenNotices,
       cancelQueued, clearFinished, retryItem, openDetails, closeDialog, reload, startSwap, clearSwap, swapDialogFor,
     ],
   );
@@ -223,7 +225,7 @@ export function ReviewProvider({ data, local, children }: { data: ReviewData; lo
             songId={dialog.songId}
             opener={dialog.opener}
             onClose={closeDialog}
-            onSwap={local ? (song) => setDialog({ kind: "swap", song, opener: dialog.opener }) : undefined}
+            onSwap={canSwap ? (song) => setDialog({ kind: "swap", song, opener: dialog.opener }) : undefined}
           />
         )}
       </AnimatePresence>

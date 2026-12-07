@@ -27,7 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from trackport import downloader, loudness, naming, songlock
+from trackport import downloader, loudness, naming, places, songlock
 from trackport.models import Collection, Track
 from trackport.sources import LIST_SOURCE
 from trackport.utils import publish_new, safe_name
@@ -250,7 +250,9 @@ _lock_key = lock_key  # nome antigo
 
 def cleanup_temp(root: Path) -> int:
     """Apaga as pastas temporárias de downloads que não terminaram há mais de 24 h."""
-    return downloader.clean_stale(all_songs_dir(root))
+    lib = all_songs_dir(root)
+    removed = downloader.clean_stale(lib) + downloader.clean_stale_siblings(lib)
+    return removed + sum(downloader.clean_stale(work) for work in places.work_dirs(root))
 
 
 def write_playlist(playlist: Path, names: list[str], root: Path | None = None) -> Path | None:
@@ -278,7 +280,8 @@ def write_playlist(playlist: Path, names: list[str], root: Path | None = None) -
 def _write_atomic(path: Path, text: str) -> None:
     """Grava num temporário e troca o nome: um symlink no lugar do arquivo é substituído, não seguido. Se
     algo falhar, o arquivo fica como estava, e só o temporário desta chamada é apagado."""
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".trackport-", suffix=".tmp")
+    # a extensão do destino: na pasta Música do Android só valem .m3u8, .lrc e as de áudio
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".trackport-", suffix=path.suffix or ".tmp")
     try:
         try:
             # closefd=False: o descritor é fechado uma vez só, aqui, também se o fdopen falhar
@@ -291,6 +294,7 @@ def _write_atomic(path: Path, text: str) -> None:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+    places.changed(path)
 
 
 class KeptLink(OSError):
@@ -354,7 +358,7 @@ def load_meta(folder: Path) -> SavedMeta:
     """Os dados da playlist, para quem vai gravá-los de novo. Só "não existe" (ou um link simbólico, nunca
     seguido nem trocado) vale como vazio. Outro erro de leitura é OSError: ninguém grava por cima do que não
     leu."""
-    path = folder / META
+    path = places.control(folder / META)
     if path.is_symlink():
         return SavedMeta({}, link=True)
     try:
@@ -399,6 +403,7 @@ def _keep_damaged(folder: Path, raw: bytes) -> None:
     vezes não as acumulam."""
     from trackport import swap
 
+    folder = places.control(folder / DAMAGED, create=True).parent  # no Android, ficam com os dados
     for kept in sorted(folder.glob(f"{DAMAGED}*.json")):
         with contextlib.suppress(OSError):
             if not kept.is_symlink() and kept.is_file() and kept.read_bytes() == raw:
@@ -418,13 +423,14 @@ def _keep_damaged(folder: Path, raw: bytes) -> None:
 def _save_meta(folder: Path, current: SavedMeta, data: dict) -> None:
     """Grava `data` no lugar de `current`, a leitura em que ele se baseou. Chamado com a trava da playlist.
     KeptLink se há um link no lugar do arquivo."""
-    if current.link or (folder / META).is_symlink():
+    meta = places.control(folder / META, create=True)
+    if current.link or meta.is_symlink():
         raise KeptLink(META)
     text = json.dumps(data, ensure_ascii=False, indent=2)
     if current.damaged is not None:
         text.encode("utf-8")  # um texto que não dá para gravar falha antes de qualquer cópia
         _keep_damaged(folder, current.damaged)
-    _write_atomic(folder / META, text)
+    _write_atomic(meta, text)
 
 
 def write_meta(
@@ -561,7 +567,7 @@ def playlist_snapshot(folder: Path) -> tuple | None:
     try:
         with os.scandir(folder):  # o glob trata como vazia uma pasta que não dá para listar
             names = tuple(sorted(naming.name_key(p.name) for p in members(folder, folder.parent)))
-        return names, _content(folder / f"{folder.name}.m3u8"), _content(folder / META)
+        return names, _content(folder / f"{folder.name}.m3u8"), _content(places.control(folder / META))
     except OSError:
         return None
 
@@ -660,6 +666,7 @@ def remove_from_playlist(folder: Path, root: Path, names: list[str]) -> int:
             except (OSError, songlock.Busy):
                 continue
             removed += 1
+            places.changed(path, keep)
     return removed
 
 

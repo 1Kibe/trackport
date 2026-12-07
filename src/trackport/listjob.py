@@ -13,7 +13,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from trackport import identity, library, naming, review
+from trackport import identity, library, naming, places, review
 from trackport.models import Collection, Track
 
 
@@ -192,6 +192,7 @@ def _save_order(outdir: Path, order: list[str], root: Path | None = None) -> Non
         raise library.KeptLink(m3u.name)
     else:
         m3u.unlink(missing_ok=True)
+        places.changed(m3u)
 
 
 @dataclass(frozen=True)

@@ -140,9 +140,21 @@ class TrackPortService : Service() {
         private fun launch(app: Context, python: Python): Pair<Int, String> {
             val token = newToken()
             attemptToken = token
-            // até a pasta Música/TrackPort (Task 9), as músicas ficam na pasta do app no armazenamento
-            val base = app.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: File(app.filesDir, "music")
-            val music = File(base, "TrackPort").apply { mkdirs() }
+            // as músicas, playlists (.m3u8) e letras ficam em Música/TrackPort, à vista de outros players e
+            // fora do app (desinstalar não as apaga). A pasta só aceita áudio, .m3u8 e .lrc: as anotações
+            // (.json) e os downloads em andamento ficam na área do app. O caminho direto vale desde o
+            // Android 11 (minSdk 30) para os arquivos do próprio app; por isso o aviso de método antigo
+            @Suppress("DEPRECATION")
+            val music = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
+                BuildConfig.LIBRARY_FOLDER,
+            )
+            if (!music.isDirectory && !music.mkdirs() && !music.isDirectory) {
+                throw IllegalStateException(app.getString(R.string.music_folder_failed, music.path))
+            }
+            val state = File(app.filesDir, "biblioteca").apply { mkdirs() }
+            val work = File(app.filesDir, "trabalho").apply { mkdirs() }
+            MediaIndex.attach(app)
             val port = python.getModule("trackport.android").callAttr(
                 "start",
                 music.path,
@@ -151,6 +163,8 @@ class TrackPortService : Service() {
                 app.cacheDir.path,
                 token,
                 BuildConfig.VERSION_NAME, // no celular o Python não acha a versão sozinho
+                state.path,
+                work.path,
             ).toInt()
             return port to token
         }

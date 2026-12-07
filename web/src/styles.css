@@ -1682,6 +1682,10 @@ h2 {
 .eq i:nth-child(3) {
   animation-delay: -0.6s;
 }
+/* com a seda animando, o ícone anda no compasso dela (silk/pace.ts, syncEq): sem quadros da tela só para ele */
+:root[data-eq="silk"] .eq i {
+  animation-play-state: paused;
+}
 @keyframes eq {
   0%,
   100% {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { due, EARLY_MS, IDLE_AFTER_MS, movesPanes, nextFrameIn, silkFps, silkTime } from "./pace";
+import { due, EARLY_MS, IDLE_AFTER_MS, movesPanes, nextFrameIn, silkFps, silkTime, syncEq } from "./pace";
 
 const base = { reduced: false, focused: true, idleMs: 0, reacting: false, touch: false };
 
@@ -109,5 +109,22 @@ describe("animações que mexem no vidro", () => {
     expect(movesPanes(anim({ target: el(true), infinite: true }))).toBe(false);
     expect(movesPanes(anim({ target: el(true), state: "finished" }))).toBe(false);
     expect(movesPanes(anim({ target: null }))).toBe(false);
+  });
+});
+
+describe("ícone da música tocando no compasso da seda", () => {
+  const anim = (name: string) => ({ animationName: name, currentTime: 5 }) as unknown as Animation;
+
+  it("leva todas as barras ao mesmo tempo e deixa as outras animações em paz", () => {
+    const bars = [anim("eq"), anim("eq"), anim("eq")];
+    const spin = anim("spin");
+    expect(syncEq([...bars, spin], 1234.5)).toBe(true);
+    for (const b of bars) expect(b.currentTime).toBe(1234.5);
+    expect(spin.currentTime).toBe(5);
+  });
+
+  it("sem ícone na tela, avisa para a seda não precisar do compasso dele", () => {
+    expect(syncEq([anim("spin")], 10)).toBe(false);
+    expect(syncEq([], 10)).toBe(false);
   });
 });

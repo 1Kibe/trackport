@@ -80,6 +80,22 @@ export function movesPanes(a: Animation): boolean {
 }
 
 /**
+ * O ícone da música tocando (`.eq`) anda no compasso da seda: a animação CSS fica pausada e cada
+ * quadro da seda a leva até `time`. Sozinha, ela fazia a tela inteira ser redesenhada a cada quadro
+ * da tela (120 por segundo num celular). Todas levadas ao mesmo tempo, as barras mantêm a defasagem
+ * do CSS. Devolve se há algum ícone na tela.
+ */
+export function syncEq(animations: readonly Animation[], time: number): boolean {
+  let any = false;
+  for (const a of animations) {
+    if ((a as CSSAnimation).animationName !== "eq") continue;
+    any = true;
+    a.currentTime = time;
+  }
+  return any;
+}
+
+/**
  * Tempo da seda neste quadro. Só anda no compasso dela (`tick`): rolar, mexer painéis e trocar de capa
  * redesenham o vidro, mas a seda continua a mesma. Com movimento reduzido, fica parada em 45.
  */

@@ -9,7 +9,7 @@ import type { Theme } from "../theme";
 import { createBackdrop, type Look, veilAt } from "./backdrop";
 import { glassScale } from "./field";
 import { createFluid } from "./fluid";
-import { due, MAX_STEP_MS, movesPanes, nextFrameIn, silkFps, silkTime, WAKE_MS } from "./pace";
+import { due, MAX_STEP_MS, movesPanes, nextFrameIn, silkFps, silkTime, syncEq, WAKE_MS } from "./pace";
 import { collectPanes, createScene, type Renderer, resetPaneCache } from "./scene";
 import { createWebGLRenderer } from "./webgl";
 
@@ -105,6 +105,9 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     let focused = document.hasFocus();
     let lastInput = prev;
     let awakeUntil = prev + WAKE_MS; // até aqui, o laço confere os painéis em todo quadro da tela
+    // o ícone da música tocando anda no compasso da seda enquanto ela anima (ver `syncEq`)
+    let eqSynced = false;
+    let eqLive = false;
     const fluid = createFluid();
     // fundo conforme a música: a troca suave entre capas; `applied` é a versão de `desired` já enviada
     const backdrop = createBackdrop();
@@ -278,6 +281,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       clearTimeout(timer);
       clearTimeout(glassTimer);
       delete root.dataset.glass;
+      delete root.dataset.eq;
       renderer?.dispose();
       renderer = null;
       clearVeil();
@@ -305,11 +309,17 @@ export function SilkBackground({ theme }: { theme: Theme }) {
         reduced: still,
         focused,
         idleMs: now - lastInput,
-        reacting: pulse.current.on,
+        reacting: pulse.current.on || eqLive, // o ícone da música tocando anda no compasso da seda
         touch: touch.matches,
       });
       // parada, a seda não anda: ao voltar, segue de onde estava
       const running = fps > 0;
+      // seda parada (sem foco, movimento reduzido): o ícone da música tocando volta a andar sozinho
+      if (running !== eqSynced) {
+        eqSynced = running;
+        if (running) root.dataset.eq = "silk";
+        else delete root.dataset.eq;
+      }
       const beat = running ? bass() : 0;
       energy += (beat - energy) * (1 - Math.exp(-dt / 140));
       if (running) clock += (dt / 1000) * (1 + energy * energy * 2.4);
@@ -320,7 +330,10 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       const tick = due(now, last, fps);
       const changing = moved || fading || dirty || flowing || coverFading;
       if (!tick && !changing) return schedule(now, fps, false);
-      if (tick) last = now;
+      if (tick) {
+        last = now;
+        eqLive = syncEq(document.getAnimations(), now);
+      }
       dirty = false;
       // rolar e trocar de capa redesenham só o vidro: a seda anda no compasso dela
       scene.time = silkTime({ tick, still, clock, time: scene.time });
@@ -405,6 +418,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       clearTimeout(timer);
       clearTimeout(glassTimer);
       delete root.dataset.glass;
+      delete root.dataset.eq;
       observer.disconnect();
       mutations.disconnect();
       for (const off of unsubscribe) off();

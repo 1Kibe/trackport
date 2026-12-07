@@ -13,7 +13,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from trackport import identity, library, naming, review
+from trackport import identity, library, naming, places, review
 from trackport.models import Collection, Track
 
 
@@ -89,6 +89,7 @@ def write_result(
     failed: list[dict],
     planned: list[str],
     meta: library.SavedMeta,
+    root: Path,
     *,
     source: str,
     name: str,
@@ -100,7 +101,7 @@ def write_result(
     saved = meta.data.get("order", [])
     current = folder_order(outdir, saved)
     files = merge_order(current, names)
-    order_saved = library.saved(library.write_playlist, outdir, files)
+    order_saved = library.saved(library.write_playlist, outdir, files, root)
     data_saved = library.saved(
         library.write_meta,
         outdir,
@@ -170,26 +171,28 @@ def check(
     return Missing(files, pending), shot
 
 
-def still_there(outdir: Path, name: str) -> bool:
-    """O MP3 `name` continua na pasta da playlist. Se não deu para conferir, vale como se continuasse."""
+def still_there(outdir: Path, name: str, root: Path | None = None) -> bool:
+    """O MP3 `name` continua na playlist: na pasta dela ou, sem link físico, citado no .m3u8 e em "Todas
+    as músicas" (com `root`). Se não deu para conferir, vale como se continuasse."""
     try:
         os.lstat(outdir / f"{name}.mp3")
     except FileNotFoundError:
-        return False
+        return root is not None and f"{name}.mp3" in {p.name for p in library.members(outdir, root)}
     except OSError:
         pass
     return True
 
 
-def _save_order(outdir: Path, order: list[str]) -> None:
+def _save_order(outdir: Path, order: list[str], root: Path | None = None) -> None:
     """A lista .m3u8 depois de uma retirada. Sem músicas, o arquivo sai (um link nunca sai: KeptLink)."""
     m3u = outdir / f"{outdir.name}.m3u8"
     if order:
-        library.write_playlist(outdir, order)
+        library.write_playlist(outdir, order, root)
     elif m3u.is_symlink():
         raise library.KeptLink(m3u.name)
     else:
         m3u.unlink(missing_ok=True)
+        places.changed(m3u)
 
 
 @dataclass(frozen=True)
@@ -222,15 +225,15 @@ def remove(outdir: Path, root: Path, missing: Missing, queue: review.ReviewQueue
             gone_pending = queue.leave(root, outdir.name, wanted)
     removed = library.remove_from_playlist(outdir, root, list(missing.files))
     left = Missing(
-        tuple(n for n in missing.files if still_there(outdir, n)),
+        tuple(n for n in missing.files if still_there(outdir, n, root)),
         tuple(p for p in missing.pending if p.pid not in gone_pending),
     )
-    gone = {naming.name_key(n) for n in missing.files if not still_there(outdir, n)}
+    gone = {naming.name_key(n) for n in missing.files if not still_there(outdir, n, root)}
     order = [n for n in current if naming.name_key(n) not in gone]
     # sai de `order` só o nome que nenhuma outra música usa: um MP3 que ficou ou uma pendência que espera
     drop = gone | {naming.name_key(p.name) for p in missing.pending if p.pid in gone_pending and p.in_order}
     drop -= {naming.name_key(n) for n in order} | _waiting_names(outdir, root, missing, gone_pending)
-    order_saved = library.saved(_save_order, outdir, order)
+    order_saved = library.saved(_save_order, outdir, order, root)
     data_saved = not read.link and read.damaged is None  # sem dados, só falta salvar se havia algo ali
     if meta:
         data_saved = library.saved(

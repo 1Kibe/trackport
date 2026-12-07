@@ -31,6 +31,8 @@ export interface ReviewCtx {
   byPlaylist: Map<string, number>;
   /** o programa roda neste computador (deixa abrir pastas e trocar o áudio, que apaga o antigo) */
   local: boolean;
+  /** trocar o áudio de uma música da biblioteca: só neste computador, e nunca no Android (a pasta Música não aceita os arquivos da troca) */
+  canSwap: boolean;
   swapOf: (songId: string) => ReviewItem | undefined;
   /** abre a janela de escolha; `scope`: só estes ids (uma playlist, um download) */
   openReview: (scope?: string[], opener?: HTMLElement | null) => void;

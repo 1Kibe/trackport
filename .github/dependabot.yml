@@ -28,3 +28,22 @@ updates:
     directory: /
     schedule:
       interval: weekly
+
+  # versões fixas do Python do APK (packaging/android/requirements.txt); o workflow do Android monta o APK
+  # em cada PR que mexe nelas
+  - package-ecosystem: pip
+    directory: /packaging/android
+    schedule:
+      interval: weekly
+    groups:
+      android-python:
+        patterns: ["*"]
+    ignore:
+      # não existe pydantic-core para Android: pydantic 1 e o último FastAPI que aceita ele
+      - dependency-name: pydantic
+        versions: [">=2"]
+      - dependency-name: fastapi
+        versions: [">=0.126"]
+      # compilados para Android pelo índice do Chaquopy: só sobem quando ele publicar a versão nova
+      - dependency-name: brotli
+      - dependency-name: pycryptodomex

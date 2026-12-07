@@ -6,6 +6,9 @@ mandar requisições para localhost, a API se protege de duas formas:
 * Host permitido (TrustedHostMiddleware): barra ataques de DNS rebinding;
 * origem: requisições que mudam estado (POST/DELETE) vindas de outro site são recusadas.
 
+No Android, qualquer outro app instalado alcança 127.0.0.1: lá todo pedido precisa também do
+token gerado a cada abertura (TokenMiddleware).
+
 A pasta de saída é decidida pelo servidor, nunca pelo pedido.
 """
 
@@ -13,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 import logging
 import os
@@ -29,15 +33,22 @@ from typing import Literal
 from urllib.parse import urlparse
 
 import requests
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
+
+try:
+    from pydantic import field_validator as validates
+except ImportError:  # pydantic 1: o do Android, onde não existe pydantic-core
+    from pydantic import validator as validates  # type: ignore[no-redef]
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.requests import HTTPConnection
+from starlette.types import ASGIApp, Receive, Scope, Send
 
+import trackport
 from trackport import (
-    __version__,
     datadir,
     deletion,
     library,
@@ -76,6 +87,38 @@ MANUAL_QUERIES = 2  # buscas manuais (texto ou link) ao mesmo tempo
 SUSPECT_SECONDS = 3  # diferença de duração (origem x áudio) acima da qual a música é conferida
 SUSPECT_MAX = 50
 CHECK_TTL = 120  # segundos que a lista conferida vale para o download
+TOKEN_COOKIE = "trackport_token"
+TOKEN_HEADER = "x-trackport-token"
+
+
+class TokenMiddleware:
+    """Recusa todo pedido sem o token desta abertura: API, página, estáticos, eventos e áudio.
+
+    Vale o cookie ou o cabeçalho, nunca a query string (ela vaza para históricos e registros).
+    Fica por fora de todos os outros middlewares, então nada roda antes dele."""
+
+    def __init__(self, app: ASGIApp, token: str) -> None:
+        self.app = app
+        self._token = token.encode()
+
+    def _allowed(self, scope: Scope) -> bool:
+        conn = HTTPConnection(scope)
+        given = (conn.cookies.get(TOKEN_COOKIE), conn.headers.get(TOKEN_HEADER))
+        # em bytes: compare_digest recusa str com caracteres fora do ASCII (viraria erro 500)
+        return any(
+            value is not None and hmac.compare_digest(value.encode("utf-8", "replace"), self._token)
+            for value in given
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] not in ("http", "websocket") or self._allowed(scope):
+            await self.app(scope, receive, send)
+        elif scope["type"] == "http":
+            await JSONResponse({"detail": "token ausente ou inválido"}, status_code=403)(scope, receive, send)
+        else:
+            await send({"type": "websocket.close", "code": 1008})  # violação de política
+
+
 LIST_NAME_MAX = 120  # caracteres do nome de uma playlist de lista colada
 # corpo do pedido da lista colada: o texto (até 1 MB) dentro de um JSON, com folga para os escapes
 LIST_BODY_MAX = 2 * spotify_list.MAX_BYTES + 4096
@@ -87,6 +130,10 @@ MSG_BUSY_REVIEW = "Há escolhas ou trocas de áudio na fila. Espere terminarem e
 MSG_BUSY_LOUDNESS = "A medição de volume está rodando. Espere terminar e tente de novo."
 MSG_DELETING_LOUDNESS = "Uma playlist está sendo excluída. Tente de novo em instantes."
 MSG_INVALID_AUDIO = "áudio inválido"
+# no Android a troca de áudio e a análise de volume (arquivos que a pasta Música recusa) ainda não existem
+ANDROID_UNSUPPORTED = "android_unsupported"
+MSG_ANDROID_SWAP = "Trocar o áudio de uma música ainda não está disponível no Android."
+MSG_ANDROID_LOUDNESS = "Analisar o volume ainda não está disponível no Android."
 
 
 class LinkIn(BaseModel):
@@ -154,11 +201,15 @@ class RefreshRetryIn(BaseModel):
 
 
 class RefreshDownloadIn(BaseModel):
-    names: list[str] = Field(max_length=1000)  # nomes das pastas; o servidor confere cada um
+    # nomes das pastas; o servidor confere cada um. O limite fica no validador, e não em Field(max_length),
+    # que o pydantic 1 (Android) não aceita em lista
+    names: list[str]
 
-    @field_validator("names")
+    @validates("names")
     @classmethod
     def _short_names(cls, names: list[str]) -> list[str]:
+        if len(names) > 1000:
+            raise ValueError("nomes demais")
         if any(len(n) > 255 for n in names):
             raise ValueError("nome grande demais")
         return names
@@ -236,6 +287,9 @@ def collection_preview(col: Collection) -> dict:
 
 def dependencies() -> dict:
     runtime = next((rt for rt in ytdlp.JS_RUNTIMES if shutil.which(rt)), None)
+    qjs = ytdlp.quickjs_path()
+    if runtime is None and qjs and Path(qjs).is_file():
+        runtime = "quickjs"
     return {"ffmpeg": bool(shutil.which("ffmpeg")), "js_runtime": runtime}
 
 
@@ -275,9 +329,17 @@ def create_app(
     out_locked: bool = False,
     youtube: YouTubeSettings | None = None,
     youtube_locked: bool = False,
+    token: str | None = None,
+    android: bool = False,
     previews: preview.Previews | None = None,
     trash_bin: Callable[[Path], trash.Trash] | None = None,
 ) -> FastAPI:
+    """token: exigido em todo pedido (cookie ou cabeçalho). android: modo do app no celular, sem
+    as rotas que só fazem sentido no computador; exige o token."""
+    if (android or token is not None) and not token:
+        # vazio bateria com um cookie vazio; no Android, sem token, qualquer app usaria o servidor
+        raise ValueError("o modo Android exige um token, e ele não pode ser vazio")
+
     # a Lixeira da biblioteca (os testes passam uma de mentira: nunca a de verdade)
     make_bin = trash_bin or (lambda root: trash.Trash(root))
     # sobras de uma exclusão interrompida, resolvidas na abertura: o aviso fica até a pessoa fechar
@@ -299,6 +361,7 @@ def create_app(
             datadir.data_dir() / "previas",
             avoid=lambda: [Path(manager.out_root)],
             on_change=lambda snap: manager.publish("preview", snap),
+            in_process=android,  # no celular não há outro processo Python para baixar: roda numa thread
         )
 
     # Atualizar tudo: lê as playlists com link, uma por vez, e só informa; quem baixa é a confirmação
@@ -329,9 +392,11 @@ def create_app(
         await asyncio.to_thread(previews.close)
         await asyncio.to_thread(manager.close)  # a fila de escolhas para de forma limpa
 
+    # lida agora, e não na importação: no Android a casca informa a versão ao subir o servidor
+    version = trackport.__version__
     app = FastAPI(
         title="TrackPort",
-        version=__version__,
+        version=version,
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
@@ -368,6 +433,20 @@ def create_app(
         response.headers.setdefault("Content-Security-Policy", CSP)
         return response
 
+    if token:
+        # adicionado por último, roda primeiro: antes do guard, do Host, das rotas e dos estáticos
+        app.add_middleware(TokenMiddleware, token=token)
+
+    def android_refusal(message: str) -> JSONResponse | None:
+        """No Android: a resposta 409 que recusa a operação, antes de qualquer arquivo; senão None."""
+        return coded(409, ANDROID_UNSUPPORTED, message) if android else None
+
+    def desktop_only() -> None:
+        """No Android não há gerenciador de arquivos para abrir, seletor de pastas do sistema nem
+        navegador de onde ler a sessão do YouTube: a rota não existe."""
+        if android:
+            raise HTTPException(404, "indisponível no Android")
+
     def job_or_404(job_id: str, request: Request | None = None) -> dict:
         """request: quem pediu; de fora deste computador, sem os caminhos do servidor."""
         snap = manager.snapshot(job_id)
@@ -381,14 +460,17 @@ def create_app(
     def health(request: Request) -> dict:
         # "local": a interface mostra abrir pasta, seletor e configurações só para quem está aqui
         here = from_here(request)
-        return {
+        body = {
             "status": "ok",
-            "version": __version__,
+            "version": version,
             "local": here,
             "dependencies": dependencies(),
             # excluir playlist: só aqui e só com uma Lixeira que o TrackPort sabe usar
             "trash": here and make_bin(Path(manager.out_root)).supported,
         }
+        if android:
+            body["android"] = True
+        return body
 
     def from_here(request: Request) -> bool:
         """Pedido deste computador, sem ninguém de fora no caminho (proxy reverso, mesmo no próprio
@@ -415,10 +497,15 @@ def create_app(
             # na rede ou por proxy, só o nome da pasta: o caminho completo revelaria o usuário do sistema
             "output_dir": str(root) if here else root.name,
             "output_locked": out_locked,
-            "output_editable": here and folders is not None and not out_locked,
-            "default_output_dir": str(fold.default_output_dir()) if here else "",
+            # no Android a casca escolhe a pasta a cada abertura: ela é fixa
+            "output_editable": here and folders is not None and not out_locked and not android,
+            "default_output_dir": str(fold.default_output_dir()) if here and not android else "",
             "all_songs_dir": str(library.all_songs_dir(root)) if here else library.ALL_SONGS,
-            "can_pick_folder": here and folders is not None and not out_locked and fold.can_pick_folder(),
+            "can_pick_folder": here
+            and folders is not None
+            and not out_locked
+            and not android
+            and fold.can_pick_folder(),
             "bitrate": manager.bitrate,
             "workers": manager.workers,
             # sessão do navegador para o YouTube: nunca com a interface exposta à rede ou por proxy
@@ -439,7 +526,7 @@ def create_app(
         recover_trash(path)  # e as sobras de uma exclusão interrompida
         library.sync(path)
 
-    @app.put("/api/settings/output-dir")
+    @app.put("/api/settings/output-dir", dependencies=[Depends(desktop_only)])
     def set_output_dir(body: OutputDirIn, request: Request) -> dict:
         require_local(request)
         if folders is None or out_locked:
@@ -459,7 +546,9 @@ def create_app(
         manager.publish("settings", settings(session=False))  # vai para todos os conectados
         return settings()
 
-    @app.put("/api/settings/youtube")
+    # rotas só do computador: dependência (e não chamada no corpo) para o 404 vir antes da
+    # validação do corpo do pedido
+    @app.put("/api/settings/youtube", dependencies=[Depends(desktop_only)])
     def set_youtube_session(body: YouTubeSessionIn, request: Request) -> dict:
         """Liga (com o navegador escolhido) ou desliga a leitura da sessão do YouTube."""
         require_local(request)
@@ -474,7 +563,7 @@ def create_app(
         manager.publish("settings", settings(session=False))  # vai para todos os conectados
         return settings()
 
-    @app.post("/api/settings/pick-folder")
+    @app.post("/api/settings/pick-folder", dependencies=[Depends(desktop_only)])
     def pick_output_dir(request: Request) -> dict:
         """Abre o seletor de pastas do sistema neste computador e devolve a escolha (sem salvar)."""
         require_local(request)
@@ -582,6 +671,8 @@ def create_app(
     def start_loudness(request: Request) -> dict:
         """Mede o volume das músicas que ainda não têm (em segundo plano)."""
         require_local(request)
+        if android:
+            raise CodedError(ANDROID_UNSUPPORTED, MSG_ANDROID_LOUDNESS, status=409)
         if not shutil.which("ffmpeg"):
             raise HTTPException(501, "o ffmpeg não foi encontrado")
         with analysis_lock:
@@ -652,7 +743,7 @@ def create_app(
     def remove_favorite(song_id: str) -> dict:
         return set_favorite(song_id, False)
 
-    @app.post("/api/library/open")
+    @app.post("/api/library/open", dependencies=[Depends(desktop_only)])
     def open_library_folder(body: FolderIn, request: Request) -> dict:
         require_local(request)
         folder = index.folder(Path(manager.out_root), body.playlist)
@@ -744,7 +835,7 @@ def create_app(
         trash_notice["value"] = None
         return {"ok": True}
 
-    @app.post("/api/library/open-trash-safety")
+    @app.post("/api/library/open-trash-safety", dependencies=[Depends(desktop_only)])
     def open_trash_safety(request: Request):
         """Abre, neste computador, a pasta de segurança da Lixeira (o que não pôde voltar sozinho)."""
         require_local(request)
@@ -754,7 +845,7 @@ def create_app(
         _open_folder(folder.resolve())
         return {"ok": True}
 
-    @app.post("/api/library/open-old-audios")
+    @app.post("/api/library/open-old-audios", dependencies=[Depends(desktop_only)])
     def open_old_audios(request: Request):
         """Abre, neste computador, a pasta dos áudios antigos guardados (só o que não pôde ser apagado com
         segurança). Sem caminho vindo do cliente."""
@@ -1058,7 +1149,7 @@ def create_app(
         if not manager.remove(job_id):
             raise HTTPException(409, "cancele o job antes de removê-lo")
 
-    @app.post("/api/jobs/{job_id}/open-folder")
+    @app.post("/api/jobs/{job_id}/open-folder", dependencies=[Depends(desktop_only)])
     def open_folder(job_id: str, request: Request) -> dict:
         snap = job_or_404(job_id)
         require_local(request)
@@ -1099,6 +1190,8 @@ def create_app(
         require_local(request)
         if not re.fullmatch(r"[0-9a-f]{16}", pid):
             return coded(404, "not_found", "música não encontrada")
+        if manager.review.has_swap(pid) and (refused := android_refusal(MSG_ANDROID_SWAP)):
+            return refused
         try:
             state = manager.review.retry(pid)
         except review.Unknown:
@@ -1110,6 +1203,8 @@ def create_app(
 
     @app.post("/api/review/{pid}/choose", status_code=202)
     def review_choose(pid: str, body: ChooseIn):
+        if manager.review.has_swap(pid) and (refused := android_refusal(MSG_ANDROID_SWAP)):
+            return refused  # escolher o áudio de uma pendência (que baixa) continua valendo
         if pending_track(pid) is None:
             return coded(404, "not_found", "música não encontrada")
         if not origin.valid_audio(body.service, body.video_id):
@@ -1232,6 +1327,8 @@ def create_app(
     def swap_target(song_id: str):
         """(caminho, faixa pelas tags) de uma música de "Todas as músicas" pelo id listado (nunca por
         caminho do pedido); ou a resposta de erro. A duração da origem vem do servidor, nunca do cliente."""
+        if refused := android_refusal(MSG_ANDROID_SWAP):
+            return refused
         try:
             path = known_song(song_id)
         except HTTPException:

@@ -18,6 +18,7 @@ import { PlayerProvider } from "./player";
 import { SilkBackground } from "./silk/SilkBackground";
 import { sortedJobs, useJobs } from "./store";
 import { useTheme } from "./theme";
+import { bridge } from "./android";
 import { syncWindowTheme } from "./desktop";
 import { ACTIVE_JOB, type Health, type Job, type Settings as SettingsData } from "./types";
 import { Downloads } from "./views/Downloads";
@@ -63,6 +64,7 @@ export function App() {
   const music = useSyncExternalStore(musicBackground.subscribe, musicBackground.get);
   const { theme, toggle, locked } = useTheme(music.mode !== "off");
   useEffect(() => syncWindowTheme(theme), [theme]);
+  useEffect(() => bridge()?.theme(theme), [theme]);
   const review = useReviewData();
   const { jobs, connection } = useJobs({ onReview: review.setList, onReviewProgress: review.progress, onPreview: emitPreview, onRefresh: emitRefresh, onOpen: () => { void review.reload(); emitRefresh(null); } });
   const side = useSideMode();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { due, IDLE_AFTER_MS, silkFps, silkTime } from "./pace";
+import { due, EARLY_MS, IDLE_AFTER_MS, movesPanes, nextFrameIn, silkFps, silkTime, syncEq } from "./pace";
 
 const base = { reduced: false, focused: true, idleMs: 0, reacting: false, touch: false };
 
@@ -50,5 +50,81 @@ describe("tempo da seda", () => {
     expect(silkTime({ tick: true, still: false, clock: 12.3, time: 12 })).toBe(12.3);
     expect(silkTime({ tick: false, still: false, clock: 12.3, time: 12 })).toBe(12);
     expect(silkTime({ tick: false, still: true, clock: 12.3, time: 12 })).toBe(45);
+  });
+});
+
+describe("quando o laço desenha de novo", () => {
+  it("com algo mudando, no próximo quadro da tela", () => {
+    expect(nextFrameIn({ busy: true, now: 1000, last: 990, fps: 0 })).toBe(0);
+  });
+
+  it("com nada mudando, dorme até perto do próximo compasso da seda", () => {
+    // compasso em 1046 (50 ms menos a folga de 4): acorda 12 ms antes
+    expect(nextFrameIn({ busy: false, now: 1010, last: 1000, fps: 20 })).toBe(36 - EARLY_MS);
+  });
+
+  it("perto do compasso, segue quadro a quadro da tela para não perdê-lo", () => {
+    expect(nextFrameIn({ busy: false, now: 1046 - EARLY_MS, last: 1000, fps: 20 })).toBe(0);
+    expect(nextFrameIn({ busy: false, now: 1100, last: 1000, fps: 20 })).toBe(0);
+  });
+
+  it("com a seda parada e nada mudando, só quando algo acordar o laço", () => {
+    expect(nextFrameIn({ busy: false, now: 1000, last: 0, fps: 0 })).toBeNull();
+  });
+
+  it("acorda antes do compasso do `due`, nunca depois", () => {
+    const wait = nextFrameIn({ busy: false, now: 1010, last: 1000, fps: 20 }) ?? Infinity;
+    expect(due(1010 + wait, 1000, 20)).toBe(false);
+    expect(due(1010 + wait + EARLY_MS, 1000, 20)).toBe(true);
+  });
+});
+
+describe("animações que mexem no vidro", () => {
+  const el = (pane: boolean, hasPane = false) => ({
+    classList: { contains: (c: string) => pane && c === "pane" },
+    querySelector: (s: string) => (hasPane && s === ".pane" ? {} : null),
+  });
+  const anim = (o: { target: unknown; keys?: string[]; infinite?: boolean; state?: string }) =>
+    ({
+      playState: o.state ?? "running",
+      effect: {
+        target: o.target,
+        getTiming: () => ({ iterations: o.infinite ? Infinity : 1 }),
+        getKeyframes: () => [Object.fromEntries((o.keys ?? ["offset", "opacity"]).map((k) => [k, 1]))],
+      },
+    }) as unknown as Animation;
+
+  it("o próprio painel ou algo em volta dele", () => {
+    expect(movesPanes(anim({ target: el(true) }))).toBe(true);
+    expect(movesPanes(anim({ target: el(false, true) }))).toBe(true);
+  });
+
+  it("um elemento de dentro só conta se mudar de tamanho ou lugar", () => {
+    expect(movesPanes(anim({ target: el(false), keys: ["offset", "transform", "opacity"] }))).toBe(false);
+    expect(movesPanes(anim({ target: el(false), keys: ["offset", "backgroundColor"] }))).toBe(false);
+    expect(movesPanes(anim({ target: el(false), keys: ["offset", "height"] }))).toBe(true);
+  });
+
+  it("infinitas e paradas nunca contam", () => {
+    expect(movesPanes(anim({ target: el(true), infinite: true }))).toBe(false);
+    expect(movesPanes(anim({ target: el(true), state: "finished" }))).toBe(false);
+    expect(movesPanes(anim({ target: null }))).toBe(false);
+  });
+});
+
+describe("ícone da música tocando no compasso da seda", () => {
+  const anim = (name: string) => ({ animationName: name, currentTime: 5 }) as unknown as Animation;
+
+  it("leva todas as barras ao mesmo tempo e deixa as outras animações em paz", () => {
+    const bars = [anim("eq"), anim("eq"), anim("eq")];
+    const spin = anim("spin");
+    expect(syncEq([...bars, spin], 1234.5)).toBe(true);
+    for (const b of bars) expect(b.currentTime).toBe(1234.5);
+    expect(spin.currentTime).toBe(5);
+  });
+
+  it("sem ícone na tela, avisa para a seda não precisar do compasso dele", () => {
+    expect(syncEq([anim("spin")], 10)).toBe(false);
+    expect(syncEq([], 10)).toBe(false);
   });
 });

@@ -80,9 +80,21 @@ class _Quiet:
     info = warning = error = debug
 
 
-def options(name: str, max_bytes: int, hook: Callable[[dict], None], service: str = YOUTUBE_MUSIC) -> dict:
+def options(
+    name: str,
+    max_bytes: int,
+    hook: Callable[[dict], None],
+    service: str = YOUTUBE_MUSIC,
+    *,
+    folder: str | None = None,
+    socket_timeout: float = SOCKET_TIMEOUT,
+) -> dict:
+    """`folder`: a pasta das prévias, quando o yt-dlp roda numa thread do servidor (sem trocar de pasta
+    atual, que é do app todo). No processo à parte fica None: a pasta atual já é a das prévias."""
     sound = service == SOUNDCLOUD
+    where = {"paths": {"home": folder}} if folder is not None else {}
     return ytdlp.options(
+        **where,
         quiet=True,
         no_warnings=True,
         noprogress=True,
@@ -114,25 +126,34 @@ def options(name: str, max_bytes: int, hook: Callable[[dict], None], service: st
         buffersize=BLOCK,
         noresizebuffer=True,
         max_filesize=max_bytes,
-        socket_timeout=SOCKET_TIMEOUT,
+        socket_timeout=socket_timeout,
         retries=2,
         extractor_retries=1,
         progress_hooks=[hook],
     )
 
 
-def check_progress(d: dict, name: str, max_bytes: int) -> None:
-    """A cada bloco: o que já veio, o que o servidor anunciou e o arquivo no disco. Levanta Limit."""
+def check_progress(
+    d: dict, name: str, max_bytes: int, cancel: threading.Event | None = None, folder: str | None = None
+) -> None:
+    """A cada bloco: o que já veio, o que o servidor anunciou e o arquivo no disco. Levanta Limit.
+    `cancel`: na thread do servidor, é assim que ele interrompe o download (não há processo a matar)."""
+    if cancel is not None and cancel.is_set():
+        raise Limit(errors.CANCELLED)
     done = d.get("downloaded_bytes") or 0
     total = d.get("total_bytes") or 0
     if done > max_bytes or total > max_bytes:
         raise Limit(errors.TOO_LARGE)
     try:
-        size = os.lstat(name).st_size
+        size = os.lstat(_path(name, folder)).st_size
     except OSError:
         size = 0
     if size > max_bytes:
         raise Limit(errors.TOO_LARGE)
+
+
+def _path(name: str, folder: str | None) -> str:
+    return name if folder is None else os.path.join(folder, name)
 
 
 def _positive(value: object) -> bool:
@@ -208,9 +229,9 @@ def _before(
         raise Limit(errors.TOO_LARGE)
 
 
-def _after(name: str, max_bytes: int) -> None:
+def _after(name: str, max_bytes: int, folder: str | None = None) -> None:
     try:
-        st = os.lstat(name)
+        st = os.lstat(_path(name, folder))
     except OSError:
         raise Limit(errors.FAILED) from None
     if not stat.S_ISREG(st.st_mode) or st.st_size == 0:
@@ -246,8 +267,18 @@ def _classify(exc: BaseException) -> str:
     return errors.FAILED
 
 
-def run(req: object, ydl_class=None) -> int:
-    """Baixa a prévia pedida e devolve o código de saída."""
+def run(
+    req: object,
+    ydl_class=None,
+    *,
+    folder: str | None = None,
+    cancel: threading.Event | None = None,
+    socket_timeout: float = SOCKET_TIMEOUT,
+) -> int:
+    """Baixa a prévia pedida e devolve o código de saída.
+
+    `folder`, `cancel` e `socket_timeout` são só para quando roda numa thread do servidor (Android, onde
+    não há como abrir outro processo): ver `options` e `check_progress`."""
     try:
         service, video, name, max_seconds, max_bytes = _parse(req)
     except (KeyError, TypeError, ValueError):
@@ -257,15 +288,30 @@ def run(req: object, ydl_class=None) -> int:
 
         ydl_class = yt_dlp.YoutubeDL
     try:
-        hook = lambda d: check_progress(d, name, max_bytes)  # noqa: E731
-        with ydl_class(options(name, max_bytes, hook, service)) as ydl:
+        hook = lambda d: check_progress(d, name, max_bytes, cancel, folder)  # noqa: E731
+        opts = options(name, max_bytes, hook, service, folder=folder, socket_timeout=socket_timeout)
+        with ydl_class(opts) as ydl:
             found = ydl.extract_info(url_for(service, video), download=False)
+            if cancel is not None and cancel.is_set():
+                raise Limit(errors.CANCELLED)
             _before(found, video, max_seconds, max_bytes, service)
             ydl.process_info(found)
-        _after(name, max_bytes)
+        _after(name, max_bytes, folder)
     except Exception as e:  # noqa: BLE001 — só o código sai daqui, nunca o texto
         return errors.exit_code(_classify(e))
     return 0
+
+
+def disable_plugins() -> None:
+    """Sem plugins do yt-dlp, para quando o download roda dentro do servidor (no processo à parte, a variável
+    de ambiente do processo já faz isso). Se os plugins já foram carregados, não há como descarregar."""
+    os.environ[PLUGINS_OFF] = "1"
+    try:
+        from yt_dlp.globals import plugin_dirs
+
+        plugin_dirs.value = []
+    except (ImportError, AttributeError):
+        pass
 
 
 def watch_parent(stream, die: Callable[[], None]) -> None:

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- claro ou escuro conforme o sistema: o WebView usa isso no prefers-color-scheme da interface -->
+    <style name="Theme.TrackPort" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/theme_light</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

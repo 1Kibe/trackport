@@ -1,0 +1,9 @@
+.gradle/
+.kotlin/
+.idea/
+*.iml
+build/
+app/build/
+local.properties
+# executáveis de terceiros (ffmpeg e QuickJS), gerados ou baixados por script, nunca versionados
+app/src/main/jniLibs/

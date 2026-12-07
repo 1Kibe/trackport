@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
+import { ANDROID } from "../android";
 import { apiMessage } from "../components/AudioOptions";
 import { DeletePlaylistDialog } from "../components/DeletePlaylistDialog";
 import { Icon } from "../components/Icon";
@@ -467,7 +468,9 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
   const showing: Tab | "playlist" = open ? "playlist" : tab;
   const emptyText =
     tab === "favoritas" || isFav
-      ? "Nenhuma favorita ainda. Use o coração no menu de uma música (clique direito ou ⋯)."
+      ? ANDROID
+        ? "Nenhuma favorita ainda. Use o coração no menu ⋯ de uma música."
+        : "Nenhuma favorita ainda. Use o coração no menu de uma música (clique direito ou ⋯)."
       : tab === "recentes" || tab === "mais"
         ? "Toque algumas músicas e elas aparecem aqui."
         : "Nada encontrado.";
@@ -509,8 +512,9 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
         onClick: () => void refresh.start(),
       });
     }
-    if (local && !open) actions.push({ key: "folder", icon: "folder", label: "Abrir pasta", onClick: () => openFolder() });
-    else if (local && playlist && !narrow) actions.push({ key: "folder", icon: "folder", label: "Abrir pasta", onClick: () => openFolder(playlist.name) });
+    // no celular não há explorador de arquivos para abrir a pasta
+    if (local && !ANDROID && !open) actions.push({ key: "folder", icon: "folder", label: "Abrir pasta", onClick: () => openFolder() });
+    else if (local && !ANDROID && playlist && !narrow) actions.push({ key: "folder", icon: "folder", label: "Abrir pasta", onClick: () => openFolder(playlist.name) });
   }
 
   // atalhos: "Todas" e a última playlist; o resto fica no menu "Filtrar"
@@ -546,7 +550,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
             <PlaylistMenu
               name={playlist.name}
               canDelete={trash}
-              showFolder={narrow}
+              showFolder={narrow && !ANDROID}
               onOpenFolder={() => openFolder(playlist.name)}
               onDelete={(opener) => {
                 setDeleted("");
@@ -575,7 +579,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
               <span className="small">{trashNoticeText(data.trash_notice)}</span>
             </div>
             <div className="form-actions">
-              {data.trash_notice.kept > 0 && (
+              {data.trash_notice.kept > 0 && !ANDROID && (
                 <button
                   type="button"
                   className="btn-ghost small-btn"

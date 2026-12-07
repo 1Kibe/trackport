@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
-import { type Ref, useId, useState } from "react";
+import { type Ref, useEffect, useId, useState } from "react";
+import { bridge, extractLink } from "../android";
 import { detectSource } from "../api";
 import { Collapse } from "../motion/Collapse";
 import { DETAIL, pop } from "../motion/presence";
@@ -28,9 +29,11 @@ interface Props {
   size?: "large" | "normal" | "inline";
   onCreated: (job: Job) => void;
   inputRef?: Ref<HTMLInputElement>;
+  /** recebe links do menu Compartilhar do Android (só a tela inicial liga) */
+  acceptShared?: boolean;
 }
 
-export function LinkForm({ size = "normal", onCreated, inputRef }: Props) {
+export function LinkForm({ size = "normal", onCreated, inputRef, acceptShared = false }: Props) {
   const [link, setLink] = useState("");
   const id = useId();
   const source = detectSource(link);
@@ -39,6 +42,22 @@ export function LinkForm({ size = "normal", onCreated, inputRef }: Props) {
     setLink("");
     onCreated(job);
   });
+  // link compartilhado: vai para o campo, mas a importação só começa quando você tocar em Importar
+  useEffect(() => {
+    if (!acceptShared) return;
+    const receive = (text: string) => {
+      const found = extractLink(text);
+      if (found) setLink(found);
+    };
+    try {
+      receive(bridge()?.takeSharedText() ?? "");
+    } catch {
+      /* ponte indisponível */
+    }
+    const onShare = (e: Event) => receive(String((e as CustomEvent).detail ?? ""));
+    window.addEventListener("trackport-share", onShare);
+    return () => window.removeEventListener("trackport-share", onShare);
+  }, [acceptShared]);
   const busy = !!update.busy;
   const error = update.error;
 

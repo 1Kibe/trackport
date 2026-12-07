@@ -243,6 +243,7 @@ class JobManager:
         resolver: Callable[..., Collection] = resolve,
         download: Callable[..., tuple[str, str]] = downloader.download,
         cover: Callable[[str], str] = spotify.cover,
+        playlist_copies: bool = True,
         fetch_audio: Callable[..., tuple[Path | None, dict]] = downloader.fetch_audio,
         list_reader: ListReader | None = None,
         data_dir: Path | None = None,
@@ -250,6 +251,8 @@ class JobManager:
     ) -> None:
         self.out_root = Path(out_root)
         self.bitrate = bitrate
+        # False: sem link físico, a faixa entra na playlist só pelo .m3u8 (sem cópia)
+        self.playlist_copies = playlist_copies
         self.workers = max(1, workers)
         # limite único de downloads de áudio ao mesmo tempo: playlists, escolhas e trocas dividem estas vagas
         self.slots = DownloadSlots(self.workers)
@@ -274,6 +277,7 @@ class JobManager:
             on_resolved=self._review_resolved,
             on_discarded=self._review_discarded,
             fetch_audio=fetch_audio,
+            playlist_copies=playlist_copies,
             on_swapped=self._audio_swapped,
             slots=self.slots,
             marks=self.deleting,
@@ -338,7 +342,11 @@ class JobManager:
                         continue
                     if name:
                         mp3 = Path(job.outdir) / f"{name}.mp3"
-                        if mp3.is_symlink() or not mp3.is_file():  # não chegou à pasta desse job
+                        # sem link físico (Android), a faixa está só no .m3u8 e em "Todas as músicas"
+                        arrived = (not mp3.is_symlink() and mp3.is_file()) or f"{name}.mp3" in {
+                            p.name for p in library.members(Path(job.outdir), root)
+                        }
+                        if not arrived:  # não chegou à playlist desse job
                             state.status, state.review_id = FAILED, ""
                             state.error = MSG_REVIEW_PLACE
                             state.progress = 0.0
@@ -853,7 +861,7 @@ class JobManager:
             if remove_missing:
                 # conferir e tirar com a trava da playlist, e nunca com a dos jobs (playlist, depois jobs)
                 with library.playlist_lock(outdir):
-                    gone = library.compare(outdir, col)["removed"]
+                    gone = library.compare(outdir, col, root)["removed"]
                     removed = library.remove_from_playlist(outdir, root, gone)
                 with self._lock:
                     job.removed = removed
@@ -916,7 +924,7 @@ class JobManager:
         names, failed, planned = _outcomes(col.tracks, states, outdir, root, before)
         if job.kind == "list":
             return self._finish_list(job, col, outdir, root, names, failed, before, planned, meta)
-        order_saved = library.saved(library.write_playlist, outdir, names)
+        order_saved = library.saved(library.write_playlist, outdir, names, root)
         data_saved = meta is not None and library.saved(
             library.write_meta,
             outdir,
@@ -962,7 +970,7 @@ class JobManager:
             source, name = meta.data.get("source", ""), meta.data.get("name", "")
             truncated = bool(meta.data.get("truncated"))
         saved = listjob.write_result(
-            outdir, names, failed, planned, meta, source=source, name=name, truncated=truncated
+            outdir, names, failed, planned, meta, root, source=source, name=name, truncated=truncated
         )
         # sem a conferência, a playlist continua salva: só não há o que tirar dela
         with contextlib.suppress(Exception):
@@ -1062,6 +1070,7 @@ class JobManager:
                     root,
                     outdir,
                     self.bitrate,
+                    copy=self.playlist_copies,
                     on_progress=on_progress,
                     should_cancel=ctrl.interrupted,
                     slots=self.slots,
@@ -1106,7 +1115,15 @@ class JobManager:
                 self._set(job, state, status=FAILED, error=e.__class__.__name__, progress=0.0, speed=None)
                 return
             status = _RESULT.get(result, FAILED)
-            file = str(outdir / f"{name}.mp3") if status in (DONE, SKIPPED) else ""
+            file = ""
+            if status in (DONE, SKIPPED):
+                # sem link na pasta da playlist (só o .m3u8), o arquivo está em "Todas as músicas"
+                for folder in (outdir, library.all_songs_dir(root)):
+                    if (folder / f"{name}.mp3").is_file():
+                        file = str(folder / f"{name}.mp3")
+                        break
+                else:
+                    file = str(outdir / f"{name}.mp3")
             audio = origin.audio_summary(Path(file)) if file else None
             self._set(
                 job, state, status=status, progress=1.0 if file else 0.0, speed=None, file=file, audio=audio
@@ -1122,12 +1139,13 @@ def _outcomes(
     devolveu e `naming.plan_names`, nunca `file_name` sozinho."""
     names: list[str] = []
     failed: list[dict] = []
+    current = {p.stem for p in library.members(outdir, root)}  # pasta com links ou só o .m3u8
     # os nomes de verdade, olhando o disco (gravações diferentes com o mesmo nome base)
     planned = naming.plan_names(tracks, library.all_songs_dir(root), outdir)
     for (t, status, file), name in zip(states, planned, strict=True):
         if file:
             names.append(Path(file).stem)
-        elif (outdir / f"{name}.mp3").is_file():
+        elif name in current:
             names.append(name)
         elif status in (NOT_FOUND, FAILED):
             # a faixa inteira vai junto: a pessoa pode escolher o áudio dela depois, na Biblioteca

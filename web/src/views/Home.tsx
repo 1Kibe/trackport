@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef } from "react";
+import { deviceWord } from "../android";
 import { Favorites } from "../components/Favorites";
 import { Icon } from "../components/Icon";
 import { PasteForm } from "../components/PasteForm";
@@ -48,7 +49,7 @@ export function Home({ jobs, settings, onCreated, onOpen, onConfigure }: Props) 
             <br />
             Leve a playlist.
           </h1>
-          <p className="muted lead">Spotify, Deezer ou YouTube Music em MP3, com capa e tags, salvos direto no seu computador.</p>
+          <p className="muted lead">Spotify, Deezer ou YouTube Music em MP3, com capa e tags, salvos direto no seu {deviceWord()}.</p>
           <PasteForm update={update} fieldRef={field} />
           <Favorites settings={settings} update={update} onConfigure={onConfigure} onFocusLink={focusField} />
           {phone && recent}

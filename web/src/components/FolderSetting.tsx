@@ -1,8 +1,28 @@
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { ANDROID } from "../android";
 import type { Settings } from "../types";
 import { Icon } from "./Icon";
+
+/** Caminho que só quebra de linha depois das barras (e no meio de uma parte só se ela sozinha não couber). */
+export function PathText({ path }: { path: string }) {
+  const parts = path.split("/");
+  return (
+    <>
+      {parts.map((part, i) => (
+        <span key={i}>
+          {part}
+          {i < parts.length - 1 && (
+            <>
+              /<wbr />
+            </>
+          )}
+        </span>
+      ))}
+    </>
+  );
+}
 
 /**
  * Pasta das músicas: caminho digitado ou escolhido no seletor de pastas do sistema (aberto
@@ -57,12 +77,16 @@ export function FolderSetting({ settings, onChange }: { settings: Settings; onCh
       <div className="folder-setting">
         <div className="kv">
           <span className="muted">Pasta das músicas</span>
-          <span className="mono">{settings.output_dir}</span>
+          <span className="mono">
+            <PathText path={settings.output_dir} />
+          </span>
         </div>
         <p className="faint small">
-          {settings.output_locked
-            ? "Definida pelo comando (-o). Para escolher aqui, inicie o TrackPort sem -o."
-            : "Para mudar, abra o TrackPort no computador onde ele está rodando."}
+          {ANDROID
+            ? "No celular, a pasta das músicas é fixa. Cada faixa fica uma vez em Todas as músicas, e cada playlist ganha um arquivo .m3u8, que os players de música abrem."
+            : settings.output_locked
+              ? "Definida pelo comando (-o). Para escolher aqui, inicie o TrackPort sem -o."
+              : "Para mudar, abra o TrackPort no computador onde ele está rodando."}
         </p>
       </div>
     );
@@ -87,7 +111,7 @@ export function FolderSetting({ settings, onChange }: { settings: Settings; onCh
             autoComplete="off"
             aria-describedby="folder-help"
           />
-          {settings.can_pick_folder && (
+          {settings.can_pick_folder && !ANDROID && (
             <button type="button" className="btn-ghost" disabled={!!busy} onClick={pick}>
               {busy === "pick" ? <Icon name="loader" size={16} className="spin" /> : <Icon name="folder" size={16} />}
               {busy === "pick" ? "Escolhendo…" : "Escolher…"}

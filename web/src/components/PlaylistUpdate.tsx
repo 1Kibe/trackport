@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ANDROID } from "../android";
 import { ApiError, api } from "../api";
 import { clock, plural } from "../format";
 import { Collapse } from "../motion/Collapse";
@@ -206,9 +207,9 @@ function UpdateBox({ check, opener, busy, error, onCancel, onConfirm, onPasteLis
               </strong>
               <p className="faint small">
                 Uma duração diferente pode indicar que o áudio é outro, mas não prova isso. Nada é trocado sozinho:{" "}
-                {rev.local ? "confira, e troque o áudio só se quiser." : "para trocar o áudio, use o computador onde o TrackPort está aberto."}
+                {rev.canSwap ? "confira, e troque o áudio só se quiser." : ANDROID ? "a troca de áudio ainda não está disponível no celular." : "para trocar o áudio, use o computador onde o TrackPort está aberto."}
               </p>
-              {rev.local && openable.length > 0 && (
+              {rev.canSwap && openable.length > 0 && (
                 <div>
                   <button type="button" className="btn-ghost small-btn" onClick={(e) => openBatch(undefined, e.currentTarget)}>
                     Conferir todas
@@ -237,7 +238,7 @@ function UpdateBox({ check, opener, busy, error, onCancel, onConfirm, onPasteLis
                           </span>
                           {!done && (
                             <span className="suspect-actions">
-                              {rev.local && (
+                              {rev.canSwap && (
                                 <button
                                   type="button"
                                   className="btn-ghost small-btn"

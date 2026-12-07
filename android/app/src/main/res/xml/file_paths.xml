@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- o FileProvider só entrega o APK baixado pela atualização; nada mais do app sai por ele -->
+<paths>
+    <cache-path
+        name="updates"
+        path="updates/" />
+</paths>

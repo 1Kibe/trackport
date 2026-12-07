@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TrackPort</string>
+    <string name="starting">Preparando tudo. Na primeira vez demora um pouco mais.</string>
+    <string name="start_failed">Não consegui abrir o TrackPort.</string>
+    <string name="server_still_starting">O servidor ainda está subindo. Espere um pouco e tente de novo.</string>
+    <string name="server_stuck">O servidor da tentativa anterior não responde. Feche o TrackPort e abra de novo.</string>
+    <string name="music_folder_failed">Não consegui criar a pasta das músicas (%1$s).</string>
+    <string name="page_failed">A interface não carregou.</string>
+    <string name="web_crashed">O navegador interno do Android fechou sozinho.</string>
+    <string name="retry">Tentar de novo</string>
+    <string name="no_browser">Nenhum navegador para abrir o link.</string>
+    <string name="no_file_picker">Nenhum app para escolher arquivos foi encontrado.</string>
+    <string name="update_downloading">Baixando a atualização. O instalador abre quando terminar.</string>
+    <string name="update_running">A atualização já está sendo baixada.</string>
+    <string name="update_failed">Não consegui atualizar o TrackPort. Tente de novo mais tarde.</string>
+    <string name="update_allow_install">Permita que o TrackPort instale apps e toque em Atualizar de novo.</string>
+    <string name="share_rejected">Não consegui receber esse texto: ele está vazio ou é grande demais.</string>
+    <string name="notification_channel">TrackPort aberto</string>
+    <string name="notification_channel_description">Aviso fixo que mantém o TrackPort funcionando com a tela apagada.</string>
+    <string name="notification_text">Pronto para baixar e tocar</string>
+    <string name="player_channel">Player</string>
+    <string name="player_channel_description">Música tocando, com capa e botões na tela de bloqueio.</string>
+    <string name="media_previous">Anterior</string>
+    <string name="media_play">Tocar</string>
+    <string name="media_pause">Pausar</string>
+    <string name="media_next">Próxima</string>
+</resources>

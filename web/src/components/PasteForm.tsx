@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
-import { type RefObject, useId, useLayoutEffect, useMemo, useState } from "react";
+import { type RefObject, useEffect, useId, useLayoutEffect, useMemo, useState } from "react";
+import { bridge, extractLink } from "../android";
 import { detectSource } from "../api";
 import { classifyPaste, modKeys, pageTextMessage } from "../lists/logic";
 import { Collapse } from "../motion/Collapse";
@@ -31,6 +32,23 @@ export function PasteForm({ update, fieldRef }: Props) {
   const source = paste.kind === "link" ? detectSource(paste.link) : paste.kind === "tracks" ? SPOTIFY : null;
   const busy = !!update.busy;
   const error = notice || update.error;
+
+  // link compartilhado pelo menu Compartilhar do Android: vai para o campo, mas a importação só começa
+  // quando você tocar em Continuar
+  useEffect(() => {
+    const receive = (shared: string) => {
+      const found = extractLink(shared);
+      if (found) setText(found);
+    };
+    try {
+      receive(bridge()?.takeSharedText() ?? "");
+    } catch {
+      /* ponte indisponível */
+    }
+    const onShare = (e: Event) => receive(String((e as CustomEvent).detail ?? ""));
+    window.addEventListener("trackport-share", onShare);
+    return () => window.removeEventListener("trackport-share", onShare);
+  }, []);
 
   // o campo cresce com o texto; vazio, com o texto de exemplo (que quebra em duas linhas no celular).
   // Mede de novo quando a largura muda (a abertura anima o painel, e a primeira medida pode sair menor).

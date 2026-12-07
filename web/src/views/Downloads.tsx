@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import { useCallback, useRef, useState } from "react";
+import { ANDROID } from "../android";
 import { api } from "../api";
 import { apiMessage } from "../components/AudioOptions";
 import { Icon } from "../components/Icon";
@@ -93,7 +94,8 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
 
   const items = jobs.map(jobChip);
   const actions: HeadAction[] = [];
-  if (job && health?.local && job.outdir) {
+  // no celular não há explorador de arquivos para abrir a pasta
+  if (job && health?.local && !ANDROID && job.outdir) {
     actions.push({
       key: "folder",
       icon: "folder",

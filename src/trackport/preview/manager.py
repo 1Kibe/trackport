@@ -296,11 +296,12 @@ class Previews:
         ready_in: float = READY_IN,
         idle: float = IDLE,
         command: list[str] | None = None,
+        in_process: bool = False,
     ) -> None:
         kw = {"free_space": free_space} if free_space is not None else {}
         kw["reserve"] = max_bytes + RESERVE_SLACK  # o máximo do áudio e uma folga para o último bloco
         self.folder = PreviewFolder(Path(base), avoid=avoid, **kw)
-        self._fetch = fetch or (lambda *a, **k: _download(*a, command=command, **k))
+        self._fetch = fetch or (lambda *a, **k: _download(*a, command=command, in_process=in_process, **k))
         self._inspect = media.inspect
         self._clock, self._on_change = clock, on_change
         self._max_seconds, self._max_bytes = max_seconds, max_bytes
@@ -662,5 +663,5 @@ class Previews:
                 self._on_change(self.status(job.id))
 
 
-def _download(*args, command: list[str] | None = None, **kw) -> None:
-    fetch.download(*args, command=command, **kw)
+def _download(*args, command: list[str] | None = None, in_process: bool = False, **kw) -> None:
+    fetch.download(*args, command=command, in_process=in_process, **kw)

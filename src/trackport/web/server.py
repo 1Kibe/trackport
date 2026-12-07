@@ -83,8 +83,13 @@ def prepare(
     youtube=None,
     youtube_browser: str | None = None,
     youtube_locked: bool = False,
+    android: bool = False,
+    token: str | None = None,
+    data_dir: Path | None = None,
 ) -> Prepared:
-    """Monta a API e a interface. ValueError se o --host pedir um --allow-host que faltou."""
+    """Monta a API e a interface. ValueError se o --host pedir um --allow-host que faltou, ou se o
+    modo Android vier sem token. android: app do celular (token obrigatório, playlists pelo .m3u8);
+    data_dir: pasta das configurações (pasta de saída e sessão do YouTube) quando elas não vêm prontas."""
     from trackport import library, swap
     from trackport.jobs import JobManager
     from trackport.web.app import create_app
@@ -92,6 +97,12 @@ def prepare(
 
     local = not is_exposed(host, allow_hosts)
     hosts = allowed_hosts_for(host, allow_hosts or [])
+    if data_dir is not None:
+        from trackport.folders import FolderSettings
+        from trackport.youtube_settings import YouTubeSettings
+
+        folders = folders if folders is not None else FolderSettings(data_dir)
+        youtube = youtube if youtube is not None else YouTubeSettings(data_dir)
     if not ensure_built():
         print("  Interface não compilada: instale o Node.js 20+ ou rode `npm ci && npm run build` em web/.")
     port = pick_port(host, port)
@@ -102,6 +113,7 @@ def prepare(
         bitrate=bitrate,
         workers=workers,
         youtube_browser=youtube_browser if local else None,
+        playlist_copies=not android,  # no Android não há link físico: a playlist fica no .m3u8
     )
     app = create_app(
         manager,
@@ -111,6 +123,8 @@ def prepare(
         out_locked=out_locked,
         youtube=youtube,
         youtube_locked=youtube_locked,
+        token=token,
+        android=android,
     )
 
     def sync_library() -> None:

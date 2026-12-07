@@ -4,7 +4,7 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { plural } from "../format";
-import { browserWarning, combo, COPY_FROM, defaultDevice, type Device, looksCut, modKeys, pasteAnswer, readEstimate } from "../lists/logic";
+import { browserWarning, combo, COPY_FROM, defaultDevice, type Device, guideSub, looksCut, modKeys, pasteAnswer, readEstimate } from "../lists/logic";
 import { MAX_BYTES } from "../lists/parse";
 import type { Job } from "../types";
 import { DialogShell } from "./AudioChoice";
@@ -165,6 +165,8 @@ export function ListImport({ name: startName = "", update = false, text: startTe
   const canContinue = answer.kind === "ok" || answer.kind === "one";
   const openFile = CAN_OPEN_FILE ? () => fileRef.current?.click() : null;
   const showField = device === "computer" || hasComputer === "yes";
+  // só o celular, pelo link da playlist: o limite de 100 músicas vale
+  const phoneOnly = device === "phone" && hasComputer === "no";
 
   const readFile = async (file: File | undefined) => {
     setFileError("");
@@ -281,7 +283,10 @@ export function ListImport({ name: startName = "", update = false, text: startTe
           )}
           {hasComputer === "no" && (
             <>
-              <p className="small muted">Deixe a playlist pública e cole o link. São até 100 músicas por playlist.</p>
+              <p className="small muted">
+                Só com o celular, cada playlist traz até 100 músicas; se tiver mais, divida em playlists menores. Para as Curtidas,
+                crie uma playlist nova e adicione as músicas a ela. Deixe a playlist pública e cole o link.
+              </p>
               <div>
                 <button type="button" className="btn-primary compact" onClick={() => onUseLink(null)}>
                   <Icon name="link" size={15} /> Usar o link da playlist
@@ -375,7 +380,7 @@ export function ListImport({ name: startName = "", update = false, text: startTe
   return (
     <DialogShell
       title={step === "guide" ? "Copie suas músicas do Spotify" : update ? `Atualizar ${startName}` : "Sua lista do Spotify"}
-      sub={step === "guide" ? "Sem login, sem Premium e sem o limite de 100." : undefined}
+      sub={step === "guide" ? guideSub(phoneOnly) : undefined}
       opener={opener}
       onClose={onClose}
       announce={step === "guide" ? answer.message : ""}

@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from trackport import downloader, library, matcher, naming, origin, songlock, swap
+from trackport import downloader, library, matcher, naming, origin, places, songlock, swap
 from trackport.models import Track
 from trackport.slots import DownloadSlots
 
@@ -178,7 +178,7 @@ def _read(root: Path) -> tuple[dict, Path | None]:
     """(dados, arquivo a copiar antes de gravar). O segundo só vem se ler descartou entradas inválidas.
     Só "não existe" é vazio: qualquer outro erro de leitura levanta StoreError. Arquivo corrompido é
     separado (cópia) e, se isso falhar, também é StoreError."""
-    path = Path(root) / FILE
+    path = places.control(Path(root) / FILE)  # no Android, fora da pasta Música
     if path.is_symlink():  # nunca seguido: o próximo salvamento troca o link por um arquivo
         return _empty(), None
     try:
@@ -220,7 +220,9 @@ def _view(root: Path) -> dict:
 def _save(root: Path, data: dict) -> None:
     try:
         Path(root).mkdir(parents=True, exist_ok=True)
-        library._write_atomic(Path(root) / FILE, json.dumps(data, ensure_ascii=False))
+        library._write_atomic(
+            places.control(Path(root) / FILE, create=True), json.dumps(data, ensure_ascii=False)
+        )
     except OSError as e:
         raise StoreError("não consegui gravar o arquivo de pendências") from e
 
@@ -464,10 +466,12 @@ class ReviewQueue:
         on_resolved: Callable[[Path, str, str], None] | None = None,
         on_discarded: Callable[[Path, str], None] | None = None,
         fetch_audio: Callable[..., tuple[Path | None, dict]] | None = None,
+        playlist_copies: bool = True,
         on_swapped: Callable[[Path, str], None] | None = None,
         slots: DownloadSlots | None = None,
         marks: Marks | None = None,
     ) -> None:
+        self._playlist_copies = playlist_copies  # False: sem link físico, só o .m3u8 (Android)
         self._root, self._bitrate, self._download, self._publish = root, bitrate, download, publish
         # playlists sendo excluídas: enquanto músicas saem de "Todas as músicas", nada da fila começa
         self._marks = marks
@@ -1028,6 +1032,7 @@ class ReviewQueue:
             root,
             folders[0][1] if folders else None,
             self._bitrate(),
+            copy=self._playlist_copies,
             on_progress=self._progress_callback(work),
             should_cancel=self._should_cancel(work),
             slots=self._slots,
@@ -1054,7 +1059,11 @@ class ReviewQueue:
                     # com a trava da playlist: uma exclusão que a levou entre a leitura e aqui não a recria
                     with library.playlist_lock(folder):
                         if folder.is_dir() and not folder.is_symlink():
-                            library.place(source, folder)
+                            if self._playlist_copies:
+                                library.place(source, folder)
+                            else:
+                                with contextlib.suppress(OSError):
+                                    library.place(source, folder, copy=False)
                             library.add_to_playlist(folder, name, slots.get(playlist))
                     done.add(playlist)
             if remove_if_playlists(root, pid, list(current["playlists"])):

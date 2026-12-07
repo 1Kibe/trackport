@@ -10,9 +10,9 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from trackport import loudness, matcher, naming, origin, soundcloud, tagger, ytdlp
+from trackport import loudness, matcher, naming, origin, places, soundcloud, tagger, ytdlp
 from trackport.models import Track
-from trackport.utils import publish_new
+from trackport.utils import is_sibling_name, publish_new
 
 # Resultado de download(): "ok", "skipped" (o MP3 já existe), "not_found" ou "failed".
 OK, SKIPPED, NOT_FOUND, FAILED = "ok", "skipped", "not_found", "failed"
@@ -95,6 +95,25 @@ def clean_stale(folder: Path, older_than: float = STALE_AFTER) -> int:
     return removed
 
 
+def clean_stale_siblings(folder: Path, older_than: float = STALE_AFTER) -> int:
+    """Apaga as cópias ocultas `.trackport-novo-*` que a publicação entre discos deixou na pasta (processo
+    morto no meio) há mais de `older_than` segundos. Só o formato exato do nome, e só arquivo de verdade."""
+    removed = 0
+    try:
+        entries = list(os.scandir(folder))
+    except OSError:
+        return 0
+    for entry in entries:
+        try:
+            old = time.time() - entry.stat(follow_symlinks=False).st_mtime > older_than
+            if old and is_sibling_name(entry.name) and entry.is_file(follow_symlinks=False):
+                os.unlink(entry.path)
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 def file_name(t: Track) -> str:
     """Nome base do MP3 de uma faixa, sem extensão. Quem escolhe o nome de verdade (outra gravação
     com o mesmo nome, arquivo de antes) é naming.choose_name, que olha o disco."""
@@ -136,7 +155,7 @@ def download(
     if cancelled():
         raise Cancelled
     outdir.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(prefix=TMP_PREFIX, dir=outdir))
+    work = Path(tempfile.mkdtemp(prefix=TMP_PREFIX, dir=places.work_for(outdir)))
     try:
         try:
             ready, info = _convert(t, vid, work, bitrate, notify, cancelled)
@@ -153,7 +172,10 @@ def download(
         tagger.tag_mp3(ready, t, audio_info(t, found.sure, info), thumb=str(info.get("thumbnail") or ""))
         loudness.apply(ready)  # ReplayGain: se falhar, a faixa fica sem ganho e o download vale
         # outro processo pode ter terminado a mesma música enquanto este baixava: fica o dele
-        return (OK if publish_new(ready, final) else SKIPPED), name
+        if publish_new(ready, final):
+            places.changed(final)
+            return OK, name
+        return SKIPPED, name
     finally:
         remove_tmp(work)
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AudioEngine } from "./engine";
+import { AudioEngine, SUSPEND_AFTER_MS } from "./engine";
 
 // Web Audio e <audio> de mentira: o ambiente dos testes é o Node, sem navegador.
 class FakeParam {
@@ -27,7 +27,9 @@ class FakeNode {
   }
 }
 
-const contexts: { options?: unknown }[] = [];
+const contexts: FakeAudioContext[] = [];
+/** ordem das chamadas que importam: suspender, retomar e tocar */
+const calls: string[] = [];
 
 class FakeAudioContext {
   state = "running";
@@ -41,7 +43,17 @@ class FakeAudioContext {
   createGain = () => new FakeNode();
   createAnalyser = () => new FakeNode();
   createMediaElementSource = () => new FakeNode();
-  resume = async () => undefined;
+  /** segura a suspensão em andamento até o teste soltar */
+  hold: Promise<void> | null = null;
+  async suspend() {
+    calls.push("suspend");
+    if (this.hold) await this.hold;
+    this.state = "suspended";
+  }
+  async resume() {
+    calls.push("resume");
+    this.state = "running";
+  }
   close = async () => undefined;
 }
 
@@ -53,8 +65,16 @@ class FakeAudio {
   currentTime = 0;
   duration = Number.NaN;
   private attrs: Record<string, string> = {};
-  addEventListener() {}
-  removeEventListener() {}
+  private handlers = new Map<string, (() => void)[]>();
+  addEventListener(type: string, fn: () => void) {
+    this.handlers.set(type, [...(this.handlers.get(type) ?? []), fn]);
+  }
+  removeEventListener(type: string, fn: () => void) {
+    this.handlers.set(type, (this.handlers.get(type) ?? []).filter((f) => f !== fn));
+  }
+  emit(type: string) {
+    for (const fn of this.handlers.get(type) ?? []) fn();
+  }
   getAttribute(name: string) {
     return this.attrs[name] ?? null;
   }
@@ -65,21 +85,46 @@ class FakeAudio {
     this.attrs.src = v;
   }
   load() {}
-  pause() {}
+  pause() {
+    if (this.paused) return;
+    this.paused = true;
+    this.emit("pause");
+  }
   async play() {
+    calls.push("play");
     this.paused = false;
+    this.emit("play");
   }
 }
 
 const events = { time() {}, playing() {}, ended() {}, advanced() {}, error() {} };
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   contexts.length = 0;
+  calls.length = 0;
 });
+
+const decksOf = (engine: AudioEngine) => (engine as unknown as { decks: { el: FakeAudio }[] }).decks.map((d) => d.el);
+
+/** motor com Web Audio, a música tocando */
+async function playing() {
+  vi.useFakeTimers();
+  vi.stubGlobal("window", globalThis);
+  vi.stubGlobal("AudioContext", FakeAudioContext);
+  vi.stubGlobal("Audio", FakeAudio);
+  vi.stubGlobal("navigator", { userAgent: "Android", platform: "Linux", maxTouchPoints: 5 });
+  const engine = new AudioEngine(events);
+  engine.load("/api/library/audio/x", null, null, false);
+  await engine.play();
+  calls.length = 0;
+  return { engine, ctx: contexts[0] };
+}
 
 describe("motor de áudio", () => {
   it("cria o Web Audio para música: blocos grandes, não o atraso mínimo", async () => {
+    vi.stubGlobal("window", globalThis);
     vi.stubGlobal("AudioContext", FakeAudioContext);
     vi.stubGlobal("Audio", FakeAudio);
     vi.stubGlobal("navigator", { userAgent: "Android", platform: "Linux", maxTouchPoints: 5 });
@@ -96,5 +141,62 @@ describe("motor de áudio", () => {
     vi.stubGlobal("navigator", { userAgent: "Android", platform: "Linux", maxTouchPoints: 5 });
     const engine = new AudioEngine(events);
     expect(engine.duration).toBe(0);
+  });
+
+  // A saída do Web Audio seguia processando silêncio com a música pausada (~10% de um núcleo no celular).
+  it("pausado por um tempo, suspende o Web Audio; o play o retoma antes do som", async () => {
+    const { engine, ctx } = await playing();
+    engine.pause();
+    await vi.advanceTimersByTimeAsync(SUSPEND_AFTER_MS - 1);
+    expect(ctx.state).toBe("running");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ctx.state).toBe("suspended");
+    await engine.play();
+    expect(calls).toEqual(["suspend", "resume", "play"]);
+    expect(ctx.state).toBe("running");
+  });
+
+  it("pausar e voltar logo não suspende", async () => {
+    const { engine, ctx } = await playing();
+    engine.pause();
+    await vi.advanceTimersByTimeAsync(SUSPEND_AFTER_MS / 2);
+    await engine.play();
+    await vi.advanceTimersByTimeAsync(SUSPEND_AFTER_MS * 2);
+    expect(ctx.state).toBe("running");
+    expect(calls).not.toContain("suspend");
+  });
+
+  it("não suspende com uma música tocando (a outra do crossfade pausou)", async () => {
+    const { engine, ctx } = await playing();
+    // o <audio> da música que saiu do crossfade pausa; o atual continua tocando
+    decksOf(engine)[1].emit("pause");
+    await vi.advanceTimersByTimeAsync(SUSPEND_AFTER_MS * 2);
+    expect(ctx.state).toBe("running");
+    expect(calls).not.toContain("suspend");
+  });
+
+  it("play durante a suspensão espera ela acabar e retoma", async () => {
+    const { engine, ctx } = await playing();
+    let release = () => {};
+    ctx.hold = new Promise<void>((r) => (release = r));
+    engine.pause();
+    await vi.advanceTimersByTimeAsync(SUSPEND_AFTER_MS);
+    expect(calls).toEqual(["suspend"]);
+    const p = engine.play();
+    release();
+    await p;
+    expect(calls).toEqual(["suspend", "resume", "play"]);
+    expect(ctx.state).toBe("running");
+  });
+
+  it("som que começa fora do play (troca de música, controles do sistema) também retoma", async () => {
+    const { engine, ctx } = await playing();
+    engine.pause();
+    await vi.advanceTimersByTimeAsync(SUSPEND_AFTER_MS);
+    expect(ctx.state).toBe("suspended");
+    // o elemento volta a tocar sem passar pelo play() do motor
+    await decksOf(engine)[0].play();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ctx.state).toBe("running");
   });
 });

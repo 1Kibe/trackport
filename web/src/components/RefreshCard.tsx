@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ANDROID } from "../android";
 import { plural } from "../format";
 import { moreMayExist, songsFromSuspects } from "../review/batch";
 import { useReview } from "../review/context";
@@ -94,7 +95,7 @@ function Row({ p, checked, selectable, disabled, retrying, onToggle, onRetry, on
               {retrying ? <Icon name="loader" size={14} className="spin" /> : null} Tentar de novo
             </button>
           )}
-          {local && p.suspects.length > 0 && (
+          {local && !ANDROID && p.suspects.length > 0 && (
             <button type="button" className="btn-ghost small-btn" onClick={(e) => onCheckAudio(e.currentTarget)}>
               <Icon name="headphones" size={14} /> Conferir áudios
             </button>

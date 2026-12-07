@@ -1,0 +1,342 @@
+name: App do Android
+
+# Monta o APK do app Android. Ao publicar uma release, assina o APK num job à parte e anexa ele e o
+# SHA-256 à release; a release nunca recebe um APK sem assinatura. Manualmente, guarda só o APK sem
+# assinatura como artefato ("sem-assinatura" no nome).
+# Os segredos (environment "assinatura") e o passo a passo da chave estão em packaging/android/ASSINATURA.md.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  # monta (sem assinar) quando um PR mexe no app ou nas versões fixas do Python, para não descobrir só
+  # na release que uma atualização do Dependabot quebrou o APK
+  pull_request:
+    paths:
+      - android/**
+      - packaging/android/**
+      - .github/workflows/android.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: APK do Android
+    # Monta o APK sem assinatura e sem segredo nenhum: este job roda código de terceiros (npm, pip,
+    # Gradle), e um processo deixado por uma dependência sobrevive entre os passos do mesmo job.
+    # Quem assina é o job "assinar", num runner limpo.
+    # fixo (e não ubuntu-latest): o ambiente do app publicado só muda quando alguém trocar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Versão
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -n 1)"
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::A versão do pyproject.toml precisa ser MAJOR.MINOR.PATCH (achei: $version)"
+            exit 1
+          fi
+          if [[ "$EVENT_NAME" == "release" && "$RELEASE_TAG" != "v$version" ]]; then
+            echo "::error::A tag $RELEASE_TAG não bate com a versão do pyproject.toml ($version)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Confere os SHA-256 dos fontes do ffmpeg
+        run: packaging/android/build-ffmpeg.sh --conferir-hashes
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          # numa release, nada vem de cache gravado por outro workflow
+          cache: ${{ github.event_name != 'release' && 'npm' || '' }}
+          cache-dependency-path: web/package-lock.json
+      - name: Interface
+        working-directory: web
+        run: |
+          npm ci --no-fund --no-audit
+          npm run build
+
+      # Fora de uma release, o ffmpeg só é recompilado quando o script muda (ele já contém as versões
+      # e os SHA-256). Numa release ele é sempre compilado do zero: a chave do cache é previsível, e
+      # um cache gravado por outro workflow não pode entrar num app assinado.
+      # O NDK só é instalado quando precisa compilar.
+      - name: Versão do NDK
+        id: ndk
+        run: |
+          ndk="$(sed -n 's/^readonly NDK_REVISION=\([0-9.]*\).*/\1/p' packaging/android/build-ffmpeg.sh)"
+          if [[ ! "$ndk" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Não achei NDK_REVISION em packaging/android/build-ffmpeg.sh"
+            exit 1
+          fi
+          echo "version=$ndk" >> "$GITHUB_OUTPUT"
+      - name: Cache do ffmpeg
+        id: ffmpeg-cache
+        if: github.event_name != 'release'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
+          key: ffmpeg-android-${{ hashFiles('packaging/android/build-ffmpeg.sh') }}
+      - name: Instala o NDK
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        env:
+          NDK_VERSION: ${{ steps.ndk.outputs.version }}
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION"
+      - name: Compila o ffmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        env:
+          NDK_VERSION: ${{ steps.ndk.outputs.version }}
+        run: packaging/android/build-ffmpeg.sh "$ANDROID_HOME/ndk/$NDK_VERSION"
+      - name: Confere o ffmpeg
+        run: packaging/android/build-ffmpeg.sh --verificar android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
+      - name: Guarda o ffmpeg no cache
+        if: github.event_name != 'release' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
+          key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
+
+      - name: QuickJS
+        run: packaging/android/fetch-qjs.sh
+
+      # o Chaquopy precisa de um Python do mesmo 3.13 do app para instalar as dependências
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # o gradle-wrapper.jar do repositório é o que confere o Gradle baixado: ele mesmo precisa bater
+      # com um dos publicados pelo gradle.org
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      # Sem cache do Gradle de propósito: nada do build de release fica guardado fora do job.
+      - name: Monta o APK de release
+        working-directory: android
+        run: ./gradlew --no-daemon --no-configuration-cache --no-build-cache assembleRelease
+
+      - name: Confere o APK e calcula o SHA-256
+        id: apk
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          src=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          name="TrackPort-$VERSION-android-sem-assinatura.apk"
+          if [[ ! -f "$src" ]]; then
+            echo "::error::O Gradle não gerou $src"
+            ls -la "$(dirname "$src")"
+            exit 1
+          fi
+          mkdir dist
+          cp "$src" "dist/$name"
+
+          build_tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+
+          # versão do APK igual à do pyproject.toml
+          IFS=. read -r major minor patch <<< "$VERSION"
+          code=$((major * 10000 + minor * 100 + patch))
+          badging="$("$build_tools/aapt2" dump badging "dist/$name" | head -n 1)"
+          if [[ "$badging" != *"versionCode='$code'"* || "$badging" != *"versionName='$VERSION'"* ]]; then
+            echo "::error::Versão do APK diferente da esperada ($VERSION, código $code): $badging"
+            exit 1
+          fi
+
+          # o que o app precisa levar dentro
+          entries="$(unzip -Z1 "dist/$name")"
+          for entry in lib/arm64-v8a/libffmpeg.so lib/arm64-v8a/libqjs.so assets/THIRD-PARTY.txt; do
+            if ! grep -qx "$entry" <<< "$entries"; then
+              echo "::error::Falta $entry dentro do APK"
+              exit 1
+            fi
+          done
+
+          # pacotes Python no APK: exatamente os de packaging/android/requirements.txt (erro), e
+          # todos listados no aviso de licenças (só avisa)
+          : > "$RUNNER_TEMP/no-apk.txt"
+          for imy in requirements-common.imy requirements-arm64-v8a.imy; do
+            unzip -p "dist/$name" "assets/chaquopy/$imy" > "$RUNNER_TEMP/$imy.zip" 2>/dev/null || continue
+            # zip vazio (o unzip sai com 1): nenhum pacote nessa parte; um zip estragado aparece no diff
+            { unzip -Z1 "$RUNNER_TEMP/$imy.zip" || true; } \
+              | sed -n 's#^\([A-Za-z0-9._]*\)-\([A-Za-z0-9._+]*\)\.dist-info/METADATA$#\1==\2#p' \
+              >> "$RUNNER_TEMP/no-apk.txt"
+          done
+          # nomes como o pip compara: minúsculas, "_" e "." viram "-", sem os extras ([default])
+          normalize() {
+            sed 's/\[[^]]*\]//' | awk -F'==' '{ n = tolower($1); gsub(/[_.]+/, "-", n); print n "==" $2 }' | sort -u
+          }
+          normalize < "$RUNNER_TEMP/no-apk.txt" > "$RUNNER_TEMP/no-apk.norm"
+          grep -Ev '^[[:space:]]*(#|$)' packaging/android/requirements.txt | normalize > "$RUNNER_TEMP/pedido.norm"
+          if ! diff -u "$RUNNER_TEMP/pedido.norm" "$RUNNER_TEMP/no-apk.norm"; then
+            echo "::error::Os pacotes Python do APK não são exatamente os de packaging/android/requirements.txt (veja a diferença acima)"
+            exit 1
+          fi
+          listed="$(tr '[:upper:]_' '[:lower:]-' < packaging/android/THIRD-PARTY.txt)"
+          while IFS= read -r pin; do
+            package="${pin%%==*}"
+            number="${pin##*==}"
+            if ! grep -qF -- "$package $number" <<< "$listed"; then
+              echo "::warning::O APK leva $package $number, e packaging/android/THIRD-PARTY.txt não lista essa versão"
+            fi
+          done < "$RUNNER_TEMP/no-apk.norm"
+
+          (cd dist && sha256sum "$name" > "$name.sha256")
+          {
+            echo "### $name"
+            echo "- versão $VERSION (versionCode $code)"
+            echo "- SHA-256 do APK: \`$(cut -d' ' -f1 "dist/$name.sha256")\`"
+            echo "- tamanho: $(du -h "dist/$name" | cut -f1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TrackPort-android-sem-assinatura
+          path: |
+            dist/TrackPort-*-android-sem-assinatura.apk
+            dist/TrackPort-*-android-sem-assinatura.apk.sha256
+          if-no-files-found: error
+
+  assinar:
+    name: Assina o APK
+    needs: build
+    if: github.event_name == 'release'
+    # Runner limpo: aqui não roda npm, pip nem Gradle, só as ferramentas do SDK que já vêm na imagem.
+    # Os segredos são do environment "assinatura", que só libera tags v* (packaging/android/ASSINATURA.md):
+    # um workflow_dispatch numa branch qualquer não recebe a chave.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: assinatura
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/android/certificado-sha256.txt
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: TrackPort-android-sem-assinatura
+          path: entrada
+      - name: Assina e confere o certificado
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KS_B64" || -z "$KS_PASS" || -z "$KEY_ALIAS" || -z "$KEY_PASS" ]]; then
+            echo "::error::Faltam segredos de assinatura no environment \"assinatura\" (ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). Uma release nunca recebe um APK sem assinatura; veja packaging/android/ASSINATURA.md."
+            exit 1
+          fi
+          pin_file=packaging/android/certificado-sha256.txt
+          expected="$(tr -d ' :\r\n' < "$pin_file" 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)"
+          if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::$pin_file precisa ter o SHA-256 do certificado da chave (passo 2 de packaging/android/ASSINATURA.md)"
+            exit 1
+          fi
+          unsigned="entrada/TrackPort-$VERSION-android-sem-assinatura.apk"
+          (cd entrada && sha256sum -c "TrackPort-$VERSION-android-sem-assinatura.apk.sha256")
+          build_tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          umask 077
+          keystore="$RUNNER_TEMP/assinatura.p12"
+          trap 'rm -f "$keystore"' EXIT
+          base64 -d <<< "$KS_B64" > "$keystore"
+          mkdir dist
+          name="TrackPort-$VERSION-android.apk"
+          # o apksigner exige o APK já alinhado (bibliotecas nativas em páginas de 16 KB); o Gradle
+          # costuma entregar assim, e se não entregou o alinhamento é feito aqui
+          aligned="$RUNNER_TEMP/alinhado.apk"
+          if "$build_tools/zipalign" -c -P 16 4 "$unsigned" > /dev/null; then
+            cp "$unsigned" "$aligned"
+          else
+            "$build_tools/zipalign" -f -P 16 4 "$unsigned" "$aligned"
+          fi
+          "$build_tools/apksigner" sign --ks "$keystore" --ks-pass env:KS_PASS --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASS --out "dist/$name" "$aligned"
+          rm -f "$keystore"
+
+          "$build_tools/apksigner" verify --print-certs "dist/$name" > "$RUNNER_TEMP/certs.txt"
+          if grep -qi 'Android Debug' "$RUNNER_TEMP/certs.txt"; then
+            echo "::error::O APK está assinado com a chave de depuração"
+            exit 1
+          fi
+          cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt")"
+          if [[ "$cert" != "$expected" ]]; then
+            echo "::error::Certificado inesperado ($cert); o esperado está em $pin_file"
+            exit 1
+          fi
+
+          (cd dist && sha256sum "$name" > "$name.sha256")
+          {
+            echo "### $name"
+            echo "- SHA-256 do APK: \`$(cut -d' ' -f1 "dist/$name.sha256")\`"
+            echo "- SHA-256 do certificado: \`$cert\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TrackPort-android
+          path: |
+            dist/TrackPort-*-android.apk
+            dist/TrackPort-*-android.apk.sha256
+          if-no-files-found: error
+
+  release:
+    name: Anexa à release
+    needs: [build, assinar]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: TrackPort-android
+          path: dist
+      - name: Confere de novo e anexa à release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "$TAG" != "v$VERSION" ]]; then
+            echo "::error::A tag $TAG não bate com a versão $VERSION"
+            exit 1
+          fi
+          cd dist
+          apk="TrackPort-$VERSION-android.apk"
+          if [[ "$(ls -1 | sort | tr '\n' ' ')" != "$apk $apk.sha256 " ]]; then
+            echo "::error::O artefato deveria ter só $apk e $apk.sha256"
+            ls -la
+            exit 1
+          fi
+          sha256sum -c "$apk.sha256"
+          build_tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          "$build_tools/apksigner" verify "$apk"
+          gh release upload "$TAG" "$apk" "$apk.sha256" --repo "$GITHUB_REPOSITORY"

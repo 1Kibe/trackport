@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ANDROID } from "../android";
 import { background } from "../background/store";
 import { DESKTOP } from "../desktop";
 import { clock } from "../format";
@@ -156,7 +157,7 @@ export function useMiniPlayer() {
     return () => window.removeEventListener("pywebviewready", on);
   }, []);
 
-  const supported = ready || (!DESKTOP && !!window.documentPictureInPicture);
+  const supported = !ANDROID && (ready || (!DESKTOP && !!window.documentPictureInPicture));
 
   // o mini player entra quando o elemento dele chega à tela, na janela do app ou na do PiP
   const setView = useCallback((el: HTMLDivElement | null) => {

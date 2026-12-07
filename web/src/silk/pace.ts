@@ -8,6 +8,18 @@ const TOUCH_FPS = 20; // celular: GPU mais fraca e bateria
 const IDLE_FPS = 15;
 /** Folga para o quadro que chega um pouco adiantado não ser pulado (a tela não é exata). */
 const SLACK_MS = 4;
+/**
+ * Depois de um toque, rolagem ou animação começando, o laço confere os painéis em todo quadro da
+ * tela por este tempo: o vidro acompanha o painel desde o primeiro quadro.
+ */
+export const WAKE_MS = 250;
+/**
+ * Passo máximo das transições suaves (tema, vidro que escorrega) num quadro: depois de o laço
+ * dormir, o primeiro quadro anda como um quadro comum, sem pular para o fim.
+ */
+export const MAX_STEP_MS = 1000 / 60;
+/** Quanto antes do compasso da seda o laço acorda (mais que um quadro da tela a 90 ou 120 Hz). */
+export const EARLY_MS = 12;
 
 export interface PaceInput {
   /** a pessoa pediu menos movimento no sistema */
@@ -32,6 +44,55 @@ export function silkFps({ reduced, focused, idleMs, reacting, touch }: PaceInput
 /** O próximo quadro da seda já pode ser desenhado. */
 export function due(now: number, last: number, fps: number): boolean {
   return fps > 0 && now - last >= 1000 / fps - SLACK_MS;
+}
+
+/**
+ * Daqui a quanto o laço desenha de novo: 0 = no próximo quadro da tela (algo está mudando); um
+ * número = em tantos ms, no compasso da seda; null = só quando algo acordar o laço (seda parada e
+ * nada mudando). Assim a página não acorda a cada quadro da tela (120 por segundo num celular)
+ * só para conferir que nada mudou: isso gastava mais que desenhar a seda. O laço acorda `EARLY_MS`
+ * antes do compasso e segue quadro a quadro da tela até ele: o relógio do navegador atrasa um pouco,
+ * e sem essa folga a seda perderia quadros.
+ */
+export function nextFrameIn(o: { busy: boolean; now: number; last: number; fps: number }): number | null {
+  if (o.busy) return 0;
+  if (o.fps <= 0) return null;
+  const wait = o.last + 1000 / o.fps - SLACK_MS - o.now;
+  return wait <= EARLY_MS ? 0 : wait - EARLY_MS;
+}
+
+/** Propriedades que só mudam a aparência: animadas num elemento de dentro, não mexem no painel. */
+const VISUAL_ONLY =
+  /^(offset|easing|composite|computedOffset|opacity|transform|translate|rotate|scale|color|background\w*|filter|backdropFilter|boxShadow|textShadow|border\w*Color|outline\w*|fill|stroke\w*|--.*)$/;
+
+/**
+ * A animação pode mexer num painel de vidro: anima o próprio painel ou algo que o contém, ou muda o
+ * tamanho de algo dentro dele. As infinitas (o ícone da música tocando, o carregando) nunca contam.
+ */
+export function movesPanes(a: Animation): boolean {
+  if (a.playState !== "running") return false;
+  const effect = a.effect as KeyframeEffect | null;
+  if (!effect || effect.getTiming().iterations === Infinity) return false;
+  const target = effect.target;
+  if (!target) return false;
+  if (target.classList.contains("pane") || target.querySelector(".pane")) return true;
+  return effect.getKeyframes().some((k) => Object.keys(k).some((p) => !VISUAL_ONLY.test(p)));
+}
+
+/**
+ * O ícone da música tocando (`.eq`) anda no compasso da seda: a animação CSS fica pausada e cada
+ * quadro da seda a leva até `time`. Sozinha, ela fazia a tela inteira ser redesenhada a cada quadro
+ * da tela (120 por segundo num celular). Todas levadas ao mesmo tempo, as barras mantêm a defasagem
+ * do CSS. Devolve se há algum ícone na tela.
+ */
+export function syncEq(animations: readonly Animation[], time: number): boolean {
+  let any = false;
+  for (const a of animations) {
+    if ((a as CSSAnimation).animationName !== "eq") continue;
+    any = true;
+    a.currentTime = time;
+  }
+  return any;
 }
 
 /**

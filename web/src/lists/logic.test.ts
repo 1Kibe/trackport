@@ -6,6 +6,7 @@ import {
   COPY_FROM,
   defaultDevice,
   guideFor,
+  guideSub,
   looksCut,
   modKeys,
   pasteAnswer,
@@ -322,5 +323,12 @@ describe("lembrete de voltar a playlist para privada", () => {
     expect(reminderText({ total: 10, done: 10 })).toBe("Tudo baixado! Você já pode deixar a playlist privada de novo.");
     expect(reminderText({ total: 10, done: 7 })).toBe("Faltaram 3 músicas. Tente de novo antes de deixar a playlist privada.");
     expect(reminderText({ total: 10, done: 9 })).toBe("Faltou 1 música. Tente de novo antes de deixar a playlist privada.");
+  });
+});
+
+describe("guideSub", () => {
+  it("só promete 'sem o limite de 100' fora do caminho Só o celular", () => {
+    expect(guideSub(false)).toBe("Sem login, sem Premium e sem o limite de 100.");
+    expect(guideSub(true)).toBe("Sem login e sem Premium.");
   });
 });

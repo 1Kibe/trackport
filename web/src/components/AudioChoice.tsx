@@ -4,6 +4,7 @@
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ANDROID } from "../android";
 import { api } from "../api";
 import { collapseMotion } from "../motion/collapseMotion";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
@@ -534,7 +535,7 @@ function SwapBody({ song, onClose, say, onSeen }: { song: SwapTarget; onClose: (
               <p className="small">
                 <Icon name="alert" size={14} className="tone-warn" /> {item.message || "O áudio antigo ficou guardado na pasta de áudios antigos da biblioteca."}
               </p>
-              {rev.local && (
+              {rev.local && !ANDROID && (
                 <button type="button" className="btn-ghost small-btn" onClick={openOld}>
                   <Icon name="folder" size={14} /> Abrir pasta dos áudios antigos
                 </button>

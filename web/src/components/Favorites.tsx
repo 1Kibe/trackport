@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
+import { ANDROID } from "../android";
 import { Collapse } from "../motion/Collapse";
 import type { Settings } from "../types";
 import { Icon } from "./Icon";
@@ -61,7 +62,8 @@ export function Favorites({ settings, update, onConfigure, onFocusLink }: Props)
       hint: youtubeReady ? "Suas músicas curtidas" : "Precisa da sessão do navegador: abre Configurações",
       onClick: () => (youtubeReady ? update.run({ link: YOUTUBE_LIKED }) : onConfigure()),
     },
-  ];
+    // no celular não há navegador de onde ler a sessão do YouTube (a aba dela nem aparece)
+  ].filter((it) => !(ANDROID && it.key === "youtube"));
 
   return (
     <div className="favorites">

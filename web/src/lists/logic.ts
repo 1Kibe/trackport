@@ -8,6 +8,11 @@ import { ListTooLong, looksLikePageText, MAX_TRACKS, type ParsedList, parseList,
 /** Onde copiar a lista: só o app instalado entrega os links das músicas; o Spotify no navegador não. */
 export const COPY_FROM = "app do Spotify instalado no computador";
 
+/** Subtítulo do guia: só o caminho "Só o celular" (link da playlist) tem o limite de 100 músicas. */
+export function guideSub(phoneOnly: boolean): string {
+  return phoneOnly ? "Sem login e sem Premium." : "Sem login, sem Premium e sem o limite de 100.";
+}
+
 /** Atalho escrito do jeito de cada sistema: "Ctrl+A" ou "⌘A". */
 export function combo(key: string, letter: string): string {
   return key === "⌘" ? `⌘${letter}` : `${key}+${letter}`;

@@ -44,6 +44,11 @@ updates:
         versions: [">=2"]
       - dependency-name: fastapi
         versions: [">=0.126"]
+      # o FastAPI 0.125 exige starlette abaixo de 0.51, e o starlette 0.50 exige anyio abaixo de 5
+      - dependency-name: starlette
+        versions: [">=0.51"]
+      - dependency-name: anyio
+        versions: [">=5"]
       # compilados para Android pelo índice do Chaquopy: só sobem quando ele publicar a versão nova
       - dependency-name: brotli
       - dependency-name: pycryptodomex

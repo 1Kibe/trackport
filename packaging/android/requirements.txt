@@ -12,7 +12,7 @@ charset-normalizer==3.5.3
 click==8.5.1
 fastapi==0.125.0
 h11==0.16.0
-idna==3.20
+idna==3.21
 mutagen==1.48.1
 pycryptodomex==3.21.0
 pydantic==1.10.27

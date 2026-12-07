@@ -4,6 +4,7 @@ import { musicBackground, pickBackdrop } from "../background/music";
 import { background, type ShaderPalette } from "../background/store";
 import { useLibrary } from "../library";
 import { coverUrl, usePlayer } from "../player";
+import { chooseRender, type RenderMode } from "../renderBackend";
 import { isRevealed, reveal } from "../reveal";
 import type { Theme } from "../theme";
 import { createBackdrop, type Look, veilAt } from "./backdrop";
@@ -16,7 +17,7 @@ import { createWebGLRenderer } from "./webgl";
 const OPENING_MS = 4000; // até aqui, depois de abrir o app, a primeira capa entra sem troca suave
 const LIGHT_EASE_MS = 260; // troca de tema: a seda acompanha a revelação em círculo
 
-type Mode = "webgpu" | "webgl" | "css";
+type Mode = RenderMode;
 
 /** A base cinza da capa na seda (a mesma do mockup): a luz e a sombra da seda iluminam a capa sem tingi-la. */
 const GREY = toShaderPalette([
@@ -26,11 +27,9 @@ const GREY = toShaderPalette([
   [0.66, 0.66, 0.68],
 ]);
 
-/** `?render=webgpu`, `?render=webgl` ou `?render=css` força um modo (útil para testar ou se a GPU der problema). */
+/** `?render=webgpu`, `?render=webgl` ou `?render=css` força um modo; sem isso, a escolha é a de renderBackend.ts (a mesma do CD). */
 function initialMode(): Mode {
-  const forced = new URLSearchParams(location.search).get("render");
-  if (forced === "webgpu" || forced === "webgl" || forced === "css") return forced;
-  return "gpu" in navigator ? "webgpu" : "webgl";
+  return chooseRender();
 }
 
 /**

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import ts from "./holoDisc.ts?raw";
+import loop from "./discLoop.ts?raw";
+import gpuTs from "./holoDisc.ts?raw";
+import glTs from "./holoDiscGL.ts?raw";
 import { atRest, changed, EPS, FRAME_MS, frameDue } from "./discPace";
 
 // O CD parado mandava 60 comandos vazios por segundo à GPU e pedia 120 quadros por segundo à tela.
@@ -36,11 +38,24 @@ describe("ritmo do CD holográfico", () => {
     expect(atRest([], [0, 0])).toBe(false);
   });
 
-  it("o laço do CD não é o frameLoop do vgpu e acorda nos eventos", () => {
-    expect(ts).not.toContain("frameLoop(");
-    expect(ts).toContain("frame(gpu, (f) => f.pass(output, disc))");
-    for (const at of ["targetHover = near * near * (3 - 2 * near);\n      wake();", "targetHover = 0;\n      wake();", "dirty = true;\n          wake();"]) {
-      expect(ts).toContain(at);
+  it("o laço do CD não é o frameLoop e acorda nos eventos", () => {
+    for (const ts of [loop, gpuTs, glTs]) expect(ts).not.toContain("frameLoop(");
+    // o desenho do WebGPU continua sendo um comando por quadro desenhado
+    expect(gpuTs).toContain("frame(gpu, (f) => f.pass(output, disc))");
+    const sites = [`targetHover = near * near * (3 - 2 * near);\n    wake();`, `targetHover = 0;\n    wake();`, `dirty = true;\n        wake();`];
+    for (const at of sites) {
+      expect(loop).toContain(at);
     }
+  });
+
+  it("os dois desenhos usam o mesmo laço, sem repetir o ritmo", () => {
+    for (const ts of [gpuTs, glTs]) {
+      expect(ts).toContain("createDiscLoop(");
+      expect(ts).not.toContain("requestAnimationFrame");
+      expect(ts).not.toContain("frameDue");
+    }
+    expect(loop).toContain("frameDue(ts, lastTs)");
+    expect(loop).toContain("changed(state, drawn)");
+    expect(loop).toContain("atRest(drawn, ends)");
   });
 });

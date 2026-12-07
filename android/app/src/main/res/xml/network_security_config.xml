@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- HTTP sem TLS só para o servidor do próprio app, no 127.0.0.1; o resto continua exigindo HTTPS -->
+<!-- HTTP sem TLS só para o servidor do próprio app, no 127.0.0.1; o resto do WebView e do código Kotlin
+     continua exigindo HTTPS. Isto não vale para os sockets do Python (yt-dlp, requests), que seguem as
+     próprias regras: lá, quem exige HTTPS é o código de cada pedido. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="true">

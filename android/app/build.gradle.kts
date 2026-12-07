@@ -177,15 +177,9 @@ chaquopy {
     defaultConfig {
         version = "3.13"
         pip {
-            // dependências do pyproject.toml. Não existe pydantic-core para Android: o pip fica com o
-            // pydantic 1.10 (Python puro) e o FastAPI 0.125, o último que aceita essa versão
-            install("yt-dlp[default]>=2025.11.12")
-            install("ytmusicapi>=1.10")
-            install("mutagen>=1.47")
-            install("requests>=2.32")
-            install("fastapi>=0.115,<0.126")
-            install("uvicorn>=0.32")
-            install("pydantic<2")
+            // as dependências do pyproject.toml, com versão exata (inclusive as que vêm por tabela):
+            // só mudam por commit revisado. Os motivos de cada versão estão no próprio arquivo
+            install("-r", rootProject.file("../packaging/android/requirements.txt").path)
         }
         // a interface compilada é lida por caminho relativo ao pacote: precisa existir como arquivo
         extractPackages("trackport")

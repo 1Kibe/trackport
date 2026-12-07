@@ -21,7 +21,8 @@ repositório ou para o histórico do terminal.
 |---|---|
 | `trackport-release.p12` | O arquivo da chave. Fica só com você (passos 1 e 2). |
 | Uma senha | Abre o arquivo. Vai no gerenciador de senhas. |
-| Quatro segredos no GitHub | Deixam o workflow assinar sem você (passo 3). |
+| Quatro segredos no environment `assinatura` do GitHub | Deixam o workflow assinar sem você (passo 3). |
+| `packaging/android/certificado-sha256.txt` | A impressão digital do certificado, pública. O workflow só assina se a chave bater com ela (passo 4). |
 
 Os segredos têm estes nomes, exatamente:
 
@@ -62,9 +63,14 @@ keytool -genkeypair -v -keystore "$pasta\trackport-release.p12" -storetype PKCS1
    keytool -list -v -keystore "$pasta\trackport-release.p12" -alias trackport
    ```
 
-4. Anote a linha `SHA256:` do resultado. Ela não é secreta e serve no passo 4.
+4. Anote a linha `SHA256:` do resultado. Ela não é secreta e serve nos passos 4 e 5.
 
 ## 3. Cadastrar os segredos no GitHub
+
+Os segredos ficam no environment **`assinatura`** do repositório, nunca como segredos do repositório.
+O environment já existe e só libera os segredos para tags `v*`: quem roda o workflow numa branch, ou
+uma dependência comprometida no build, não chega à chave. A assinatura roda num job à parte, num runner
+limpo, sem npm, pip nem Gradle.
 
 ### Pelo GitHub CLI (recomendado)
 
@@ -73,27 +79,27 @@ deixam no histórico.
 
 ```powershell
 $arquivo = "$HOME\chaves-trackport\trackport-release.p12"
-[Convert]::ToBase64String([IO.File]::ReadAllBytes($arquivo)) | gh secret set ANDROID_KEYSTORE_B64 --repo 1Kibe/trackport
+[Convert]::ToBase64String([IO.File]::ReadAllBytes($arquivo)) | gh secret set ANDROID_KEYSTORE_B64 --env assinatura --repo 1Kibe/trackport
 ```
 
 ```powershell
-gh secret set ANDROID_KEYSTORE_PASSWORD --repo 1Kibe/trackport
+gh secret set ANDROID_KEYSTORE_PASSWORD --env assinatura --repo 1Kibe/trackport
 ```
 
 ```powershell
-gh secret set ANDROID_KEY_PASSWORD --repo 1Kibe/trackport
+gh secret set ANDROID_KEY_PASSWORD --env assinatura --repo 1Kibe/trackport
 ```
 
 ```powershell
-gh secret set ANDROID_KEY_ALIAS --body trackport --repo 1Kibe/trackport
+gh secret set ANDROID_KEY_ALIAS --body trackport --env assinatura --repo 1Kibe/trackport
 ```
 
 Nos dois comandos de senha, digite ou cole a senha quando ele pedir (é a mesma nos dois).
 
 ### Pelo site
 
-Repositório > Settings > Secrets and variables > Actions > New repository secret, um segredo por vez.
-Para o `ANDROID_KEYSTORE_B64`, copie o texto sem mostrá-lo:
+Repositório > Settings > Environments > `assinatura` > Environment secrets > Add environment secret, um
+segredo por vez. Para o `ANDROID_KEYSTORE_B64`, copie o texto sem mostrá-lo:
 
 ```powershell
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\chaves-trackport\trackport-release.p12")) | Set-Clipboard
@@ -105,12 +111,20 @@ guarda o histórico da área de transferência (Win + V), apague a entrada de l�
 ### Conferir
 
 ```powershell
-gh secret list --repo 1Kibe/trackport
+gh secret list --env assinatura --repo 1Kibe/trackport
 ```
 
-Mostra só os nomes, nunca os valores. Têm de aparecer os quatro.
+Mostra só os nomes, nunca os valores. Têm de aparecer os quatro. Em Settings > Environments >
+`assinatura`, a regra de implantação tem de continuar "Selected branches and tags" com só a tag `v*`.
 
-## 4. Conferir o certificado do APK
+## 4. Fixar o certificado no repositório
+
+Grave a linha `SHA256:` anotada no passo 2 em `packaging/android/certificado-sha256.txt` (pode colar
+como o `keytool` mostra, com os `:`) e leve o arquivo para a `main` por um PR. Antes de anexar o APK à
+release, o workflow confere que a chave dos segredos é esta: se alguém trocar o segredo, por engano ou
+não, a release falha em vez de sair com outra chave. Sem o arquivo, a release também falha.
+
+## 5. Conferir o certificado do APK
 
 Depois de publicar a primeira versão, baixe o `.apk` e o `.sha256` da release e confira.
 
@@ -133,23 +147,25 @@ O arquivo (o resultado dos dois comandos tem de ser o mesmo valor):
 (Get-Content .\TrackPort-0.1.0-android.apk.sha256).Split(" ")[0]
 ```
 
-## 5. Publicar uma versão
+## 6. Publicar uma versão
 
 1. Suba a versão em `pyproject.toml` (formato `MAJOR.MINOR.PATCH`, com `MINOR` e `PATCH` de 0 a 99).
 2. Publique uma release com a tag `v` + a versão (por exemplo `v0.2.0`).
-3. O workflow "App do Android" monta o APK, assina e anexa o APK e o `.sha256` à release.
+3. O workflow "App do Android" monta o APK sem assinatura, assina num job à parte (com os segredos do
+   environment `assinatura` e conferindo o certificado do passo 4) e anexa o APK e o `.sha256` à release.
 
-Se os quatro segredos não existirem, o workflow falha **antes** de publicar qualquer coisa: uma release
-nunca recebe um APK sem assinatura. Rodando o workflow à mão (`workflow_dispatch`) sem os segredos, o
-APK sai só como artefato, com `sem-assinatura` no nome.
+Se faltar algum dos quatro segredos ou o certificado não bater, o workflow falha **antes** de publicar
+qualquer coisa: uma release nunca recebe um APK sem assinatura. Rodando o workflow à mão
+(`workflow_dispatch`) ou num PR que mexe no app, o APK sai só como artefato, sem assinatura e com
+`sem-assinatura` no nome.
 
 ## Se algo der errado
 
 - **Perdi o arquivo ou a senha e não tenho cópia.** Não tem como recuperar. Crie uma chave nova (passos
-  1 a 3, trocando os segredos). As pessoas que já têm o app precisam desinstalar e instalar de novo;
+  1 a 4, trocando os segredos e o `certificado-sha256.txt`). As pessoas que já têm o app precisam desinstalar e instalar de novo;
   antes disso, copiem as músicas, que as configurações se perdem.
 - **Achei que a chave ou a senha vazou.** Trate como perdida: crie uma chave nova, troque os segredos
-  e apague os antigos (`gh secret delete NOME --repo 1Kibe/trackport`).
+  e o `certificado-sha256.txt` e apague os antigos (`gh secret delete NOME --env assinatura --repo 1Kibe/trackport`).
 - **Quero trocar a senha.** `keytool -storepasswd -keystore "$pasta\trackport-release.p12"` e depois
   atualize `ANDROID_KEYSTORE_PASSWORD` e `ANDROID_KEY_PASSWORD` (passo 3). Faça uma cópia nova do
   arquivo depois.

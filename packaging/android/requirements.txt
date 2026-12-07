@@ -1,0 +1,27 @@
+# Dependências Python do APK, com a versão exata de todas, inclusive as que vêm por tabela: o APK só
+# muda de dependência por um commit revisado, nunca sozinho por uma versão nova publicada no PyPI.
+# O workflow do Android confere que o APK leva exatamente esta lista.
+# Não existe pydantic-core para Android: fica o pydantic 1.10 (Python puro) e o FastAPI 0.125, o último
+# que aceita essa versão. Brotli e pycryptodomex vêm compilados para Android pelo índice do Chaquopy:
+# só sobem quando ele publicar a versão nova.
+annotated-doc==0.0.7
+anyio==4.16.0
+brotli==1.1.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+click==8.5.1
+fastapi==0.125.0
+h11==0.16.0
+idna==3.20
+mutagen==1.48.1
+pycryptodomex==3.21.0
+pydantic==1.10.27
+requests==2.34.2
+starlette==0.50.0
+typing-extensions==4.16.0
+urllib3==2.8.0
+uvicorn==0.55.0
+websockets==17.4
+yt-dlp[default]==2026.11.23
+yt-dlp-ejs==0.8.0
+ytmusicapi==1.12.4

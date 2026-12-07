@@ -2,8 +2,11 @@
 // troca quase sem pausa, ou com crossfade) e, onde dá, o Web Audio por trás:
 //
 //   <audio A> ─ ganho A ─┐
-//                        ├─ graves ─ médios ─ agudos ─ volume ─ analisador ─ saída
+//                        ├─ equalizador (6 faixas) ─ limitador ─ volume ─ analisador ─ saída
 //   <audio B> ─ ganho B ─┘
+//
+// Com o equalizador plano (todas as faixas em 0 dB) o som pula as 6 faixas: nessa posição elas não
+// mudam nada, e no celular processá-las custava ~6% de um núcleo o tempo todo com música tocando.
 //
 // O ganho de cada lado leva o volume igualado (ReplayGain) e as rampas do crossfade. No iPhone e
 // no iPad o Web Audio fica desligado: o Safari suspende o áudio processado com a tela bloqueada e a
@@ -44,6 +47,11 @@ const PRELOAD_BEFORE = 12; // segundos antes do fim para carregar a próxima
  */
 export const SUSPEND_AFTER_MS = 3000;
 const MAX_BOOST_DB = 9; // música baixa sobe no máximo isso
+/** Voltou ao plano: espera a rampa das faixas chegar a 0 dB antes de tirá-las do caminho. */
+export const EQ_BYPASS_AFTER_MS = 400;
+
+/** Todas as faixas em 0 dB: o equalizador não muda o som. */
+export const isFlatEq = (eq: Eq): boolean => eq.every((v) => v === 0);
 
 function makeAudio(): HTMLAudioElement {
   const a = new Audio();
@@ -65,6 +73,11 @@ export class AudioEngine {
   private cur = 0; // índice do deck que está tocando
   private ctx: AudioContext | null = null;
   private eqNodes: BiquadFilterNode[] = [];
+  /** entrada do equalizador: vai para a primeira faixa, ou direto para o limitador (plano) */
+  private eqIn: GainNode | null = null;
+  private eqOut: AudioNode | null = null;
+  private eqWired = false;
+  private eqTimer = 0;
   private master: GainNode | null = null;
   private analyserNode: AnalyserNode | null = null;
   private volume = 0.9;
@@ -129,18 +142,20 @@ export class AudioEngine {
       bands.forEach((node, i) => {
         if (i > 0) bands[i - 1].connect(node);
       });
-      bands[bands.length - 1]
-        .connect(limiter)
-        .connect(master)
-        .connect(analyser)
-        .connect(ctx.destination);
+      bands[bands.length - 1].connect(limiter);
+      limiter.connect(master).connect(analyser).connect(ctx.destination);
+      const eqIn = ctx.createGain();
+      eqIn.connect(limiter); // começa plano: as faixas entram quando alguma sair de 0 dB (applyEq)
       for (const d of this.decks) {
         d.gain = ctx.createGain();
-        ctx.createMediaElementSource(d.el).connect(d.gain).connect(bands[0]);
+        ctx.createMediaElementSource(d.el).connect(d.gain).connect(eqIn);
         d.el.volume = 1;
       }
       this.ctx = ctx;
       this.eqNodes = bands;
+      this.eqIn = eqIn;
+      this.eqOut = limiter;
+      this.eqWired = false;
       this.master = master;
       this.analyserNode = analyser;
       this.applyEq();
@@ -205,7 +220,27 @@ export class AudioEngine {
   private applyEq() {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
+    const flat = isFlatEq(this.eq);
+    window.clearTimeout(this.eqTimer);
+    this.eqTimer = 0;
+    // as faixas entram antes da rampa: em 0 dB elas deixam o som igual, e a troca não estala
+    if (!flat) this.wireEq(true);
     this.eqNodes.forEach((node, i) => node.gain.setTargetAtTime(this.eq[i] ?? 0, now, 0.03));
+    if (flat && this.eqWired) {
+      this.eqTimer = window.setTimeout(() => {
+        this.eqTimer = 0;
+        if (isFlatEq(this.eq)) this.wireEq(false);
+      }, EQ_BYPASS_AFTER_MS);
+    }
+  }
+
+  /** Põe as faixas do equalizador no caminho do som, ou tira (o som vai direto ao limitador). */
+  private wireEq(on: boolean) {
+    const input = this.eqIn;
+    if (!input || !this.eqOut || on === this.eqWired) return;
+    input.disconnect();
+    input.connect(on ? this.eqNodes[0] : this.eqOut);
+    this.eqWired = on;
   }
 
   /** Começa o crossfade quando faltar o tempo configurado (só com Web Audio). */
@@ -442,6 +477,7 @@ export class AudioEngine {
     if (this.disposed) return;
     this.disposed = true;
     window.clearTimeout(this.idleTimer);
+    window.clearTimeout(this.eqTimer);
     this.stop();
     for (const off of this.listeners) off();
     void this.ctx?.close();

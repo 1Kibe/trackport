@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AudioEngine, SUSPEND_AFTER_MS } from "./engine";
+import { AudioEngine, EQ_BYPASS_AFTER_MS, SUSPEND_AFTER_MS } from "./engine";
 
 // Web Audio e <audio> de mentira: o ambiente dos testes é o Node, sem navegador.
 class FakeParam {
@@ -22,8 +22,15 @@ class FakeNode {
   type = "";
   fftSize = 0;
   smoothingTimeConstant = 0;
+  /** para onde o som sai deste nó */
+  outs: FakeNode[] = [];
+  constructor(public kind = "") {}
   connect<T>(next: T): T {
+    this.outs.push(next as FakeNode);
     return next;
+  }
+  disconnect() {
+    this.outs = [];
   }
 }
 
@@ -38,11 +45,16 @@ class FakeAudioContext {
   constructor(public options?: unknown) {
     contexts.push(this);
   }
-  createBiquadFilter = () => new FakeNode();
-  createDynamicsCompressor = () => new FakeNode();
-  createGain = () => new FakeNode();
-  createAnalyser = () => new FakeNode();
-  createMediaElementSource = () => new FakeNode();
+  createBiquadFilter = () => new FakeNode("faixa");
+  createDynamicsCompressor = () => new FakeNode("limitador");
+  createGain = () => new FakeNode("ganho");
+  createAnalyser = () => new FakeNode("analisador");
+  sources: FakeNode[] = [];
+  createMediaElementSource = () => {
+    const n = new FakeNode("musica");
+    this.sources.push(n);
+    return n;
+  };
   /** segura a suspensão em andamento até o teste soltar */
   hold: Promise<void> | null = null;
   async suspend() {
@@ -198,5 +210,58 @@ describe("motor de áudio", () => {
     await decksOf(engine)[0].play();
     await vi.advanceTimersByTimeAsync(0);
     expect(ctx.state).toBe("running");
+  });
+
+  describe("equalizador plano", () => {
+    /** para onde vai o som das músicas depois do ganho de cada uma (a entrada do equalizador) */
+    const eqTarget = (ctx: FakeAudioContext) => {
+      const [a, b] = ctx.sources.map((s) => s.outs[0].outs[0]);
+      expect(a).toBe(b); // as duas músicas entram no mesmo lugar
+      expect(a.outs).toHaveLength(1);
+      return a.outs[0].kind;
+    };
+
+    it("plano: o som pula as 6 faixas e vai direto ao limitador", async () => {
+      const { ctx } = await playing();
+      expect(eqTarget(ctx)).toBe("limitador");
+    });
+
+    it("mexer numa faixa põe as faixas no caminho na hora", async () => {
+      const { engine, ctx } = await playing();
+      engine.setEq([0, 0, 3, 0, 0, 0]);
+      expect(eqTarget(ctx)).toBe("faixa");
+    });
+
+    it("voltar ao plano tira as faixas só depois da rampa", async () => {
+      const { engine, ctx } = await playing();
+      engine.setEq([0, 0, 3, 0, 0, 0]);
+      engine.setEq([0, 0, 0, 0, 0, 0]);
+      vi.advanceTimersByTime(EQ_BYPASS_AFTER_MS - 1);
+      expect(eqTarget(ctx)).toBe("faixa");
+      vi.advanceTimersByTime(1);
+      expect(eqTarget(ctx)).toBe("limitador");
+    });
+
+    it("sair do plano durante a espera cancela a saída das faixas", async () => {
+      const { engine, ctx } = await playing();
+      engine.setEq([0, 0, 3, 0, 0, 0]);
+      engine.setEq([0, 0, 0, 0, 0, 0]);
+      engine.setEq([-2, 0, 0, 0, 0, 0]);
+      vi.advanceTimersByTime(EQ_BYPASS_AFTER_MS * 2);
+      expect(eqTarget(ctx)).toBe("faixa");
+    });
+
+    it("equalizador já ajustado antes do primeiro play começa com as faixas", async () => {
+      vi.useFakeTimers();
+      vi.stubGlobal("window", globalThis);
+      vi.stubGlobal("AudioContext", FakeAudioContext);
+      vi.stubGlobal("Audio", FakeAudio);
+      vi.stubGlobal("navigator", { userAgent: "Android", platform: "Linux", maxTouchPoints: 5 });
+      const engine = new AudioEngine(events);
+      engine.setEq([4, 0, 0, 0, 0, -1]);
+      engine.load("/api/library/audio/x", null, null, false);
+      await engine.play();
+      expect(eqTarget(contexts[0])).toBe("faixa");
+    });
   });
 });

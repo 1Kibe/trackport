@@ -18,4 +18,10 @@
     <string name="notification_channel">TrackPort aberto</string>
     <string name="notification_channel_description">Aviso fixo que mantém o TrackPort funcionando com a tela apagada.</string>
     <string name="notification_text">Pronto para baixar e tocar</string>
+    <string name="player_channel">Player</string>
+    <string name="player_channel_description">Música tocando, com capa e botões na tela de bloqueio.</string>
+    <string name="media_previous">Anterior</string>
+    <string name="media_play">Tocar</string>
+    <string name="media_pause">Pausar</string>
+    <string name="media_next">Próxima</string>
 </resources>

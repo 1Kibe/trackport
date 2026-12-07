@@ -9,6 +9,7 @@ import java.net.URL
 object LocalServer {
     private const val TIMEOUT_MS = 5_000
     private const val POLL_MS = 200L
+    private const val MAX_COVER_BYTES = 3 * 1024 * 1024
 
     /**
      * Pede a interface ao servidor e confere se a resposta impede quadros de outra origem. Sem essa
@@ -38,6 +39,34 @@ object LocalServer {
             Thread.sleep(POLL_MS)
         }
         return false
+    }
+
+    /**
+     * Baixa uma capa (`path` já validado por [MediaInfo.coverPath]); null se falhar, se não for 2xx
+     * ou se passar de [maxBytes]. Roda fora da thread da tela.
+     */
+    fun fetchCover(port: Int, token: String, path: String, maxBytes: Int = MAX_COVER_BYTES): ByteArray? = try {
+        get(port, path, token) { connection ->
+            if (connection.responseCode !in 200..299 || connection.contentLengthLong > maxBytes) {
+                null
+            } else {
+                connection.inputStream.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8 * 1024)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        if (total > maxBytes) return@use null
+                        out.write(buffer, 0, read)
+                    }
+                    out.toByteArray()
+                }
+            }
+        }
+    } catch (e: IOException) {
+        null
     }
 
     /** Sem proxy (o token não pode sair do aparelho) e sem seguir redirecionamento. */

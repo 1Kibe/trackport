@@ -67,5 +67,10 @@
             android:name=".PlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <!-- botões da notificação do player: só o próprio app manda -->
+        <receiver
+            android:name=".MediaActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>

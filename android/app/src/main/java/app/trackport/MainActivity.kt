@@ -80,7 +80,11 @@ class MainActivity : ComponentActivity() {
         onOpenExternal = ::openInBrowser,
         onCheckUpdate = { Updater.answerCheck(BuildConfig.VERSION_NAME) },
         onInstallUpdate = ::installUpdate,
-        onPlaying = { playing -> PlaybackController.report(this, playing) },
+        onMedia = { info ->
+            // a sessão primeiro: o serviço, ao subir, já encontra a notificação pronta
+            PlayerSession.update(this, info)
+            PlaybackController.report(this, info.playing)
+        },
     )
 
     // voltar navega no histórico da interface (as abas); sem histórico, o app vai para o fundo
@@ -274,6 +278,7 @@ class MainActivity : ComponentActivity() {
                 // a página que vai abrir é a do servidor; o onPageStarted confirma, mas pode chegar
                 // depois de os scripts dela já chamarem a ponte
                 bridge.setTrusted(true)
+                connectPlayer(view, server)
                 view.loadUrl("$home?android=1")
             }
         }
@@ -302,6 +307,15 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    /** Liga a notificação do player a esta página: comandos vão para ela e as capas vêm do servidor. */
+    private fun connectPlayer(view: WebView, server: TrackPortService.Server) {
+        PlayerSession.dispatcher = { script ->
+            // só a interface do app recebe comandos
+            if (view === web && PageRules.isHomePage(view.url, serverPort)) view.evaluateJavascript(script, null)
+        }
+        PlayerSession.coverLoader = { path -> LocalServer.fetchCover(server.port, server.token, path) }
+    }
+
     private fun dropWeb() {
         val view = web ?: return
         web = null
@@ -309,7 +323,9 @@ class MainActivity : ComponentActivity() {
         textRequest.answer(null)
         pageReady = false
         bridge.setTrusted(false)
-        // sem página não há música tocando
+        // sem página não há música tocando nem quem receba os botões
+        PlayerSession.dispatcher = null
+        PlayerSession.coverLoader = null
         PlaybackController.interfaceGone()
         back.isEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
         container.removeView(view)

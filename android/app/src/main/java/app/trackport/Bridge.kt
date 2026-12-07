@@ -5,8 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import androidx.core.net.toUri
-import org.json.JSONException
-import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -25,7 +23,7 @@ class Bridge(
     private val onOpenExternal: (Uri) -> Unit,
     private val onCheckUpdate: () -> String,
     private val onInstallUpdate: () -> Unit,
-    private val onPlaying: (playing: Boolean) -> Unit,
+    private val onMedia: (MediaInfo) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val trusted = AtomicBoolean(false)
@@ -46,18 +44,15 @@ class Bridge(
     }
 
     /**
-     * Estado do player ({"playing": true|false, ...}). Por enquanto só o "playing" é usado: ele diz
-     * se o app deve declarar reprodução (a notificação do player vem na Task 8).
+     * Estado do player ({title, artist, coverUrl, playing, position, duration}). Tudo passa por
+     * [MediaInfo.parse] antes de chegar à notificação; o "playing" também diz se o app deve declarar
+     * reprodução.
      */
     @JavascriptInterface
     fun media(json: String?) {
         if (!trusted.get() || json == null || json.length > MAX_MEDIA_JSON) return
-        val playing = try {
-            JSONObject(json).opt("playing") as? Boolean
-        } catch (e: JSONException) {
-            null
-        } ?: return
-        main.post { if (trusted.get()) onPlaying(playing) }
+        val info = MediaInfo.parse(json) ?: return
+        main.post { if (trusted.get()) onMedia(info) }
     }
 
     /**

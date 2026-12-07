@@ -16,7 +16,9 @@ import java.lang.ref.WeakReference
  * tocando. É separado do serviço de download (dataSync, com limite de horas por dia no Android 15):
  * o fim do limite do download encerra aquele serviço e este continua.
  *
- * Não cria notificação de player nem sessão de mídia: mostra o mesmo aviso fixo do app.
+ * A notificação em primeiro plano é a do player ([PlayerNotification], com capa e botões), montada
+ * pela [PlayerSession]. Ao parar por pausa longa ela fica na tela (solta do serviço) e o botão de
+ * tocar ainda funciona; quando a interface some, ela sai.
  */
 class PlaybackService : Service() {
 
@@ -28,8 +30,8 @@ class PlaybackService : Service() {
         // vem antes de qualquer decisão de parar
         try {
             startForeground(
-                ServiceNotification.ID,
-                ServiceNotification.build(this),
+                PlayerNotification.ID,
+                PlayerSession.notification(this),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
             )
         } catch (e: RuntimeException) {
@@ -39,7 +41,10 @@ class PlaybackService : Service() {
             return START_NOT_STICKY
         }
         // a página sumiu antes de o serviço subir
-        if (!PlaybackController.wanted) stopSelf()
+        if (!PlaybackController.wanted) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
 
@@ -55,9 +60,14 @@ class PlaybackService : Service() {
         // o serviço no ar, sem segurá-lo na memória; só a thread da tela mexe aqui
         private var running: WeakReference<PlaybackService>? = null
 
-        /** Pede ao serviço no ar (se já houver um) que pare. */
-        fun stop() {
-            running?.get()?.stopSelf()
+        /**
+         * Pede ao serviço no ar (se já houver um) que pare. `keepNotification`: a notificação fica
+         * (pausa longa) em vez de sair (a interface sumiu).
+         */
+        fun stop(keepNotification: Boolean) {
+            val service = running?.get() ?: return
+            service.stopForeground(if (keepNotification) STOP_FOREGROUND_DETACH else STOP_FOREGROUND_REMOVE)
+            service.stopSelf()
         }
     }
 }
@@ -71,7 +81,7 @@ object PlaybackController {
 
     private val policy = PlaybackPolicy()
     private val main = Handler(Looper.getMainLooper())
-    private val graceEnded = Runnable { run(policy.graceElapsed(), null) }
+    private val graceEnded = Runnable { run(policy.graceElapsed(), null, keepNotification = true) }
 
     /** O serviço ainda é desejado (a página não sumiu). */
     val wanted: Boolean get() = policy.requested
@@ -85,6 +95,8 @@ object PlaybackController {
     /** A página do WebView sumiu: nada toca mais. */
     fun interfaceGone() {
         main.removeCallbacks(graceEnded)
+        // a página sumiu: sai a notificação e a sessão, mesmo sem serviço no ar
+        PlayerSession.release()
         run(policy.interfaceGone(), null)
     }
 
@@ -96,13 +108,13 @@ object PlaybackController {
     }
 
     /** `context` só é preciso para START, que sempre nasce de um relato da interface. */
-    private fun run(action: PlaybackPolicy.Action, context: Context?) {
+    private fun run(action: PlaybackPolicy.Action, context: Context?, keepNotification: Boolean = false) {
         when (action) {
             PlaybackPolicy.Action.NONE -> Unit
             PlaybackPolicy.Action.SCHEDULE_STOP -> main.postDelayed(graceEnded, GRACE_MS)
             PlaybackPolicy.Action.START -> if (context != null) start(context)
             // sem serviço no ar ainda, o onStartCommand vê que não é mais desejado e para sozinho
-            PlaybackPolicy.Action.STOP -> PlaybackService.stop()
+            PlaybackPolicy.Action.STOP -> PlaybackService.stop(keepNotification)
         }
     }
 

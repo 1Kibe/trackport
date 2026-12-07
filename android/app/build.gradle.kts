@@ -235,4 +235,6 @@ dependencies {
     implementation("androidx.browser:browser:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     testImplementation("junit:junit:4.13.2")
+    // o org.json do android.jar é só um esqueleto nos testes da JVM
+    testImplementation("org.json:json:20240303")
 }

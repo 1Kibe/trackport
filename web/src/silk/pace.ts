@@ -1,5 +1,6 @@
 // Quantos quadros por segundo a seda anda. O vidro dos painéis não depende disto: ele redesenha
 // sempre que um painel se move, para acompanhar a rolagem e as animações.
+import { FRAME_MS } from "../nowplaying/discPace";
 
 /** Sem mouse, toque, rolagem ou tecla por este tempo, a seda passa a andar com menos quadros. */
 export const IDLE_AFTER_MS = 5000;
@@ -52,13 +53,31 @@ export function due(now: number, last: number, fps: number): boolean {
  * nada mudando). Assim a página não acorda a cada quadro da tela (120 por segundo num celular)
  * só para conferir que nada mudou: isso gastava mais que desenhar a seda. O laço acorda `EARLY_MS`
  * antes do compasso e segue quadro a quadro da tela até ele: o relógio do navegador atrasa um pouco,
- * e sem essa folga a seda perderia quadros.
+ * e sem essa folga a seda perderia quadros. Com a seda no worker (`early` 0), quem acerta o quadro da
+ * tela é o worker: a página acorda no compasso, sem os quadros de espera.
  */
-export function nextFrameIn(o: { busy: boolean; now: number; last: number; fps: number }): number | null {
+export function nextFrameIn(o: { busy: boolean; now: number; last: number; fps: number; early?: number }): number | null {
   if (o.busy) return 0;
   if (o.fps <= 0) return null;
+  const early = o.early ?? EARLY_MS;
   const wait = o.last + 1000 / o.fps - SLACK_MS - o.now;
-  return wait <= EARLY_MS ? 0 : wait - EARLY_MS;
+  return wait <= early ? 0 : wait - early;
+}
+
+/**
+ * A mudança no atributo `style` só trocou variáveis CSS (`--x`), como a barra de progresso faz várias
+ * vezes por segundo: aparência, não mexe em painel (as animações de `--x` também não contam, ver
+ * `VISUAL_ONLY`). Sem isso, cada avanço da barra acordava o laço para conferir os painéis.
+ */
+export function onlyVarsChanged(before: string | null, after: string | null): boolean {
+  const rest = (style: string | null) =>
+    (style ?? "")
+      .split(";")
+      .map((d) => d.trim())
+      .filter((d) => d && !d.startsWith("--"))
+      .sort()
+      .join(";");
+  return rest(before) === rest(after);
 }
 
 /** Propriedades que só mudam a aparência: animadas num elemento de dentro, não mexem no painel. */
@@ -101,4 +120,54 @@ export function syncEq(animations: readonly Animation[], time: number): boolean 
  */
 export function silkTime(o: { tick: boolean; still: boolean; clock: number; time: number }): number {
   return o.still ? 45 : o.tick ? o.clock : o.time;
+}
+
+/** O worker segue o compasso de uma cena por no máximo um período e mais isto sem cena nova da página. */
+export const PACE_STALE_MS = FRAME_MS;
+
+/** O compasso que o worker marca: a cena (`base`), a hora em que chegou (`at`), o período e o ritmo (por ms). */
+export interface PacedScene {
+  base: number;
+  at: number;
+  period: number;
+  rate: number;
+}
+
+/**
+ * Tempo da seda que o worker mostra em `now` com o compasso de uma cena: anda desde a hora em que ela
+ * chegou, até ficar velha. Do lado da página, com a hora do envio, é o máximo que o worker já mostrou.
+ */
+export function pacedTime(p: PacedScene, now: number): number {
+  return p.base + Math.min(Math.max(0, now - p.at), p.period + PACE_STALE_MS) * p.rate;
+}
+
+/**
+ * A troca para o canvas do worker: um flush por vez, e ela só vale se a página não desenhou nada novo
+ * enquanto ele ia. Senão o canvas do worker apareceria com a cena anterior (a seda voltava um passo);
+ * aí a cena atual vai de novo, com outro flush.
+ */
+export function createHandover() {
+  let flying = false;
+  let behind = false;
+  return {
+    /** A página desenhou indo para o worker: true se é para mandar esta cena e o flush agora. */
+    drew(): boolean {
+      if (flying) {
+        behind = true;
+        return false;
+      }
+      flying = true;
+      behind = false;
+      return true;
+    },
+    /** O flush voltou: true se o canvas do worker já mostra o que a página mostra. */
+    landed(): boolean {
+      flying = false;
+      return !behind;
+    },
+    /** A seda voltou para a página: o flush que está indo não vale mais. */
+    cancel(): void {
+      behind = true;
+    },
+  };
 }

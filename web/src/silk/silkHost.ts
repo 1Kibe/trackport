@@ -3,16 +3,27 @@
 // No mesmo worker do CD (draw/host.ts), com o mesmo compasso: com o CD girando, a seda desenha no quadro
 // de passo dele, e o sistema compõe um quadro só para os dois. Com o CD parado (ou fora da tela), desenha
 // na hora em que a cena chega, para o vidro não ficar atrás dos painéis.
-import { cancelFrame, type Cadence, createCadence, nextFrame } from "../nowplaying/discPace";
+import { cancelFrame, type Cadence, createCadence, FRAME_MS, nextFrame } from "../nowplaying/discPace";
+import { PACE_STALE_MS, pacedTime } from "./pace";
 import type { Renderer, Scene } from "./sceneTypes";
 import { createWebGLRenderer } from "./webgl";
 
-/** Da página para o worker. */
+/**
+ * O compasso da seda quando o worker o marca: um passo a cada `period` ms e o tempo da seda andando
+ * `rate` por ms desde a cena (o grave da música acelera a seda; a página mede e manda).
+ */
+export interface Pace {
+  period: number;
+  rate: number;
+}
+
+/** Da página para o worker. `pace`: o worker marca o compasso desta cena em diante (até outra cena sem ele ou `hold`). */
 export type ToSilk =
   | { type: "init"; canvas: OffscreenCanvas; scale: number }
   | { type: "size"; size: [number, number] }
   | { type: "cover"; image: ImageBitmap | null }
-  | { type: "draw"; scene: Scene }
+  | { type: "draw"; scene: Scene; pace?: Pace }
+  | { type: "hold" }
   | { type: "flush" }
   | { type: "dispose" };
 
@@ -29,6 +40,10 @@ export type CreateSilk = (canvas: OffscreenCanvas, scale: number) => Renderer | 
 
 /** Quadros do worker entre desenhar e responder ao flush (o quadro chegou ao compositor). */
 export const FLUSH_FRAMES = 3;
+/** Folga do compasso: o quadro que chega um pouco antes do período ainda vale (como em pace.ts). */
+const PACE_SLACK_MS = 4;
+/** Diferença de tempo da seda tratada como volta (a página atrás do que já foi mostrado), não como salto. */
+const BACK_LIMIT = 0.5;
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -40,6 +55,14 @@ export function serveSilk(port: SilkPort, create: CreateSilk = createWebGLRender
   let flushWaiting = 0;
   let flushLeft = 0;
   let failed = false;
+  // o compasso marcado aqui: a última cena da página, a hora em que chegou e o ritmo
+  let paced: { scene: Scene; base: number; at: number; pace: Pace } | null = null;
+  let lastPaced = Number.NEGATIVE_INFINITY;
+  let paceRaf = 0;
+  let paceTimer = 0;
+  // o tempo da seda já mostrado: ao trocar de quem marca o compasso, a cena da página pode vir um
+  // pouco atrás dele (o worker andou o período); a seda espera em vez de voltar
+  let shown = Number.NEGATIVE_INFINITY;
 
   const fail = (err: unknown) => {
     failed = true;
@@ -48,16 +71,59 @@ export function serveSilk(port: SilkPort, create: CreateSilk = createWebGLRender
     raf = 0;
     port.postMessage({ type: "error", message: message(err) });
   };
-  const paint = () => {
-    const scene = pending;
-    pending = null;
-    if (!scene || !renderer || failed) return;
+  const draw = (scene: Scene) => {
+    if (!renderer || failed) return;
+    if (scene.time < shown && shown - scene.time < BACK_LIMIT) scene.time = shown;
+    shown = scene.time;
     try {
       renderer.draw(scene);
     } catch (err) {
       fail(err);
     }
   };
+  const paint = () => {
+    const scene = pending;
+    pending = null;
+    if (scene) draw(scene);
+  };
+  const stopPaced = () => {
+    paced = null;
+    cancelFrame(paceRaf);
+    clearTimeout(paceTimer);
+    paceRaf = paceTimer = 0;
+  };
+  // um passo a cada período, com o tempo da seda do instante do quadro; sem notícia da página, a seda
+  // para onde está. Com o CD girando, o passo vem no quadro de passo dele (o sistema compõe um quadro
+  // só para os dois, e o worker não pede quadro a mais); com o CD parado, o worker pede o próprio
+  const step = (ts: number) => {
+    if (!paced || !renderer || failed) return;
+    if (ts - paced.at > paced.pace.period + PACE_STALE_MS) return;
+    if (ts - lastPaced < paced.pace.period - PACE_SLACK_MS) return;
+    lastPaced = ts;
+    paced.scene.time = pacedTime({ base: paced.base, at: paced.at, ...paced.pace }, ts);
+    draw(paced.scene);
+  };
+  const unbeat = cadence.beat?.(step);
+  const onPaced = (ts: number) => {
+    paceRaf = 0;
+    if (!paced || cadence.busy(performance.now())) return; // o CD voltou a girar: os passos vêm dele
+    step(ts);
+    schedulePaced();
+  };
+  const schedulePaced = () => {
+    if (!paced || paceRaf || paceTimer) return;
+    const now = performance.now();
+    if (cadence.busy(now)) return;
+    const wait = lastPaced + paced.pace.period - PACE_SLACK_MS - now;
+    // dorme até perto do passo em vez de acordar a cada quadro da tela
+    if (wait > 2 * FRAME_MS)
+      paceTimer = setTimeout(() => {
+        paceTimer = 0;
+        schedulePaced();
+      }, wait - FRAME_MS) as unknown as number;
+    else paceRaf = nextFrame(onPaced);
+  };
+
   const onFrame = (ts: number) => {
     raf = 0;
     if (!pending) return;
@@ -67,7 +133,6 @@ export function serveSilk(port: SilkPort, create: CreateSilk = createWebGLRender
     }
     paint();
   };
-
   const onFlushFrame = () => {
     flushRaf = 0;
     if (!renderer) return;
@@ -102,6 +167,16 @@ export function serveSilk(port: SilkPort, create: CreateSilk = createWebGLRender
         msg.image?.close();
         return;
       case "draw":
+        if (msg.pace) {
+          // daqui em diante o worker marca o compasso desta cena
+          cancelFrame(raf);
+          raf = 0;
+          pending = null;
+          paced = { scene: msg.scene, base: msg.scene.time, at: performance.now(), pace: msg.pace };
+          schedulePaced();
+          return;
+        }
+        stopPaced();
         // a cena mais nova vale: se duas chegam antes do quadro, só a segunda é desenhada
         pending = msg.scene;
         if (cadence.busy(performance.now())) {
@@ -111,6 +186,9 @@ export function serveSilk(port: SilkPort, create: CreateSilk = createWebGLRender
           raf = 0;
           paint();
         }
+        return;
+      case "hold":
+        stopPaced();
         return;
       case "flush": {
         cancelFrame(raf);
@@ -126,6 +204,8 @@ export function serveSilk(port: SilkPort, create: CreateSilk = createWebGLRender
         return;
       }
       case "dispose":
+        stopPaced();
+        unbeat?.();
         cancelFrame(raf);
         cancelFrame(flushRaf);
         raf = flushRaf = 0;

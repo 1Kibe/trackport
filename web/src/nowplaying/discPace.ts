@@ -31,19 +31,29 @@ export interface Cadence {
   reset(): void;
   /** Houve passo há menos de dois quadros de passo: alguém anda a cada quadro e é com ele que se desenha. */
   busy(now: number): boolean;
+  /** Avisa cada quadro de passo (quem anda junto, sem pedir quadro próprio, como a seda no worker). */
+  beat?(cb: (ts: number) => void): () => void;
 }
 
 export function createCadence(): Cadence {
   let lastTs: number | undefined;
   let askedTs = Number.NaN;
   let answer = false;
+  const beats = new Set<(ts: number) => void>();
   return {
     due(ts) {
       if (ts === askedTs) return answer;
       askedTs = ts;
       answer = frameDue(ts, lastTs);
-      if (answer) lastTs = ts;
+      if (answer) {
+        lastTs = ts;
+        for (const cb of [...beats]) cb(ts);
+      }
       return answer;
+    },
+    beat(cb) {
+      beats.add(cb);
+      return () => beats.delete(cb);
     },
     reset() {
       lastTs = undefined;

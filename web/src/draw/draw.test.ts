@@ -117,6 +117,70 @@ describe("seda no lado do worker", () => {
     expect(r.drawn).toEqual([2]);
   });
 
+  it("com a seda parada na página, o worker marca o compasso: tempo do instante do quadro, e para sem notícia", () => {
+    const r = fakeRenderer();
+    const { port, send } = fakeSilkPort();
+    const at: number[] = [];
+    serveSilk(port, () => ({ ...r, draw: (s: Scene) => (r.draw(s), at.push(performance.now())) }), fakeCadence(false, true));
+    send(init);
+    send({ type: "draw", scene: scene(10), pace: { period: 50, rate: 0.002 } });
+    expect(r.drawn).toEqual([]); // no próximo quadro, não na hora
+    vi.advanceTimersByTime(FRAME_MS + 1);
+    expect(r.drawn).toHaveLength(1);
+    expect(r.drawn[0]).toBeCloseTo(10 + FRAME_MS * 0.002, 3); // o tempo do quadro, não o da cena
+    // a página manda a cena no timer dela (~48 ms, fora de fase): o worker dá um passo por período
+    for (let k = 1; k <= 10; k++) {
+      vi.advanceTimersByTime(48);
+      send({ type: "draw", scene: scene(10 + k * 48 * 0.002), pace: { period: 50, rate: 0.002 } });
+    }
+    const steps = at.slice(1).map((t, i) => t - at[i]);
+    expect(steps.length).toBeGreaterThanOrEqual(7);
+    for (const step of steps) expect(step).toBeGreaterThanOrEqual(50 - 4 - 1e-6);
+    for (let i = 1; i < r.drawn.length; i++) expect(r.drawn[i]).toBeGreaterThan(r.drawn[i - 1]);
+    // a página parou de mandar: a seda para onde está, em vez de andar sozinha
+    const before = r.drawn.length;
+    vi.advanceTimersByTime(500);
+    expect(r.drawn.length - before).toBeLessThanOrEqual(1);
+  });
+
+  it("com o CD girando, o passo da seda vem no quadro de passo dele, sem quadro próprio", () => {
+    const r = fakeRenderer();
+    const { port, send } = fakeSilkPort();
+    const cadence = createCadence();
+    serveSilk(port, () => r, cadence);
+    send(init);
+    const t = performance.now();
+    cadence.due(t); // o CD acabou de dar passo: ele está girando
+    send({ type: "draw", scene: scene(10), pace: { period: 50, rate: 0.002 } });
+    vi.advanceTimersByTime(FRAME_MS);
+    expect(r.drawn).toEqual([]); // a seda não pede quadro próprio
+    // os quadros de passo do CD (a 60 por segundo): a seda dá passo no primeiro e depois a cada 50 ms
+    for (let k = 1; k <= 3; k++) cadence.due(t + k * FRAME_MS);
+    expect(r.drawn).toHaveLength(1);
+    expect(r.drawn[0]).toBeCloseTo(10 + FRAME_MS * 0.002, 3);
+    for (let k = 4; k <= 6; k++) cadence.due(t + k * FRAME_MS);
+    expect(r.drawn).toHaveLength(2);
+  });
+
+  it("hold para o compasso; a cena da página um pouco atrás do que já foi mostrado não volta a seda", () => {
+    const r = fakeRenderer();
+    const { port, send } = fakeSilkPort();
+    serveSilk(port, () => r, fakeCadence(false, true));
+    send(init);
+    send({ type: "draw", scene: scene(10), pace: { period: 50, rate: 0.002 } });
+    vi.advanceTimersByTime(FRAME_MS + 1);
+    send({ type: "hold" });
+    vi.advanceTimersByTime(200);
+    expect(r.drawn).toHaveLength(1);
+    const shown = r.drawn[0];
+    send({ type: "draw", scene: scene(10.01) }); // a página ainda no passo dela: espera
+    expect(r.drawn.at(-1)).toBe(shown);
+    send({ type: "draw", scene: scene(45) }); // à frente: anda
+    expect(r.drawn.at(-1)).toBe(45);
+    send({ type: "draw", scene: scene(1) }); // muito atrás (outro relógio): vale
+    expect(r.drawn.at(-1)).toBe(1);
+  });
+
   it("capa, tamanho, flush e fim", () => {
     const r = fakeRenderer();
     const { port, out, send } = fakeSilkPort();
@@ -336,11 +400,18 @@ describe("seda e CD na página", () => {
     expect(silkView).toContain("|| coverFading || reroute;");
     // um painel se mexeu: a página desenha este mesmo quadro (o vidro não anda atrás)
     expect(silkView).toContain('if (!parked && route !== "page") toPage();');
-    // indo para o worker, desenha nos dois: o da página fica na tela até o do worker já ter quadros
+    // indo para o worker, o da página fica na tela; o do worker recebe a cena e um flush por vez
     expect(silkView).toContain('if (route !== "worker") renderer?.draw(scene);');
-    expect(silkView).toContain('if (route !== "page") remote?.draw(scene);');
-    // o canvas do worker só aparece depois que os quadros dele chegaram (flush, depois do desenho)
-    expect(silkView).toMatch(/remote\?\.draw\(scene\);[\s\S]*void target\?\.flush\?\.\(\)\.then\(/);
+    expect(silkView).toContain('} else if (route === "going" && remote && handover.drew()) handOver(remote);');
+    // parada e nada mudando além da seda: o worker marca o compasso (a página não pede quadro da tela)
+    expect(silkView).toContain("remote?.pace(scene, pace);");
+    expect(silkView).toContain("sent = { base: scene.time, at: performance.now(), ...pace };");
+    expect(silkView).toContain('if (route === "worker") frame(performance.now());');
+    // a seda volta para a página de onde o worker chegou, e ele para de marcar o compasso
+    expect(silkView).toMatch(/const toPage = \(\) => \{\s*\/\/.*\s*if \(sent\) \{\s*clock = Math\.max\(clock, pacedTime\(sent, performance\.now\(\)\)\);[\s\S]*?handover\.cancel\(\);\s*showTwin\(false\);\s*remote\?\.hold\(\);/);
+    // o canvas do worker só aparece depois que os quadros dele chegaram (flush, depois do desenho), e
+    // só se a página não desenhou outra cena enquanto isso
+    expect(silkView).toMatch(/target\.draw\(scene\);\s*void target\.flush\?\.\(\)\.then\(\(\) => \{\s*const ready = handover\.landed\(\);/);
     // as capas vão para os dois desenhos
     expect(silkView).toContain("remote?.setCover(image);");
   });

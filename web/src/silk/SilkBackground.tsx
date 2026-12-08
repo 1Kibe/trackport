@@ -11,8 +11,8 @@ import type { Theme } from "../theme";
 import { createBackdrop, type Look, veilAt } from "./backdrop";
 import { glassScale } from "./field";
 import { createFluid } from "./fluid";
-import { due, MAX_STEP_MS, movesPanes, nextFrameIn, silkFps, silkTime, syncEq, WAKE_MS } from "./pace";
-import { createRemoteRenderer } from "./remote";
+import { createHandover, due, MAX_STEP_MS, movesPanes, nextFrameIn, onlyVarsChanged, type PacedScene, pacedTime, silkFps, silkTime, syncEq, WAKE_MS } from "./pace";
+import { createRemoteRenderer, type RemoteRenderer } from "./remote";
 import { collectPanes, createScene, type Renderer, resetPaneCache } from "./scene";
 import { createWebGLRenderer } from "./webgl";
 
@@ -103,7 +103,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     // o desenho no worker (canvas `twin`) e para onde vai a cena: página, indo para o worker (esperando o
     // primeiro quadro de lá) ou worker
     const twinCanvas = mode === "webgl" ? twinRef.current : null;
-    let remote: Renderer | null = null;
+    let remote: RemoteRenderer | null = null;
     let route: "page" | "going" | "worker" = "page";
     const covers: (HTMLCanvasElement | null)[] = []; // as duas últimas capas, para o worker chegar igual
     let size: [number, number] | null = null;
@@ -112,10 +112,37 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       if (on) twinCanvas.dataset.on = "";
       else delete twinCanvas.dataset.on;
     };
+    // a troca para o canvas do worker e o último compasso mandado para ele
+    const handover = createHandover();
+    let sent: PacedScene | null = null;
     /** A cena volta para o canvas da página (este quadro já é desenhado nele). */
     const toPage = () => {
+      // o worker andou a seda desde a última cena que recebeu: a página segue de onde ele chegou, sem voltar
+      if (sent) {
+        clock = Math.max(clock, pacedTime(sent, performance.now()));
+        scene.time = silkTime({ tick: true, still: motion.matches, clock, time: scene.time });
+        sent = null;
+      }
       route = "page";
+      handover.cancel();
       showTwin(false);
+      remote?.hold();
+    };
+    // o canvas do worker recebe a cena que a página mostra e só aparece depois que os quadros dele
+    // chegaram à tela (sem isso, aparecia vazio ou com a cena da vez anterior). Se a página desenhou
+    // outra enquanto isso, manda a nova e espera de novo
+    const handOver = (target: RemoteRenderer) => {
+      target.draw(scene);
+      void target.flush?.().then(() => {
+        const ready = handover.landed();
+        if (route !== "going" || remote !== target) return;
+        if (!ready) {
+          if (handover.drew()) handOver(target);
+          return;
+        }
+        route = "worker";
+        showTwin(true);
+      });
     };
     const dropRemote = () => {
       if (route !== "page") {
@@ -263,20 +290,34 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     }
     const onTimer = () => {
       timer = 0;
-      if (!stopped && !document.hidden && !raf) raf = requestAnimationFrame(frame);
+      if (stopped || document.hidden || raf) return;
+      // seda no worker: ele marca o compasso (no quadro do CD), e a página só manda a cena, sem pedir
+      // quadro da tela
+      if (route === "worker") frame(performance.now());
+      else raf = requestAnimationFrame(frame);
     };
     /** O próximo quadro: no próximo da tela se algo muda, no compasso da seda, ou quando acordarem. */
     const schedule = (now: number, fps: number, changing: boolean) => {
       const busy = changing || now < awakeUntil || document.getAnimations().some(movesPanes);
       // a espera conta da hora de agora, não da hora do quadro: o quadro já gastou parte dela
-      const wait = nextFrameIn({ busy, now: performance.now(), last, fps });
+      // seda no worker e nada mudando: só o timer, perto do compasso (quem acerta o quadro da tela é o
+      // worker). O setTimeout corta a espera para ms inteiros e dispararia antes: arredonda para cima
+      const relaxed = route === "worker" && !busy;
+      const wait = nextFrameIn({ busy, now: performance.now(), last, fps, early: relaxed ? 0 : undefined });
       clearTimeout(timer);
       timer = 0;
-      if (wait === 0) raf = requestAnimationFrame(frame);
-      else if (wait !== null) timer = window.setTimeout(onTimer, wait);
+      if (wait === null) return;
+      if (relaxed) timer = window.setTimeout(onTimer, Math.ceil(wait) + 1);
+      else if (wait === 0) raf = requestAnimationFrame(frame);
+      else timer = window.setTimeout(onTimer, wait);
     };
     const onChange = () => wake(0);
-    const mutations = new MutationObserver(onChange);
+    // mudança no DOM pode mover painel; a barra de progresso trocando só variáveis CSS, não
+    const mutations = new MutationObserver((records) => {
+      const moves = (r: MutationRecord) =>
+        r.attributeName !== "style" || !onlyVarsChanged(r.oldValue, (r.target as Element).getAttribute("style"));
+      if (records.some(moves)) onChange();
+    });
 
     // Página escondida (outra aba, janela minimizada, app do celular em segundo plano ou tela
     // apagada): o laço de quadros para de vez, sem depender de o navegador pausá-lo. A música
@@ -388,22 +429,19 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       const going = parked && route === "page";
       if (!parked && route !== "page") toPage();
       else if (going) route = "going";
-      // indo para o worker, desenha nos dois: o da página segue na tela até o do worker já mostrar quadros
-      // desta cena (sem isso, ele aparecia um quadro vazio ou com a cena da vez anterior)
+      // indo para o worker, o canvas da página segue na tela até o do worker mostrar a mesma cena
       try {
         if (route !== "worker") renderer?.draw(scene);
-        if (route !== "page") remote?.draw(scene);
+        if (route === "worker") {
+          // nada mudando além da seda: o worker marca o compasso dela, com o ritmo do grave de agora
+          if (tick && !changing) {
+            const pace = { period: 1000 / fps, rate: (1 + energy * energy * 2.4) / 1000 };
+            remote?.pace(scene, pace);
+            sent = { base: scene.time, at: performance.now(), ...pace };
+          } else remote?.draw(scene);
+        } else if (route === "going" && remote && handover.drew()) handOver(remote);
       } catch {
         return fail();
-      }
-      if (going) {
-        const target = remote;
-        void target?.flush?.().then(() => {
-          if (route === "going" && remote === target) {
-            route = "worker";
-            showTwin(true);
-          }
-        });
       }
       schedule(now, fps, changing);
     };
@@ -486,6 +524,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       childList: true,
       characterData: true,
       attributes: true,
+      attributeOldValue: true,
       attributeFilter: ["class", "style", "open", "hidden"],
     });
     // cores e capa mudadas em Configurações

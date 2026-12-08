@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { due, EARLY_MS, IDLE_AFTER_MS, movesPanes, nextFrameIn, silkFps, silkTime, syncEq } from "./pace";
+import { createHandover, due, EARLY_MS, IDLE_AFTER_MS, movesPanes, nextFrameIn, onlyVarsChanged, PACE_STALE_MS, pacedTime, silkFps, silkTime, syncEq } from "./pace";
 
 const base = { reduced: false, focused: true, idleMs: 0, reacting: false, touch: false };
 
@@ -68,6 +68,11 @@ describe("quando o laço desenha de novo", () => {
     expect(nextFrameIn({ busy: false, now: 1100, last: 1000, fps: 20 })).toBe(0);
   });
 
+  it("com a seda no worker, acorda no compasso, sem os quadros de espera", () => {
+    expect(nextFrameIn({ busy: false, now: 1010, last: 1000, fps: 20, early: 0 })).toBe(36);
+    expect(nextFrameIn({ busy: false, now: 1046, last: 1000, fps: 20, early: 0 })).toBe(0);
+  });
+
   it("com a seda parada e nada mudando, só quando algo acordar o laço", () => {
     expect(nextFrameIn({ busy: false, now: 1000, last: 0, fps: 0 })).toBeNull();
   });
@@ -126,5 +131,71 @@ describe("ícone da música tocando no compasso da seda", () => {
   it("sem ícone na tela, avisa para a seda não precisar do compasso dele", () => {
     expect(syncEq([anim("spin")], 10)).toBe(false);
     expect(syncEq([], 10)).toBe(false);
+  });
+});
+
+describe("mudança de style que não mexe em painel", () => {
+  it("só variáveis CSS (a barra de progresso andando): não acorda o laço", () => {
+    expect(onlyVarsChanged("--p: 10%", "--p: 11%")).toBe(true);
+    expect(onlyVarsChanged("width: 4px; --p: 10%", "--p: 12%; width: 4px")).toBe(true);
+    expect(onlyVarsChanged(null, "--p: 1%")).toBe(true);
+  });
+
+  it("qualquer outra propriedade mudando, entrando ou saindo: acorda", () => {
+    expect(onlyVarsChanged("width: 4px; --p: 10%", "width: 5px; --p: 10%")).toBe(false);
+    expect(onlyVarsChanged("--p: 10%", "--p: 10%; transform: translateY(2px)")).toBe(false);
+    expect(onlyVarsChanged("height: 3px", null)).toBe(false);
+  });
+});
+
+describe("compasso marcado pelo worker", () => {
+  const p = { base: 10, at: 1000, period: 50, rate: 0.002 };
+
+  it("anda desde a hora da cena, no ritmo dela", () => {
+    expect(pacedTime(p, 1000)).toBe(10);
+    expect(pacedTime(p, 1030)).toBeCloseTo(10.06);
+    expect(pacedTime(p, 990)).toBe(10); // quadro com hora antes da chegada: não volta
+  });
+
+  it("sem cena nova, para um período e a folga depois dela", () => {
+    const end = 10 + (50 + PACE_STALE_MS) * 0.002;
+    expect(pacedTime(p, 1000 + 50 + PACE_STALE_MS)).toBeCloseTo(end);
+    expect(pacedTime(p, 5000)).toBeCloseTo(end);
+  });
+});
+
+describe("troca para o canvas do worker", () => {
+  it("sem desenho novo durante o flush, troca", () => {
+    const h = createHandover();
+    expect(h.drew()).toBe(true); // manda a cena e o flush
+    expect(h.landed()).toBe(true);
+  });
+
+  it("a página desenhou outra cena durante o flush: não troca e manda a nova", () => {
+    const h = createHandover();
+    expect(h.drew()).toBe(true);
+    expect(h.drew()).toBe(false); // um flush por vez
+    expect(h.landed()).toBe(false);
+    expect(h.drew()).toBe(true); // a cena atual, com outro flush
+    expect(h.landed()).toBe(true);
+  });
+
+  it("voltou para a página com o flush indo: ele não vale, e a próxima ida começa do zero", () => {
+    const h = createHandover();
+    expect(h.drew()).toBe(true);
+    h.cancel();
+    expect(h.landed()).toBe(false);
+    expect(h.drew()).toBe(true);
+    expect(h.landed()).toBe(true);
+  });
+
+  it("nova ida com o flush da anterior ainda indo: espera ele e manda a cena de agora", () => {
+    const h = createHandover();
+    expect(h.drew()).toBe(true);
+    h.cancel();
+    expect(h.drew()).toBe(false); // a ida nova desenhou; o flush velho ainda não voltou
+    expect(h.landed()).toBe(false);
+    expect(h.drew()).toBe(true);
+    expect(h.landed()).toBe(true);
   });
 });

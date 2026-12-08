@@ -7,6 +7,7 @@ import { clock, plural } from "../format";
 import { Collapse } from "../motion/Collapse";
 import { DIALOG, enterWith, exitWith } from "../motion/presence";
 import { useReview } from "../review/context";
+import { type ListChoice, listChoice } from "../youtubeList";
 import { guideFor, reminders, spotifyPlaylistId } from "../lists/logic";
 import { moreMayExist, songsFromSuspects } from "../review/batch";
 import { noticeHeadline, stillWaiting } from "../review/logic";
@@ -14,6 +15,7 @@ import type { Job, PlaylistCheck } from "../types";
 import { apiMessage } from "./AudioOptions";
 import { Icon } from "./Icon";
 import { ListImport, type ListImportOptions } from "./ListImport";
+import { DialogShell } from "./AudioChoice";
 import { useDialog } from "./useDialog";
 
 const SHOW = 6; // faixas listadas em cada grupo antes do "e mais N"
@@ -322,6 +324,54 @@ function UpdateBox({ check, opener, busy, error, onCancel, onConfirm, onPasteLis
 
 type Target = { link: string } | { playlist: string };
 
+const CHOICE_TEXT = {
+  mix: {
+    title: "Mix do YouTube",
+    text: "Este link é de um Mix: uma rádio que o YouTube monta a partir da música, com centenas de faixas.",
+    all: "Mix completo",
+  },
+  playlist: {
+    title: "Música dentro de uma playlist",
+    text: "Este link é de uma música que está dentro de uma playlist. Importar só a música ou a playlist toda?",
+    all: "Playlist inteira",
+  },
+} as const;
+
+/**
+ * Link do YouTube de um vídeo dentro de uma lista: a pergunta vem ANTES de falar com o servidor.
+ * Fechar ou Esc cancela (nada é importado).
+ */
+function ListChoiceDialog({
+  choice,
+  opener,
+  onSingle,
+  onAll,
+  onClose,
+}: {
+  choice: ListChoice;
+  opener: HTMLElement | null;
+  onSingle: () => void;
+  onAll: () => void;
+  onClose: () => void;
+}) {
+  const t = CHOICE_TEXT[choice.kind];
+  return (
+    <DialogShell title={t.title} opener={opener} onClose={onClose} announce={t.text} className="choice-modal">
+      <div className="ac-body">
+        <p>{t.text}</p>
+      </div>
+      <div className="modal-actions">
+        <button type="button" className="btn-ghost" onClick={onAll}>
+          {t.all}
+        </button>
+        <button type="button" className="btn-primary compact" onClick={onSingle} data-autofocus="">
+          Só esta música
+        </button>
+      </div>
+    </DialogShell>
+  );
+}
+
 /**
  * Playlist que parece privada (tela 1) ou que voltou a ser privada numa atualização (tela 4). Uma ação
  * principal e uma ou duas frases à vista; o resto fica em "Precisa de ajuda?".
@@ -418,6 +468,8 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void, options: Update
   const [list, setList] = useState<(ListImportOptions & { opener: HTMLElement | null }) | null>(null);
   // quem pediu a conferência: o foco volta para ele quando a janela do que mudou fecha
   const [opener, setOpener] = useState<HTMLElement | null>(null);
+  // vídeo dentro de uma lista do YouTube: a pessoa escolhe antes de a conferência começar
+  const [ask, setAsk] = useState<{ choice: ListChoice; link: string; opener: HTMLElement | null } | null>(null);
   const focusLink = useRef(options.onFocusLink);
   focusLink.current = options.onFocusLink;
 
@@ -449,7 +501,13 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void, options: Update
   };
 
   /** `from`: quem recebe o foco de volta quando a janela fechar (por padrão, o que está em foco agora) */
-  const run = async (target: Target, from: HTMLElement | null = focused()) => {
+  const run = async (target: Target, from: HTMLElement | null = focused(), asked = false): Promise<boolean> => {
+    const choice = !asked && "link" in target ? listChoice(target.link) : null;
+    if (choice && "link" in target) {
+      setError("");
+      setAsk({ choice, link: target.link, opener: from });
+      return true;
+    }
     setBusy("check");
     setError("");
     setPrivateTarget(null);
@@ -509,6 +567,24 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void, options: Update
               onClose={() => setLimited(null)}
             />
           </Collapse>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {ask && (
+          <ListChoiceDialog
+            key="choice"
+            choice={ask.choice}
+            opener={ask.opener}
+            onClose={() => setAsk(null)}
+            onSingle={() => {
+              setAsk(null);
+              void run({ link: ask.choice.single }, ask.opener, true);
+            }}
+            onAll={() => {
+              setAsk(null);
+              void run({ link: ask.link }, ask.opener, true);
+            }}
+          />
         )}
       </AnimatePresence>
       <UpdateDialog

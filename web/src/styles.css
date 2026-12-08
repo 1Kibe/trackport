@@ -3825,6 +3825,12 @@ button.lyrics-line:focus-visible {
     margin: auto -16px calc(-16px - env(safe-area-inset-bottom));
     padding: 2px 16px calc(16px + env(safe-area-inset-bottom));
   }
+  /* pergunta curta (só a música ou a lista toda): folha no pé da tela, não a tela toda */
+  .modal.ac-modal.choice-modal {
+    height: auto;
+    align-self: end;
+    border-radius: 16px 16px 0 0;
+  }
 }
 
 /* atualizar playlist: músicas com duração diferente */

@@ -393,7 +393,7 @@ class Refresh:
             return self._result(name, "skipped", "nothing")
         # o nome da pasta que já existe: se o nome mudou na origem, nunca nasce outra pasta; sem remover nada
         job = manager.create_unless_busy(
-            entry.link, entry.folder, replace(col, name=entry.folder.name), remove_missing=False, session=True
+            entry.link, entry.folder, replace(col, name=entry.folder.name), remove_missing=False
         )
         if job is None:
             return self._result(name, "busy")

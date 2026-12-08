@@ -13,7 +13,6 @@ from trackport import downloader, folders, library
 from trackport.jobs import JobManager
 from trackport.models import Collection, Track
 from trackport.web import app as web
-from trackport.youtube_settings import YouTubeSettings
 
 SAME_ORIGIN = {"origin": "http://testserver"}
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
@@ -584,92 +583,13 @@ def test_api_check_and_reuse(tmp_path):
     assert c.post("/api/playlists/check", json={}).status_code == 400
 
 
-# ───────────── sessão do YouTube ─────────────
-
-
-def yt_client(tmp_path, *, local=True, locked=False):
-    seen = []
-
-    def resolver(link, **kw):
-        seen.append(kw)
-        return collection()
-
-    m = JobManager(tmp_path / "musicas", resolver=resolver, download=fake_download)
-    app = web.create_app(
-        m,
-        allowed_hosts=["testserver"],
-        local=local,
-        static_dir=None,
-        resolver=resolver,
-        youtube=YouTubeSettings(tmp_path / "cfg"),
-        youtube_locked=locked,
-    )
-    return TestClient(app), m, seen
-
-
-def test_youtube_settings_saved_and_invalid(tmp_path):
-    s = YouTubeSettings(tmp_path)
-    assert s.browser() is None
-    assert s.save("Firefox") == "firefox" and YouTubeSettings(tmp_path).browser() == "firefox"
-    with pytest.raises(ValueError):
-        s.save("netscape")
-    assert s.save(None) is None and s.browser() is None
-    (tmp_path / "settings.json").write_text('{"youtube_cookies_browser": "netscape"}', encoding="utf-8")
-    assert s.browser() is None  # editado à mão com valor inválido: desligado
-
-
-def test_api_youtube_session(tmp_path):
-    c, m, seen = yt_client(tmp_path)
-    assert c.get("/api/settings").json()["youtube"]["browser"] == ""
-    r = c.put("/api/settings/youtube", json={"browser": "firefox"}, headers=SAME_ORIGIN)
-    assert r.status_code == 200 and r.json()["youtube"]["browser"] == "firefox"
-    assert m.youtube_browser == "firefox"
-    c.post("/api/playlists/check", json={"link": "https://music.youtube.com/playlist?list=LM"})
-    assert seen[-1] == {"youtube_browser": "firefox"}
-    assert c.put("/api/settings/youtube", json={"browser": "netscape"}).status_code == 400
-    assert c.put("/api/settings/youtube", json={"browser": None}).json()["youtube"]["browser"] == ""
-    c.post("/api/playlists/check", json={"link": "x"})
-    assert seen[-1] == {}  # desligado: nada de sessão
-
-
-def test_api_youtube_session_only_on_this_computer(tmp_path):
-    c, _, _ = yt_client(tmp_path, local=False)
-    assert not c.get("/api/settings").json()["youtube"]["editable"]
-    assert c.put("/api/settings/youtube", json={"browser": "firefox"}).status_code == 403
-    c, _, _ = yt_client(tmp_path)
-    r = c.put("/api/settings/youtube", json={"browser": "firefox"}, headers={"x-forwarded-for": "10.0.0.9"})
-    assert r.status_code == 403
-    c, _, _ = yt_client(tmp_path, locked=True)
-    assert c.put("/api/settings/youtube", json={"browser": "firefox"}).status_code == 409
-
-
-def test_youtube_session_never_used_through_a_proxy(tmp_path):
-    c, m, seen = yt_client(tmp_path)
-    c.put("/api/settings/youtube", json={"browser": "firefox"}, headers=SAME_ORIGIN)
-    proxy = {"x-forwarded-for": "203.0.113.5"}
-    liked = {"link": "https://music.youtube.com/playlist?list=LM"}
-    c.post("/api/playlists/check", json=liked, headers=proxy)
-    assert seen[-1] == {}
-    c.post("/api/resolve", json=liked, headers=proxy)
-    assert seen[-1] == {}
-    # a conferência feita aqui (com sessão) não é reaproveitada por um pedido de fora
-    c, m, seen = yt_client(tmp_path)
-    m.youtube_browser = "firefox"
-    c.post("/api/playlists/check", json=liked)
-    assert seen[-1] == {"youtube_browser": "firefox"}
-    n = len(seen)
-    job = c.post("/api/jobs", json=liked, headers=proxy).json()
-    assert m.wait(job["id"], 5)
-    assert len(seen) == n + 1 and seen[-1] == {}
-
-
 def test_proxy_sees_the_network_view(tmp_path):
     c, _ = client(tmp_path)
     proxy = {"x-forwarded-for": "203.0.113.5"}
     assert c.get("/api/health").json()["local"] and not c.get("/api/health", headers=proxy).json()["local"]
     s = c.get("/api/settings", headers=proxy).json()
     assert s["output_dir"] == "musicas" and not s["output_editable"] and not s["can_pick_folder"]
-    assert not s["youtube"]["editable"]
+    assert "youtube" not in s
     assert c.get("/api/library", headers=proxy).json()["root"] == "musicas"
 
 
@@ -895,3 +815,16 @@ def test_add_to_playlist_keeps_lines_that_point_to_the_library(tmp_path):
         "../Todas as músicas/A.mp3",
         "../Todas as músicas/B.mp3",
     ]
+
+
+def test_old_youtube_session_setting_is_ignored(tmp_path):
+    """settings.json de antes da remoção da sessão do YouTube: a chave velha não atrapalha nada."""
+    from trackport.folders import FolderSettings
+
+    (tmp_path / "settings.json").write_text(
+        '{"youtube_cookies_browser": "firefox", "output_dir": "/tmp/x"}', encoding="utf-8"
+    )
+    s = FolderSettings(tmp_path)
+    s.saved()  # não levanta
+    s.save(None)
+    assert FolderSettings(tmp_path).saved() is None

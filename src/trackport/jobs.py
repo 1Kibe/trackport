@@ -239,7 +239,6 @@ class JobManager:
         *,
         bitrate: str = "0",
         workers: int = 4,
-        youtube_browser: str | None = None,
         resolver: Callable[..., Collection] = resolve,
         download: Callable[..., tuple[str, str]] = downloader.download,
         cover: Callable[[str], str] = spotify.cover,
@@ -259,8 +258,6 @@ class JobManager:
         # playlists sendo excluídas agora: os downloads delas recusam; enquanto músicas saem de "Todas as
         # músicas", os que começariam esperam
         self.deleting = deletion.Marks()
-        # navegador de onde ler a sessão do YouTube (curtidas, playlists privadas); None: sem sessão
-        self.youtube_browser = youtube_browser
         self._resolve = resolver
         self._download = download
         self._cover = cover
@@ -287,13 +284,8 @@ class JobManager:
         self._listeners: list[Listener] = []
         self._lock = threading.RLock()
 
-    def source_options(self, session: bool = True) -> dict:
-        """Opções extras de resolve() (só as ligadas). session=False: sem a sessão do navegador
-        (pedido que veio de fora deste computador)."""
-        return {"youtube_browser": self.youtube_browser} if session and self.youtube_browser else {}
-
-    def resolve(self, link: str, session: bool = True) -> Collection:
-        return self._resolve(link, **self.source_options(session))
+    def resolve(self, link: str) -> Collection:
+        return self._resolve(link)
 
     # ───────────── eventos ─────────────
 
@@ -434,12 +426,10 @@ class JobManager:
         link: str,
         collection: Collection | None = None,
         remove_missing: bool = False,
-        session: bool = True,
     ) -> Job:
         """collection: lista já lida (a conferência da playlist acabou de ler, não precisa de novo).
-        remove_missing: tira da pasta da playlist as faixas que saíram dela na origem.
-        session: pode usar a sessão do navegador para ler a lista (só pedidos deste computador)."""
-        job = self.create_unless_busy(link, None, collection, remove_missing, session)
+        remove_missing: tira da pasta da playlist as faixas que saíram dela na origem."""
+        job = self.create_unless_busy(link, None, collection, remove_missing)
         assert job is not None
         return job
 
@@ -513,7 +503,6 @@ class JobManager:
         busy_folder: Path | None,
         collection: Collection | None = None,
         remove_missing: bool = False,
-        session: bool = True,
         check_link: bool = False,
     ) -> Job | None:
         """Como `create`, mas com `busy_folder` (a pasta da playlist) a conferência de "já há download dela" e
@@ -526,7 +515,7 @@ class JobManager:
                 return None
             self._jobs[job.id] = job
             self._controls[job.id] = ctrl
-        self._start(job, ctrl, self._run, collection, remove_missing, session)
+        self._start(job, ctrl, self._run, collection, remove_missing)
         return job
 
     def pause(self, job_id: str) -> bool:
@@ -777,10 +766,9 @@ class JobManager:
         ctrl: _Control,
         collection: Collection | None = None,
         remove_missing: bool = False,
-        session: bool = True,
     ) -> None:
         try:
-            col = collection or self.resolve(job.link, session)
+            col = collection or self.resolve(job.link)
         except Exception as e:  # noqa: BLE001 — erro de link/rede vira estado do job
             with self._lock:
                 job.status, job.error, job.finished_at = FAILED, str(e) or e.__class__.__name__, time.time()

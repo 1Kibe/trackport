@@ -156,8 +156,6 @@ export function App() {
               {view === "inicio" && (
                 <Home
                   jobs={list}
-                  settings={settings}
-                  onConfigure={() => navigate("config")}
                   onCreated={onCreated}
                   onOpen={(job) => {
                     setSelected(job.id);

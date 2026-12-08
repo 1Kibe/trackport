@@ -207,7 +207,7 @@ Links aceitos:
 |---|---|
 | Spotify | `open.spotify.com/playlist/…`, `/album/…`, `/track/…` (com ou sem `intl-xx/`) (a playlist precisa estar pública, até 100 músicas) |
 | Deezer | `deezer.com/[xx/]playlist/…`, `/album/…`, `/track/…`, `/profile/…` (faixas favoritas do perfil) e links curtos `link.deezer.com/…` |
-| YouTube / YouTube Music | `youtube.com/playlist?list=…`, `music.youtube.com/playlist?list=…`, `watch?v=…`, `youtu.be/…` e `music.youtube.com/playlist?list=LM` (curtidas, exige a sessão do navegador) |
+| YouTube / YouTube Music | `youtube.com/playlist?list=…`, `music.youtube.com/playlist?list=…`, `watch?v=…`, `youtu.be/…`, `youtube.com/shorts/…` e `music.youtube.com/browse/MPREb_…` (página de álbum). As curtidas do YouTube Music são privadas: coloque as músicas numa playlist "Não listada" e cole o link dela |
 
 ### Favoritas e curtidas
 
@@ -215,9 +215,9 @@ Nenhum dos três serviços dá um link para copiar das favoritas. Em Início, **
 
 - **Curtidas do Spotify** e **Playlist grande ou privada**: abrem o guia da [lista colada](#lista-colada). O TrackPort não lê a conta do Spotify; você copia a lista no app do Spotify instalado no computador e cola aqui, sem login, sem Premium e sem o limite de 100. Playlists que você já baixou antes continuam na Biblioteca.
 - **Favoritas do Deezer**: cole o link do seu perfil (no site, clique na sua foto e em Meu perfil; algo como `deezer.com/br/profile/…`). A API pública do Deezer lê as favoritas sem login, desde que o perfil seja público.
-- **Curtidas do YouTube Music**: a lista é privada, então o yt-dlp precisa da sua sessão. Em Configurações, escolha o navegador onde você entrou no YouTube (ou use `--youtube-cookies firefox` no terminal). O yt-dlp lê os cookies desse navegador só para listar as faixas; os downloads não usam, e o TrackPort guarda só o nome do navegador. No Windows, use o Firefox: Chrome, Edge e outros baseados no Chromium protegem os cookies e o yt-dlp não consegue lê-los. Com a interface exposta à rede (`--host 0.0.0.0` ou `--allow-host`) ou atrás de um proxy reverso, a sessão nunca é usada. No Docker não há navegador, então essa opção não funciona.
+- **Curtidas do YouTube Music**: a lista é privada e o TrackPort não lê a sua conta do YouTube. No YouTube, adicione as músicas a uma playlist "Não listada" (qualquer pessoa com o link vê) e cole o link dela em Início.
 
-Depois do primeiro download, cada uma vira uma playlist na Biblioteca ("Músicas Curtidas", "Favoritas do Deezer", "Curtidas do YouTube Music") e o botão **Atualizar** traz as novas.
+Depois do primeiro download, cada uma vira uma playlist na Biblioteca ("Músicas Curtidas", "Favoritas do Deezer") e o botão **Atualizar** traz as novas.
 
 
 ### Docker

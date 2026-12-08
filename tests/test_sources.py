@@ -253,6 +253,82 @@ def test_deezer_short_link_redirect_to_internal_host_is_blocked(monkeypatch):
     assert seen == ["https://link.deezer.com/s/abc"]  # nunca chegou a acessar o endereço interno
 
 
+def test_spotify_short_link_follows_redirect_to_open_spotify(monkeypatch, fake_get):
+    hops = {
+        "https://spotify.link/abc": Head("https://open.spotify.com/playlist/xyz?si=1"),
+        "https://open.spotify.com/playlist/xyz?si=1": Head(),
+    }
+    monkeypatch.setattr("trackport.net.requests.head", lambda url, **kw: hops[url])
+    calls = fake_get({"https://open.spotify.com/embed/playlist/xyz": spotify_page()})
+    assert resolve("https://spotify.link/abc").name
+    assert [u for u, _ in calls] == ["https://open.spotify.com/embed/playlist/xyz"]
+
+
+def spotify_page():
+    entity = {
+        "type": "playlist",
+        "name": "Lista",
+        "trackList": [{"title": "A", "subtitle": "X", "uri": "spotify:track:1"}],
+    }
+    page = FakeResponse()
+    page.text = next_data_html({"props": {"pageProps": {"state": {"data": {"entity": entity}}}}})
+    return page
+
+
+def test_spotify_short_link_to_other_site_expires(monkeypatch):
+    hops = {
+        "https://spotify.link/abc": Head("https://www.deezer.com/track/1"),
+        "https://www.deezer.com/track/1": Head(),
+    }
+    monkeypatch.setattr("trackport.net.requests.head", lambda url, **kw: hops[url])
+    with pytest.raises(ValueError, match="link curto do Spotify expirou"):
+        resolve("https://spotify.link/abc")
+
+
+def test_spotify_short_link_to_internal_host_is_blocked(monkeypatch):
+    seen = []
+
+    def head(url, **kw):
+        seen.append(url)
+        return Head("http://169.254.169.254/latest")
+
+    monkeypatch.setattr("trackport.net.requests.head", head)
+    with pytest.raises(ValueError, match="não permitido"):
+        resolve("https://spotify.link/abc")
+    assert seen == ["https://spotify.link/abc"]
+
+
+def test_spotify_short_link_network_failure_says_expired(monkeypatch):
+    import requests
+
+    def head(url, **kw):
+        raise requests.ConnectionError("x")
+
+    monkeypatch.setattr("trackport.net.requests.head", head)
+    with pytest.raises(ValueError, match="expirou ou é inválido"):
+        resolve("https://spotify.link/abc")
+
+
+@pytest.mark.parametrize("kind", ["playlist", "album", "track"])
+def test_spotify_uri_becomes_open_spotify_link(kind):
+    from trackport.sources import validate_link
+
+    assert validate_link(f"spotify:{kind}:4uLU6hMCjMI75M1A2tKUQC") == (
+        f"https://open.spotify.com/{kind}/4uLU6hMCjMI75M1A2tKUQC"
+    )
+
+
+def test_spotify_uri_reads_the_embed(fake_get):
+    calls = fake_get({"https://open.spotify.com/embed/playlist/abc": spotify_page()})
+    assert resolve("spotify:playlist:abc").tracks[0].title == "A"
+    assert len(calls) == 1
+
+
+def test_spotify_uri_of_artist_is_not_a_list(no_network):
+    with pytest.raises(ValueError, match="Spotify não é de playlist, álbum ou faixa"):
+        resolve("spotify:artist:abc")
+
+
 # ───────────── favoritas e curtidas ─────────────
 
 

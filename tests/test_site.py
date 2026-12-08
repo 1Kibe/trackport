@@ -104,8 +104,8 @@ def test_release_flag_and_download_links():
     # Windows: download direto do instalador da última release (nome fixo publicado pelo windows.yml)
     exe = "https://github.com/1Kibe/trackport/releases/latest/download/TrackPort-windows-x64.exe"
     assert f'<a class="btn gold" href="{exe}">Baixar .exe</a>' in h
-    # Android: ainda "Em breve", até a release trazer o APK assinado
-    assert re.search(r"\bconst RELEASED = false;", h)
+    # Android: a release traz o APK assinado; sem JavaScript, o botão fica com o "Em breve" do HTML
+    assert re.search(r"\bconst RELEASED = true;", h)
     assert '<a class="btn glass" data-dl="android" data-label="Baixar APK"' in h and "Em breve" in h
     assert "https://github.com/1Kibe/trackport/releases/latest" in h
 

@@ -132,6 +132,23 @@ def test_unknown_error_keeps_hiding_its_text(tmp_path):
     assert r.status_code == 502 and r.json() == {"detail": "não consegui ler o link: RuntimeError"}
 
 
+def test_check_survives_removed_youtube_videos(tmp_path, monkeypatch):
+    import yt_dlp
+
+    from test_sources import REMOVIDOS, FakeYDL
+
+    FakeYDL.result = REMOVIDOS
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
+    client, _ = make_client(tmp_path, resolver=resolve)
+    r = client.post(
+        "/api/playlists/check",
+        json={"link": "https://www.youtube.com/playlist?list=PLabc"},
+        headers=SAME_ORIGIN,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["total"] == 2
+
+
 def test_check_returns_the_page_limit(tmp_path):
     def limited(link):
         col = collection(2)

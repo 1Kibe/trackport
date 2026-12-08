@@ -31,6 +31,16 @@ BROWSERS = {
 }
 
 
+# títulos que o YouTube coloca no lugar de vídeos removidos ou privados
+PLACEHOLDER_TITLES = {"[Deleted video]", "[Private video]"}
+
+
+def _unavailable(e: dict) -> bool:
+    """Vídeo removido ou privado: a lista rasa traz a entrada sem título (ou com título de aviso)."""
+    title = e.get("track") or e.get("title")
+    return not title or title in PLACEHOLDER_TITLES
+
+
 def check_browser(value: str | None) -> str | None:
     if value is None or value == "":
         return None
@@ -80,14 +90,14 @@ def fetch(url: str, browser: str | None = None) -> Collection:
         raise
     tracks = []
     for e in info.get("entries") or [info]:
-        if not e:
+        if not e or _unavailable(e):
             continue
         artist = e.get("artist") or e.get("uploader") or e.get("channel") or "Desconhecido"
         artist = re.sub(r"\s*-\s*Topic$", "", artist)
         thumbs = e.get("thumbnails") or []
         tracks.append(
             Track(
-                title=e.get("track") or e.get("title", ""),
+                title=e.get("track") or e["title"],
                 artists=[artist],
                 album=e.get("album", ""),
                 duration=int(e.get("duration") or 0),

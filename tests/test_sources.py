@@ -323,6 +323,35 @@ def test_youtube_other_errors_pass_through(fake_ydl):
         resolve(youtube.LIKED_URL, youtube_browser="firefox")
 
 
+REMOVIDOS = {
+    "title": "Com removidos",
+    "entries": [
+        {"id": "ok1", "title": "Música boa", "uploader": "Banda"},
+        {"id": "sem1", "title": None, "duration": None},
+        {"id": "sem2"},
+        {"id": "del", "title": "[Deleted video]"},
+        {"id": "priv", "title": "[Private video]"},
+        {"id": "ok2", "track": "Faixa", "title": "Faixa (clipe)", "uploader": "Outro"},
+    ],
+}
+
+
+def test_youtube_skips_removed_and_private_videos(fake_ydl):
+    fake_ydl.result = REMOVIDOS
+    c = youtube.fetch("https://www.youtube.com/playlist?list=PLabc")
+    assert [t.video_id for t in c.tracks] == ["ok1", "ok2"]
+    assert all(isinstance(t.title, str) and t.title for t in c.tracks)
+
+
+def test_youtube_all_unavailable_still_says_no_tracks(fake_ydl):
+    fake_ydl.result = {
+        "title": "Tudo removido",
+        "entries": [{"id": "a", "title": None}, {"id": "b", "title": "[Deleted video]"}],
+    }
+    with pytest.raises(ValueError, match="Não encontrei nenhuma faixa"):
+        resolve("https://www.youtube.com/playlist?list=PLabc")
+
+
 def test_check_browser():
     assert youtube.check_browser("Firefox") == "firefox"
     assert youtube.check_browser("") is None and youtube.check_browser(None) is None

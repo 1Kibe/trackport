@@ -27,12 +27,18 @@ export interface SilkPort {
 
 export type CreateSilk = (canvas: OffscreenCanvas, scale: number) => Renderer | null;
 
+/** Quadros do worker entre desenhar e responder ao flush (o quadro chegou ao compositor). */
+export const FLUSH_FRAMES = 3;
+
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export function serveSilk(port: SilkPort, create: CreateSilk = createWebGLRenderer, cadence: Cadence = createCadence()): void {
   let renderer: Renderer | null = null;
   let pending: Scene | null = null;
   let raf = 0;
+  let flushRaf = 0;
+  let flushWaiting = 0;
+  let flushLeft = 0;
   let failed = false;
 
   const fail = (err: unknown) => {
@@ -60,6 +66,16 @@ export function serveSilk(port: SilkPort, create: CreateSilk = createWebGLRender
       return;
     }
     paint();
+  };
+
+  const onFlushFrame = () => {
+    flushRaf = 0;
+    if (!renderer) return;
+    if (--flushLeft > 0) {
+      flushRaf = nextFrame(onFlushFrame);
+      return;
+    }
+    for (; flushWaiting > 0; flushWaiting--) port.postMessage({ type: "flushed" });
   };
 
   port.onmessage = (e) => {
@@ -96,15 +112,23 @@ export function serveSilk(port: SilkPort, create: CreateSilk = createWebGLRender
           paint();
         }
         return;
-      case "flush":
+      case "flush": {
         cancelFrame(raf);
         raf = 0;
         paint();
-        port.postMessage({ type: "flushed" });
+        // o quadro desenhado aqui chega à tela por outro caminho que o da página: responder na hora deixava
+        // a página mostrar este canvas antes do quadro (um quadro vazio ou o da vez anterior). Espera
+        // alguns quadros do worker, já entregues ao compositor (um flush novo recomeça a conta e todos
+        // respondem juntos)
+        flushWaiting++;
+        flushLeft = FLUSH_FRAMES;
+        if (!flushRaf) flushRaf = nextFrame(onFlushFrame);
         return;
+      }
       case "dispose":
         cancelFrame(raf);
-        raf = 0;
+        cancelFrame(flushRaf);
+        raf = flushRaf = 0;
         pending = null;
         renderer?.dispose();
         renderer = null;

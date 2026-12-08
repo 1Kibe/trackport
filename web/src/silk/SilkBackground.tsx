@@ -385,23 +385,25 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       dirty = false;
       // rolar e trocar de capa redesenham só o vidro: a seda anda no compasso dela
       scene.time = silkTime({ tick, still, clock, time: scene.time });
+      const going = parked && route === "page";
       if (!parked && route !== "page") toPage();
-      else if (parked && route === "page") {
-        route = "going";
+      else if (going) route = "going";
+      // indo para o worker, desenha nos dois: o da página segue na tela até o do worker já mostrar quadros
+      // desta cena (sem isso, ele aparecia um quadro vazio ou com a cena da vez anterior)
+      try {
+        if (route !== "worker") renderer?.draw(scene);
+        if (route !== "page") remote?.draw(scene);
+      } catch {
+        return fail();
+      }
+      if (going) {
         const target = remote;
-        // a da página fica no último quadro até o do worker chegar; aí ele aparece por cima
         void target?.flush?.().then(() => {
           if (route === "going" && remote === target) {
             route = "worker";
             showTwin(true);
           }
         });
-      }
-      try {
-        if (route === "page") renderer?.draw(scene);
-        else remote?.draw(scene);
-      } catch {
-        return fail();
       }
       schedule(now, fps, changing);
     };

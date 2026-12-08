@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Cadence, createCadence, FRAME_MS } from "../nowplaying/discPace";
 import { createRemoteRenderer } from "../silk/remote";
 import type { Renderer, Scene } from "../silk/sceneTypes";
-import { type FromSilk, type SilkPort, serveSilk, type ToSilk } from "../silk/silkHost";
+import { FLUSH_FRAMES, type FromSilk, type SilkPort, serveSilk, type ToSilk } from "../silk/silkHost";
 import silkView from "../silk/SilkBackground.tsx?raw";
 import discTs from "../nowplaying/disc.ts?raw";
 import { createDrawClient, drawClient } from "./client";
@@ -129,9 +129,15 @@ describe("seda no lado do worker", () => {
     send({ type: "size", size: [60, 120] });
     expect(r.resize).toHaveBeenCalledWith(60, 120);
     send({ type: "draw", scene: scene(3) });
-    send({ type: "flush" }); // desenha o que está esperando e responde
+    send({ type: "flush" }); // desenha o que está esperando e responde quando o quadro chegou à tela
     expect(r.drawn).toEqual([3]);
-    expect(out.at(-1)).toEqual({ type: "flushed" });
+    vi.advanceTimersByTime((FLUSH_FRAMES - 1) * (FRAME_MS + 1));
+    expect(out.filter((m) => m.type === "flushed")).toEqual([]);
+    send({ type: "flush" }); // um segundo flush recomeça a conta; os dois respondem juntos
+    vi.advanceTimersByTime((FLUSH_FRAMES - 1) * (FRAME_MS + 1));
+    expect(out.filter((m) => m.type === "flushed")).toEqual([]);
+    vi.advanceTimersByTime(2 * (FRAME_MS + 1));
+    expect(out.filter((m) => m.type === "flushed")).toHaveLength(2);
     send({ type: "dispose" });
     expect(r.dispose).toHaveBeenCalled();
     expect(out.at(-1)).toEqual({ type: "disposed" });
@@ -330,9 +336,11 @@ describe("seda e CD na página", () => {
     expect(silkView).toContain("|| coverFading || reroute;");
     // um painel se mexeu: a página desenha este mesmo quadro (o vidro não anda atrás)
     expect(silkView).toContain('if (!parked && route !== "page") toPage();');
-    expect(silkView).toContain('if (route === "page") renderer?.draw(scene);');
-    // o canvas do worker só aparece depois que o primeiro quadro dele foi desenhado
-    expect(silkView).toContain("void target?.flush?.().then(");
+    // indo para o worker, desenha nos dois: o da página fica na tela até o do worker já ter quadros
+    expect(silkView).toContain('if (route !== "worker") renderer?.draw(scene);');
+    expect(silkView).toContain('if (route !== "page") remote?.draw(scene);');
+    // o canvas do worker só aparece depois que os quadros dele chegaram (flush, depois do desenho)
+    expect(silkView).toMatch(/remote\?\.draw\(scene\);[\s\S]*void target\?\.flush\?\.\(\)\.then\(/);
     // as capas vão para os dois desenhos
     expect(silkView).toContain("remote?.setCover(image);");
   });

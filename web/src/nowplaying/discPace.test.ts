@@ -42,7 +42,7 @@ describe("ritmo do CD holográfico", () => {
     for (const ts of [loop, gpuTs, glTs]) expect(ts).not.toContain("frameLoop(");
     // o desenho do WebGPU continua sendo um comando por quadro desenhado
     expect(gpuTs).toContain("frame(gpu, (f) => f.pass(output, disc))");
-    const sites = [`targetHover = near * near * (3 - 2 * near);\n    wake();`, `targetHover = 0;\n    wake();`, `dirty = true;\n        wake();`];
+    const sites = [`targetHover = near * near * (3 - 2 * near);\n      wake();`, `targetHover = 0;\n      wake();`, `dirty = true;\n        wake();`];
     for (const at of sites) {
       expect(loop).toContain(at);
     }
@@ -54,7 +54,7 @@ describe("ritmo do CD holográfico", () => {
       expect(ts).not.toContain("requestAnimationFrame");
       expect(ts).not.toContain("frameDue");
     }
-    expect(loop).toContain("frameDue(ts, lastTs)");
+    expect(loop).toContain("cadence.due(ts)");
     expect(loop).toContain("changed(state, drawn)");
     expect(loop).toContain("atRest(drawn, ends)");
   });

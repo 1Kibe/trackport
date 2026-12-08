@@ -231,6 +231,15 @@ h2 {
 .silk[data-ready="true"] {
   opacity: 1;
 }
+/* A seda desenhada no worker (silk/SilkBackground.tsx): cobre a da página só com o CD aberto e os painéis
+   parados, e a troca é seca (as duas mostram a mesma cena) */
+.silk.silk-twin {
+  opacity: 0;
+  transition: none;
+}
+.silk.silk-twin[data-on] {
+  opacity: 1;
+}
 .glass {
   background: var(--glass);
   border: 1px solid var(--line);
@@ -3040,6 +3049,10 @@ button.lyrics-line:focus-visible {
   filter: blur(56px);
   opacity: 0.5;
   transition: background-color 0.8s;
+}
+/* o canvas é criado por código dentro dele (NowPlaying.tsx); a caixa é a do canvas */
+.holo-disc-host {
+  display: contents;
 }
 .holo-disc {
   position: relative;

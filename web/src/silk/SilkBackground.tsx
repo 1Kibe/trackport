@@ -3,6 +3,7 @@ import { type Cover, coverVeil, lerpPalette, loadCover, toShaderPalette } from "
 import { musicBackground, pickBackdrop } from "../background/music";
 import { background, type ShaderPalette } from "../background/store";
 import { useLibrary } from "../library";
+import { canTransfer, drawClient } from "../draw/client";
 import { coverUrl, usePlayer } from "../player";
 import { chooseRender, type RenderMode } from "../renderBackend";
 import { isRevealed, reveal } from "../reveal";
@@ -11,6 +12,7 @@ import { createBackdrop, type Look, veilAt } from "./backdrop";
 import { glassScale } from "./field";
 import { createFluid } from "./fluid";
 import { due, MAX_STEP_MS, movesPanes, nextFrameIn, silkFps, silkTime, syncEq, WAKE_MS } from "./pace";
+import { createRemoteRenderer } from "./remote";
 import { collectPanes, createScene, type Renderer, resetPaneCache } from "./scene";
 import { createWebGLRenderer } from "./webgl";
 
@@ -39,10 +41,18 @@ function initialMode(): Mode {
  * mesmo ritmo); com a janela sem foco ou movimento reduzido, ela fica parada e só redesenha
  * quando um painel se move ou o tema muda (ver `pace.ts`).
  * Cada modo usa um canvas próprio: um canvas que pegou contexto WebGPU não aceita WebGL.
+ * Em WebGL (o celular), há um segundo canvas por cima, desenhado no worker de desenho junto com o CD
+ * (draw/host.ts): com o Tocando agora aberto (o CD no worker) e os painéis parados, a cena vai para ele e a
+ * página para de entregar quadros. No primeiro quadro em que um painel se mexe, a seda volta para o canvas
+ * da página, então o vidro nunca anda atrás dos painéis. Medido no celular: cada quadro entregue custa
+ * parecido, venha da página ou do worker; o worker só compensa quando a página deixa de entregar quadros.
  */
 export function SilkBackground({ theme }: { theme: Theme }) {
   const [mode, setMode] = useState<Mode>(initialMode);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // o canvas do worker: só em WebGL e com OffscreenCanvas (nasce uma vez; transferido, não serve de novo)
+  const [twin] = useState(canTransfer);
+  const twinRef = useRef<HTMLCanvasElement>(null);
   const lightTarget = useRef(theme === "light" ? 1 : 0);
   // acorda o laço de quadros, que dorme quando nada muda (o tema e a capa mudam por aqui)
   const wakeRef = useRef(() => {});
@@ -90,6 +100,32 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     const scene = createScene();
     scene.light = lightTarget.current;
     let renderer: Renderer | null = null;
+    // o desenho no worker (canvas `twin`) e para onde vai a cena: página, indo para o worker (esperando o
+    // primeiro quadro de lá) ou worker
+    const twinCanvas = mode === "webgl" ? twinRef.current : null;
+    let remote: Renderer | null = null;
+    let route: "page" | "going" | "worker" = "page";
+    const covers: (HTMLCanvasElement | null)[] = []; // as duas últimas capas, para o worker chegar igual
+    let size: [number, number] | null = null;
+    const showTwin = (on: boolean) => {
+      if (!twinCanvas) return;
+      if (on) twinCanvas.dataset.on = "";
+      else delete twinCanvas.dataset.on;
+    };
+    /** A cena volta para o canvas da página (este quadro já é desenhado nele). */
+    const toPage = () => {
+      route = "page";
+      showTwin(false);
+    };
+    const dropRemote = () => {
+      if (route !== "page") {
+        toPage();
+        dirty = true; // a da página estava parada: redesenha já
+        wake(0);
+      }
+      remote?.dispose();
+      remote = null;
+    };
     let raf = 0;
     let timer = 0; // o próximo compasso da seda, com o laço dormindo
     let glassTimer = 0;
@@ -125,7 +161,13 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       const { cover, version } = desired.current;
       applied = version;
       const look: Look = { cover };
-      if (backdrop.go(look, now, immediate || motion.matches)) renderer?.setCover(cover?.canvas ?? null);
+      if (backdrop.go(look, now, immediate || motion.matches)) {
+        const image = cover?.canvas ?? null;
+        renderer?.setCover(image);
+        remote?.setCover(image);
+        covers.push(image);
+        if (covers.length > 2) covers.shift();
+      }
     };
     /** As cores, a quantidade de capa e a camada de leitura deste instante da troca. */
     const updateBackdrop = (now: number) => {
@@ -195,7 +237,9 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       scene.width = Math.max(1, canvas.clientWidth);
       scene.height = Math.max(1, canvas.clientHeight);
       if (mode === "webgl") {
-        renderer?.resize(Math.max(1, Math.round(scene.width * scale)), Math.max(1, Math.round(scene.height * scale)));
+        size = [Math.max(1, Math.round(scene.width * scale)), Math.max(1, Math.round(scene.height * scale))];
+        renderer?.resize(size[0], size[1]);
+        remote?.resize(size[0], size[1]);
       }
       dirty = true;
       wake();
@@ -281,6 +325,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       clearTimeout(glassTimer);
       delete root.dataset.glass;
       delete root.dataset.eq;
+      dropRemote();
       renderer?.dispose();
       renderer = null;
       clearVeil();
@@ -327,7 +372,11 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       if (still) fluid.reset(scene);
       else flowing = fluid.update(scene, step, now);
       const tick = due(now, last, fps);
-      const changing = moved || fading || dirty || flowing || coverFading;
+      // CD no worker e nada se mexendo: a cena vai para o canvas do worker; um painel se mexeu (ou o CD saiu):
+      // volta para a página neste mesmo quadro. Mudar de canvas também pede um quadro (a seda pode estar parada)
+      const parked = !!remote && drawClient.isLive("disc") && !moved && !flowing;
+      const reroute = parked === (route === "page");
+      const changing = moved || fading || dirty || flowing || coverFading || reroute;
       if (!tick && !changing) return schedule(now, fps, false);
       if (tick) {
         last = now;
@@ -336,10 +385,25 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       dirty = false;
       // rolar e trocar de capa redesenham só o vidro: a seda anda no compasso dela
       scene.time = silkTime({ tick, still, clock, time: scene.time });
+      const going = parked && route === "page";
+      if (!parked && route !== "page") toPage();
+      else if (going) route = "going";
+      // indo para o worker, desenha nos dois: o da página segue na tela até o do worker já mostrar quadros
+      // desta cena (sem isso, ele aparecia um quadro vazio ou com a cena da vez anterior)
       try {
-        renderer?.draw(scene);
+        if (route !== "worker") renderer?.draw(scene);
+        if (route !== "page") remote?.draw(scene);
       } catch {
         return fail();
+      }
+      if (going) {
+        const target = remote;
+        void target?.flush?.().then(() => {
+          if (route === "going" && remote === target) {
+            route = "worker";
+            showTwin(true);
+          }
+        });
       }
       schedule(now, fps, changing);
     };
@@ -372,6 +436,23 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       dirty = false;
       awakeUntil = performance.now() + WAKE_MS;
       if (!raf) raf = requestAnimationFrame(frame); // `fit` já pode ter acordado o laço
+      // no worker, o primeiro quadro chega depois: o canvas só aparece quando ele já foi desenhado
+      await renderer.flush?.();
+      if (stopped) return;
+      // o canvas do worker: pronto, recebe as capas e o tamanho e espera o CD entrar no worker
+      if (twinCanvas && twin && !twinCanvas.dataset.worker) {
+        twinCanvas.dataset.worker = ""; // transferido uma vez só, mesmo que o efeito rode de novo
+        createRemoteRenderer(twinCanvas, scale, dropRemote).then(
+          (r) => {
+            if (stopped) return r.dispose();
+            for (const image of covers) r.setCover(image);
+            if (size) r.resize(size[0], size[1]);
+            remote = r;
+            wake(0);
+          },
+          () => {},
+        );
+      }
       requestAnimationFrame(() => {
         if (stopped) return;
         canvas.dataset.ready = "true";
@@ -408,7 +489,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       attributeFilter: ["class", "style", "open", "hidden"],
     });
     // cores e capa mudadas em Configurações
-    const unsubscribe = [musicBackground.subscribe(onChange), background.subscribe(onChange)];
+    const unsubscribe = [musicBackground.subscribe(onChange), background.subscribe(onChange), drawClient.watch(onChange)];
     wakeRef.current = onChange;
     return () => {
       stopped = true;
@@ -432,10 +513,16 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       document.fonts?.removeEventListener("loadingdone", onChange);
       fluid.dispose();
       clearVeil();
+      dropRemote();
       renderer?.dispose();
     };
   }, [mode]);
 
   if (mode === "css") return null;
-  return <canvas key={mode} ref={canvasRef} className="silk" data-mode={mode} aria-hidden="true" />;
+  return (
+    <>
+      <canvas key={mode} ref={canvasRef} className="silk" data-mode={mode} aria-hidden="true" />
+      {mode === "webgl" && twin && <canvas ref={twinRef} className="silk silk-twin" aria-hidden="true" />}
+    </>
+  );
 }

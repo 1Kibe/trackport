@@ -14,6 +14,47 @@ export function frameDue(ts: number, lastTs: number | undefined): boolean {
   return lastTs === undefined || ts - lastTs >= FRAME_MS - SLACK_MS;
 }
 
+// o quadro da tela: o do documento ou, no worker, o do OffscreenCanvas; sem nenhum, um timer de 60 por segundo
+export const nextFrame: (cb: (ts: number) => void) => number =
+  typeof requestAnimationFrame === "function" ? (cb) => requestAnimationFrame(cb) : (cb) => setTimeout(() => cb(performance.now()), FRAME_MS) as unknown as number;
+export const cancelFrame: (id: number) => void = typeof cancelAnimationFrame === "function" ? (id) => cancelAnimationFrame(id) : (id) => clearTimeout(id);
+
+/**
+ * Quais quadros da tela são de passo. Cada laço tem o seu na thread principal; no worker de desenho
+ * (draw/host.ts) a seda e o CD dividem um só, para os dois desenharem no mesmo quadro: quadros fora de
+ * fase fazem o sistema compor quadros a mais (medido no celular: 62–66 por segundo contra 57).
+ */
+export interface Cadence {
+  /** Este quadro da tela (o horário do rAF) é de passo; quem perguntar no mesmo quadro ouve a mesma resposta. */
+  due(ts: number): boolean;
+  /** O próximo quadro é de passo: o laço acabou de acordar. */
+  reset(): void;
+  /** Houve passo há menos de dois quadros de passo: alguém anda a cada quadro e é com ele que se desenha. */
+  busy(now: number): boolean;
+}
+
+export function createCadence(): Cadence {
+  let lastTs: number | undefined;
+  let askedTs = Number.NaN;
+  let answer = false;
+  return {
+    due(ts) {
+      if (ts === askedTs) return answer;
+      askedTs = ts;
+      answer = frameDue(ts, lastTs);
+      if (answer) lastTs = ts;
+      return answer;
+    },
+    reset() {
+      lastTs = undefined;
+      askedTs = Number.NaN;
+    },
+    busy(now) {
+      return lastTs !== undefined && now - lastTs < 2 * FRAME_MS + SLACK_MS;
+    },
+  };
+}
+
 /** O estado mudou desde o quadro desenhado: desenha de novo. */
 export function changed(state: readonly number[], drawn: readonly number[]): boolean {
   return drawn.length === 0 || state.some((v, i) => Math.abs(v - drawn[i]) > EPS);

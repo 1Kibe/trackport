@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useLibrary } from "../library";
 import { fadeChrome } from "../motion/chromeFade";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
-import { canDrawDisc, createDisc, type HoloDisc } from "../nowplaying/disc";
+import { canDrawDisc, type HoloDisc, mountDisc } from "../nowplaying/disc";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { useReview } from "../review/context";
 import type { LibrarySong } from "../types";
@@ -83,46 +83,65 @@ function CssDisc({ song, playing }: { song: LibrarySong; playing: boolean }) {
 
 /** CD holográfico (WebGL2 no toque, WebGPU no resto): inclina com o ponteiro, vira com um clique, gira tocando. */
 function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: boolean; onFail: () => void }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const host = useRef<HTMLSpanElement>(null);
   const ctl = useRef<HoloDisc | null>(null);
-  const [ready, setReady] = useState(false);
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  // muda a cada CD criado: a capa, o play e o progresso vão para o CD novo
+  const [made, setMade] = useState(0);
   const { time, duration } = usePlayerTime();
   const reduced = useReducedMotion() ?? false;
   const failRef = useRef(onFail);
   failRef.current = onFail;
+  const label = `CD de ${song.title}. Clique para virar o disco.`;
+  const labelRef = useRef(label);
+  labelRef.current = label;
 
   useEffect(() => {
     let alive = true;
-    const el = canvas.current;
+    const el = host.current;
     if (!el) return;
-    createDisc(el, { reducedMotion: reduced })
+    // o canvas nasce aqui, e não no JSX: no worker ele é transferido e não serve para uma segunda vez
+    // (efeito repetido do StrictMode, movimento reduzido trocado, volta para a thread principal)
+    const mine: HTMLCanvasElement[] = [];
+    const make = () => {
+      const c = el.ownerDocument.createElement("canvas");
+      c.className = "holo-disc";
+      c.title = "Clique para virar o disco";
+      c.setAttribute("aria-label", labelRef.current);
+      mine.push(c);
+      if (alive) {
+        el.replaceChildren(c);
+        canvas.current = c;
+      }
+      return c;
+    };
+    mountDisc(make, { reducedMotion: reduced })
       .then((disc) => {
         if (!alive) return disc.dispose();
         ctl.current = disc;
-        setReady(true);
+        canvas.current?.classList.add("is-ready");
+        setMade((n) => n + 1);
       })
       .catch(() => alive && failRef.current());
     return () => {
       alive = false;
       ctl.current?.dispose();
       ctl.current = null;
+      canvas.current = null;
+      for (const c of mine) c.remove();
     };
   }, [reduced]);
 
   useEffect(() => {
+    canvas.current?.setAttribute("aria-label", label);
+  }, [label]);
+  useEffect(() => {
     ctl.current?.setCover(song.has_cover ? coverUrl(song.id) : null, colorsOf(song.id));
-  }, [ready, song]);
-  useEffect(() => ctl.current?.setPlaying(playing), [ready, playing]);
-  useEffect(() => ctl.current?.setProgress(duration ? time / duration : 0), [ready, time, duration]);
+  }, [made, song]);
+  useEffect(() => ctl.current?.setPlaying(playing), [made, playing]);
+  useEffect(() => ctl.current?.setProgress(duration ? time / duration : 0), [made, time, duration]);
 
-  return (
-    <canvas
-      ref={canvas}
-      className={`holo-disc ${ready ? "is-ready" : ""}`}
-      aria-label={`CD de ${song.title}. Clique para virar o disco.`}
-      title="Clique para virar o disco"
-    />
-  );
+  return <span ref={host} className="holo-disc-host" />;
 }
 
 /** O CD da música atual: holográfico com GPU (WebGL2 ou WebGPU), em CSS sem. */

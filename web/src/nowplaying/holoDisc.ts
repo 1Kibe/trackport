@@ -2,18 +2,26 @@
 // Inclina seguindo o ponteiro, vira com um clique (lado do rótulo / lado de dados), gira tocando e
 // desacelera ao pausar. Aqui só o desenho; o laço e o estado ficam em discLoop.ts (o mesmo do WebGL2,
 // holoDiscGL.ts). Sem WebGPU, createHoloDisc levanta erro e a tela usa outro desenho ou o CD em CSS.
+// Roda também num worker, com o OffscreenCanvas: aí o tamanho vem da página (`opts.size`).
 import { effect, frame, init, sampler, surface, texture, type Gpu } from "vgpu";
 import { generateMips, mipLevels } from "../silk/mips";
-import { coverBitmap, createDiscLoop, type DiscBackend, type DiscTexture, FIRST_COVER, type HoloDisc } from "./discLoop";
+import { coverBitmap, createDiscLoop, type DiscBackend, type DiscLoop, type DiscTexture, FIRST_COVER } from "./discLoop";
+import type { Cadence } from "./discPace";
+import type { SizeSource } from "./discSize";
 import shader from "./holoDisc.wgsl";
 
 export type { HoloDisc } from "./discLoop";
 
-export async function createHoloDisc(canvas: HTMLCanvasElement, opts: { reducedMotion: boolean }): Promise<HoloDisc> {
+export async function createHoloDisc(canvas: HTMLCanvasElement | OffscreenCanvas, opts: { reducedMotion: boolean; size?: SizeSource; cadence?: Cadence }): Promise<DiscLoop> {
   if (!("gpu" in navigator)) throw new Error("WebGPU indisponível");
   const gpu: Gpu = await init();
   try {
-    const output = surface(gpu, canvas, { dpr: [1, 1.5], alphaMode: "premultiplied", clearColor: [0, 0, 0, 0], autoResize: true });
+    const { size } = opts;
+    // na página, o surface segue o layout; no worker, o tamanho que a página manda
+    const output = size
+      ? surface(gpu, canvas, { dpr: [1, 1.5], alphaMode: "premultiplied", clearColor: [0, 0, 0, 0], size: size.current })
+      : surface(gpu, canvas, { dpr: [1, 1.5], alphaMode: "premultiplied", clearColor: [0, 0, 0, 0], autoResize: true });
+    const stopSize = size?.onChange((s) => output.resize(s));
     const makeTexture = (bitmap: ImageBitmap) => {
       const t = texture(gpu, {
         kind: "2d",
@@ -59,12 +67,13 @@ export async function createHoloDisc(canvas: HTMLCanvasElement, opts: { reducedM
       },
       lost: gpu.lost,
       dispose(live) {
+        stopSize?.();
         disc.dispose();
         for (const t of live) t.dispose();
         gpu.dispose();
       },
     };
-    return createDiscLoop(canvas, opts, backend, firstTex);
+    return createDiscLoop(opts, backend, firstTex);
   } catch (err) {
     gpu.dispose();
     throw err;

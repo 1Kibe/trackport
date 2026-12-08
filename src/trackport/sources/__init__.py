@@ -99,6 +99,8 @@ def _expand_short(link: str, platform: str, final_hosts: set[str]) -> str:
         raise expired from None
     if host_of(final) not in final_hosts or "deezer-links-404" in final:
         raise expired
+    if platform == "Spotify" and not spotify.LINK_RE.search(final):  # link inválido cai na página inicial
+        raise expired
     return final
 
 

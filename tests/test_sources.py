@@ -285,6 +285,17 @@ def test_spotify_short_link_to_other_site_expires(monkeypatch):
         resolve("https://spotify.link/abc")
 
 
+def test_spotify_short_link_to_home_page_expires(monkeypatch):
+    # link curto inválido: o spotify.link manda para a página inicial (conferido ao vivo)
+    hops = {
+        "https://spotify.link/abc": Head("https://open.spotify.com/"),
+        "https://open.spotify.com/": Head(),
+    }
+    monkeypatch.setattr("trackport.net.requests.head", lambda url, **kw: hops[url])
+    with pytest.raises(ValueError, match="link curto do Spotify expirou"):
+        resolve("https://spotify.link/abc")
+
+
 def test_spotify_short_link_to_internal_host_is_blocked(monkeypatch):
     seen = []
 

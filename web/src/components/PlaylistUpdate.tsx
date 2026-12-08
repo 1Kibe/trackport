@@ -356,7 +356,7 @@ function ListChoiceDialog({
 }) {
   const t = CHOICE_TEXT[choice.kind];
   return (
-    <DialogShell title={t.title} opener={opener} onClose={onClose} announce={t.text}>
+    <DialogShell title={t.title} opener={opener} onClose={onClose} announce={t.text} className="choice-modal">
       <div className="ac-body">
         <p>{t.text}</p>
       </div>

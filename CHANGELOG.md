@@ -5,6 +5,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Corrigido
+
+- Colar uma lista de músicas do Spotify no campo da aba **Downloads** (copiada de uma mensagem, por exemplo, com um link por linha) dava **Erro 422**: o campo juntava as linhas num link só. Agora ele entende a lista como o campo do Início, mostra quantas músicas vieram e abre a confirmação. E um pedido que o TrackPort recusa mostra **Pedido inválido** em vez do código do erro.
+
 ## [0.3.2] - 2026-12-08
 
 ### Adicionado

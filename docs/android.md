@@ -25,7 +25,6 @@ O app é instalado à mão a partir do [Releases](https://github.com/1Kibe/track
 - Play Store (ela não aceita app que baixa do YouTube) e iPhone.
 - Celulares de 32 bits (`armeabi-v7a`) e x86: só `arm64-v8a`, que cobre praticamente todos os celulares em uso. O Chaquopy só oferece Python 3.12+ em 64 bits.
 - Modo rede (o celular servindo a interface para outros aparelhos).
-- Sessão do YouTube lida dos cookies do navegador (não existe no Android).
 - Escolher outra pasta para as músicas.
 - Mini player em janela flutuante (Picture-in-Picture), widgets, Android Auto.
 
@@ -97,7 +96,7 @@ No app, a interface:
 
 - usa os layouts de celular que ela já tem (abas embaixo, player compacto, Tocando agora em tela cheia); o trabalho é de ajuste, não de telas novas;
 - não registra service worker (a interface vem dentro do APK, como no Windows);
-- esconde "Abrir pasta", a escolha de pasta, o mini player em janela e a sessão do YouTube por navegador;
+- esconde "Abrir pasta", a escolha de pasta e o mini player em janela;
 - troca "no seu computador" por "no celular" nos textos.
 
 ### Receber links pelo "Compartilhar"

@@ -102,16 +102,15 @@ def _expand_short(link: str, platform: str, final_hosts: set[str]) -> str:
     return final
 
 
-def resolve(link: str, youtube_browser: str | None = None) -> Collection:
+def resolve(link: str) -> Collection:
     """Lê a lista do link. ValueError (mensagem para a pessoa) se o link não trouxer faixas."""
-    col = _resolve(link, youtube_browser)
+    col = _resolve(link)
     if not col.tracks:
         raise ValueError("Não encontrei nenhuma faixa nesse link. Confira se ele está público e completo.")
     return col
 
 
-def _resolve(link: str, youtube_browser: str | None = None) -> Collection:
-    """youtube_browser: navegador de onde ler a sessão do YouTube (curtidas e playlists privadas)."""
+def _resolve(link: str) -> Collection:
     if link.strip() == LIST_SOURCE:
         raise CodedError(PASTE_LIST_AGAIN)
     link = validate_link(link)
@@ -126,7 +125,7 @@ def _resolve(link: str, youtube_browser: str | None = None) -> Collection:
     if m := deezer.PROFILE_RE.search(link):
         return deezer.favorites(m.group(1))
     if youtube.LINK_RE.search(link):
-        return youtube.fetch(link, youtube_browser)
+        return youtube.fetch(link)
     host = host_of(link)
     for platform, hosts in (("Spotify", SPOTIFY_HOSTS), ("Deezer", DEEZER_HOSTS), ("YouTube", YOUTUBE_HOSTS)):
         if host in hosts:

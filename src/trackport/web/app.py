@@ -70,8 +70,6 @@ from trackport.lyrics import LyricsStore
 from trackport.models import Collection
 from trackport.refresh import Refresh, RefreshError
 from trackport.sources import check_saved_source, resolve, spotify_list
-from trackport.sources import youtube as yt
-from trackport.youtube_settings import YouTubeSettings
 
 FORWARDED_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip")
 
@@ -219,10 +217,6 @@ class PlayedIn(BaseModel):
     id: str = Field(min_length=1, max_length=64)
 
 
-class YouTubeSessionIn(BaseModel):
-    browser: str | None = Field(default=None, max_length=32)  # None: desliga
-
-
 def sse(event: str, data: dict) -> str:
     """Formata uma mensagem Server-Sent Events."""
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
@@ -327,8 +321,6 @@ def create_app(
     resolver=resolve,
     folders: FolderSettings | None = None,
     out_locked: bool = False,
-    youtube: YouTubeSettings | None = None,
-    youtube_locked: bool = False,
     token: str | None = None,
     android: bool = False,
     previews: preview.Previews | None = None,
@@ -367,7 +359,7 @@ def create_app(
     # Atualizar tudo: lê as playlists com link, uma por vez, e só informa; quem baixa é a confirmação
     refresh = Refresh(
         manager,
-        lambda link: resolver(link, **manager.source_options(True)),  # só neste computador: com a sessão
+        resolver,
         lambda folder, link, col: playlist_summary(link, col, folder),
         lambda event, data: manager.publish(event, data),
         ttl=CHECK_TTL,
@@ -442,8 +434,8 @@ def create_app(
         return coded(409, ANDROID_UNSUPPORTED, message) if android else None
 
     def desktop_only() -> None:
-        """No Android não há gerenciador de arquivos para abrir, seletor de pastas do sistema nem
-        navegador de onde ler a sessão do YouTube: a rota não existe."""
+        """No Android não há gerenciador de arquivos para abrir nem seletor de pastas do sistema:
+        a rota não existe."""
         if android:
             raise HTTPException(404, "indisponível no Android")
 
@@ -490,7 +482,7 @@ def create_app(
     durations: dict[str, int] = {}
 
     def settings(session: bool = True) -> dict:
-        """session=False: como um pedido de fora vê (sem a sessão do YouTube)."""
+        """session=False: como um pedido de fora vê (sem caminhos nem ações do computador)."""
         here = local and session  # neste computador e sem proxy no caminho
         root = Path(manager.out_root).resolve()
         return {
@@ -508,13 +500,6 @@ def create_app(
             and fold.can_pick_folder(),
             "bitrate": manager.bitrate,
             "workers": manager.workers,
-            # sessão do navegador para o YouTube: nunca com a interface exposta à rede ou por proxy
-            "youtube": {
-                "browser": (manager.youtube_browser or "") if session else "",
-                "editable": here and youtube is not None and not youtube_locked,
-                "locked": youtube_locked,
-                "browsers": yt.BROWSERS,
-            },
         }
 
     @app.get("/api/settings")
@@ -548,21 +533,6 @@ def create_app(
 
     # rotas só do computador: dependência (e não chamada no corpo) para o 404 vir antes da
     # validação do corpo do pedido
-    @app.put("/api/settings/youtube", dependencies=[Depends(desktop_only)])
-    def set_youtube_session(body: YouTubeSessionIn, request: Request) -> dict:
-        """Liga (com o navegador escolhido) ou desliga a leitura da sessão do YouTube."""
-        require_local(request)
-        if youtube is None or youtube_locked:
-            raise HTTPException(
-                409, "definido pelo comando (--youtube-cookies); reinicie sem ele para mudar aqui"
-            )
-        try:
-            manager.youtube_browser = youtube.save(body.browser)
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from None
-        manager.publish("settings", settings(session=False))  # vai para todos os conectados
-        return settings()
-
     @app.post("/api/settings/pick-folder", dependencies=[Depends(desktop_only)])
     def pick_output_dir(request: Request) -> dict:
         """Abre o seletor de pastas do sistema neste computador e devolve a escolha (sem salvar)."""
@@ -856,10 +826,10 @@ def create_app(
         _open_folder(folder.resolve())
         return {"ok": True}
 
-    def read_link(link: str, session: bool) -> Collection:
+    def read_link(link: str) -> Collection:
         """Lê a lista do link. CodedError segue com o código; o texto de um erro desconhecido nunca sai."""
         try:
-            return resolver(link, **manager.source_options(session))
+            return resolver(link)
         except CodedError:
             raise
         except ValueError as e:
@@ -869,9 +839,7 @@ def create_app(
 
     @app.post("/api/resolve")
     def resolve_link(body: LinkIn, request: Request) -> dict:
-        # a sessão do YouTube (curtidas e playlists privadas) só vale para quem está
-        # neste computador: por um proxy, outra pessoa leria as listas privadas do dono
-        return collection_preview(read_link(body.link.strip(), from_here(request)))
+        return collection_preview(read_link(body.link.strip()))
 
     @app.get("/api/jobs")
     def list_jobs(request: Request) -> list[dict]:
@@ -881,24 +849,21 @@ def create_app(
         return [outside_job(j, Path(manager.out_root)) for j in jobs]
 
     # lista lida pela conferência, reaproveitada pelo download logo em seguida (não lê duas vezes)
-    # chave (link, com sessão): uma lista lida com a sessão do navegador não serve a pedido de fora
-    checked: dict[tuple[str, bool], tuple[float, Collection]] = {}
+    checked: dict[str, tuple[float, Collection]] = {}
 
-    def take_checked(link: str, session: bool) -> Collection | None:
-        hit = checked.pop((link, session), None)
+    def take_checked(link: str) -> Collection | None:
+        hit = checked.pop(link, None)
         return hit[1] if hit and time.monotonic() - hit[0] < CHECK_TTL else None
 
     @app.post("/api/jobs", status_code=201)
     def create_job(body: JobIn, request: Request) -> dict:
         link = body.link.strip()
         check_saved_source(link)
-        session = from_here(request)
         job = manager.create_unless_busy(
             link,
             None,
-            take_checked(link, session),
+            take_checked(link),
             body.remove_missing,
-            session,
             check_link=True,
         )
         if job is None:  # a mesma playlist já está atualizando (inclusive pelo Atualizar tudo)
@@ -1077,12 +1042,11 @@ def create_app(
         if not link:
             raise HTTPException(400, "informe o link")
         check_saved_source(link)  # Curtidas e lista colada não se leem de novo pelo link guardado
-        session = from_here(request)
-        col = read_link(link, session)
+        col = read_link(link)
         now = time.monotonic()
         for k in [k for k, (t, _) in checked.items() if now - t > CHECK_TTL]:
             del checked[k]
-        checked[(link, session)] = (now, col)
+        checked[link] = (now, col)
         return playlist_summary(link, col)
 
     # ───────────── atualizar tudo ─────────────

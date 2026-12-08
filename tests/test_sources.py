@@ -398,42 +398,30 @@ def fake_ydl(monkeypatch):
     return FakeYDL
 
 
-def test_youtube_liked_needs_browser_session(fake_ydl):
-    with pytest.raises(ValueError, match="Configurações"):
-        resolve(youtube.LIKED_URL)
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://music.youtube.com/playlist?list=LM",
+        "https://www.youtube.com/playlist?list=LL",
+        "https://music.youtube.com/watch?v=abc&list=LM",
+    ],
+)
+def test_youtube_liked_asks_for_an_unlisted_playlist(fake_ydl, link):
+    with pytest.raises(ValueError, match='playlist "Não listada"'):
+        resolve(link)
     assert fake_ydl.opts == {}  # nem chegou a chamar o yt-dlp
 
 
-def test_youtube_liked_with_browser_session(fake_ydl):
-    c = resolve(youtube.LIKED_URL, youtube_browser="firefox")
-    assert fake_ydl.opts["cookiesfrombrowser"] == ("firefox", None, None, None)
-    assert c.name == youtube.LIKED_NAME and c.tracks[0].artist == "Banda"
-
-
-def test_youtube_public_playlist_without_session(fake_ydl):
-    fake_ydl.result = {"title": "Pública", "entries": []}
+def test_youtube_public_playlist_never_reads_the_browser_session(fake_ydl):
+    fake_ydl.result = {"title": "Pública", "entries": [{"id": "v1", "title": "Música", "uploader": "B"}]}
     assert resolve("https://music.youtube.com/playlist?list=PLabc").name == "Pública"
     assert "cookiesfrombrowser" not in fake_ydl.opts
-
-
-@pytest.mark.parametrize(
-    ("error", "match"),
-    [
-        ("Failed to decrypt with DPAPI", "Firefox"),
-        ("could not find chrome cookies database", "Firefox"),
-        ("[youtube:tab] LM: YouTube said: The playlist does not exist.", "não reconheceu a sessão"),
-    ],
-)
-def test_youtube_session_errors_say_what_to_do(fake_ydl, error, match):
-    fake_ydl.result = Exception(error)
-    with pytest.raises(ValueError, match=match):
-        resolve(youtube.LIKED_URL, youtube_browser="chrome")
 
 
 def test_youtube_other_errors_pass_through(fake_ydl):
     fake_ydl.result = RuntimeError("rede caiu")
     with pytest.raises(RuntimeError, match="rede caiu"):
-        resolve(youtube.LIKED_URL, youtube_browser="firefox")
+        resolve("https://www.youtube.com/playlist?list=PLabc")
 
 
 REMOVIDOS = {
@@ -523,7 +511,7 @@ def test_youtube_download_error_becomes_a_clear_message(fake_ydl):
     from yt_dlp.utils import DownloadError
 
     fake_ydl.result = DownloadError("ERROR: [youtube:tab] PLx: HTTP Error 400: Bad Request")
-    with pytest.raises(ValueError, match="pode ser privada ou ter sido apagada"):
+    with pytest.raises(ValueError, match=r"pode ser privada ou ter sido apagada.*Não listada"):
         resolve("https://www.youtube.com/playlist?list=PLx")
 
 
@@ -563,13 +551,6 @@ def test_deezer_dead_short_link_says_expired(monkeypatch):
     monkeypatch.setattr("trackport.net.requests.head", lambda url, **kw: hops[url])
     with pytest.raises(ValueError, match="link curto do Deezer expirou ou é inválido"):
         resolve("https://link.deezer.com/s/dead")
-
-
-def test_check_browser():
-    assert youtube.check_browser("Firefox") == "firefox"
-    assert youtube.check_browser("") is None and youtube.check_browser(None) is None
-    with pytest.raises(ValueError):
-        youtube.check_browser("firefox; rm -rf /")
 
 
 def test_spotify_private_playlist_says_why(fake_get):

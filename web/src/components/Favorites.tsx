@@ -1,33 +1,23 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
-import { ANDROID } from "../android";
 import { Collapse } from "../motion/Collapse";
-import type { Settings } from "../types";
 import { Icon } from "./Icon";
 import type { usePlaylistUpdate } from "./PlaylistUpdate";
 
-// a lista de curtidas do YouTube Music (privada: precisa da sessão do navegador)
-const YOUTUBE_LIKED = "https://music.youtube.com/playlist?list=LM";
-
 interface Props {
-  settings: Settings | null;
   /** o mesmo fluxo do campo do Início: avisos e o guia aparecem logo abaixo dele */
   update: ReturnType<typeof usePlaylistUpdate>;
-  /** leva para Configurações, onde se conecta a conta */
-  onConfigure: () => void;
   /** foca o campo de link (o Deezer pede o link do perfil) */
   onFocusLink: () => void;
 }
 
 /**
  * "Não tem um link?": Curtidas do Spotify e playlist grande ou privada abrem o guia da lista colada
- * (sem login, sem Premium e sem o limite de 100); favoritas do Deezer (link do perfil) e curtidas do
- * YouTube Music (sessão do navegador) continuam como antes. A explicação do Deezer abre pela altura
+ * (sem login, sem Premium e sem o limite de 100); favoritas do Deezer (link do perfil) continuam como antes. A explicação do Deezer abre pela altura
  * e fecha no X ou ao escolher outra opção.
  */
-export function Favorites({ settings, update, onConfigure, onFocusLink }: Props) {
+export function Favorites({ update, onFocusLink }: Props) {
   const [deezerHelp, setDeezerHelp] = useState(false);
-  const youtubeReady = !!settings?.youtube.browser;
   const busy = !!update.busy;
 
   const items = [
@@ -55,15 +45,7 @@ export function Favorites({ settings, update, onConfigure, onFocusLink }: Props)
         onFocusLink();
       },
     },
-    {
-      key: "youtube",
-      label: "Curtidas do YouTube Music",
-      color: "#FF3B30",
-      hint: youtubeReady ? "Suas músicas curtidas" : "Precisa da sessão do navegador: abre Configurações",
-      onClick: () => (youtubeReady ? update.run({ link: YOUTUBE_LIKED }) : onConfigure()),
-    },
-    // no celular não há navegador de onde ler a sessão do YouTube (a aba dela nem aparece)
-  ].filter((it) => !(ANDROID && it.key === "youtube"));
+  ];
 
   return (
     <div className="favorites">

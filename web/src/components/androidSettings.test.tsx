@@ -28,7 +28,6 @@ const settings: Settings = {
   can_pick_folder: false,
   bitrate: "0",
   workers: 4,
-  youtube: { browser: "", editable: false, locked: false, browsers: {} },
 };
 
 const update = { busy: null } as unknown as ReturnType<typeof usePlaylistUpdate>;
@@ -63,17 +62,12 @@ describe("pasta das músicas", () => {
 
 describe("Não tem um link?", () => {
   const render = () =>
-    renderToStaticMarkup(<Favorites settings={settings} update={update} onConfigure={noop} onFocusLink={noop} />);
+    renderToStaticMarkup(<Favorites update={update} onFocusLink={noop} />);
 
-  it("no celular, sem a opção das Curtidas do YouTube Music (a aba da sessão não existe lá)", () => {
-    device.android = true;
+  it("sem a opção das Curtidas do YouTube Music (a sessão do navegador saiu)", () => {
     const html = render();
     expect(html).not.toContain("Curtidas do YouTube Music");
     expect(html).toContain("Curtidas do Spotify");
     expect(html).toContain("Favoritas do Deezer");
-  });
-
-  it("no computador, as quatro opções", () => {
-    expect(render()).toContain("Curtidas do YouTube Music");
   });
 });

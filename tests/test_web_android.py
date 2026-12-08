@@ -16,7 +16,6 @@ from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
 from trackport.web import app as web
 from trackport.web import server
-from trackport.youtube_settings import YouTubeSettings
 
 TOKEN = "0f" * 32  # 32 bytes em hexadecimal, como o que a casca gera a cada abertura
 WITH_COOKIE = {"cookie": f"trackport_token={TOKEN}"}
@@ -38,7 +37,6 @@ def make_client(tmp_path: Path, *, token: str | None = TOKEN, android: bool = Tr
         static_dir=static_dir,
         resolver=resolver,
         folders=FolderSettings(tmp_path / "cfg"),
-        youtube=YouTubeSettings(tmp_path / "cfg"),
         token=token,
         android=android,
     )
@@ -135,7 +133,6 @@ def desktop_only_calls(c: TestClient, job_id: str) -> list[int]:
         c.post("/api/settings/pick-folder", headers=AUTH).status_code,
         c.post(f"/api/jobs/{job_id}/open-folder", headers=AUTH).status_code,
         c.post("/api/library/open", json={}, headers=AUTH).status_code,
-        c.put("/api/settings/youtube", json={"browser": "firefox"}, headers=AUTH).status_code,
     ]
 
 
@@ -148,17 +145,16 @@ def test_android_health_flag_and_hidden_routes(tmp_path, monkeypatch):
     assert c.get("/api/health", headers=WITH_COOKIE).json()["android"] is True
     job = c.post("/api/jobs", json={"link": "x"}, headers=AUTH).json()
     assert m.wait(job["id"], 5)
-    assert desktop_only_calls(c, job["id"]) == [404, 404, 404, 404]
+    assert desktop_only_calls(c, job["id"]) == [404, 404, 404]
     assert c.post("/api/library/open", headers=AUTH).status_code == 404  # sem corpo: 404, não 422
     assert opened == [] and picked == []
-    assert YouTubeSettings(tmp_path / "android" / "cfg").browser() is None
 
     # as mesmas chamadas, fora do modo Android, funcionam (o 404 acima não é por acaso)
     c, m = make_client(tmp_path / "desktop", android=False)
     assert "android" not in c.get("/api/health", headers=WITH_COOKIE).json()
     job = c.post("/api/jobs", json={"link": "x"}, headers=AUTH).json()
     assert m.wait(job["id"], 5)
-    assert desktop_only_calls(c, job["id"]) == [200, 200, 200, 200]
+    assert desktop_only_calls(c, job["id"]) == [200, 200, 200]
     assert len(opened) == 2 and len(picked) == 1
 
 
@@ -224,8 +220,6 @@ def test_prepare_android_mode(tmp_path, monkeypatch):
     p = server.prepare(out=out, port=0, data_dir=data)
     assert p.manager.playlist_copies is True
     c = TestClient(p.app, base_url="http://127.0.0.1")
-    r = c.put("/api/settings/youtube", json={"browser": "firefox"}, headers={"origin": "http://127.0.0.1"})
-    assert r.status_code == 200 and YouTubeSettings(data).browser() == "firefox"
     r = c.put("/api/settings/output-dir", json={"path": str(new)}, headers={"origin": "http://127.0.0.1"})
     assert r.status_code == 200 and FolderSettings(data).saved() == new.resolve()
 

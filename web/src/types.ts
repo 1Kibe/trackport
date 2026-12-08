@@ -116,8 +116,6 @@ export interface Settings {
   can_pick_folder: boolean;
   bitrate: string;
   workers: number;
-  /** navegador de onde ler a sessão do YouTube (vazio: desligado) */
-  youtube: { browser: string; editable: boolean; locked: boolean; browsers: Record<string, string> };
 }
 
 /** GET /api/library: músicas de "Todas as músicas" (e das pastas de playlist) e as playlists. */

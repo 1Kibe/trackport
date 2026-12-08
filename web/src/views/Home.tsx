@@ -8,7 +8,7 @@ import { usePlaylistUpdate } from "../components/PlaylistUpdate";
 import { useScrollFade } from "../components/scrollFade";
 import { plural } from "../format";
 import { CARD, enterWith, staggerNew } from "../motion/presence";
-import type { Job, Settings } from "../types";
+import type { Job } from "../types";
 import { useMedia } from "../useMedia";
 
 const STATUS_TEXT: Record<Job["status"], string> = {
@@ -22,13 +22,11 @@ const STATUS_TEXT: Record<Job["status"], string> = {
 
 interface Props {
   jobs: Job[];
-  settings: Settings | null;
   onCreated: (job: Job) => void;
   onOpen: (job: Job) => void;
-  onConfigure: () => void;
 }
 
-export function Home({ jobs, settings, onCreated, onOpen, onConfigure }: Props) {
+export function Home({ jobs, onCreated, onOpen }: Props) {
   const field = useRef<HTMLTextAreaElement>(null);
   const focusField = () => field.current?.focus();
   // um fluxo só para o campo e para as opções: os avisos e o guia aparecem logo abaixo do campo
@@ -51,7 +49,7 @@ export function Home({ jobs, settings, onCreated, onOpen, onConfigure }: Props) 
           </h1>
           <p className="muted lead">Spotify, Deezer ou YouTube Music em MP3, com capa e tags, salvos direto no seu {deviceWord()}.</p>
           <PasteForm update={update} fieldRef={field} />
-          <Favorites settings={settings} update={update} onConfigure={onConfigure} onFocusLink={focusField} />
+          <Favorites update={update} onFocusLink={focusField} />
           {phone && recent}
         </div>
       </section>

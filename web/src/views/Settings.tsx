@@ -10,7 +10,6 @@ import { PlayerSettings } from "../components/PlayerSettings";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { useScrollFade } from "../components/scrollFade";
 import { readStoredTab, SETTINGS_TAB_KEY, tabIndexFor, tabKeyAction } from "../components/tabsLogic";
-import { YouTubeSetup } from "../components/YouTubeSetup";
 import { DESKTOP } from "../desktop";
 import { quality } from "../format";
 import type { Theme } from "../theme";
@@ -39,12 +38,10 @@ const ALL_TABS = [
   { id: "geral", label: "Geral" },
   { id: "cores", label: "Cores do fundo" },
   { id: "player", label: "Player" },
-  { id: "youtube", label: "YouTube Music" },
   { id: "sistema", label: "Sistema" },
 ] as const;
 type TabId = (typeof ALL_TABS)[number]["id"];
-// no celular, a conta do YouTube Music não se configura por aqui (YouTubeSetup não aparece)
-const TABS = ALL_TABS.filter((t) => !(ANDROID && t.id === "youtube"));
+const TABS = ALL_TABS;
 const TAB_IDS = TABS.map((t) => t.id);
 
 function loadTab(): TabId {
@@ -255,7 +252,6 @@ export function Settings({ health, settings, onSettingsChange, theme, themeLocke
             </>
           )}
           {tab === "player" && <PlayerSettings local={health?.local ?? true} />}
-          {tab === "youtube" && settings && <YouTubeSetup settings={settings} onChange={onSettingsChange} />}
           {tab === "sistema" && (
             <section className="settings-section">
               <h2>Sistema</h2>

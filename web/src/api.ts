@@ -80,8 +80,6 @@ export const api = {
   openFolder: (id: string) => request<{ ok: boolean }>(`/api/jobs/${id}/open-folder`, { method: "POST" }),
   setOutputDir: (path: string | null) =>
     request<Settings>("/api/settings/output-dir", { method: "PUT", body: JSON.stringify({ path }) }),
-  setYouTubeBrowser: (browser: string | null) =>
-    request<Settings>("/api/settings/youtube", { method: "PUT", body: JSON.stringify({ browser }) }),
   pickFolder: () => request<{ path: string | null }>("/api/settings/pick-folder", { method: "POST" }),
   library: () => request<Library>("/api/library"),
   played: (id: string) => request<{ ok: boolean }>("/api/library/played", { method: "POST", body: JSON.stringify({ id }) }),

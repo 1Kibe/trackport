@@ -26,9 +26,7 @@ from trackport.downloader import download
 from trackport.errors import MESSAGES, PLAYLIST_NOT_SAVED
 from trackport.folders import FolderSettings, resolve_output
 from trackport.sources import resolve
-from trackport.sources.youtube import BROWSERS, check_browser
 from trackport.utils import load_dotenv, utf8_console
-from trackport.youtube_settings import YouTubeSettings
 
 LABELS = {
     downloader.OK: "ok",
@@ -81,18 +79,6 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="NOME",
         help="nome ou IP aceito no cabeçalho Host quando --host expõe na rede (pode repetir)",
     )
-    yt = ap.add_argument_group(
-        "YouTube (opcional)",
-        "Músicas curtidas (music.youtube.com/playlist?list=LM) e playlists privadas precisam da "
-        "sua sessão: o yt-dlp lê os cookies do navegador onde você entrou no YouTube, só para "
-        "listar as faixas. No Windows, use o Firefox (Chrome e Edge protegem os cookies).",
-    )
-    yt.add_argument(
-        "--youtube-cookies",
-        metavar="NAVEGADOR",
-        default=None,
-        help=f"navegador da sessão: {', '.join(BROWSERS)}; 'nao' desliga a escolha salva na interface",
-    )
     return ap
 
 
@@ -103,14 +89,6 @@ def main(argv: list[str] | None = None) -> int:
     remove_old_spotify_files()
     folders = FolderSettings()
     out, out_locked = resolve_output(args.out, folders)
-    youtube = YouTubeSettings()
-    youtube_locked = args.youtube_cookies is not None
-    try:
-        off = (args.youtube_cookies or "").strip().lower() in ("nao", "não", "no", "off")
-        youtube_browser = None if off else check_browser(args.youtube_cookies) or youtube.browser()
-    except ValueError as e:
-        print(f"--youtube-cookies: {e}", file=sys.stderr)
-        return 2
 
     if not args.links:
         if not shutil.which("ffmpeg"):
@@ -126,9 +104,6 @@ def main(argv: list[str] | None = None) -> int:
             bitrate=args.bitrate,
             workers=args.jobs,
             allow_hosts=args.allow_host,
-            youtube=youtube,
-            youtube_browser=youtube_browser,
-            youtube_locked=youtube_locked,
         )
         if args.app:
             from trackport.desktop import run
@@ -145,8 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     rc = 0
     for link in args.links:
         try:
-            extra = {"youtube_browser": youtube_browser} if youtube_browser else {}
-            col = resolve(link, **extra)
+            col = resolve(link)
         except (ValueError, RuntimeError, requests.RequestException) as e:
             print(f"✖ {link}: {e}", file=sys.stderr)
             rc = 1

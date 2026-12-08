@@ -67,6 +67,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; atualização pelo próprio app (update.py): abre o TrackPort de novo, sem administrador mesmo se
+; o Setup tiver pedido
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: IsAppUpdate
 
 [UninstallDelete]
 ; perfil da janela e log; músicas e configurações ficam
@@ -88,9 +91,44 @@ begin
     (RegQueryStringValue(HKCU, WebView2Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0'));
 end;
 
+const
+  SYNCHRONIZE = $00100000;
+  WaitForAppMs = 30000;
+
+function OpenProcess(dwDesiredAccess: DWORD; bInheritHandle: BOOL; dwProcessId: DWORD): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(hHandle: THandle; dwMilliseconds: DWORD): DWORD;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(hObject: THandle): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+// Atualização pelo app: /SILENT /WAITPID=<processo> /UPDATE=1 (ver src/trackport/update.py)
+function IsAppUpdate(): Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:update|0}') = '1');
+end;
+
+// O TrackPort que pediu a atualização fecha logo depois de abrir este Setup: espera ele sair antes
+// de trocar os arquivos. Se demorar mais que isso, quem fecha é o CloseApplications.
+procedure WaitForApp();
+var
+  Pid: Integer;
+  Process: THandle;
+begin
+  Pid := StrToIntDef(ExpandConstant('{param:waitpid|0}'), 0);
+  if Pid <= 0 then
+    Exit;
+  Process := OpenProcess(SYNCHRONIZE, False, Pid);
+  if Process = 0 then
+    Exit; // já saiu
+  WaitForSingleObject(Process, WaitForAppMs);
+  CloseHandle(Process);
+end;
+
 function InitializeSetup(): Boolean;
 begin
   Result := True;
+  WaitForApp();
   // o Windows 11 já traz o WebView2; em alguns Windows 10 ele precisa ser instalado
   if not HasWebView2() then
     MsgBox('O TrackPort usa o Microsoft Edge WebView2, que não foi encontrado neste computador.' + #13#10 + #13#10 +

@@ -58,12 +58,3 @@ describe("modo Android", () => {
   });
 });
 
-describe("parseUpdate", () => {
-  it("lê a versão, o em dia e rejeita o resto", async () => {
-    const m = await load("");
-    expect(m.parseUpdate('{"latest":"1.2.0","url":"u"}')).toEqual({ latest: "1.2.0" });
-    expect(m.parseUpdate('{"latest":null}')).toEqual({ latest: null });
-    expect(m.parseUpdate("lixo")).toBeNull();
-    expect(m.parseUpdate("{}")).toBeNull();
-  });
-});

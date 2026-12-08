@@ -104,9 +104,19 @@ def test_covers_embedded_in_order_with_credits():
 
 def test_release_flag_and_download_links():
     h = page()
+    # Windows: download direto do instalador da última release (nome fixo publicado pelo windows.yml)
+    exe = "https://github.com/1Kibe/trackport/releases/latest/download/TrackPort-windows-x64.exe"
+    assert f'<a class="btn gold" href="{exe}">Baixar .exe</a>' in h
+    # Android: ainda "Em breve", até a release trazer o APK assinado
     assert re.search(r"\bconst RELEASED = false;", h)
-    assert "Em breve" in h
+    assert '<a class="btn glass" data-dl="android" data-label="Baixar APK"' in h and "Em breve" in h
     assert "https://github.com/1Kibe/trackport/releases/latest" in h
+
+
+def test_windows_release_publishes_the_fixed_name_the_site_downloads():
+    flow = (Path(__file__).parents[1] / ".github/workflows/windows.yml").read_text(encoding="utf-8")
+    assert 'cp "${versioned[0]}" TrackPort-windows-x64.exe' in flow
+    assert "sha256sum TrackPort-*.exe > SHA256SUMS.txt" in flow
 
 
 def test_cli_block_and_copy_button():

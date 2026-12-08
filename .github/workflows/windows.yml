@@ -1,7 +1,8 @@
 name: App do Windows
 
 # Monta o instalador do Windows. Em pull request e manualmente, só monta e guarda como artefato;
-# numa tag v* (ex.: v0.2.0, igual à versão do pyproject.toml), publica uma release com ele.
+# numa tag v* (ex.: v0.2.0, igual à versão do pyproject.toml), publica uma release com ele e chama o
+# workflow do Android na mesma tag, que assina o APK e o anexa à release.
 
 on:
   push:
@@ -10,6 +11,7 @@ on:
     paths:
       - "packaging/windows/**"
       - "src/trackport/desktop.py"
+      - "src/trackport/update.py"
       - "src/trackport/assets/**"
       - ".github/workflows/windows.yml"
   workflow_dispatch:
@@ -128,6 +130,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write # chamar o workflow do Android
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -137,6 +140,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          set -euo pipefail
+          # o mesmo instalador também com nome fixo: o botão do site baixa direto de
+          # releases/latest/download/TrackPort-windows-x64.exe, sempre na versão mais nova
+          versioned=(TrackPort-*-windows-x64.exe)
+          if [[ ${#versioned[@]} -ne 1 || ! -f "${versioned[0]}" ]]; then
+            echo "::error::Esperava um único TrackPort-<versão>-windows-x64.exe"
+            exit 1
+          fi
+          cp "${versioned[0]}" TrackPort-windows-x64.exe
           sha256sum TrackPort-*.exe > SHA256SUMS.txt
           gh release create "$TAG" TrackPort-*.exe SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --title "TrackPort $TAG" --generate-notes --verify-tag
+      - name: Chama o APK do Android
+        # a release criada com o GITHUB_TOKEN não dispara o evento "release" no workflow do Android;
+        # o workflow_dispatch é a exceção que ele dispara. O APK assinado chega à release minutos depois.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh workflow run android.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import threading
 import time
 from collections.abc import Callable, Iterable
+from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import requests
@@ -73,6 +75,53 @@ def _cut_off(cut: threading.Event, response: requests.Response) -> None:
 def _limited_get(
     url: str, hosts: frozenset[str], max_bytes: int | None, deadline: float | None, **kw
 ) -> requests.Response:
+    body = bytearray()
+    r, url = _limited(url, hosts, max_bytes, deadline, body.extend, **kw)
+    out = requests.Response()
+    out.status_code, out.headers, out.url = r.status_code, r.headers, url
+    out.encoding = getattr(r, "encoding", None) or "utf-8"
+    out._content = bytes(body)
+    return out
+
+
+def download(
+    url: str,
+    dest: Path,
+    *,
+    hosts: Iterable[str],
+    max_bytes: int,
+    deadline: float,
+    progress: Callable[[int], None] | None = None,
+) -> str:
+    """Grava a resposta em `dest`, com os mesmos limites de `get`, e devolve o SHA-256 (hex) do que
+    gravou. `progress` recebe os bytes gravados até agora. Se falhar, `dest` pode ter ficado pela
+    metade: quem chama apaga."""
+    digest = hashlib.sha256()
+    done = 0
+    with open(dest, "wb") as out:
+
+        def take(chunk: bytes) -> None:
+            nonlocal done
+            out.write(chunk)
+            digest.update(chunk)
+            done += len(chunk)
+            if progress is not None:
+                progress(done)
+
+        _limited(url, frozenset(h.lower() for h in hosts), max_bytes, deadline, take)
+    return digest.hexdigest()
+
+
+def _limited(
+    url: str,
+    hosts: frozenset[str],
+    max_bytes: int | None,
+    deadline: float | None,
+    take: Callable[[bytes], object],
+    **kw,
+) -> tuple[requests.Response, str]:
+    """O pedido com limites: entrega o corpo a `take`, pedaço por pedaço, e devolve a resposta (já
+    fechada) e o endereço final."""
     end = None if deadline is None else _clock() + deadline
 
     def rest() -> float:
@@ -106,12 +155,13 @@ def _limited_get(
                 timer = threading.Timer(rest(), _cut_off, (cut, r))
                 timer.daemon = True
                 timer.start()
-            body = bytearray()
+            size = 0
             try:
                 for chunk in r.iter_content(CHUNK):
-                    body += chunk
-                    if max_bytes is not None and len(body) > max_bytes:
+                    size += len(chunk)
+                    if max_bytes is not None and size > max_bytes:
                         raise ResponseTooLarge("A resposta é grande demais")
+                    take(chunk)
                     left()
             except (ResponseTooLarge, requests.Timeout):
                 raise
@@ -121,11 +171,7 @@ def _limited_get(
                 raise
             if cut.is_set():
                 raise requests.Timeout("O tempo total do pedido acabou")
-            out = requests.Response()
-            out.status_code, out.headers, out.url = r.status_code, r.headers, url
-            out.encoding = getattr(r, "encoding", None) or "utf-8"
-            out._content = bytes(body)
-            return out
+            return r, url
         finally:
             if timer is not None:
                 timer.cancel()

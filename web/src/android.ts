@@ -44,15 +44,3 @@ export function extractLink(text: string): string | null {
   }
   return null;
 }
-
-/** Resposta de checkUpdate(): versão mais nova (ou null se já está em dia). */
-export function parseUpdate(json: string): { latest: string | null } | null {
-  try {
-    const data = JSON.parse(json) as { latest?: unknown };
-    if (data.latest === null) return { latest: null };
-    if (typeof data.latest === "string" && data.latest) return { latest: data.latest };
-  } catch {
-    /* JSON inválido */
-  }
-  return null;
-}

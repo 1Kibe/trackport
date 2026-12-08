@@ -5,6 +5,17 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.3.0] - 2026-12-08
+
+### Adicionado
+
+- App para Android na release: `TrackPort-0.3.0-android.apk`, com o `.sha256` ao lado, para celulares com Android 11 ou mais novo e processador de 64 bits (arm64). A primeira instalação é à mão, pelo arquivo (o Android pede para liberar a instalação desta fonte); depois o app se atualiza pelo botão **Atualizar**. Todas as versões saem assinadas com a mesma chave, e o workflow confere o certificado antes de publicar.
+
+### Mudado
+
+- No celular, com o Tocando agora aberto, a seda do fundo e o CD são desenhados num worker, fora da thread da página, que deixa de acordar a cada quadro: gasta menos processador tocando, com o mesmo visual.
+- A imagem Docker passa a usar o Python 3.15.
+
 ### Segurança
 
 - App para Android: o APK deixa de levar o brotli 1.1.0, que tem falhas no descompressor (escrita fora dos limites e travamento na descompressão: GHSA-9v8h-qqgm-4m35 e GHSA-2qfp-q593-8484). Ainda não existe versão corrigida compilada para Android, e o yt-dlp funciona sem ele: só deixa de pedir respostas comprimidas em brotli e recebe em gzip.

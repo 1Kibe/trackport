@@ -36,7 +36,13 @@ def _track(t: dict, album: dict | None = None) -> Track:
 def fetch(kind: str, did: str) -> Collection:
     data = net.get(f"https://api.deezer.com/{kind}/{did}").json()
     if "error" in data:
-        raise RuntimeError(f"Deezer: {data['error'].get('message')}")
+        err = data["error"] if isinstance(data["error"], dict) else {}
+        if err.get("type") == "DataException" or str(err.get("message", "")).lower() == "no data":
+            raise ValueError(
+                f"Não encontrei {'essa lista' if kind != 'track' else 'essa faixa'} no Deezer. "
+                "Ela pode ser privada ou não existir: confira o link."
+            )
+        raise RuntimeError(f"Deezer: {err.get('message')}")
     if kind == "track":
         return Collection(data.get("title", "Deezer"), [_track(data)])
     album = data if kind == "album" else None

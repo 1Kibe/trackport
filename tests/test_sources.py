@@ -137,7 +137,7 @@ def test_deezer_complete_playlist_does_not_page_again(fake_get):
 
 def test_deezer_error(fake_get):
     fake_get({"https://api.deezer.com/album/9": FakeResponse({"error": {"message": "no data"}})})
-    with pytest.raises(RuntimeError, match="no data"):
+    with pytest.raises(ValueError, match="privada ou não existir"):
         deezer.fetch("album", "9")
 
 
@@ -463,6 +463,106 @@ def test_youtube_all_unavailable_still_says_no_tracks(fake_ydl):
     }
     with pytest.raises(ValueError, match="Não encontrei nenhuma faixa"):
         resolve("https://www.youtube.com/playlist?list=PLabc")
+
+
+def test_youtube_shorts_is_the_single_video(fake_ydl, monkeypatch):
+    fake_ydl.result = {"id": "abcdefghijk", "title": "Curto", "uploader": "Canal"}
+    seen = []
+    monkeypatch.setattr(
+        fake_ydl, "extract_info", lambda self, url, download=False: seen.append(url) or fake_ydl.result
+    )
+    c = resolve("https://www.youtube.com/shorts/abcdefghijk?feature=share")
+    assert seen == ["https://www.youtube.com/watch?v=abcdefghijk"]
+    assert [t.title for t in c.tracks] == ["Curto"]
+
+
+def test_youtube_music_album_page_goes_to_yt_dlp(fake_ydl):
+    """music.youtube.com/browse/MPREb_...: o yt-dlp resolve a página do álbum como playlist."""
+    fake_ydl.result = {
+        "title": "Album - Disco",
+        "entries": [{"id": "a1", "title": "Faixa 1", "uploader": "Banda"}],
+    }
+    c = resolve("https://music.youtube.com/browse/MPREb_gTAcphH99wE")
+    assert c.name == "Album - Disco" and len(c.tracks) == 1
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://www.youtube.com/@canal",
+        "https://www.youtube.com/channel/UCabc",
+        "https://music.youtube.com/channel/UCabc",
+        "https://www.youtube.com/",
+    ],
+)
+def test_youtube_channels_say_what_is_accepted(link, no_network):
+    with pytest.raises(ValueError, match="YouTube não é de playlist, álbum ou faixa"):
+        resolve(link)
+
+
+@pytest.mark.parametrize(
+    ("link", "platform"),
+    [
+        ("https://open.spotify.com/artist/abc", "Spotify"),
+        ("https://open.spotify.com/show/abc", "Spotify"),
+        ("https://open.spotify.com/episode/abc", "Spotify"),
+        ("https://www.deezer.com/artist/27", "Deezer"),
+    ],
+)
+def test_other_pages_of_accepted_sites_say_what_is_accepted(link, platform, no_network):
+    with pytest.raises(ValueError, match=f"{platform} não é de playlist, álbum ou faixa"):
+        resolve(link)
+
+
+def test_unknown_site_lists_the_accepted_platforms(no_network):
+    with pytest.raises(ValueError, match=r"não reconhecido.*Spotify, .*Deezer, .*YouTube"):
+        resolve("https://example.com/playlist/1")
+
+
+def test_youtube_download_error_becomes_a_clear_message(fake_ydl):
+    from yt_dlp.utils import DownloadError
+
+    fake_ydl.result = DownloadError("ERROR: [youtube:tab] PLx: HTTP Error 400: Bad Request")
+    with pytest.raises(ValueError, match="pode ser privada ou ter sido apagada"):
+        resolve("https://www.youtube.com/playlist?list=PLx")
+
+
+def test_youtube_network_failure_is_not_blamed_on_the_link(fake_ydl):
+    from yt_dlp.utils import DownloadError
+
+    fake_ydl.result = DownloadError("ERROR: Unable to download webpage: <urlopen error timed out>")
+    with pytest.raises(DownloadError):
+        resolve("https://www.youtube.com/playlist?list=PLx")
+
+
+def test_deezer_missing_playlist_says_private_or_missing(fake_get):
+    fake_get(
+        {
+            "https://api.deezer.com/playlist/9": FakeResponse(
+                {"error": {"type": "DataException", "message": "no data"}}
+            )
+        }
+    )
+    with pytest.raises(ValueError, match="privada ou não existir"):
+        resolve("https://www.deezer.com/playlist/9")
+
+
+def test_deezer_other_api_errors_stay_internal(fake_get):
+    fake_get(
+        {"https://api.deezer.com/playlist/9": FakeResponse({"error": {"message": "Quota limit exceeded"}})}
+    )
+    with pytest.raises(RuntimeError, match="Quota"):
+        resolve("https://www.deezer.com/playlist/9")
+
+
+def test_deezer_dead_short_link_says_expired(monkeypatch):
+    hops = {
+        "https://link.deezer.com/s/dead": Head("https://www.deezer.com/deezer-links-404"),
+        "https://www.deezer.com/deezer-links-404": Head(),
+    }
+    monkeypatch.setattr("trackport.net.requests.head", lambda url, **kw: hops[url])
+    with pytest.raises(ValueError, match="link curto do Deezer expirou ou é inválido"):
+        resolve("https://link.deezer.com/s/dead")
 
 
 def test_check_browser():

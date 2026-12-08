@@ -13,7 +13,10 @@ import re
 from trackport import ytdlp
 from trackport.models import Collection, Track
 
-LINK_RE = re.compile(r"(?:music\.)?youtube\.com/(?:playlist\?list=|watch\?v=)|youtu\.be/")
+LINK_RE = re.compile(
+    r"(?:music\.)?youtube\.com/(?:playlist\?list=|watch\?v=|shorts/[\w-]+|browse/MPREb_)|youtu\.be/"
+)
+SHORTS_RE = re.compile(r"youtube\.com/shorts/([\w-]+)")
 LIKED_RE = re.compile(r"[?&]list=(?:LM|LL)(?:&|$)")
 LIKED_URL = "https://music.youtube.com/playlist?list=LM"
 LIKED_NAME = "Curtidas do YouTube Music"
@@ -39,6 +42,16 @@ def _unavailable(e: dict) -> bool:
     """Vídeo removido ou privado: a lista rasa traz a entrada sem título (ou com título de aviso)."""
     title = e.get("track") or e.get("title")
     return not title or title in PLACEHOLDER_TITLES
+
+
+def normalize(url: str) -> str:
+    """Um Short é um vídeo comum: vira o link watch?v= do mesmo vídeo."""
+    if m := SHORTS_RE.search(url):
+        return f"https://www.youtube.com/watch?v={m.group(1)}"
+    return url
+
+
+NETWORK_HINTS = ("urlopen error", "getaddrinfo", "timed out", "connection", "network is unreachable")
 
 
 def check_browser(value: str | None) -> str | None:
@@ -69,7 +82,9 @@ def _session_error(e: Exception, browser: str) -> ValueError | None:
 
 def fetch(url: str, browser: str | None = None) -> Collection:
     import yt_dlp
+    from yt_dlp.utils import DownloadError
 
+    url = normalize(url)
     liked = bool(LIKED_RE.search(url))
     if liked and not browser:
         raise ValueError(
@@ -87,6 +102,11 @@ def fetch(url: str, browser: str | None = None) -> Collection:
         friendly = _session_error(e, browser) if browser else None
         if friendly:
             raise friendly from None
+        if isinstance(e, DownloadError) and not any(k in str(e).lower() for k in NETWORK_HINTS):
+            raise ValueError(
+                "Não consegui ler esse link no YouTube. A playlist pode ser privada ou ter sido apagada, "
+                "ou o link está incompleto. Confira se ele abre em modo anônimo."
+            ) from None
         raise
     tracks = []
     for e in info.get("entries") or [info]:

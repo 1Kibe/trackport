@@ -5,6 +5,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Adicionado
+
+- Aviso de versão nova no app instalado (Windows e Android): um cartão no canto da tela, acima do player, diz que há uma versão, leva às novidades e atualiza pelo botão **Atualizar**, com o andamento do download no próprio cartão. O app procura sozinho 8 segundos depois de abrir e a cada 12 horas; em Configurações > Sistema, a opção **Avisar quando houver versão nova** (ligada por padrão) desliga essa busca, e o botão **Procurar atualização** segue valendo.
+
 ## [0.3.1] - 2026-12-08
 
 ### Adicionado

@@ -15,7 +15,8 @@ import { DESKTOP } from "../desktop";
 import { quality } from "../format";
 import type { Theme } from "../theme";
 import type { Health, Settings as SettingsData } from "../types";
-import { inProgress, parseStatus, parseUpdate, percent, updater, type UpdateStatus } from "../update";
+import { percent } from "../update";
+import { useNoticeSetting, useUpdate } from "../useUpdate";
 
 function Row({ label, value, mono = false }: { label: string; value: React.ReactNode; mono?: boolean }) {
   return (
@@ -67,68 +68,29 @@ interface Props {
   onToggleTheme: (origin: HTMLElement | null) => void;
 }
 
-type UpdateRowState =
-  | { kind: "idle" | "checking" | "none" | "error" | "not-started" }
-  | { kind: "found"; latest: string; install: boolean; url: string | null }
-  | { kind: "progress"; status: UpdateStatus };
+/** Liga e desliga a busca automática de versão nova (o botão "Procurar atualização" segue valendo). */
+function NoticeSetting() {
+  const id = useId();
+  const [on, setOn] = useNoticeSetting();
+  return (
+    <div className="setting-row">
+      <label htmlFor={id} className="setting-text">
+        <span>Avisar quando houver versão nova</span>
+        <span className="small faint">Procura sozinho ao abrir e a cada 12 horas, e mostra um aviso com o botão de atualizar.</span>
+      </label>
+      <input id={id} type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => setOn(e.target.checked)} />
+    </div>
+  );
+}
 
 /**
  * App instalado (APK ou Windows): procura a versão nova e, havendo uma, oferece instalá-la. No
- * Android quem mostra o andamento é o próprio app; na janela do Windows ele aparece aqui.
+ * Android quem mostra o andamento é o próprio app; na janela do Windows ele aparece aqui. O estado
+ * vem de useUpdate, o mesmo do aviso flutuante.
  */
 function UpdateRow() {
-  const [state, setState] = useState<UpdateRowState>({ kind: "idle" });
-  const polling = state.kind === "progress" && inProgress(state.status);
-
-  async function check() {
-    const u = updater(ANDROID, DESKTOP);
-    if (!u) return setState({ kind: "error" });
-    setState({ kind: "checking" });
-    try {
-      const res = parseUpdate(await u.check());
-      if (!res) setState({ kind: "error" });
-      else setState(res.latest ? { kind: "found", latest: res.latest, install: res.install, url: res.url } : { kind: "none" });
-    } catch {
-      setState({ kind: "error" });
-    }
-  }
-
-  async function install() {
-    const u = updater(ANDROID, DESKTOP);
-    if (!u) return setState({ kind: "error" });
-    try {
-      const started = await u.install();
-      if (!u.status) return; // Android: o app avisa que está baixando e abre o instalador
-      const status = parseStatus(await u.status());
-      if (status && (started || inProgress(status))) setState({ kind: "progress", status });
-      else setState({ kind: "not-started" });
-    } catch {
-      setState({ kind: "not-started" });
-    }
-  }
-
-  // janela do Windows: acompanha o download até o instalador abrir
-  useEffect(() => {
-    if (!polling) return;
-    const u = updater(ANDROID, DESKTOP);
-    if (!u?.status) return;
-    const ask = u.status;
-    let alive = true;
-    const timer = window.setInterval(() => {
-      ask()
-        .then((value) => {
-          const status = parseStatus(value);
-          if (alive && status) setState({ kind: "progress", status });
-        })
-        .catch(() => {
-          /* a janela está fechando para instalar */
-        });
-    }, 500);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-    };
-  }, [polling]);
+  const { snap, check, install } = useUpdate();
+  const state = snap.state;
 
   const searchButton = (
     <button type="button" className="btn-ghost" onClick={check} disabled={state.kind === "checking"}>
@@ -316,6 +278,7 @@ export function Settings({ health, settings, onSettingsChange, theme, themeLocke
                   {(ANDROID || DESKTOP) && <UpdateRow />}
                 </div>
               )}
+              {(ANDROID || DESKTOP) && <NoticeSetting />}
             </section>
           )}
         </div>

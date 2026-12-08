@@ -5,6 +5,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Segurança
+
+- App para Android: o APK deixa de levar o brotli 1.1.0, que tem falhas no descompressor (escrita fora dos limites e travamento na descompressão: GHSA-9v8h-qqgm-4m35 e GHSA-2qfp-q593-8484). Ainda não existe versão corrigida compilada para Android, e o yt-dlp funciona sem ele: só deixa de pedir respostas comprimidas em brotli e recebe em gzip.
+
 ## [0.2.0] - 2026-12-08
 
 ### Adicionado

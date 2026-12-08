@@ -121,7 +121,7 @@ footer button{font:inherit;color:var(--gold);background:none;border:0;text-decor
 main{position:relative;z-index:10}
 section{position:relative;min-height:100vh;min-height:100svh;display:flex;align-items:center;padding:110px clamp(22px,6vw,90px) 90px}
 h1,h2{margin:0;font-weight:800;letter-spacing:-.035em;line-height:.98}
-h1,h2,.sub,.player b,.player .a,.dl small,.dl .nm,.card h3,.card p,.choice h3,.choice p,.opt,.r .n,.path,.count,.btn.glass,.menu,.logo,.cp,footer,.term pre{text-shadow:0 1px 2px rgba(0,0,0,.6),0 0 1px rgba(0,0,0,.5)}
+h1,h2,.sub,.player b,.player .a,.dl small,.dl .nm,.card h3,.card p,.choice h3,.choice p,.opt,.r .n,.path,.count,.btn.glass,.menu,.logo,.cp,footer,.term pre,.term .tabs button{text-shadow:0 1px 2px rgba(0,0,0,.6),0 0 1px rgba(0,0,0,.5)}
 h2{font-size:clamp(40px,6.6vw,104px)}
 .sub{margin:18px 0 0;font-size:clamp(15px,1.25vw,19px);color:var(--muted);max-width:30ch;}
 .split{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4vw;align-items:center}
@@ -196,11 +196,14 @@ h2{font-size:clamp(40px,6.6vw,104px)}
 .card h3{margin:0;font-size:24px;letter-spacing:-.02em}
 .card p{margin:0;color:rgba(244,243,248,.88);font-size:14px;line-height:1.45}
 .card .btn{margin-top:auto;justify-content:center;width:100%}
-.term .tbar{font:600 11px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:-6px}
+.term .tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:-4px}
+.term .tabs button{font:600 12px/1 var(--mono);letter-spacing:.02em;color:var(--muted);background:none;border:0;border-radius:999px;padding:12px 14px;cursor:pointer}
+.term .tabs button[aria-selected="true"]{color:var(--gold);background:rgba(255,201,77,.12);box-shadow:inset 0 0 0 1px rgba(255,201,77,.35)}
 .term pre{margin:0;padding:14px 16px;border-radius:14px;background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.1);font:12.5px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;color:#f1efe6;flex:1}
 .term .cp{margin-top:0;height:44px}
 .term p.alt{font-size:13px;color:var(--muted)}
 .term p.alt a{color:var(--gold)}
+.term p.alt code{font-family:var(--mono);color:#f1efe6}
 footer{position:relative;z-index:10;text-align:center;padding:36px 20px 90px;font-size:13px;line-height:1.5;color:rgba(255,255,255,.62)}
 footer a{margin:0 2px;display:inline-block;padding:12px 6px}
 
@@ -327,13 +330,13 @@ footer a{margin:0 2px;display:inline-block;padding:12px 6px}
       <div class="glass card"><h3>Windows</h3><p>Instalador .exe. Abre e usa, sem configurar nada.</p><a class="btn gold" href="https://github.com/1Kibe/trackport/releases/latest/download/TrackPort-windows-x64.exe">Baixar .exe</a></div>
       <div class="glass card"><h3>Android</h3><p>App para Android (.apk).</p><a class="btn glass" data-dl="android" data-label="Baixar APK" href="https://github.com/1Kibe/trackport">Em breve</a></div>
       <div class="glass card term"><h3>Linha de comando</h3>
-        <div class="tbar">PowerShell</div>
-<pre id="cli">winget install astral-sh.uv Gyan.FFmpeg OpenJS.NodeJS.LTS
-git clone https://github.com/1Kibe/trackport.git
-cd trackport
-uv run trackport "https://open.spotify.com/playlist/…"</pre>
-        <button class="btn glass cp" id="cp">Copiar comandos</button>
-        <p class="alt">macOS e Linux: <a href="https://github.com/1Kibe/trackport#readme">veja o README</a></p></div>
+        <div class="tabs" role="tablist" aria-label="Sistema">
+          <button type="button" role="tab" aria-selected="true" aria-controls="cli" data-cmd="irm https://1kibe.github.io/trackport/instalar.ps1 | iex" data-where="no PowerShell">Windows</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="cli" data-cmd="curl -fsSL https://1kibe.github.io/trackport/instalar.sh | sh" data-where="no Terminal">macOS e Linux</button>
+        </div>
+<pre id="cli" role="tabpanel">irm https://1kibe.github.io/<wbr>trackport/<wbr>instalar.ps1 | iex</pre>
+        <button class="btn glass cp" id="cp">Copiar comando</button>
+        <p class="alt">Cole <span id="where">no PowerShell</span> e depois rode <code>trackport</code>. <a href="https://github.com/1Kibe/trackport#readme">Mais no README</a></p></div>
     </div>
   </section>
 </main>
@@ -780,13 +783,22 @@ const closeMenu=()=>{sheet.classList.remove("open");$("menuBtn").setAttribute("a
 $("menuClose").onclick=closeMenu; sheet.querySelectorAll("a").forEach(a=>a.addEventListener("click",closeMenu));
 document.querySelectorAll(".opt").forEach(o=>o.onclick=()=>{document.querySelectorAll(".opt").forEach(x=>x.classList.remove("sel"));o.classList.add("sel")});
 if(RELEASED) document.querySelectorAll("[data-dl]").forEach(a=>{ a.href=LATEST; a.textContent=a.dataset.label; });
-const cpBtn=$("cp"), cli=$("cli");
+const cpBtn=$("cp"), cli=$("cli"), where=$("where"), tabs=[...document.querySelectorAll('.term [role="tab"]')];
+/* a linha nao cabe numa linha so: quebra depois das barras do endereco (<wbr> nao entra no texto copiado) */
+const showCmd=c=>{ cli.textContent=""; let from=0;
+ for(let i=0;i<c.length;i++){ if(c[i]==="/"&&c[i-1]!=="/"&&c[i+1]!=="/"){ cli.append(c.slice(from,i+1),document.createElement("wbr")); from=i+1; } }
+ cli.append(c.slice(from)); };
+const pickTab=t=>{ tabs.forEach(b=>b.setAttribute("aria-selected",b===t?"true":"false")); showCmd(t.dataset.cmd); where.textContent=t.dataset.where; };
+tabs.forEach(t=>t.onclick=()=>pickTab(t));
+/* abre na aba do sistema de quem visita (o Android tambem diz "Linux": fica no Windows) */
+const platform=(navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||"";
+if(/mac|linux|cros/i.test(platform)&&!/android|iphone|ipad/i.test(navigator.userAgent)) pickTab(tabs[1]);
 cpBtn.onclick=async()=>{
  let ok=false;
  try{ if(navigator.clipboard){ await navigator.clipboard.writeText(cli.textContent); ok=true; } }catch(e){ ok=false; }
  if(!ok){ const rg=document.createRange(); rg.selectNodeContents(cli); const sel=getSelection(); sel.removeAllRanges(); sel.addRange(rg); }
  cpBtn.textContent=ok?"Copiado ✓":"Use Ctrl+C";
- clearTimeout(cpBtn.dataset.t); cpBtn.dataset.t=setTimeout(()=>{cpBtn.textContent="Copiar comandos"},2000);
+ clearTimeout(cpBtn.dataset.t); cpBtn.dataset.t=setTimeout(()=>{cpBtn.textContent="Copiar comando"},2000);
 };
 document.addEventListener("click",e=>{
  const a=e.target.closest('a[href^="#s"]'); if(!a) return;

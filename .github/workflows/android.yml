@@ -30,6 +30,11 @@ defaults:
   run:
     shell: bash
 
+env:
+  # versão fixa do build-tools (aapt2, zipalign, apksigner): a saída do apksigner muda entre
+  # versões, e a conferência do certificado depende dela
+  BUILD_TOOLS: "36.0.0"
+
 jobs:
   build:
     name: APK do Android
@@ -173,7 +178,11 @@ jobs:
           mkdir dist
           cp "$src" "dist/$name"
 
-          build_tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          build_tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          if [[ ! -d "$build_tools" ]]; then
+            echo "::error::O runner não tem o build-tools $BUILD_TOOLS"
+            exit 1
+          fi
 
           # versão do APK igual à do pyproject.toml
           IFS=. read -r major minor patch <<< "$VERSION"
@@ -281,7 +290,11 @@ jobs:
           fi
           unsigned="entrada/TrackPort-$VERSION-android-sem-assinatura.apk"
           (cd entrada && sha256sum -c "TrackPort-$VERSION-android-sem-assinatura.apk.sha256")
-          build_tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          build_tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          if [[ ! -d "$build_tools" ]]; then
+            echo "::error::O runner não tem o build-tools $BUILD_TOOLS"
+            exit 1
+          fi
           umask 077
           keystore="$RUNNER_TEMP/assinatura.p12"
           trap 'rm -f "$keystore"' EXIT
@@ -301,15 +314,20 @@ jobs:
           rm -f "$keystore"
 
           "$build_tools/apksigner" verify --print-certs "dist/$name" > "$RUNNER_TEMP/certs.txt"
+          # só dados públicos do certificado (nome e impressões digitais)
+          cat "$RUNNER_TEMP/certs.txt"
           if grep -qi 'Android Debug' "$RUNNER_TEMP/certs.txt"; then
             echo "::error::O APK está assinado com a chave de depuração"
             exit 1
           fi
-          cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt")"
-          if [[ "$cert" != "$expected" ]]; then
-            echo "::error::Certificado inesperado ($cert); o esperado está em $pin_file"
+          # "Signer #1 ..." ou "Signer (minSdkVersion=...) ...", conforme a versão do apksigner;
+          # tem de haver um certificado só, e ele tem de ser o fixado no repositório
+          certs="$(sed -n 's/^Signer[^:]* certificate SHA-256 digest: *//p' "$RUNNER_TEMP/certs.txt" | sort -u)"
+          if [[ -z "$certs" || "$(wc -l <<< "$certs")" -ne 1 || "$certs" != "$expected" ]]; then
+            echo "::error::Certificado inesperado ($(paste -sd' ' <<< "$certs")); o esperado está em $pin_file"
             exit 1
           fi
+          cert="$certs"
 
           (cd dist && sha256sum "$name" > "$name.sha256")
           {
@@ -357,6 +375,10 @@ jobs:
             exit 1
           fi
           sha256sum -c "$apk.sha256"
-          build_tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          build_tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          if [[ ! -d "$build_tools" ]]; then
+            echo "::error::O runner não tem o build-tools $BUILD_TOOLS"
+            exit 1
+          fi
           "$build_tools/apksigner" verify "$apk"
           gh release upload "$TAG" "$apk" "$apk.sha256" --repo "$GITHUB_REPOSITORY"

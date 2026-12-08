@@ -46,12 +46,9 @@ def test_credits_file_lists_every_cover():
 
 
 HTML = SITE / "index.html"
-CLI = (
-    "winget install astral-sh.uv Gyan.FFmpeg OpenJS.NodeJS.LTS\n"
-    "git clone https://github.com/1Kibe/trackport.git\n"
-    "cd trackport\n"
-    'uv run trackport "https://open.spotify.com/playlist/…"'
-)
+# a linha de cada sistema: cada uma baixa o instalador servido pelo próprio site (site/instalar.*)
+CLI_WINDOWS = "irm https://1kibe.github.io/trackport/instalar.ps1 | iex"
+CLI_UNIX = "curl -fsSL https://1kibe.github.io/trackport/instalar.sh | sh"
 HOSTS_OK = {"github.com", "commons.wikimedia.org", "1kibe.github.io", "open.spotify.com"}
 
 
@@ -116,13 +113,24 @@ def test_release_flag_and_download_links():
 def test_windows_release_publishes_the_fixed_name_the_site_downloads():
     flow = (Path(__file__).parents[1] / ".github/workflows/windows.yml").read_text(encoding="utf-8")
     assert 'cp "${versioned[0]}" TrackPort-windows-x64.exe' in flow
-    assert "sha256sum TrackPort-*.exe > SHA256SUMS.txt" in flow
+    # o pacote Python dos instaladores de uma linha vai junto, com a linha dele no SHA256SUMS.txt
+    assert "sha256sum TrackPort-*.exe trackport-*-py3-none-any.whl > SHA256SUMS.txt" in flow
+    assert 'gh release create "$TAG" TrackPort-*.exe trackport-*-py3-none-any.whl SHA256SUMS.txt' in flow
+    assert "uses: ./.github/workflows/pacote.yml" in flow and "needs: [build, pacote]" in flow
 
 
-def test_cli_block_and_copy_button():
+def test_cli_block_tabs_and_copy_button():
     h = page()
-    assert f'<pre id="cli">{CLI}</pre>' in h
-    assert "Copiar comandos" in h and "Use Ctrl+C" in h
+    # sem JavaScript, fica a linha do Windows; as abas trocam a linha e onde colar
+    pre = re.search(r'<pre id="cli" role="tabpanel">(.*?)</pre>', h)
+    assert pre and pre[1].replace("<wbr>", "") == CLI_WINDOWS
+    assert f'data-cmd="{CLI_WINDOWS}" data-where="no PowerShell">Windows</button>' in h
+    assert f'data-cmd="{CLI_UNIX}" data-where="no Terminal">macOS e Linux</button>' in h
+    assert h.count('<button type="button" role="tab"') == 2
+    assert h.count('role="tab" aria-selected="true"') == 1
+    assert "Copiar comando" in h and "Use Ctrl+C" in h and "Copiar comandos" not in h
+    for name in ("instalar.ps1", "instalar.sh"):
+        assert (SITE / name).is_file(), name
 
 
 def test_menu():

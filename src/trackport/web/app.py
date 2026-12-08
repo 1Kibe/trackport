@@ -286,7 +286,7 @@ def collection_preview(col: Collection) -> dict:
 
 
 def dependencies() -> dict:
-    runtime = next((rt for rt in ytdlp.JS_RUNTIMES if shutil.which(rt)), None)
+    runtime = ytdlp.find_js_runtime()
     qjs = ytdlp.quickjs_path()
     if runtime is None and qjs and Path(qjs).is_file():
         runtime = "quickjs"

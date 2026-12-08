@@ -1,0 +1,55 @@
+name: Pacote Python
+
+# Monta o pacote Python (wheel) do TrackPort com a interface já compilada dentro: é o que os
+# instaladores de uma linha do site (site/instalar.ps1 e site/instalar.sh) instalam com o uv.
+# Não roda sozinho: é chamado pelo workflow do Windows, que o anexa à release, e pelo teste dos
+# instaladores.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    name: Pacote Python
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Interface
+        working-directory: web
+        run: |
+          npm ci --no-fund --no-audit
+          npm run build
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Monta o pacote
+        run: |
+          set -euo pipefail
+          uv build --wheel --out-dir dist
+          wheels=(dist/trackport-*-py3-none-any.whl)
+          if [[ ${#wheels[@]} -ne 1 || ! -f "${wheels[0]}" ]]; then
+            echo "::error::Esperava um único trackport-<versão>-py3-none-any.whl"
+            exit 1
+          fi
+          # sem a interface compilada, o "trackport" instalado abriria uma página vazia
+          if ! unzip -Z1 "${wheels[0]}" | grep -qx "trackport/web/static/index.html"; then
+            echo "::error::O pacote saiu sem a interface (trackport/web/static/index.html)"
+            exit 1
+          fi
+          ls -l dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TrackPort-python
+          path: dist/trackport-*-py3-none-any.whl
+          if-no-files-found: error

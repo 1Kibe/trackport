@@ -1,0 +1,76 @@
+name: Instaladores de uma linha
+
+# Cola as linhas do site como alguém colaria: o site/instalar.sh no Linux e no macOS e o
+# site/instalar.ps1 no PowerShell 7 e no 5.1. O script e a release vêm de um servidor local, com o
+# pacote montado neste mesmo run (TRACKPORT_RELEASES): o teste não depende da release publicada.
+# Antes, uma release com o SHA-256 errado, em que o script tem que parar sem instalar nada.
+
+on:
+  pull_request:
+    paths:
+      - "site/instalar.*"
+      - "tests/instalador/**"
+      - "src/trackport/ytdlp.py"
+      - "pyproject.toml"
+      - ".github/workflows/instalador.yml"
+      - ".github/workflows/pacote.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instalador-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pacote:
+    uses: ./.github/workflows/pacote.yml
+
+  teste:
+    name: ${{ matrix.name }}
+    needs: pacote
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-latest
+            kind: sh
+          - name: macOS
+            os: macos-latest
+            kind: sh
+          - name: Windows (PowerShell 7)
+            os: windows-latest
+            kind: pwsh
+          - name: Windows (PowerShell 5.1)
+            os: windows-latest
+            kind: powershell
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: TrackPort-python
+          path: wheel
+
+      - name: ShellCheck
+        if: runner.os == 'Linux'
+        run: shellcheck site/instalar.sh tests/instalador/rodar.sh
+
+      - name: FFmpeg, se faltar o winget
+        # sem o winget na máquina do CI, o script só avisaria que falta o FFmpeg
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null && ! command -v winget >/dev/null; then
+            choco install ffmpeg -y --no-progress
+          fi
+
+      - name: Cola a linha do site
+        shell: bash
+        env:
+          KIND: ${{ matrix.kind }}
+        run: bash tests/instalador/rodar.sh "$KIND" wheel

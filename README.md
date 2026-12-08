@@ -23,26 +23,29 @@ Baixe playlists, álbuns e faixas do Spotify, Deezer e YouTube Music em MP3, com
 
 TrackPort é um programa **livre e de código aberto** que roda no seu próprio computador. Você cola o link de uma playlist e ele monta uma pasta de MP3 organizada, com as tags e a capa de cada música. Não tem conta, assinatura, limite de faixas nem servidor de terceiros no meio.
 
-Qualquer pessoa pode usar: basta clonar o repositório e rodar um comando, no Windows, no macOS ou no Linux.
+Qualquer pessoa pode usar: no Windows, baixe o instalador; no Windows, no macOS ou no Linux, cole uma linha no terminal.
 
 > **Status:** em desenvolvimento ativo. O TrackPort tem **interface visual** (um app web local que abre com um comando e pode ser instalado como app) e **linha de comando**. Veja o [roadmap](#roadmap).
 
 ## Baixar
 
-**Windows:** em breve. O instalador vai ficar na página de [releases](https://github.com/1Kibe/trackport/releases/latest), com tudo junto (veja [App para Windows](#app-para-windows)).
+**Windows:** [baixe o instalador](https://github.com/1Kibe/trackport/releases/latest/download/TrackPort-windows-x64.exe) e abra. Ele já traz tudo junto e se atualiza pelo próprio app (veja [App para Windows](#app-para-windows)).
 
 **Android:** em breve.
 
-**Linha de comando** (Windows, no PowerShell):
+**Linha de comando**, com uma linha só. No Windows, no PowerShell:
 
 ```powershell
-winget install astral-sh.uv Gyan.FFmpeg OpenJS.NodeJS.LTS
-git clone https://github.com/1Kibe/trackport.git
-cd trackport
-uv run trackport "https://open.spotify.com/playlist/…"
+irm https://1kibe.github.io/trackport/instalar.ps1 | iex
 ```
 
-Sem o link, `uv run trackport` abre a interface no navegador. No macOS e no Linux, veja o [Começo rápido](#começo-rápido).
+No macOS e no Linux, no Terminal:
+
+```bash
+curl -fsSL https://1kibe.github.io/trackport/instalar.sh | sh
+```
+
+Depois, `trackport` abre a interface no navegador e `trackport "https://open.spotify.com/playlist/…"` baixa direto pelo terminal. Veja [o que a linha faz](#instalação-com-uma-linha).
 
 ## Recursos
 
@@ -64,13 +67,37 @@ O TrackPort abre numa janela própria. Fechar a janela encerra o programa; se ho
 - Na primeira vez, o Windows pode mostrar **"O Windows protegeu o computador"**, porque o instalador ainda não é assinado digitalmente. Clique em **Mais informações** e em **Executar assim mesmo**. O SHA-256 de cada instalador está no arquivo `SHA256SUMS.txt` da release.
 - O app usa o Microsoft Edge WebView2, que já vem no Windows 11. Em alguns Windows 10 o instalador avisa e indica onde baixá-lo.
 - As músicas e as configurações são os mesmos da linha de comando. A janela guarda o tema e as preferências em `%LOCALAPPDATA%\TrackPort`, junto com o log (`trackport.log`).
-- Atualizar é só baixar e abrir o instalador da versão nova. Vale a pena de tempos em tempos: o YouTube muda e o yt-dlp, que vem dentro do app, acompanha.
+- Para atualizar, abra **Configurações > Sistema** e clique em **Procurar atualização**. O app baixa a versão nova da última release, confere o tamanho e o SHA-256 publicados junto e instala por cima, sem perguntar de novo; o TrackPort fecha e abre sozinho. Com músicas baixando, a instalação espera elas terminarem. Vale a pena de tempos em tempos: o YouTube muda e o yt-dlp, que vem dentro do app, acompanha.
 
-No macOS e no Linux, use a linha de comando abaixo.
+No macOS e no Linux, use a [linha de comando](#instalação-com-uma-linha).
 
-## Começo rápido
+## Instalação com uma linha
 
-Você precisa de três coisas instaladas: o [uv](https://docs.astral.sh/uv/) (gerencia o Python e as dependências sozinho), o **ffmpeg** e o **Node.js 20+**. O Node é o runtime JavaScript que o yt-dlp usa para lidar com o YouTube e também compila a interface na primeira execução. Deno ou Bun também servem para o yt-dlp, mas aí a interface precisa do Node para ser compilada.
+A linha do [Baixar](#baixar) roda um script do site do TrackPort, publicado a partir deste repositório: o [`instalar.ps1`](site/instalar.ps1) no Windows e o [`instalar.sh`](site/instalar.sh) no macOS e no Linux. Dá para lê-lo antes pelos links. Ele:
+
+1. instala o que faltar: o [uv](https://docs.astral.sh/uv/), pelo instalador oficial da Astral, e o ffmpeg, pelo winget no Windows, pelo Homebrew no macOS e pelo apt, dnf, pacman ou zypper no Linux (esses pedem a senha do sudo);
+2. baixa o pacote do TrackPort da última release e confere o SHA-256 dele no `SHA256SUMS.txt` publicado junto; se não bater, para sem instalar nada;
+3. instala o comando `trackport` com o uv, junto com o Deno, o runtime JavaScript que o yt-dlp usa para o YouTube. Não precisa de Node.js nem de clonar o repositório.
+
+No Windows, o comando já funciona na mesma janela; no macOS e no Linux, abra um terminal novo. Para atualizar o TrackPort e o yt-dlp, cole a mesma linha de novo. Para desinstalar, `uv tool uninstall trackport` (as músicas ficam onde estão).
+
+Rode `trackport` e a interface abre no navegador. As músicas ficam na pasta Músicas do seu sistema, em `TrackPort/` (dá para trocar em Configurações):
+
+```
+Músicas/TrackPort/
+  Todas as músicas/     ← cada faixa, uma vez só
+  Minha playlist/       ← as faixas da playlist + Minha playlist.m3u8
+```
+
+Cada playlist recebe um link físico (hardlink) para os arquivos de "Todas as músicas": eles aparecem como arquivos normais nas duas pastas, mas o espaço em disco conta uma vez só. Se o link não for possível (outro disco, pendrive), o arquivo é copiado.
+
+A playlist mudou na origem? Em Biblioteca, abra a playlist e clique em **Atualizar** (ou cole o link de novo em Início). O TrackPort compara a lista com a pasta e mostra o que mudou: as novas são baixadas, as que não foram encontradas da outra vez são tentadas de novo, e para as que saíram ele pergunta se deve tirá-las da pasta da playlist. Tirar não apaga a música: ela continua em "Todas as músicas". O link de origem e as faixas que falharam ficam guardados num `.trackport.json` dentro da pasta da playlist. A página pública do Spotify mostra só as 100 primeiras faixas; nesse caso nada é dado como removido, e a tela oferece colar a lista completa. Uma playlist que veio de uma [lista colada](#lista-colada) se atualiza colando a lista inteira de novo.
+
+Prefere o terminal? Passe o link direto: `trackport "https://open.spotify.com/playlist/…"`.
+
+## Rodar pelo código-fonte
+
+Para mexer no TrackPort ou acompanhar a `main`. Você precisa de três coisas instaladas: o [uv](https://docs.astral.sh/uv/) (gerencia o Python e as dependências sozinho), o **ffmpeg** e o **Node.js 20+**. O Node é o runtime JavaScript que o yt-dlp usa para lidar com o YouTube e também compila a interface na primeira execução. Deno ou Bun também servem para o yt-dlp, mas aí a interface precisa do Node para ser compilada.
 
 <details open>
 <summary><b>Windows</b> (PowerShell)</summary>
@@ -107,25 +134,13 @@ cd trackport
 uv run trackport
 ```
 
-A interface abre no navegador. Na primeira vez o uv baixa o Python certo e as dependências e a interface é compilada (cerca de um minuto); depois é instantâneo. Se a interface mudar (num `git pull` ou numa troca de branch), basta abrir de novo: ela é recompilada sozinha. Se algo falhar, o TrackPort avisa e abre com as telas anteriores. As músicas ficam na pasta Músicas do seu sistema, em `TrackPort/` (dá para trocar em Configurações):
-
-```
-Músicas/TrackPort/
-  Todas as músicas/     ← cada faixa, uma vez só
-  Minha playlist/       ← as faixas da playlist + Minha playlist.m3u8
-```
-
-Cada playlist recebe um link físico (hardlink) para os arquivos de "Todas as músicas": eles aparecem como arquivos normais nas duas pastas, mas o espaço em disco conta uma vez só. Se o link não for possível (outro disco, pendrive), o arquivo é copiado.
-
-A playlist mudou na origem? Em Biblioteca, abra a playlist e clique em **Atualizar** (ou cole o link de novo em Início). O TrackPort compara a lista com a pasta e mostra o que mudou: as novas são baixadas, as que não foram encontradas da outra vez são tentadas de novo, e para as que saíram ele pergunta se deve tirá-las da pasta da playlist. Tirar não apaga a música: ela continua em "Todas as músicas". O link de origem e as faixas que falharam ficam guardados num `.trackport.json` dentro da pasta da playlist. A página pública do Spotify mostra só as 100 primeiras faixas; nesse caso nada é dado como removido, e a tela oferece colar a lista completa. Uma playlist que veio de uma [lista colada](#lista-colada) se atualiza colando a lista inteira de novo.
-
-Prefere o terminal? Passe o link direto: `uv run trackport "https://open.spotify.com/playlist/…"`.
+A interface abre no navegador. Na primeira vez o uv baixa o Python certo e as dependências e a interface é compilada (cerca de um minuto); depois é instantâneo. Se a interface mudar (num `git pull` ou numa troca de branch), basta abrir de novo: ela é recompilada sozinha. Se algo falhar, o TrackPort avisa e abre com as telas anteriores. As músicas, as pastas e a atualização de playlists funcionam como na [instalação com uma linha](#instalação-com-uma-linha). Nos exemplos do [Uso](#uso), troque `trackport` por `uv run trackport`; para atualizar, `git pull`.
 
 ## Uso
 
 ### Interface
 
-`uv run trackport` sem link sobe o TrackPort em `http://127.0.0.1:8765` (só este computador acessa) e abre o navegador. Cole um link (ou uma [lista de músicas do Spotify](#lista-colada)), acompanhe cada faixa em tempo real, pause, continue ou cancele, e abra a pasta quando terminar. Na **Biblioteca** ficam todas as suas músicas e cada playlist, com capa e busca, e um player rápido: clique numa música para ouvir (espaço pausa; as teclas de mídia do teclado funcionam); em **Configurações** você escolhe a pasta das músicas (o botão "Escolher…" abre o seletor de pastas do sistema). `Ctrl+C` no terminal encerra.
+`trackport` sem link sobe o TrackPort em `http://127.0.0.1:8765` (só este computador acessa) e abre o navegador. Cole um link (ou uma [lista de músicas do Spotify](#lista-colada)), acompanhe cada faixa em tempo real, pause, continue ou cancele, e abra a pasta quando terminar. Na **Biblioteca** ficam todas as suas músicas e cada playlist, com capa e busca, e um player rápido: clique numa música para ouvir (espaço pausa; as teclas de mídia do teclado funcionam); em **Configurações** você escolhe a pasta das músicas (o botão "Escolher…" abre o seletor de pastas do sistema). `Ctrl+C` no terminal encerra.
 
 ### Player
 
@@ -146,7 +161,7 @@ No Chrome ou no Edge, use **Instalar app** na barra de endereço: o TrackPort ga
 
 | Opção | Padrão | Descrição |
 |---|---|---|
-| `--app` | — | abre numa janela própria em vez do navegador (`uv sync --extra desktop`; no Linux, precisa também do GTK ou do Qt para o [pywebview](https://pywebview.flowrl.com/)) |
+| `--app` | — | abre numa janela própria em vez do navegador (pelo código-fonte, depois de `uv sync --extra desktop`; no Linux, precisa também do GTK ou do Qt para o [pywebview](https://pywebview.flowrl.com/)) |
 | `--port` | `8765` | porta (usa outra livre se estiver ocupada) |
 | `--no-open` | — | não abre o navegador |
 | `--host` | `127.0.0.1` | endereço do servidor; `0.0.0.0` expõe na rede |
@@ -157,7 +172,7 @@ No Chrome ou no Edge, use **Instalar app** na barra de endereço: o TrackPort ga
 ### Linha de comando
 
 ```bash
-uv run trackport <link> [<link> ...] [opções]
+trackport <link> [<link> ...] [opções]
 ```
 
 | Opção | Padrão | Descrição |
@@ -172,10 +187,10 @@ Exemplos:
 
 ```bash
 # só ver o que tem na playlist
-uv run trackport --list "https://www.deezer.com/br/playlist/…"
+trackport --list "https://www.deezer.com/br/playlist/…"
 
 # várias de uma vez, em outra pasta
-uv run trackport -o ~/Música "https://music.youtube.com/playlist?list=…" "https://open.spotify.com/album/…"
+trackport -o ~/Música "https://music.youtube.com/playlist?list=…" "https://open.spotify.com/album/…"
 ```
 
 Links aceitos:
@@ -312,19 +327,19 @@ A fonte do YouTube tem por volta de 130–160 kbps (Opus/AAC); a do SoundCloud c
 
 | Sintoma | O que fazer |
 |---|---|
-| `ffmpeg não encontrado no PATH` | Instale o ffmpeg (veja o [começo rápido](#começo-rápido)) e abra um terminal novo. |
+| `ffmpeg não encontrado no PATH` | Cole de novo a [linha de instalação](#instalação-com-uma-linha), que instala o ffmpeg, ou instale-o pelo gerenciador de pacotes do sistema, e abra um terminal novo. |
 | Faixa marcada como `não encontrado` | Nenhum resultado parecido o bastante apareceu no YouTube Music nem no SoundCloud. O TrackPort não baixa um resultado só por ser o primeiro: com dúvida, a música fica **Para conferir** e espera a sua escolha; sem nenhuma opção plausível, fica como não encontrada. Use **Escolher o áudio** (em Downloads ou na Biblioteca) para buscar com outras palavras ou colar um link. Nenhuma comparação é perfeita: se uma música baixada estiver com o áudio errado, use **Trocar áudio**. |
 | Música em `Para conferir` | O TrackPort achou opções, mas nenhuma certa. Use o botão **Conferir** na tela Downloads ou na Biblioteca e escolha uma opção (ou busque, ou cole o link de um vídeo do YouTube ou de uma faixa do SoundCloud); nada é baixado até lá. |
 | `A música está em uso` ao trocar o áudio | No Windows, outro programa (ou o próprio player) está com o arquivo aberto. Pare a música e tente de novo; nada foi mudado. |
 | Pasta `.trackport-audios-antigos` na pasta das músicas | Guarda o áudio antigo de uma troca que não pôde ser apagada com segurança (arquivo em uso, cópia que mudou, dúvida na conferência). O TrackPort tenta limpá-la de novo na próxima abertura; você também pode apagá-la quando tiver certeza de que o áudio novo está bom. |
-| Erros do YouTube (`Sign in to confirm`, formatos ausentes, 403) | Atualize o yt-dlp: `uv sync --upgrade-package yt-dlp`. Confira também se o Deno (ou Node 20+) está instalado. |
+| Erros do YouTube (`Sign in to confirm`, formatos ausentes, 403) | Atualize o yt-dlp: cole de novo a [linha de instalação](#instalação-com-uma-linha); no app do Windows, **Procurar atualização**; pelo código-fonte, `uv sync --upgrade-package yt-dlp`. Confira também se o Deno (ou Node 20+) está instalado. |
 | Spotify com só 100 faixas ou sem álbum | É o limite da página pública do Spotify. Para trazer todas, cole a lista (veja [Lista colada](#lista-colada)). |
 | `Sua playlist parece estar privada` | Deixe a playlist pública no Spotify até o download terminar; depois, pode voltar para privada. Ou cole a lista. |
 | `As Músicas Curtidas são privadas` | O TrackPort não lê as Músicas Curtidas pelo link: cole a lista delas (veja [Lista colada](#lista-colada)). |
 | `Isso parece o texto da página do Spotify` | Você copiou com `Ctrl+A` no Spotify aberto no navegador, que copia a página inteira, sem os links das músicas. Copie de novo no app do Spotify instalado no computador (veja [Lista colada](#lista-colada)). |
 | `Cole a lista inteira de novo para atualizar esta playlist` | A playlist veio de uma lista colada: copie a lista de novo no app do Spotify instalado no computador e cole inteira. |
 | Lista colada com músicas em **Não lidas** | O Spotify não respondeu por elas. Espere um pouco e use **Tentar de novo**; elas nunca são tiradas da playlist por isso. |
-| `Interface não compilada` ao abrir | Instale o Node.js 20+ e rode `uv run trackport` de novo, ou compile à mão: `cd web`, `npm ci`, `npm run build`. |
+| `Interface não compilada` ao abrir (pelo código-fonte) | Instale o Node.js 20+ e rode `uv run trackport` de novo, ou compile à mão: `cd web`, `npm ci`, `npm run build`. |
 | `O TrackPort abre com as telas anteriores` | A interface mudou, mas não deu para atualizá-la. O motivo aparece logo acima: sem Node.js 20+ ou internet, erro na compilação ou outro TrackPort aberto (feche-o). Resolva e abra de novo; as telas anteriores continuam funcionando. |
 
 Não achou a resposta? [Abra uma issue](https://github.com/1Kibe/trackport/issues/new/choose).
@@ -358,7 +373,7 @@ uv sync --extra desktop --group build
 cd web; npm ci; npm run build; cd ..
 # build\bin precisa ter ffmpeg.exe, ffprobe.exe (com as DLLs, se for a versão "shared") e deno.exe
 uv run pyinstaller packaging/windows/trackport.spec --noconfirm   # dist\TrackPort\TrackPort.exe
-iscc /DAppVersion=0.1.0 packaging\windows\trackport.iss           # dist\TrackPort-0.1.0-windows-x64.exe (Inno Setup 6)
+iscc /DAppVersion=0.2.1 packaging\windows\trackport.iss           # dist\TrackPort-0.2.1-windows-x64.exe (Inno Setup 6)
 ```
 
 O ícone (`src/trackport/assets/trackport.ico`) sai de `web/public/icon.svg` e, até 24 px, de `assets/brand/trackport-icon-mini.svg`: `node packaging/windows/make-icon.mjs`.
@@ -377,7 +392,8 @@ Veja o [guia de contribuição](CONTRIBUTING.md) e o [histórico de mudanças](C
 - [ ] Interface pelo Docker Compose (hoje a imagem roda a linha de comando)
 - [x] Instalador para Windows, com janela própria e sem precisar instalar Python, ffmpeg nem Node
 - [ ] App para macOS (precisa da notarização da Apple) e AppImage para Linux
-- [ ] Aviso de versão nova dentro do app
+- [x] Atualização pelo próprio app do Windows, conferida pelo SHA-256 da release
+- [x] Instalação com uma linha no Windows, no macOS e no Linux, sem clonar o repositório
 - [ ] Usar o ISRC para melhorar a escolha da faixa
 - [ ] Cache de busca, para não procurar a mesma faixa de novo
 - [ ] Opção de manter o áudio original (Opus/M4A) sem recodificar

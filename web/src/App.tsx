@@ -7,6 +7,7 @@ import { DockContext } from "./components/Dock";
 import { PlayerBar } from "./components/PlayerBar";
 import { Icon } from "./components/Icon";
 import { useScrollFade } from "./components/scrollFade";
+import { UpdateToast } from "./components/UpdateToast";
 import { MobileTabs, SideReveal, Sidebar, type View } from "./components/Sidebar";
 import { useSideMode } from "./components/useSideMode";
 import { LibraryProvider } from "./library";
@@ -184,6 +185,7 @@ export function App() {
       <ControlBar job={showControls ? current : null} />
       <PlayerBar hideSide={view === "downloads"} hideBar={showControls} />
       <MobileTabs view={view} onNavigate={navigate} activeCount={activeCount} />
+      <UpdateToast downloads={activeCount} />
       </ReviewProvider>
       </PreviewProvider>
       </LibraryProvider>

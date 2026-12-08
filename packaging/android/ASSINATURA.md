@@ -119,8 +119,9 @@ Mostra só os nomes, nunca os valores. Têm de aparecer os quatro. Em Settings >
 
 ## 4. Fixar o certificado no repositório
 
-Grave a linha `SHA256:` anotada no passo 2 em `packaging/android/certificado-sha256.txt` (pode colar
-como o `keytool` mostra, com os `:`) e leve o arquivo para a `main` por um PR. Antes de anexar o APK à
+Grave a impressão digital da linha `SHA256:` anotada no passo 2 em
+`packaging/android/certificado-sha256.txt`: só os pares de letras e números, sem o rótulo `SHA256:` (pode
+colar como o `keytool` mostra, com os `:`). Leve o arquivo para a `main` por um PR. Antes de anexar o APK à
 release, o workflow confere que a chave dos segredos é esta: se alguém trocar o segredo, por engano ou
 não, a release falha em vez de sair com outra chave. Sem o arquivo, a release também falha.
 

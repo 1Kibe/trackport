@@ -15,7 +15,9 @@ import threading
 import time
 from pathlib import Path
 
+import trackport
 from trackport import folders as fold
+from trackport import update
 from trackport.datadir import data_dir as cache_dir
 
 ACTIVE = ("resolving", "running", "paused")
@@ -138,14 +140,30 @@ def _dwm_set(hwnd: int, attr: int, value: int) -> None:
 
 class Bridge:
     """Funções que a página da janela pode chamar (window.pywebview.api): o mini player (encolher a
-    janela e deixá-la por cima das outras, e voltar ao tamanho de antes) e a cor da barra de título.
+    janela e deixá-la por cima das outras, e voltar ao tamanho de antes), a cor da barra de título e
+    a atualização do app (procurar, instalar e o andamento).
 
     No Windows usa o SetWindowPos direto: o pywebview muda o "sempre por cima" a partir da thread
-    da chamada, fora da thread da janela, e isso travava a interface."""
+    da chamada, fora da thread da janela, e isso travava a interface.
 
-    def __init__(self) -> None:
+    O pywebview expõe à página todo atributo público: o que não é para ela começa com "_"."""
+
+    def __init__(self, updater: update.Updater | None = None) -> None:
         self._window = None
         self._normal: tuple[int, int, int, int] | None = None  # x, y, largura, altura (físicos)
+        self._updater = updater
+
+    def check_update(self) -> str:
+        """{"latest": null} ou {"latest", "url", "install"} (o formato do APK); "" sem resposta."""
+        return self._updater.check() if self._updater else ""
+
+    def install_update(self) -> bool:
+        """Baixa a versão oferecida pela última busca, confere e instala; False se não começou."""
+        return bool(self._updater and self._updater.start())
+
+    def update_status(self) -> dict:
+        """{"state", "version", "done", "total"}: o andamento que a interface mostra."""
+        return self._updater.status() if self._updater else {"state": update.IDLE}
 
     def attach(self, window) -> None:
         self._window = window
@@ -246,8 +264,24 @@ def run(**options) -> int:
         print("O servidor do TrackPort não iniciou.", file=sys.stderr)
         return 1
 
+    # atualização: o instalador de antes sai; o novo só fecha a janela depois dos downloads de música
+    updates = data_dir() / "updates"
+    update.clean(updates)
+    leaving = threading.Event()
+
+    def close_for_update() -> None:
+        leaving.set()
+        window.destroy()
+
+    updater = update.Updater(
+        trackport.__version__,
+        updates,
+        busy=lambda: closing_question(p.manager) is not None,
+        close=close_for_update,
+    )
+
     # ?desktop=1: a interface sabe que está na janela (sem service worker, links no navegador)
-    bridge = Bridge()
+    bridge = Bridge(updater)
     window = webview.create_window(
         "TrackPort",
         f"{p.url}/?desktop=1",
@@ -266,6 +300,8 @@ def run(**options) -> int:
     fold.use_picker(pick)
 
     def on_closing() -> bool:
+        if leaving.is_set():  # o instalador da versão nova já está esperando este processo sair
+            return True
         question = closing_question(p.manager)
         # False cancela o fechamento
         return question is None or window.create_confirmation_dialog("Fechar o TrackPort?", question)

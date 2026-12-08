@@ -150,14 +150,16 @@ O arquivo (o resultado dos dois comandos tem de ser o mesmo valor):
 ## 6. Publicar uma versão
 
 1. Suba a versão em `pyproject.toml` (formato `MAJOR.MINOR.PATCH`, com `MINOR` e `PATCH` de 0 a 99).
-2. Publique uma release com a tag `v` + a versão (por exemplo `v0.2.0`).
+2. Envie a tag `v` + a versão (por exemplo `git tag v0.2.0` e `git push origin v0.2.0`). O workflow
+   "App do Windows" monta o instalador, cria a release e chama o "App do Android" na mesma tag.
 3. O workflow "App do Android" monta o APK sem assinatura, assina num job à parte (com os segredos do
    environment `assinatura` e conferindo o certificado do passo 4) e anexa o APK e o `.sha256` à release.
+   Uma release publicada à mão no GitHub também chama ele.
 
 Se faltar algum dos quatro segredos ou o certificado não bater, o workflow falha **antes** de publicar
 qualquer coisa: uma release nunca recebe um APK sem assinatura. Rodando o workflow à mão
-(`workflow_dispatch`) ou num PR que mexe no app, o APK sai só como artefato, sem assinatura e com
-`sem-assinatura` no nome.
+(`workflow_dispatch`) numa branch, ou num PR que mexe no app, o APK sai só como artefato, sem
+assinatura e com `sem-assinatura` no nome; à mão numa tag `v*` ele publica, como na release.
 
 ## Se algo der errado
 

@@ -1,8 +1,10 @@
 name: App do Android
 
 # Monta o APK do app Android. Ao publicar uma release, assina o APK num job à parte e anexa ele e o
-# SHA-256 à release; a release nunca recebe um APK sem assinatura. Manualmente, guarda só o APK sem
-# assinatura como artefato ("sem-assinatura" no nome).
+# SHA-256 à release; a release nunca recebe um APK sem assinatura. A release criada pelo workflow do
+# Windows não dispara o evento "release" (o GITHUB_TOKEN não dispara workflows), então ele chama este
+# à mão na tag: rodar à mão numa tag v* também publica. Numa branch, guarda só o APK sem assinatura
+# como artefato ("sem-assinatura" no nome).
 # Os segredos (environment "assinatura") e o passo a passo da chave estão em packaging/android/ASSINATURA.md.
 
 on:
@@ -39,6 +41,9 @@ jobs:
     timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.version }}
+      # publica (assina e anexa à release): evento "release", ou rodado à mão numa tag v*
+      publish: ${{ steps.version.outputs.publish }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,17 +54,32 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           version="$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml | head -n 1)"
           if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo "::error::A versão do pyproject.toml precisa ser MAJOR.MINOR.PATCH (achei: $version)"
             exit 1
           fi
-          if [[ "$EVENT_NAME" == "release" && "$RELEASE_TAG" != "v$version" ]]; then
-            echo "::error::A tag $RELEASE_TAG não bate com a versão do pyproject.toml ($version)"
+          publish=false
+          tag=""
+          if [[ "$EVENT_NAME" == "release" ]]; then
+            publish=true
+            tag="$RELEASE_TAG"
+          elif [[ "$EVENT_NAME" == "workflow_dispatch" && "$REF" == refs/tags/v* ]]; then
+            publish=true
+            tag="$REF_NAME"
+          fi
+          if [[ "$publish" == true && "$tag" != "v$version" ]]; then
+            echo "::error::A tag $tag não bate com a versão do pyproject.toml ($version)"
             exit 1
           fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          {
+            echo "version=$version"
+            echo "publish=$publish"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Confere os SHA-256 dos fontes do ffmpeg
         run: packaging/android/build-ffmpeg.sh --conferir-hashes
@@ -68,7 +88,7 @@ jobs:
         with:
           node-version: 24
           # numa release, nada vem de cache gravado por outro workflow
-          cache: ${{ github.event_name != 'release' && 'npm' || '' }}
+          cache: ${{ steps.version.outputs.publish != 'true' && 'npm' || '' }}
           cache-dependency-path: web/package-lock.json
       - name: Interface
         working-directory: web
@@ -91,7 +111,7 @@ jobs:
           echo "version=$ndk" >> "$GITHUB_OUTPUT"
       - name: Cache do ffmpeg
         id: ffmpeg-cache
-        if: github.event_name != 'release'
+        if: steps.version.outputs.publish != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
@@ -110,7 +130,7 @@ jobs:
       - name: Confere o ffmpeg
         run: packaging/android/build-ffmpeg.sh --verificar android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
       - name: Guarda o ffmpeg no cache
-        if: github.event_name != 'release' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        if: steps.version.outputs.publish != 'true' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: android/app/src/main/jniLibs/arm64-v8a/libffmpeg.so
@@ -221,10 +241,10 @@ jobs:
   assinar:
     name: Assina o APK
     needs: build
-    if: github.event_name == 'release'
+    if: needs.build.outputs.publish == 'true'
     # Runner limpo: aqui não roda npm, pip nem Gradle, só as ferramentas do SDK que já vêm na imagem.
     # Os segredos são do environment "assinatura", que só libera tags v* (packaging/android/ASSINATURA.md):
-    # um workflow_dispatch numa branch qualquer não recebe a chave.
+    # um workflow_dispatch numa branch qualquer não recebe a chave (e nem chega aqui).
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: assinatura
@@ -308,7 +328,7 @@ jobs:
   release:
     name: Anexa à release
     needs: [build, assinar]
-    if: github.event_name == 'release'
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -321,7 +341,7 @@ jobs:
       - name: Confere de novo e anexa à release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ needs.build.outputs.tag }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail

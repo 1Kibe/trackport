@@ -5,13 +5,33 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.3.2] - 2026-12-08
+
 ### Adicionado
 
 - Aviso de versão nova no app instalado (Windows e Android): um cartão no canto da tela, acima do player, diz que há uma versão, leva às novidades e atualiza pelo botão **Atualizar**, com o andamento do download no próprio cartão. O app procura sozinho 8 segundos depois de abrir e a cada 12 horas; em Configurações > Sistema, a opção **Avisar quando houver versão nova** (ligada por padrão) desliga essa busca, e o botão **Procurar atualização** segue valendo.
+- Ao importar um link do YouTube de uma música que está dentro de uma playlist ou de um Mix (`watch?v=...&list=...`), o TrackPort pergunta antes se você quer só a música ou a lista inteira.
+- YouTube: links de Shorts (`youtube.com/shorts/...`) viram o vídeo, e páginas de álbum do YouTube Music (`music.youtube.com/browse/MPREb_...`) agora funcionam como playlist.
+- Links curtos do Spotify (`spotify.link/...`, os que o app do celular compartilha) e endereços no formato `spotify:playlist:ID`, `spotify:album:ID` e `spotify:track:ID` agora são aceitos.
 
 ### Mudado
 
 - Tema claro e escuro também com o **Fundo conforme a música** ligado: o botão de tema volta a funcionar nos três modos. A seda continua igual em qualquer tema; no claro, só os painéis viram vidro claro, com texto escuro, e a camada de leitura clareia o vidro em vez de escurecer, na medida para o texto mais apagado ler a 4,5:1 sobre o ponto mais escuro da capa. O Tocando agora, que fica direto sobre a seda, mantém as cores do escuro.
+
+### Removido
+
+- A sessão do navegador para o YouTube saiu: a aba "YouTube Music" em Configurações, a opção "Curtidas do YouTube Music" em Início e a opção `--youtube-cookies` da linha de comando. O TrackPort não lê mais cookies de navegador. Para baixar as suas curtidas, coloque as músicas numa playlist "Não listada" no YouTube e cole o link dela. Uma configuração antiga salva no `settings.json` é ignorada.
+
+### Corrigido
+
+- Biblioteca: com o aleatório ligado, o botão **Tocar** de uma playlist (ou das Favoritas, Recentes e Mais tocadas) começava sempre pela primeira música da lista e só embaralhava o resto. Agora a primeira também é sorteada. Tocar uma música da lista continua começando por ela.
+- Mensagens de erro de link mais claras, em português: playlist privada, apagada ou link incompleto no YouTube e no Deezer, link curto expirado, páginas de artista, canal ou podcast (que não são playlist, álbum ou faixa) e sites que o TrackPort não aceita.
+- Playlists do YouTube e do YouTube Music com vídeos removidos ou privados davam erro na conferência. Agora esses vídeos ficam de fora da lista.
+- Playlists do Deezer com mais de 400 faixas vinham cortadas nas 400 primeiras, sem aviso. Agora a lista vem inteira.
+
+### Segurança
+
+- Links do YouTube: o endereço inteiro (esquema, host e caminho) é conferido antes de chegar ao yt-dlp, e a leitura da lista usa só os extratores do YouTube. Antes, o texto de um link do YouTube no meio de outro endereço aceito bastava para o yt-dlp abrir esse endereço.
 
 ## [0.3.1] - 2026-12-08
 

@@ -21,17 +21,15 @@ Baixe playlists, álbuns e faixas do Spotify, Deezer e YouTube Music em MP3, com
 
 ---
 
-TrackPort é um programa **livre e de código aberto** que roda no seu próprio computador. Você cola o link de uma playlist e ele monta uma pasta de MP3 organizada, com as tags e a capa de cada música. Não tem conta, assinatura, limite de faixas nem servidor de terceiros no meio.
+TrackPort é um programa **livre e de código aberto** que roda no seu próprio computador ou celular. Você cola o link de uma playlist e ele monta uma pasta de MP3 organizada, com as tags e a capa de cada música. Não tem conta, assinatura, limite de faixas nem servidor de terceiros no meio.
 
-Qualquer pessoa pode usar: no Windows, baixe o instalador; no Windows, no macOS ou no Linux, cole uma linha no terminal.
-
-> **Status:** em desenvolvimento ativo. O TrackPort tem **interface visual** (um app web local que abre com um comando e pode ser instalado como app) e **linha de comando**. Veja o [roadmap](#roadmap).
+Qualquer pessoa pode usar: no Windows, baixe o instalador; no Android, instale o APK; no Windows, no macOS ou no Linux, cole uma linha no terminal.
 
 ## Baixar
 
 **Windows:** [baixe o instalador](https://github.com/1Kibe/trackport/releases/latest/download/TrackPort-windows-x64.exe) e abra. Ele já traz tudo junto e se atualiza pelo próprio app (veja [App para Windows](#app-para-windows)).
 
-**Android:** em breve.
+**Android:** abra a [última versão](https://github.com/1Kibe/trackport/releases/latest) no celular, baixe o `TrackPort-<versão>-android.apk` e abra (veja [App para Android](#app-para-android)).
 
 **Linha de comando**, com uma linha só. No Windows, no PowerShell:
 
@@ -70,6 +68,16 @@ O TrackPort abre numa janela própria. Fechar a janela encerra o programa; se ho
 - Para atualizar, abra **Configurações > Sistema** e clique em **Procurar atualização**. O app baixa a versão nova da última release, confere o tamanho e o SHA-256 publicados junto e instala por cima, sem perguntar de novo; o TrackPort fecha e abre sozinho. Com músicas baixando, a instalação espera elas terminarem. Vale a pena de tempos em tempos: o YouTube muda e o yt-dlp, que vem dentro do app, acompanha.
 
 No macOS e no Linux, use a [linha de comando](#instalação-com-uma-linha).
+
+## App para Android
+
+O APK `TrackPort-<versão>-android.apk` (veja [Baixar](#baixar)) roda o TrackPort inteiro no celular, inclusive o download: você cola o link e as músicas chegam com capa e tags, sem depender de um computador ligado. Precisa de Android 11 ou mais novo, num celular de 64 bits (arm64), como praticamente todos os de hoje.
+
+- Na primeira instalação, o Android pede para liberar a instalação de apps pelo navegador ou pelo gerenciador de arquivos de onde você abriu o APK. O SHA-256 de cada APK está no arquivo `.sha256` publicado ao lado.
+- As músicas ficam em `Música/TrackPort`, onde os outros players do celular também enxergam, e continuam lá se o app for desinstalado. Cada playlist vira uma lista `.m3u8` nessa pasta.
+- O download continua com a tela apagada ou com o app em segundo plano, e o player toca com os controles na notificação e na tela de bloqueio.
+- Para atualizar, abra **Configurações > Sistema** e toque em **Procurar atualização**: o app baixa a versão nova, confere o SHA-256 e abre o instalador do Android. Na primeira vez, o Android pede para liberar a instalação de apps pelo TrackPort.
+- O app não está na Play Store, que não aceita apps que baixam do YouTube.
 
 ## Instalação com uma linha
 
@@ -379,24 +387,6 @@ iscc /DAppVersion=0.3.0 packaging\windows\trackport.iss           # dist\TrackPo
 O ícone (`src/trackport/assets/trackport.ico`) sai de `web/public/icon.svg` e, até 24 px, de `assets/brand/trackport-icon-mini.svg`: `node packaging/windows/make-icon.mjs`.
 
 Veja o [guia de contribuição](CONTRIBUTING.md) e o [histórico de mudanças](CHANGELOG.md).
-
-## Roadmap
-
-- [x] Linha de comando com Spotify, Deezer e YouTube Music
-- [x] Spotify pela página pública, sem API nem login (até 100 músicas por playlist)
-- [x] Lista colada do Spotify, sem o limite de 100 (playlists grandes, privadas e Curtidas), com guias na tela
-- [x] **Interface visual**: app web local, instalável como app (PWA) no Windows, macOS e Linux, que abre com um único comando
-- [x] Progresso por faixa em tempo real, pausar, continuar e cancelar pela interface
-- [x] Pasta das músicas pela interface, biblioteca com todas as músicas e listas `.m3u8` por playlist
-- [ ] Formato e downloads em paralelo editáveis pela interface
-- [ ] Interface pelo Docker Compose (hoje a imagem roda a linha de comando)
-- [x] Instalador para Windows, com janela própria e sem precisar instalar Python, ffmpeg nem Node
-- [ ] App para macOS (precisa da notarização da Apple) e AppImage para Linux
-- [x] Atualização pelo próprio app do Windows, conferida pelo SHA-256 da release
-- [x] Instalação com uma linha no Windows, no macOS e no Linux, sem clonar o repositório
-- [ ] Usar o ISRC para melhorar a escolha da faixa
-- [ ] Cache de busca, para não procurar a mesma faixa de novo
-- [ ] Opção de manter o áudio original (Opus/M4A) sem recodificar
 
 ## Aviso legal
 

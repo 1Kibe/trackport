@@ -488,7 +488,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
   const actions: HeadAction[] = [];
   if (total > 0) {
     if (showing !== "playlists" && songs.length > 0) {
-      actions.push({ key: "play", icon: "play", label: "Tocar", primary: true, onClick: () => player.playList(songs, 0, listName) });
+      actions.push({ key: "play", icon: "play", label: "Tocar", primary: true, onClick: () => player.playList(songs, -1, listName) });
     }
     if (playlist?.source) {
       actions.push({

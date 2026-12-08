@@ -75,6 +75,7 @@ interface PlayerState {
   prepareSwap: (songId: string) => Promise<void>;
   /** a troca terminou: libera a música; com `swapped`, a próxima reprodução usa o arquivo novo */
   finishSwap: (songId: string, swapped: boolean) => void;
+  /** toca a lista a partir de `index` (-1: sem música escolhida, o botão Tocar; com o aleatório, começa por qualquer uma) */
   playList: (songs: LibrarySong[], index: number, context?: string) => void;
   playNext: (song: LibrarySong) => void;
   addToQueue: (song: LibrarySong) => void;
@@ -151,6 +152,17 @@ export function shuffled<T>(items: T[]): T[] {
     [out[i], out[j]] = [out[j], out[i]];
   }
   return out;
+}
+
+/**
+ * A fila ao tocar uma lista, só com as músicas dela. `index` é a música escolhida, ou -1 quando
+ * não há escolha (o botão Tocar). Com o aleatório, a escolhida vem primeiro e o resto embaralha;
+ * sem escolha, a primeira também é sorteada.
+ */
+export function startQueue<T>(songs: T[], index: number, shuffle: boolean): { queue: T[]; index: number } {
+  if (!shuffle || songs.length < 2) return { queue: songs, index: Math.max(0, index) };
+  if (index < 0) return { queue: shuffled(songs), index: 0 };
+  return { queue: [songs[index], ...shuffled(songs.filter((_, k) => k !== index))], index: 0 };
 }
 
 /** Próximo índice da fila, ou -1 no fim (com "repetir tudo", volta ao começo). */
@@ -428,15 +440,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (at >= 0) history.current = [...history.current, ...q.slice(0, at + 1)].slice(-HISTORY_MAX);
       setContext(from);
       setOriginal(songs);
-      if (shuffle && songs.length > 1) {
-        const first = songs[i];
-        setQueue([first, ...shuffled(songs.filter((_, k) => k !== i))]);
-        setIndex(0);
-      } else {
-        setQueue(songs);
-        setIndex(i);
-      }
-      if (!isBlocked(blockedRef.current, songs[i]?.id)) void engine.current?.play(); // destrava o áudio no gesto do usuário
+      const start = startQueue(songs, i, shuffle);
+      setQueue(start.queue);
+      setIndex(start.index);
+      if (!isBlocked(blockedRef.current, start.queue[start.index]?.id)) void engine.current?.play(); // destrava o áudio no gesto do usuário
     },
     [shuffle],
   );

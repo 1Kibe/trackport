@@ -9,6 +9,13 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - App para Android: o APK deixa de levar o brotli 1.1.0, que tem falhas no descompressor (escrita fora dos limites e travamento na descompressão: GHSA-9v8h-qqgm-4m35 e GHSA-2qfp-q593-8484). Ainda não existe versão corrigida compilada para Android, e o yt-dlp funciona sem ele: só deixa de pedir respostas comprimidas em brotli e recebe em gzip.
 
+## [0.2.1] - 2026-12-08
+
+### Adicionado
+
+- Instalação com uma linha, copiada do site: `irm https://1kibe.github.io/trackport/instalar.ps1 | iex` no PowerShell do Windows, ou `curl -fsSL https://1kibe.github.io/trackport/instalar.sh | sh` no Terminal do macOS e do Linux. O script instala o que faltar (o uv e o FFmpeg), baixa o pacote Python da última release, confere o SHA-256 publicado junto e instala o comando `trackport` com o Deno do PyPI ao lado, sem precisar clonar o repositório nem ter o Node.js. No Windows, o comando já funciona na mesma janela. A release passa a trazer esse pacote, com a interface já compilada. O site mostra a linha do sistema de quem visita, com uma aba para o outro.
+- Configurações reconhece o runtime JS instalado ao lado do Python do TrackPort (o Deno do PyPI), onde o yt-dlp também o procura.
+
 ## [0.2.0] - 2026-12-08
 
 ### Adicionado

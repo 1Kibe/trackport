@@ -1,8 +1,9 @@
 name: App do Windows
 
-# Monta o instalador do Windows. Em pull request e manualmente, só monta e guarda como artefato;
-# numa tag v* (ex.: v0.2.0, igual à versão do pyproject.toml), publica uma release com ele e chama o
-# workflow do Android na mesma tag, que assina o APK e o anexa à release.
+# Monta o instalador do Windows e o pacote Python (o que os instaladores de uma linha do site
+# instalam). Em pull request e manualmente, só monta e guarda como artefato; numa tag v* (ex.: v0.2.0,
+# igual à versão do pyproject.toml), publica uma release com os dois e chama o workflow do Android na
+# mesma tag, que assina o APK e o anexa à release.
 
 on:
   push:
@@ -14,6 +15,7 @@ on:
       - "src/trackport/update.py"
       - "src/trackport/assets/**"
       - ".github/workflows/windows.yml"
+      - ".github/workflows/pacote.yml"
   workflow_dispatch:
 
 permissions:
@@ -123,9 +125,12 @@ jobs:
           path: dist/TrackPort-*-windows-x64.exe
           if-no-files-found: error
 
+  pacote:
+    uses: ./.github/workflows/pacote.yml
+
   release:
     name: Publica a release
-    needs: build
+    needs: [build, pacote]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -134,7 +139,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: TrackPort-windows
+          pattern: TrackPort-*
+          merge-multiple: true
       - name: Cria a release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -149,8 +155,15 @@ jobs:
             exit 1
           fi
           cp "${versioned[0]}" TrackPort-windows-x64.exe
-          sha256sum TrackPort-*.exe > SHA256SUMS.txt
-          gh release create "$TAG" TrackPort-*.exe SHA256SUMS.txt \
+          # o pacote Python que o site/instalar.ps1 e o site/instalar.sh instalam, conferido pela
+          # linha dele no SHA256SUMS.txt
+          wheels=(trackport-*-py3-none-any.whl)
+          if [[ ${#wheels[@]} -ne 1 || "${wheels[0]}" != "trackport-${TAG#v}-py3-none-any.whl" ]]; then
+            echo "::error::Esperava um único trackport-${TAG#v}-py3-none-any.whl"
+            exit 1
+          fi
+          sha256sum TrackPort-*.exe trackport-*-py3-none-any.whl > SHA256SUMS.txt
+          gh release create "$TAG" TrackPort-*.exe trackport-*-py3-none-any.whl SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --title "TrackPort $TAG" --generate-notes --verify-tag
       - name: Chama o APK do Android
         # a release criada com o GITHUB_TOKEN não dispara o evento "release" no workflow do Android;

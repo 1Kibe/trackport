@@ -14,11 +14,12 @@ import { musicBackground } from "./background/music";
 import { background } from "./background/store";
 import { DESKTOP } from "./desktop";
 import { revealAfterTimeout } from "./reveal";
-import { effectiveTheme, initialTheme } from "./theme";
+import { initialTheme } from "./theme";
 
 // tema e cores do fundo valem antes do primeiro desenho da interface, para as cores antigas não
 // piscarem (a seda já nasce com elas: ver silk/scene.ts)
-document.documentElement.dataset.theme = effectiveTheme(initialTheme(), musicBackground.get().mode);
+document.documentElement.dataset.theme = initialTheme();
+document.documentElement.toggleAttribute("data-music-bg", musicBackground.get().mode !== "off");
 background.bind(document.documentElement);
 
 if (DESKTOP || ANDROID) {

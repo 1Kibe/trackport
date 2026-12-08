@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { type Cover, coverVeil, lerpPalette, loadCover, toShaderPalette } from "../background/cover";
+import { type Cover, coverLightVeil, coverVeil, silkLightVeil, lerpPalette, loadCover, toShaderPalette } from "../background/cover";
 import { musicBackground, pickBackdrop } from "../background/music";
 import { background, type ShaderPalette } from "../background/store";
 import { useLibrary } from "../library";
@@ -69,6 +69,12 @@ export function SilkBackground({ theme }: { theme: Theme }) {
   // Fundo conforme a música: qual música aparece (a que está aberta, ou a última guardada) e a capa
   // dela, preparada uma vez. O laço de quadros lê `desired` e faz a troca suave.
   const music = useSyncExternalStore(musicBackground.subscribe, musicBackground.get);
+  // a seda: com o fundo conforme a música ligado, igual em qualquer tema (o vidro segue o tema acima)
+  const silkLightTarget = useRef(theme === "light" && music.mode === "off" ? 1 : 0);
+  useEffect(() => {
+    silkLightTarget.current = theme === "light" && music.mode === "off" ? 1 : 0;
+    wakeRef.current();
+  }, [theme, music.mode]);
   const library = useLibrary();
   const current = player.current;
   const wanted = pickBackdrop(music.mode, current, musicBackground.last(), library.data ? library.byId : null);
@@ -99,6 +105,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     const root = document.documentElement;
     const scene = createScene();
     scene.light = lightTarget.current;
+    scene.silkLight = silkLightTarget.current;
     let renderer: Renderer | null = null;
     // o desenho no worker (canvas `twin`) e para onde vai a cena: página, indo para o worker (esperando o
     // primeiro quadro de lá) ou worker
@@ -215,7 +222,15 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       const paletteOf = (l: Look): ShaderPalette =>
         !l.cover ? background.shader() : lastMode === "cover" ? GREY : l.cover.shader;
       const amountOf = (l: Look) => (l.cover && lastMode === "cover" ? prefs.intensity : 0);
+      // o texto direto na seda lê o véu do escuro (a seda é a do escuro em qualquer tema); o vidro, o do tema
       const veilOf = (l: Look) => (l.cover ? coverVeil(l.cover, lastMode, prefs.intensity) : 0);
+      // no claro, o leite que deixa o texto escuro ler sobre a seda do escuro; na troca de tema, a mistura dos dois
+      const lightVeilOf = (l: Look) =>
+        prefs.mode === "off" ? 0 : l.cover ? coverLightVeil(l.cover, lastMode) : silkLightVeil();
+      const glassVeilOf = (l: Look) => {
+        const dark = veilOf(l);
+        return scene.light <= 0 ? dark : dark + (lightVeilOf(l) - dark) * scene.light;
+      };
       const from = paletteOf(s.from);
       const to = paletteOf(s.to);
       const palette = s.t >= 1 || from === to ? to : lerpPalette(from, to, s.t);
@@ -226,11 +241,13 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       const c = scene.cover;
       const veilFrom = veilOf(s.from);
       const veilTo = veilOf(s.to);
+      const glassFrom = glassVeilOf(s.from);
+      const glassTo = glassVeilOf(s.to);
       const next = {
         from: amountOf(s.from),
         to: amountOf(s.to),
         t: s.t,
-        veil: s.t >= 1 ? veilTo : veilFrom + (veilTo - veilFrom) * s.t,
+        veil: s.t >= 1 ? glassTo : glassFrom + (glassTo - glassFrom) * s.t,
       };
       if (next.from !== c.from || next.to !== c.to || next.t !== c.t || next.veil !== c.veil) {
         scene.cover = next;
@@ -238,7 +255,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       }
       // o texto que fica direto no fundo (sem painel) lê o mesmo valor: só escreve quando ele muda, e na
       // troca de capa em poucos degraus (cada escrita redesenha as sombras de todas as letras)
-      const text = s.fading ? veilAt(veilFrom, veilTo, s.t) : next.veil;
+      const text = s.fading ? veilAt(veilFrom, veilTo, s.t) : veilTo;
       if (text !== lastVeil) {
         lastVeil = text;
         if (text > 0) {
@@ -385,10 +402,12 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       const moved = collectPanes(scene);
       // as cores mudaram em Configurações, ou a capa da música: redesenha na hora, mesmo com a seda parada
       updateBackdrop(now);
+      const ease = 1 - Math.exp(-step / LIGHT_EASE_MS);
       const target = lightTarget.current;
-      const fading = Math.abs(target - scene.light) > 0.001;
-      if (fading) scene.light += (target - scene.light) * (1 - Math.exp(-step / LIGHT_EASE_MS));
-      else scene.light = target;
+      const silkTarget = silkLightTarget.current;
+      const fading = Math.abs(target - scene.light) > 0.001 || Math.abs(silkTarget - scene.silkLight) > 0.001;
+      scene.light = Math.abs(target - scene.light) > 0.001 ? scene.light + (target - scene.light) * ease : target;
+      scene.silkLight = Math.abs(silkTarget - scene.silkLight) > 0.001 ? scene.silkLight + (silkTarget - scene.silkLight) * ease : silkTarget;
       const still = motion.matches;
       const fps = silkFps({
         reduced: still,

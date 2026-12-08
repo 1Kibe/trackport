@@ -410,8 +410,21 @@ body {
 .link-form.inline .link-field.has-error {
   border-color: var(--danger);
 }
-.link-form.inline .link-field input {
+/* um textarea de uma linha (guarda as linhas da lista colada): sem quebra e sem barra de rolagem. A
+   linha tem a altura do campo (44 px menos a borda): numa lista, aparece uma linha inteira, nunca duas
+   pela metade. */
+.link-form.inline .link-field textarea {
+  height: 42px;
+  max-height: none;
+  padding: 0;
   font-size: 14px;
+  line-height: 42px;
+  white-space: pre;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.link-form.inline .link-field textarea::-webkit-scrollbar {
+  display: none;
 }
 .link-form.inline .btn-primary {
   height: 44px;

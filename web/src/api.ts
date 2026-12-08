@@ -43,7 +43,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError("Não consegui falar com o TrackPort.", 0);
   }
   if (!res.ok) {
-    let detail = `Erro ${res.status}`;
+    // 422 sem texto: a validação padrão do servidor (campo longo demais, por exemplo) devolve uma lista
+    let detail = res.status === 422 ? "Pedido inválido" : `Erro ${res.status}`;
     let code = "";
     let data: unknown;
     try {

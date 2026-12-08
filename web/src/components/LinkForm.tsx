@@ -1,12 +1,12 @@
 import { AnimatePresence, motion } from "motion/react";
-import { type Ref, useEffect, useId, useState } from "react";
+import { type Ref, type UIEvent, useEffect, useId } from "react";
 import { bridge, extractLink } from "../android";
-import { detectSource } from "../api";
 import { Collapse } from "../motion/Collapse";
 import { DETAIL, pop } from "../motion/presence";
 import type { Job } from "../types";
 import { Icon } from "./Icon";
 import { usePlaylistUpdate } from "./PlaylistUpdate";
+import { SPOTIFY, usePasteField } from "./pasteField";
 
 /**
  * O selo do serviço reconhecido no campo. `mode="wait"`: ao trocar de serviço, o selo antigo sai antes
@@ -25,29 +25,46 @@ export function SourceChip({ source }: { source: { name: string; color: string }
   );
 }
 
+/**
+ * O campo de uma linha mostra uma linha inteira da lista. O navegador rola só até o cursor aparecer e
+ * pararia no meio de duas linhas; aqui a rolagem vai para a linha mais próxima.
+ */
+function snapLine(e: UIEvent<HTMLTextAreaElement>) {
+  const el = e.currentTarget;
+  const line = parseFloat(getComputedStyle(el).lineHeight);
+  if (!line) return;
+  const top = Math.round(el.scrollTop / line) * line;
+  if (Math.abs(top - el.scrollTop) > 0.5) el.scrollTop = top;
+}
+
 interface Props {
   size?: "large" | "normal" | "inline";
   onCreated: (job: Job) => void;
-  inputRef?: Ref<HTMLInputElement>;
+  inputRef?: Ref<HTMLTextAreaElement>;
   /** recebe links do menu Compartilhar do Android (só a tela inicial liga) */
   acceptShared?: boolean;
 }
 
+/**
+ * O campo de link em uma linha (o de Downloads). Entende o mesmo que o do Início: um link, ou a lista
+ * de músicas colada (de uma mensagem, por exemplo), que abre a confirmação da lista. Um textarea sem
+ * quebra de linha, e não um input: o input juntaria as linhas da lista ao colar.
+ */
 export function LinkForm({ size = "normal", onCreated, inputRef, acceptShared = false }: Props) {
-  const [link, setLink] = useState("");
   const id = useId();
-  const source = detectSource(link);
   // confere a playlist antes: nova já baixa; uma que você já tem mostra o que mudou na origem
   const update = usePlaylistUpdate((job) => {
-    setLink("");
+    field.setText("");
     onCreated(job);
   });
+  const field = usePasteField(update);
+  const { text, setText, change, paste, source, busy, error, submit } = field;
   // link compartilhado: vai para o campo, mas a importação só começa quando você tocar em Importar
   useEffect(() => {
     if (!acceptShared) return;
-    const receive = (text: string) => {
-      const found = extractLink(text);
-      if (found) setLink(found);
+    const receive = (shared: string) => {
+      const found = extractLink(shared);
+      if (found) setText(found);
     };
     try {
       receive(bridge()?.takeSharedText() ?? "");
@@ -57,49 +74,55 @@ export function LinkForm({ size = "normal", onCreated, inputRef, acceptShared = 
     const onShare = (e: Event) => receive(String((e as CustomEvent).detail ?? ""));
     window.addEventListener("trackport-share", onShare);
     return () => window.removeEventListener("trackport-share", onShare);
-  }, [acceptShared]);
-  const busy = !!update.busy;
-  const error = update.error;
-
-  async function submit(e: { preventDefault(): void }) {
-    e.preventDefault();
-    if (!link.trim() || busy) return;
-    await update.run({ link: link.trim() });
-  }
+  }, [acceptShared, setText]);
 
   // O formulário é uma coluna flex: em cima, a grade do campo e do botão; embaixo, o erro e os avisos
   // do Spotify, que abrem e fecham pela altura. Na grade, o gap de uma linha nova pularia.
   return (
-    <form className={`link-form-stack ${size}`} onSubmit={submit} noValidate>
+    <form
+      className={`link-form-stack ${size}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+      noValidate
+    >
       <div className={`link-form ${size}`}>
         <label htmlFor={id} className="sr-only">
-          Link da playlist, álbum ou faixa
+          Link da playlist, álbum ou faixa, ou uma lista de músicas
         </label>
         <div className={`link-field ${size === "inline" ? "" : "glass pane"} ${error ? "has-error" : ""}`}>
           <Icon name="link" className="faint" />
-          <input
+          <textarea
             ref={inputRef}
             id={id}
-            type="url"
+            rows={1}
+            wrap="off"
             inputMode="url"
+            enterKeyHint="go"
             autoComplete="off"
             spellCheck={false}
             placeholder={size === "large" ? "https://open.spotify.com/playlist/…" : "Link de playlist, álbum ou faixa"}
-            value={link}
-            onChange={(e) => {
-              setLink(e.target.value);
-              if (error) update.clearError();
+            value={text}
+            onChange={(e) => change(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void submit();
+              }
             }}
+            onScroll={size === "inline" ? snapLine : undefined}
             aria-invalid={!!error}
             aria-describedby={error ? `${id}-error` : undefined}
           />
-          <SourceChip source={source} />
+          {/* sem a linha de dica do Início: o selo mostra quantas músicas a lista colada trouxe */}
+          <SourceChip source={paste.kind === "tracks" ? { ...SPOTIFY, name: `${paste.parsed.ids.length} músicas` } : source} />
         </div>
         <motion.button
           type="submit"
           className={size === "inline" ? "btn-primary import-btn" : "btn-primary"}
           aria-label={size === "inline" ? (update.busy === "check" ? "Conferindo" : busy ? "Importando" : "Importar") : undefined}
-          disabled={busy || !link.trim()}
+          disabled={busy || paste.kind === "empty"}
           whileTap={{ scale: 0.96 }}
           transition={{ type: "spring", stiffness: 400, damping: 30 }}
         >

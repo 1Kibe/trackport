@@ -10,6 +10,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Títulos do YouTube Music escritos em dois idiomas (como "メフィスト - Mephisto") agora são reconhecidos, e mais músicas japonesas, coreanas e chinesas são baixadas sem pedir conferência.
 - Listas do Deezer: quando a busca pelo nome não acha a música certa, o TrackPort procura pelo código ISRC da gravação no YouTube Music.
 
+## [0.3.3] - 2026-12-08
+
+### Corrigido
+
+- Colar uma lista de músicas do Spotify no campo da aba **Downloads** (copiada de uma mensagem, por exemplo, com um link por linha) dava **Erro 422**: o campo juntava as linhas num link só. Agora ele entende a lista como o campo do Início, mostra quantas músicas vieram e abre a confirmação. E um pedido que o TrackPort recusa mostra **Pedido inválido** em vez do código do erro.
+
 ## [0.3.2] - 2026-12-08
 
 ### Adicionado

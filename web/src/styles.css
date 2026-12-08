@@ -4517,6 +4517,7 @@ html {
 .update-text a {
   color: var(--accent-text);
   text-decoration: underline;
+  white-space: nowrap;
 }
 .update-actions {
   flex: 1 1 100%;

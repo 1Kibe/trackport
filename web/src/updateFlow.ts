@@ -80,8 +80,10 @@ export function createUpdateFlow(getUpdater: () => Updater | null): UpdateFlow {
     poller = setInterval(() => {
       ask()
         .then((value) => {
+          // a pessoa fechou o aviso de uma falha sem versão, ou uma busca trocou o estado
+          if (snap.state.kind !== "progress") return stopPolling();
           const status = parseStatus(value);
-          if (!status || snap.state.kind !== "progress") return;
+          if (!status) return;
           setState({ kind: "progress", status });
           if (!inProgress(status)) stopPolling();
         })
@@ -150,7 +152,11 @@ export function createUpdateFlow(getUpdater: () => Updater | null): UpdateFlow {
       const s = snap.state;
       const version = s.kind === "found" ? s.latest : s.kind === "progress" ? s.status.version : null;
       if (version) set({ dismissed: version });
-      else if (s.kind === "not-started" || s.kind === "progress") setState({ kind: "idle" }); // falha sem versão: some até a próxima busca
+      else if (s.kind === "not-started" || s.kind === "progress") {
+        // falha sem versão: some até a próxima busca
+        stopPolling();
+        setState({ kind: "idle" });
+      }
     },
     startAuto() {
       const first = setTimeout(() => void runCheck(true), FIRST_CHECK_MS);

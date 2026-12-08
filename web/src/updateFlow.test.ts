@@ -169,6 +169,18 @@ describe("andamento no Windows", () => {
     expect(ask).toHaveBeenCalledTimes(calls);
   });
 
+  it("fechar o andamento sem versão para de perguntar", async () => {
+    const ask = vi.fn(async () => ({ state: "downloading", version: null, done: 1, total: 4 }));
+    const flow = createUpdateFlow(() => fake({ status: ask }));
+    await flow.check();
+    await flow.install();
+    flow.dismiss();
+    expect(flow.get().state).toEqual({ kind: "idle" });
+    const calls = ask.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(POLL_MS * 4);
+    expect(ask).toHaveBeenCalledTimes(calls);
+  });
+
   it("um clique só: instalar duas vezes seguidas chama o instalador uma vez", async () => {
     const u = fake({ status: async () => status("downloading", 1, 4) });
     const flow = createUpdateFlow(() => u);

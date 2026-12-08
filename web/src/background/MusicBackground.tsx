@@ -23,8 +23,8 @@ export function MusicBackground() {
       <div>
         <h2 id={`${group}-title`}>Fundo conforme a música</h2>
         <p className="faint small">
-          O fundo do app inteiro acompanha a música aberta no player; sem música, fica o da última que tocou. Com isto ligado, o tema
-          fica no escuro e as cores abaixo não valem.
+          O fundo do app inteiro acompanha a música aberta no player; sem música, fica o da última que tocou. Com isto ligado, as cores
+          abaixo não valem e a seda fica a do tema escuro; no claro, só os painéis ficam claros.
         </p>
       </div>
       <fieldset className="bg-options music-options">

@@ -14,6 +14,7 @@ import { type DrawScope, serveDraw, type ToDrawWorker } from "./host";
 const scene = (time: number): Scene => ({
   time,
   light: 0,
+  silkLight: 0,
   width: 100,
   height: 200,
   count: 1,

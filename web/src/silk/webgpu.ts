@@ -64,6 +64,7 @@ export async function createWebGPURenderer(canvas: HTMLCanvasElement, scale: num
     const glassParams = (s: Scene) => ({
       time: s.time,
       light: s.light,
+      silk_light: s.silkLight,
       count: s.count,
       veil: s.cover.veil,
       size: [s.width, s.height],

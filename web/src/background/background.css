@@ -263,6 +263,26 @@
   border-top: 1px solid var(--line-2);
 }
 
+/* ───────────── tema claro com o fundo conforme a música ─────────────
+   A seda continua a do escuro (silk/SilkBackground.tsx); os painéis de vidro seguem o claro. O que fica
+   direto sobre a seda, fora dos painéis (barra de cima e texto do Tocando agora), usa as cores do tema
+   escuro: os mesmos valores de :root[data-theme="dark"] em styles.css. `color` é repetido porque o
+   do <body> já chega resolvido com o escuro do claro. */
+:root[data-theme="light"][data-music-bg] .np-toolbar,
+:root[data-theme="light"][data-music-bg] .np-info {
+  color-scheme: dark;
+  --glass-2: rgba(255, 255, 255, 0.08);
+  --line: rgba(255, 255, 255, 0.12);
+  --line-2: rgba(255, 255, 255, 0.2);
+  --hi: rgba(255, 255, 255, 0.14);
+  --text: #f4f3f8;
+  --muted: #cac7d7;
+  --faint: #bdbacd;
+  --track: rgba(255, 255, 255, 0.12);
+  --accent-text: var(--accent);
+  color: var(--text);
+}
+
 /* ───────────── leitura do texto direto no fundo (sombra só nas letras) ─────────────
    A camada de leitura do fundo conforme a música escurece o vidro dos painéis. O texto e os ícones que
    ficam direto sobre a seda ganham uma sombra fina que acompanha a forma de cada letra e de cada ícone

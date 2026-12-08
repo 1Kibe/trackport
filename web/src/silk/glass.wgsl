@@ -13,6 +13,7 @@ struct Params {
   count: f32,
   veil: f32,                  // camada de leitura do fundo conforme a música (0 a 1): escurece a seda sob o texto
   size: vec2f,                // tamanho da tela em px de CSS
+  silk_light: f32,            // tema da seda (light é o do vidro): com o fundo conforme a música, 0 em qualquer tema
   pointer: vec4f,             // interação fluida: ponteiro (xy) e deslocamento do vidro (zw), em px
   panes: array<vec4f, 12>,    // x, y, largura, altura em px de CSS (origem no topo); MAX_PANES em scene.ts
   style: array<vec4f, 12>,    // x = raio do canto, y = opacidade, z = índice do painel pai (-1: nenhum), w = nível
@@ -74,7 +75,7 @@ fn silk_at(px: vec2f) -> vec3f {
   let fld = textureSampleLevel(bg, bg_sampler, px / params.size, 0.0);
   let b = fld.x;
   let k = fld.y;
-  let l = params.light;
+  let l = params.silk_light;
   let c0 = mix(params.dark_colors[0].rgb, params.light_colors[0].rgb, l);
   let c1 = mix(params.dark_colors[1].rgb, params.light_colors[1].rgb, l);
   let c2 = mix(params.dark_colors[2].rgb, params.light_colors[2].rgb, l);
@@ -260,7 +261,9 @@ fn lens_lod(n: vec2f, g: vec2f) -> vec2f {
 // vidro do de fora, que já foi escurecido: ele não escurece de novo.
 fn finish(seen: vec3f, px: vec2f, rect: vec4f, inner: bool) -> vec3f {
   let l = params.light;
-  let c0 = seen * (1.0 - select(params.veil, 0.0, inner));
+  // a camada de leitura escurece no tema escuro e clareia (leite) no claro
+  let v = select(params.veil, 0.0, inner);
+  let c0 = mix(seen * (1.0 - v), mix(seen, vec3f(1.0), v), l);
   let dye = select(vec4f(0.1, 0.11, 0.26, 0.3), vec4f(0.0, 0.0, 0.0, 0.2), inner);
   var c = mix(c0, c0 * dye.rgb, dye.a * (1.0 - l));
   c = mix(c, vec3f(1.0), select(0.12, 0.18, inner) * l);

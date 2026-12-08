@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contrast, hexToRgb, type Rgb } from "./color";
-import { coverBrightness, coverVeil, extractPalette, LIT_PEAK, LIT_PEAK_PURE, lerpPalette, litPeak, toShaderPalette } from "./cover";
-import { GLASS_HIGHLIGHT, MAX_VEIL, underShaderGlass, veilFor } from "./readability";
+import { coverBrightness, coverLightVeil, coverVeil, extractPalette, LIT_PEAK, LIT_PEAK_PURE, lerpPalette, litPeak, silkLightVeil, toShaderPalette } from "./cover";
+import { GLASS_HIGHLIGHT, lightVeilFor, MAX_LIGHT_VEIL, MAX_VEIL, underShaderGlass, veilFor } from "./readability";
 
 /** Pixels RGBA de uma imagem 8×8 em que cada pixel vem de `at(i)`. */
 function image(at: (i: number) => Rgb, n = 64): Uint8ClampedArray {
@@ -150,5 +150,60 @@ describe("coverVeil", () => {
           expect(v).toBeGreaterThanOrEqual(0);
           expect(v).toBeLessThanOrEqual(MAX_VEIL);
         }
+  });
+});
+
+describe("lightVeilFor (tema claro com o fundo conforme a música)", () => {
+  /** O texto mais apagado do claro (#5e5870) sobre o vidro claro, com o leite `d` sobre a cor `c`. */
+  const faintOn = (c: number, d: number) => {
+    const g = underShaderGlass([c + (1 - c) * d, c + (1 - c) * d, c + (1 - c) * d], "light", 0);
+    const seen: Rgb = [g[0] * 0.88 + 0.12, g[1] * 0.88 + 0.12, g[2] * 0.88 + 0.12];
+    return contrast(hexToRgb("#5e5870"), seen);
+  };
+
+  it("branco não precisa de leite", () => {
+    expect(lightVeilFor([1, 1, 1])).toBe(0);
+  });
+
+  it("preto recebe leite, dentro do limite, e o texto mais apagado lê a 4,5:1", () => {
+    const d = lightVeilFor([0, 0, 0]);
+    expect(d).toBeGreaterThan(0.5);
+    expect(d).toBeLessThanOrEqual(MAX_LIGHT_VEIL);
+    expect(faintOn(0, d)).toBeGreaterThanOrEqual(4.5);
+    // um pouco menos já não chega: ele é o mínimo
+    expect(faintOn(0, d - 0.02)).toBeLessThan(4.5);
+  });
+
+  it("cor mais escura nunca pede menos leite que uma mais clara", () => {
+    let prev = MAX_LIGHT_VEIL;
+    for (let v = 0; v <= 1.0001; v += 0.05) {
+      const d = lightVeilFor([v, v, v]);
+      expect(d).toBeLessThanOrEqual(prev + 1e-9);
+      expect(d).toBeGreaterThanOrEqual(0);
+      prev = d;
+    }
+  });
+});
+
+describe("coverLightVeil", () => {
+  const dark = { palette: [[0, 0, 0], [0.05, 0.05, 0.05], [0.1, 0.1, 0.1], [0.2, 0.2, 0.2]] as const };
+  const pale = { palette: [[0.7, 0.7, 0.7], [0.8, 0.8, 0.8], [0.9, 0.9, 0.9], [1, 1, 1]] as const };
+
+  it("na capa o pior ponto é a sombra da seda: quase o mesmo leite para capa clara ou escura", () => {
+    expect(coverLightVeil(pale, "cover")).toBeCloseTo(silkLightVeil(), 1);
+    expect(coverLightVeil(dark, "cover")).toBeGreaterThanOrEqual(coverLightVeil(pale, "cover"));
+  });
+
+  it("nas cores da capa, uma combinação clara pede menos leite que uma escura", () => {
+    expect(coverLightVeil(pale, "palette")).toBeLessThan(coverLightVeil(dark, "palette"));
+  });
+
+  it("fica sempre entre 0 e o máximo", () => {
+    for (const c of [dark, pale])
+      for (const mode of ["cover", "palette"] as const) {
+        const v = coverLightVeil(c, mode);
+        expect(v).toBeGreaterThanOrEqual(0);
+        expect(v).toBeLessThanOrEqual(MAX_LIGHT_VEIL);
+      }
   });
 });

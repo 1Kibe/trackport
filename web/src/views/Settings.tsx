@@ -64,7 +64,6 @@ interface Props {
   settings: SettingsData | null;
   onSettingsChange: (s: SettingsData) => void;
   theme: Theme;
-  themeLocked?: boolean;
   onToggleTheme: (origin: HTMLElement | null) => void;
 }
 
@@ -151,7 +150,7 @@ function UpdateRow() {
   );
 }
 
-export function Settings({ health, settings, onSettingsChange, theme, themeLocked = false, onToggleTheme }: Props) {
+export function Settings({ health, settings, onSettingsChange, theme, onToggleTheme }: Props) {
   const [tab, setTab] = useState<TabId>(loadTab);
   const base = useId();
   const list = useRef<HTMLDivElement>(null);
@@ -221,14 +220,8 @@ export function Settings({ health, settings, onSettingsChange, theme, themeLocke
               <h2>Geral</h2>
               <div className="kv theme-row">
                 <span className="muted">Tema</span>
-                <ThemeToggle theme={theme} onToggle={onToggleTheme} locked={themeLocked} />
+                <ThemeToggle theme={theme} onToggle={onToggleTheme} />
               </div>
-              {themeLocked && (
-                <p className="faint small">
-                  Claro e escuro ficam de lado enquanto “Fundo conforme a música” está ligado. Desligue em Cores do fundo para escolher de
-                  novo.
-                </p>
-              )}
               {settings && (
                 <>
                   <FolderSetting settings={settings} onChange={onSettingsChange} />

@@ -9,6 +9,7 @@ export function createScene(): Scene {
   return {
     time: 0,
     light: 0,
+    silkLight: 0,
     width: 1,
     height: 1,
     count: 0,

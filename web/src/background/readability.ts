@@ -133,3 +133,30 @@ export function veilFor(worst: Rgb): number {
   }
   return hi;
 }
+
+/** O máximo do leite da camada de leitura no tema claro (0 a 1). */
+export const MAX_LIGHT_VEIL = 0.85;
+
+/**
+ * Fundo conforme a música no tema claro: a seda continua a do escuro e os painéis são de vidro
+ * claro, com texto escuro. Quanto misturar de branco na seda sob o vidro (cada canal vai para
+ * c + (1 − c) * d) para que o texto mais apagado continue lendo sobre uma cor tão escura quanto
+ * `darkest`. No claro o pior caso é sem o brilho do vidro. Devolve o menor d que chega a 4,5:1, ou
+ * MAX_LIGHT_VEIL se nem ele chega.
+ */
+export function lightVeilFor(darkest: Rgb): number {
+  const reads = (d: number) => {
+    const at = (k: number) => darkest[k] + (1 - darkest[k]) * d;
+    return textContrast([at(0), at(1), at(2)], "light", 0) >= MIN_CONTRAST;
+  };
+  if (reads(0)) return 0;
+  if (!reads(MAX_LIGHT_VEIL)) return MAX_LIGHT_VEIL;
+  let lo = 0;
+  let hi = MAX_LIGHT_VEIL;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (reads(mid)) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}

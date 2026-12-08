@@ -63,6 +63,7 @@ uniform vec2 R;
 uniform vec2 S;
 uniform float T;
 uniform float L;
+uniform float SL;
 uniform float N;
 uniform float V;
 uniform vec4 F;
@@ -113,16 +114,16 @@ vec3 silkAt(vec2 px) {
   vec4 fld = field(px);
   float b = fld.x;
   float k = fld.y;
-  vec3 c0 = mix(DK[0].rgb, LT[0].rgb, L);
-  vec3 c1 = mix(DK[1].rgb, LT[1].rgb, L);
-  vec3 c2 = mix(DK[2].rgb, LT[2].rgb, L);
-  vec3 c3 = mix(DK[3].rgb, LT[3].rgb, L);
+  vec3 c0 = mix(DK[0].rgb, LT[0].rgb, SL);
+  vec3 c1 = mix(DK[1].rgb, LT[1].rgb, SL);
+  vec3 c2 = mix(DK[2].rgb, LT[2].rgb, SL);
+  vec3 c3 = mix(DK[3].rgb, LT[3].rgb, SL);
   vec3 c = mix(c0, c1, smoothstep(0.04, 0.4, b));
   c = mix(c, c2, smoothstep(0.38, 0.72, b));
   c = mix(c, c3, smoothstep(0.68, 0.98, b));
-  c += 0.05 * (1.0 - L) * K.x * vec3(0.9, 0.7, 0.35) * k;
-  c = mix(c, vec3(1.0), L * 0.62 * k);
-  c = mix(c, c * vec3(0.86, 0.85, 0.98), L * K.y * (1.0 - smoothstep(0.0, 0.3, b)));
+  c += 0.05 * (1.0 - SL) * K.x * vec3(0.9, 0.7, 0.35) * k;
+  c = mix(c, vec3(1.0), SL * 0.62 * k);
+  c = mix(c, c * vec3(0.86, 0.85, 0.98), SL * K.y * (1.0 - smoothstep(0.0, 0.3, b)));
   float qa = CV.x;
   float qb = CV.y;
   if (qa > 0.0 || qb > 0.0) {
@@ -219,7 +220,9 @@ vec2 lensLod(vec2 n, vec2 g) {
 }
 vec3 finish(vec3 seen, vec2 px, vec4 rect, bool inner) {
   // camada de leitura do fundo conforme a música (a mesma conta de glass.wgsl): só no vidro de primeiro nível
-  vec3 c0 = seen * (1.0 - (inner ? 0.0 : V));
+  // escurece no tema escuro e clareia (leite) no claro
+  float v = inner ? 0.0 : V;
+  vec3 c0 = mix(seen * (1.0 - v), mix(seen, vec3(1.0), v), L);
   vec4 dye = inner ? vec4(0.0, 0.0, 0.0, 0.2) : vec4(0.1, 0.11, 0.26, 0.3);
   vec3 c = mix(c0, c0 * dye.rgb, dye.a * (1.0 - L));
   c = mix(c, vec3(1.0), (inner ? 0.18 : 0.12) * L);
@@ -420,7 +423,7 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement | OffscreenCanvas,
   const gu = (name: string) => gl.getUniformLocation(glass, name);
   const s = { R: su("R"), S: su("S"), T: su("T") };
   const g = {
-    R: gu("R"), S: gu("S"), T: gu("T"), L: gu("L"), N: gu("N"), V: gu("V"), F: gu("F"), P: gu("P"), M: gu("M"), C: gu("C"), G: gu("G"),
+    R: gu("R"), S: gu("S"), T: gu("T"), L: gu("L"), SL: gu("SL"), N: gu("N"), V: gu("V"), F: gu("F"), P: gu("P"), M: gu("M"), C: gu("C"), G: gu("G"),
     DK: gu("DK[0]"), LT: gu("LT[0]"), K: gu("K"), CV: gu("CV"), E: gu("E"), B: gu("B"), CA: gu("CA"), CB: gu("CB"),
   };
 
@@ -484,6 +487,7 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement | OffscreenCanvas,
       gl.uniform2f(g.S, scene.width, scene.height);
       gl.uniform1f(g.T, scene.time);
       gl.uniform1f(g.L, scene.light);
+      gl.uniform1f(g.SL, scene.silkLight);
       gl.uniform1f(g.N, scene.count);
       gl.uniform1f(g.V, scene.cover.veil);
       gl.uniform4fv(g.F, scene.pointer);

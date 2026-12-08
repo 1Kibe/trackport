@@ -7,7 +7,13 @@ export const MAX_PANES = 12;
 
 export interface Scene {
   time: number;
+  /** Tema da interface (0 escuro, 1 claro): o vidro dos painéis. */
   light: number;
+  /**
+   * Tema da seda (0 escuro, 1 claro). Com o fundo conforme a música ligado, a seda fica como no escuro
+   * em qualquer tema; só o vidro dos painéis segue o tema da interface.
+   */
+  silkLight: number;
   /** Tamanho do canvas em px de CSS. */
   width: number;
   height: number;

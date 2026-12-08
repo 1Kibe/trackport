@@ -30,7 +30,15 @@ describe("capa na seda: WGSL e GLSL com a mesma conta", () => {
   });
 
   it("a camada de leitura vive no vidro, não na seda", () => {
-    expect(glass).toContain("seen * (1.0 - select(params.veil, 0.0, inner))");
-    expect(webgl).toContain("seen * (1.0 - (inner ? 0.0 : V))");
+    // escurece no escuro e clareia no claro, só no vidro de primeiro nível
+    expect(glass).toContain("let v = select(params.veil, 0.0, inner);");
+    expect(glass).toContain("mix(seen * (1.0 - v), mix(seen, vec3f(1.0), v), l)");
+    expect(webgl).toContain("float v = inner ? 0.0 : V;");
+    expect(webgl).toContain("mix(seen * (1.0 - v), mix(seen, vec3(1.0), v), L)");
+  });
+
+  it("a seda tem o tema dela; o vidro, o da interface", () => {
+    expect(glass).toContain("let l = params.silk_light;");
+    expect(webgl).toContain("mix(DK[0].rgb, LT[0].rgb, SL)");
   });
 });

@@ -61,9 +61,12 @@ function ViewFrame(props: ComponentProps<typeof motion.div>) {
 }
 
 export function App() {
-  // com o fundo conforme a música ligado, o tema fica no escuro e o botão de tema desativado
+  // com o fundo conforme a música ligado, a seda fica a do escuro e só o vidro dos painéis segue o tema
   const music = useSyncExternalStore(musicBackground.subscribe, musicBackground.get);
-  const { theme, toggle, locked } = useTheme(music.mode !== "off");
+  const { theme, toggle } = useTheme();
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-music-bg", music.mode !== "off");
+  }, [music.mode]);
   useEffect(() => syncWindowTheme(theme), [theme]);
   useEffect(() => bridge()?.theme(theme), [theme]);
   const review = useReviewData();
@@ -123,7 +126,6 @@ export function App() {
           activeCount={activeCount}
           health={health}
           theme={theme}
-          themeLocked={locked}
           onToggleTheme={toggle}
         />
         <SideReveal onShow={side.onShow} revealRef={side.revealRef} />
@@ -176,7 +178,7 @@ export function App() {
                 />
               )}
               {view === "biblioteca" && <Library local={health?.local ?? true} trash={health?.trash ?? false} onCreated={onCreated} onDownloads={() => navigate("downloads")} />}
-              {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} theme={theme} themeLocked={locked} onToggleTheme={toggle} />}
+              {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} theme={theme} onToggleTheme={toggle} />}
             </ViewFrame>
           </AnimatePresence>
           <div className="dock" ref={setDock} />

@@ -2,7 +2,7 @@
 // e o envio dela como imagem 512×512 para a seda. A conta da paleta é a do mockup aprovado.
 import type { Rgb } from "./color";
 import type { Four } from "./palette";
-import { MAX_VEIL, veilFor } from "./readability";
+import { lightVeilFor, MAX_LIGHT_VEIL, MAX_VEIL, veilFor } from "./readability";
 import type { ShaderPalette } from "./store";
 
 /** Lado da imagem que vai para a placa de vídeo. */
@@ -93,6 +93,8 @@ export const LIT_PEAK_PURE = 0.85 + 0.3 * 0.62;
 export const litPeak = (intensity: number) => LIT_PEAK + (LIT_PEAK_PURE - LIT_PEAK) * smooth(0.8, 1, intensity);
 export const LIT_GLOW = 0.0;
 const DEFAULT_SILK = 0.15;
+/** O ponto mais escuro da seda padrão (a Base do escuro, #03041a, em luma). */
+const DARK_SILK = 0.02;
 
 /**
  * Quanto a camada de leitura escurece a seda para esta capa, nos painéis de vidro e atrás do texto
@@ -111,6 +113,21 @@ export function coverVeil(c: { palette: Four<Rgb>; brightness: number }, mode: "
   }
   const v = veilFor([level, level, level]);
   return Math.min(MAX_VEIL, Math.max(0, v));
+}
+
+/**
+ * O leite da camada de leitura no tema claro (o vidro dos painéis clareia em vez de escurecer). O pior
+ * ponto é o mais escuro da seda: a cor mais escura da capa, na sombra da seda (0,22, ver cover_light em
+ * glass.wgsl), ou a seda escura de sempre quando a capa aparece pouco. Cores da capa: a mais escura.
+ */
+/** O leite no tema claro sobre a seda escura de sempre (fundo conforme a música ligado, sem capa). */
+export const silkLightVeil = (): number => lightVeilFor([DARK_SILK, DARK_SILK, DARK_SILK]);
+
+export function coverLightVeil(c: { palette: Four<Rgb> }, mode: "palette" | "cover"): number {
+  const darkest = luma(...c.palette[0]);
+  const level = mode === "cover" ? Math.min(DARK_SILK, darkest * 0.22) : darkest;
+  const v = lightVeilFor([level, level, level]);
+  return Math.min(MAX_LIGHT_VEIL, Math.max(0, v));
 }
 
 export interface Cover {

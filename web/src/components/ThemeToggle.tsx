@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useRef } from "react";
 import { DETAIL, enterWith, exitWith } from "../motion/presence";
-import { THEME_LOCK_REASON, type Theme } from "../theme";
+import type { Theme } from "../theme";
 import { Icon } from "./Icon";
 
 /**
@@ -12,15 +12,12 @@ import { Icon } from "./Icon";
 export function ThemeToggle({
   theme,
   onToggle,
-  locked = false,
 }: {
   theme: Theme;
   onToggle: (origin: HTMLElement | null) => void;
-  /** o fundo acompanha a música: o tema não muda (aria-disabled, o foco fica no botão) */
-  locked?: boolean;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const label = locked ? THEME_LOCK_REASON : theme === "dark" ? "Mudar para o tema claro" : "Mudar para o tema escuro";
+  const label = theme === "dark" ? "Mudar para o tema claro" : "Mudar para o tema escuro";
   return (
     <motion.button
       ref={ref}
@@ -28,9 +25,8 @@ export function ThemeToggle({
       className="theme-toggle"
       aria-label={label}
       title={label}
-      aria-disabled={locked || undefined}
-      onClick={() => !locked && onToggle(ref.current)}
-      whileTap={locked ? undefined : { scale: 0.92 }}
+      onClick={() => onToggle(ref.current)}
+      whileTap={{ scale: 0.92 }}
     >
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span

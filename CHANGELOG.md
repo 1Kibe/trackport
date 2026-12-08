@@ -9,6 +9,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - Aviso de versão nova no app instalado (Windows e Android): um cartão no canto da tela, acima do player, diz que há uma versão, leva às novidades e atualiza pelo botão **Atualizar**, com o andamento do download no próprio cartão. O app procura sozinho 8 segundos depois de abrir e a cada 12 horas; em Configurações > Sistema, a opção **Avisar quando houver versão nova** (ligada por padrão) desliga essa busca, e o botão **Procurar atualização** segue valendo.
 
+### Mudado
+
+- Tema claro e escuro também com o **Fundo conforme a música** ligado: o botão de tema volta a funcionar nos três modos. A seda continua igual em qualquer tema; no claro, só os painéis viram vidro claro, com texto escuro, e a camada de leitura clareia o vidro em vez de escurecer, na medida para o texto mais apagado ler a 4,5:1 sobre o ponto mais escuro da capa. O Tocando agora, que fica direto sobre a seda, mantém as cores do escuro.
+
 ## [0.3.1] - 2026-12-08
 
 ### Adicionado

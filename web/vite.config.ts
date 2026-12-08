@@ -41,7 +41,7 @@ export default defineConfig({
       },
     }),
   ],
-  // o worker do CD (nowplaying/discWorker.ts) carrega o desenho sob demanda, como a página: módulo ES,
+  // o worker de desenho (draw/worker.ts: seda e CD) carrega o desenho sob demanda, como a página: módulo ES,
   // com o shader WGSL lido pelo mesmo plugin
   worker: {
     format: "es",

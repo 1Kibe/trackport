@@ -98,6 +98,43 @@ def test_deezer_pagination(fake_get):
     assert c.tracks[0].album == "Al" and c.tracks[0].cover_url == "c"
 
 
+def _dz(i):
+    return {"id": i, "title": f"F{i}", "duration": 60, "artist": {"name": "X"}}
+
+
+def test_deezer_playlist_over_400_pages_the_rest(fake_get):
+    """A API embute 400 faixas sem `next`: o resto vem de /playlist/ID/tracks, sem repetir faixas."""
+    calls = fake_get(
+        {
+            "https://api.deezer.com/playlist/9": FakeResponse(
+                {"title": "Grande", "nb_tracks": 450, "tracks": {"data": [_dz(i) for i in range(400)]}}
+            ),
+            "https://api.deezer.com/playlist/9/tracks?index=400&limit=100": FakeResponse(
+                {
+                    "data": [_dz(i) for i in range(399, 450)],  # a 399 repete: some
+                    "next": "https://api.deezer.com/playlist/9/tracks?index=500&limit=100",
+                }
+            ),
+            "https://api.deezer.com/playlist/9/tracks?index=500&limit=100": FakeResponse({"data": []}),
+        }
+    )
+    c = resolve("https://www.deezer.com/playlist/9")
+    assert [t.title for t in c.tracks] == [f"F{i}" for i in range(450)]
+    assert all(u.startswith("https://api.deezer.com/") for u, _ in calls)
+
+
+def test_deezer_complete_playlist_does_not_page_again(fake_get):
+    calls = fake_get(
+        {
+            "https://api.deezer.com/playlist/9": FakeResponse(
+                {"title": "Ok", "nb_tracks": 2, "tracks": {"data": [_dz(1), _dz(2)]}}
+            )
+        }
+    )
+    assert len(resolve("https://www.deezer.com/playlist/9").tracks) == 2
+    assert len(calls) == 1
+
+
 def test_deezer_error(fake_get):
     fake_get({"https://api.deezer.com/album/9": FakeResponse({"error": {"message": "no data"}})})
     with pytest.raises(RuntimeError, match="no data"):

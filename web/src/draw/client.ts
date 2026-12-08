@@ -17,6 +17,7 @@ export function createDrawClient(make: () => Worker = spawn) {
   let worker: Worker | null = null;
   const crashes = new Set<(err: Error) => void>();
   const live = new Set<DrawKind>();
+  const watchers = new Set<() => void>();
 
   const connect: Connect = (kind, onCrash) => {
     if (!worker) {
@@ -45,6 +46,7 @@ export function createDrawClient(make: () => Worker = spawn) {
           w.terminate();
           worker = null;
           live.clear();
+          for (const cb of [...watchers]) cb();
         }
       },
     };
@@ -54,14 +56,31 @@ export function createDrawClient(make: () => Worker = spawn) {
     connect,
     /** Marca que a seda (ou o CD) está desenhando no worker: o CD só vai para lá junto com a seda. */
     setLive(kind: DrawKind, on: boolean) {
+      if (live.has(kind) === on) return;
       if (on) live.add(kind);
       else live.delete(kind);
+      for (const cb of [...watchers]) cb();
     },
     isLive: (kind: DrawKind) => live.has(kind),
+    /** Avisa quando a seda ou o CD entra no worker ou sai dele (a seda troca de canvas com o CD aberto). */
+    watch(cb: () => void): () => void {
+      watchers.add(cb);
+      return () => watchers.delete(cb);
+    },
   };
 }
 
 export const drawClient = createDrawClient();
+
+/** O navegador deixa desenhar num worker (OffscreenCanvas) e `?draw=main` não pediu a thread principal. */
+export function canTransfer(search: string = typeof location === "undefined" ? "" : location.search): boolean {
+  return (
+    typeof Worker === "function" &&
+    typeof HTMLCanvasElement !== "undefined" &&
+    typeof HTMLCanvasElement.prototype.transferControlToOffscreen === "function" &&
+    new URLSearchParams(search).get("draw") !== "main"
+  );
+}
 
 /**
  * O canvas pode ir para o worker: o navegador tem OffscreenCanvas, o canvas está na janela principal (o

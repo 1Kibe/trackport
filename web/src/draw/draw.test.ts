@@ -177,6 +177,18 @@ class FakeWorker {
 }
 
 describe("worker de desenho, lado da página", () => {
+  it("avisa quem observa quando a seda ou o CD entra no worker ou sai", () => {
+    const client = createDrawClient(() => new FakeWorker() as unknown as Worker);
+    const seen: boolean[] = [];
+    const stop = client.watch(() => seen.push(client.isLive("disc")));
+    client.setLive("disc", true);
+    client.setLive("disc", true); // sem mudança, sem aviso
+    client.setLive("disc", false);
+    stop();
+    client.setLive("disc", true);
+    expect(seen).toEqual([true, false]);
+  });
+
   it("um worker para todos; encerra quando o último se solta; se ele quebra, todos ficam sabendo", () => {
     const workers: FakeWorker[] = [];
     const client = createDrawClient(() => {
@@ -311,11 +323,18 @@ describe("seda no lado da página", () => {
 });
 
 describe("seda e CD na página", () => {
-  it("a seda em WebGL vai para o worker e volta para a thread principal num canvas novo se ele falhar", () => {
-    expect(silkView).toContain('where === "worker" && workerSupported(canvas)');
-    expect(silkView).toContain('if (remote) setWhere("main")');
-    expect(silkView).toContain("key={`${mode}-${where}`}");
-    expect(silkView).toContain("await renderer.flush?.()");
+  it("a seda em WebGL tem um segundo canvas no worker, usado só com o CD lá e os painéis parados", () => {
+    expect(silkView).toContain('className="silk silk-twin"');
+    expect(silkView).toContain('const parked = !!remote && drawClient.isLive("disc") && !moved && !flowing;');
+    // trocar de canvas pede um quadro mesmo com a seda parada (movimento reduzido, sem foco)
+    expect(silkView).toContain("|| coverFading || reroute;");
+    // um painel se mexeu: a página desenha este mesmo quadro (o vidro não anda atrás)
+    expect(silkView).toContain('if (!parked && route !== "page") toPage();');
+    expect(silkView).toContain('if (route === "page") renderer?.draw(scene);');
+    // o canvas do worker só aparece depois que o primeiro quadro dele foi desenhado
+    expect(silkView).toContain("void target?.flush?.().then(");
+    // as capas vão para os dois desenhos
+    expect(silkView).toContain("remote?.setCover(image);");
   });
 
   it("o CD só vai para o worker quando a seda já está lá", () => {

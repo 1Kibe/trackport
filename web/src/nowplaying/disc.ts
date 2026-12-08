@@ -86,6 +86,7 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
     throw err;
   }
   crashed = () => {};
+  drawClient.setLive("disc", true);
 
   const stopSize = layout.onChange(([w, h]) => post({ type: "size", size: [w, h] }));
   const unbind = bindPointer(canvas, {
@@ -118,6 +119,7 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
     dispose() {
       if (disposed) return;
       disposed = true;
+      drawClient.setLive("disc", false);
       unbind();
       stopSize();
       // o worker solta o contexto da GPU e responde; sem resposta, solta a porta mesmo assim

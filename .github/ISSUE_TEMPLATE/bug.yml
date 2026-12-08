@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Obrigado por reportar! Antes, atualize o yt-dlp (`uv sync --upgrade-package yt-dlp`): muitos erros do YouTube se resolvem assim.
+        Obrigado por reportar! Antes, atualize o TrackPort e o yt-dlp (cole de novo a linha de instalação, use Procurar atualização no app do Windows ou, pelo código-fonte, rode `uv sync --upgrade-package yt-dlp`): muitos erros do YouTube se resolvem assim.
         Falhas de segurança vão pelo [reporte privado](https://github.com/1Kibe/trackport/security/advisories/new), não aqui.
   - type: textarea
     id: what
@@ -31,7 +31,7 @@ body:
     id: version
     attributes:
       label: Versão
-      description: Saída de `uv run trackport --version`.
+      description: Saída de `trackport --version` (pelo código-fonte, `uv run trackport --version`) ou a versão em Configurações > Sistema.
     validations:
       required: true
   - type: dropdown

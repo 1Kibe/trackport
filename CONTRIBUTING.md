@@ -4,11 +4,11 @@ Obrigado pelo interesse! Bugs, ideias e pull requests são bem-vindos.
 
 ## Reportar um problema
 
-Antes de abrir uma issue, confira se já não existe uma parecida e se o yt-dlp está atualizado (`uv sync --upgrade-package yt-dlp`): muitos erros do YouTube se resolvem assim.
+Antes de abrir uma issue, confira se já não existe uma parecida e se o yt-dlp está atualizado (cole de novo a [linha de instalação](README.md#instalação-com-uma-linha), use **Procurar atualização** no app do Windows ou, pelo código-fonte, rode `uv sync --upgrade-package yt-dlp`): muitos erros do YouTube se resolvem assim.
 
 Use os [modelos de issue](https://github.com/1Kibe/trackport/issues/new/choose) e informe:
 
-- sistema operacional e versão do TrackPort (`uv run trackport --version`);
+- sistema operacional e versão do TrackPort (`trackport --version`; pelo código-fonte, `uv run trackport --version`);
 - o comando que você rodou e a saída completa;
 - se possível, um link público que reproduza o problema.
 
@@ -16,7 +16,7 @@ Falhas de segurança **não** vão em issue pública: veja [SECURITY.md](SECURIT
 
 ## Ambiente de desenvolvimento
 
-Requisitos: [uv](https://docs.astral.sh/uv/), ffmpeg e Node.js 20+ (runtime JS do yt-dlp e build da interface). Veja o [README](README.md#começo-rápido).
+Requisitos: [uv](https://docs.astral.sh/uv/), ffmpeg e Node.js 20+ (runtime JS do yt-dlp e build da interface). Veja o [README](README.md#rodar-pelo-código-fonte).
 
 ```bash
 git clone https://github.com/1Kibe/trackport.git

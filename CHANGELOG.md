@@ -5,6 +5,14 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.2.0] - 2026-12-08
+
+### Adicionado
+
+- Atualização pelo app do Windows: em Configurações > Sistema, **Procurar atualização** acha a versão nova na última release, baixa o instalador, confere o tamanho e o SHA-256 publicados junto e instala por cima, sem perguntar de novo; o TrackPort fecha e abre sozinho. Com músicas baixando, a instalação espera elas terminarem. Rodando pelo código, só avisa que há versão nova. A release passa a receber também o APK assinado, que o botão **Atualizar** do Android usa.
+
+## [0.1.0] - 2026-12-07
+
 ### Adicionado
 
 - Linha de comando `trackport` para baixar playlists, álbuns e faixas do Spotify, Deezer e YouTube Music em MP3, com tags ID3 e capa.
@@ -23,7 +31,6 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Guias do Spotify na tela, escolhidos pelo código do erro: playlist que parece privada (com Tentar de novo e Prefiro colar a lista, e o lembrete de voltar a deixá-la privada quando tudo terminar), playlist que voltou a ser privada, link que chega a 100 músicas (escolher antes de baixar) e o guia compacto para copiar a lista no computador e no celular.
 - Favoritas sem link: em Início, "Não tem um link? O que você quer baixar?" com Curtidas do Spotify e Playlist grande ou privada (as duas abrem o guia da lista colada), favoritas do Deezer (pelo link do perfil público, sem login) e curtidas do YouTube Music. Essa última usa a sessão do navegador escolhido em Configurações (ou `--youtube-cookies`), só para listar as faixas, desligada por padrão e nunca com a interface exposta à rede.
 - App para Windows: instalador que traz o ffmpeg, o runtime JavaScript do yt-dlp e a interface, sem precisar de Python nem Node. Abre numa janela própria (Edge WebView2); fechar a janela encerra o TrackPort e, com download em andamento, pergunta antes. Montado e publicado nas releases pelo GitHub Actions. `trackport --app` abre a mesma janela pela linha de comando.
-- Atualização pelo app do Windows: em Configurações > Sistema, **Procurar atualização** acha a versão nova na última release, baixa o instalador, confere o tamanho e o SHA-256 publicados junto e instala por cima, sem perguntar de novo; o TrackPort fecha e abre sozinho. Com músicas baixando, a instalação espera elas terminarem. Rodando pelo código, só avisa que há versão nova. A release passa a receber também o APK assinado, que o botão **Atualizar** do Android usa.
 - App para Android (Android 11 ou mais novo, 64 bits): o mesmo TrackPort do computador num APK, com o servidor Python e a interface numa tela própria, sem navegador. Baixa com a tela apagada e com o app em segundo plano, toca com a tela apagada, com capa e botões na notificação e na tela de bloqueio, e aparece no **Compartilhar** do Android para links do Spotify, Deezer e YouTube Music. As músicas ficam em `Música/TrackPort`, onde os outros players do celular também as encontram, e cada playlist é um `.m3u8`; favoritas, reproduções e a fila Conferir ficam na área interna do app. O servidor só atende quem tem o token criado a cada abertura, para nenhum outro app do celular usá-lo. Traz um ffmpeg próprio (LGPL) e o QuickJS. Trocar o áudio de uma música e analisar o volume das antigas ficam desligados no Android por enquanto. O APK é montado pelo GitHub Actions e anexado às releases, assinado e com o SHA-256; o botão **Atualizar** baixa a versão nova, confere o SHA-256 e abre o instalador.
 - Player completo: aleatório, repetir, fila editável (arrastar, tirar, tocar a seguir, adicionar), continuar de onde parou, atalhos de teclado, timer para dormir, favoritas, recentes e mais tocadas, playlists na barra lateral e tocar direto dos Downloads.
 - Tela Tocando agora com um CD holográfico em shader (vgpu): capa impressa girando, inclinação pelo ponteiro, difração de arco-íris que segue a luz e o lado de dados ao clicar, com a posição do "laser" na música. Na troca de música o disco dá uma volta e troca a impressão de costas. Sem WebGPU, um CD em CSS.

@@ -4,6 +4,7 @@
 // discLoop.ts; aqui só o contexto, a textura da capa com mipmaps e o desenho. Não importa o vgpu. Roda
 // também num worker, com o OffscreenCanvas: aí o tamanho vem da página (`opts.size`).
 import { coverBitmap, createDiscLoop, type DiscBackend, type DiscLoop, type DiscParams, type DiscTexture, FIRST_COVER } from "./discLoop";
+import type { Cadence } from "./discPace";
 import { layoutSize, type SizeSource } from "./discSize";
 import fragment from "./holoDisc.glsl?raw";
 
@@ -33,7 +34,7 @@ interface GLTexture extends DiscTexture {
   tex: WebGLTexture;
 }
 
-export async function createHoloDiscGL(canvas: HTMLCanvasElement | OffscreenCanvas, opts: { reducedMotion: boolean; size?: SizeSource }): Promise<DiscLoop> {
+export async function createHoloDiscGL(canvas: HTMLCanvasElement | OffscreenCanvas, opts: { reducedMotion: boolean; size?: SizeSource; cadence?: Cadence }): Promise<DiscLoop> {
   // na página, o tamanho do layout (a mesma regra do WebGPU); no worker, o que a página manda
   const size = opts.size ?? layoutSize(canvas as HTMLCanvasElement);
   // fundo transparente com alfa pré-multiplicado, como o alphaMode "premultiplied" do WebGPU

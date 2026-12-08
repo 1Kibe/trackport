@@ -6,12 +6,13 @@
 import { effect, frame, init, sampler, surface, texture, type Gpu } from "vgpu";
 import { generateMips, mipLevels } from "../silk/mips";
 import { coverBitmap, createDiscLoop, type DiscBackend, type DiscLoop, type DiscTexture, FIRST_COVER } from "./discLoop";
+import type { Cadence } from "./discPace";
 import type { SizeSource } from "./discSize";
 import shader from "./holoDisc.wgsl";
 
 export type { HoloDisc } from "./discLoop";
 
-export async function createHoloDisc(canvas: HTMLCanvasElement | OffscreenCanvas, opts: { reducedMotion: boolean; size?: SizeSource }): Promise<DiscLoop> {
+export async function createHoloDisc(canvas: HTMLCanvasElement | OffscreenCanvas, opts: { reducedMotion: boolean; size?: SizeSource; cadence?: Cadence }): Promise<DiscLoop> {
   if (!("gpu" in navigator)) throw new Error("WebGPU indisponível");
   const gpu: Gpu = await init();
   try {

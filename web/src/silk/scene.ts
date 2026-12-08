@@ -1,48 +1,9 @@
 // O que o fundo desenha a cada quadro: a seda e, por cima dela, o vidro líquido dos painéis.
 // Os painéis são os elementos com a classe `pane`; o shader recebe o retângulo de cada um.
-import { background, type ShaderPalette } from "../background/store";
+import { background } from "../background/store";
+import { MAX_PANES, type Scene } from "./sceneTypes";
 
-/** Precisa bater com o tamanho dos arrays em silk.wgsl e webgl.ts. */
-export const MAX_PANES = 12;
-
-export interface Scene {
-  time: number;
-  light: number;
-  /** Tamanho do canvas em px de CSS. */
-  width: number;
-  height: number;
-  count: number;
-  /** x, y, largura e altura de cada painel, em px de CSS a partir do topo. */
-  panes: Float32Array;
-  /** raio do canto, opacidade, índice do painel pai (-1: nenhum) e nível (0 ou 1) de cada painel. */
-  style: Float32Array;
-  /** esquerda, topo, direita e base da área que rola em que cada painel está (recorte enorme: nenhuma). */
-  clip: Float32Array;
-  /** 1 se o topo (x) e a base (y) da área que rola esmaecem (há mais conteúdo desse lado); 0 corta seco. */
-  fade: Float32Array;
-  /** Interação fluida: posição do ponteiro e deslocamento do vidro (px de CSS). Ver fluid.ts. */
-  pointer: Float32Array;
-  /** As cores da seda nos dois temas (Configurações > Cores do fundo). */
-  palette: ShaderPalette;
-  /**
-   * Fundo conforme a música: quanto da capa que sai (`from`) e da que entra (`to`) aparece na seda,
-   * quanto da troca já passou (`t`, 0 a 1) e a camada de leitura (`veil`, 0 a 1: escurece só o vidro dos painéis; o texto direto no fundo ganha o
-   * mesmo valor em `--music-veil`).
-   */
-  cover: { from: number; to: number; t: number; veil: number };
-}
-
-export interface Renderer {
-  /**
-   * Passa para outra capa (quadrada, 512×512) ou, com null, para nenhuma: a que estava chegando vira
-   * a que sai, e a nova ocupa a outra textura. É enviada uma vez; o quadro só lê a textura.
-   */
-  setCover(canvas: HTMLCanvasElement | null): void;
-  draw(scene: Scene): void;
-  /** Tamanho do canvas em pixels, na resolução do vidro (glassScale); o WebGPU acompanha a tela sozinho. */
-  resize(width: number, height: number): void;
-  dispose(): void;
-}
+export { MAX_PANES, type Renderer, type Scene } from "./sceneTypes";
 
 export function createScene(): Scene {
   return {

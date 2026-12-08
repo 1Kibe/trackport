@@ -1,0 +1,79 @@
+// O lado da página do worker de desenho (host.ts): um worker só para a seda e o CD, criado quando o
+// primeiro se liga e encerrado quando o último se solta. Cada um recebe uma porta própria.
+import type { DrawKind, ToDrawWorker } from "./host";
+
+export interface DrawLink {
+  port: MessagePort;
+  /** Solta a porta; sem mais ninguém ligado, o worker é encerrado. */
+  release(): void;
+}
+
+export type Connect = (kind: DrawKind, onCrash: (err: Error) => void) => DrawLink;
+
+const spawn = () => new Worker(new URL("./worker.ts", import.meta.url), { type: "module", name: "desenho" });
+
+/** Uma fábrica de ligações a um worker compartilhado (a da página usa o worker de verdade; os testes, um falso). */
+export function createDrawClient(make: () => Worker = spawn) {
+  let worker: Worker | null = null;
+  const crashes = new Set<(err: Error) => void>();
+  const live = new Set<DrawKind>();
+
+  const connect: Connect = (kind, onCrash) => {
+    if (!worker) {
+      const w = make();
+      worker = w;
+      // o arquivo não carregou ou o worker quebrou: todos voltam para a thread principal
+      w.onerror = (e) => {
+        e.preventDefault();
+        const err = new Error(e.message || "erro no worker de desenho");
+        for (const cb of [...crashes]) cb(err);
+      };
+    }
+    const w = worker;
+    const { port1, port2 } = new MessageChannel();
+    crashes.add(onCrash);
+    w.postMessage({ type: "connect", kind, port: port2 } satisfies ToDrawWorker, [port2]);
+    let released = false;
+    return {
+      port: port1,
+      release() {
+        if (released) return;
+        released = true;
+        crashes.delete(onCrash);
+        port1.close();
+        if (crashes.size === 0 && worker === w) {
+          w.terminate();
+          worker = null;
+          live.clear();
+        }
+      },
+    };
+  };
+
+  return {
+    connect,
+    /** Marca que a seda (ou o CD) está desenhando no worker: o CD só vai para lá junto com a seda. */
+    setLive(kind: DrawKind, on: boolean) {
+      if (on) live.add(kind);
+      else live.delete(kind);
+    },
+    isLive: (kind: DrawKind) => live.has(kind),
+  };
+}
+
+export const drawClient = createDrawClient();
+
+/**
+ * O canvas pode ir para o worker: o navegador tem OffscreenCanvas, o canvas está na janela principal (o
+ * mini player abre o CD noutra janela, e lá ele fica na thread principal) e `?draw=main` não pediu a
+ * thread principal (para comparar as duas).
+ */
+export function workerSupported(canvas: HTMLCanvasElement, search: string = typeof location === "undefined" ? "" : location.search): boolean {
+  return (
+    typeof Worker === "function" &&
+    typeof canvas.transferControlToOffscreen === "function" &&
+    typeof document !== "undefined" &&
+    canvas.ownerDocument === document &&
+    new URLSearchParams(search).get("draw") !== "main"
+  );
+}

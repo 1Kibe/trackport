@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createDiscInWorker, workerSupported } from "./disc";
+import { workerSupported } from "../draw/client";
+import { createDiscInWorker } from "./disc";
 import { type DiscPort, type FromWorker, serveDisc, type ToWorker } from "./discHost";
 import { createDiscLoop, type DiscBackend, type DiscLoop, type DiscParams, type DiscTexture } from "./discLoop";
 import { bindPointer, discPoint, pushedSize, type SizeSource } from "./discSize";
@@ -7,9 +8,10 @@ import type { RenderMode } from "../renderBackend";
 import vite from "../../vite.config.ts?raw";
 import view from "../components/NowPlaying.tsx?raw";
 
-// O CD do Tocando agora roda num worker (OffscreenCanvas) quando dá: no celular, compor cada quadro do
-// WebView sai mais barato com o canvas desenhado fora da thread principal. A página mede o canvas e
-// repassa o ponteiro; o worker desenha, roda o laço e baixa a capa.
+// O CD do Tocando agora roda no worker de desenho (OffscreenCanvas), junto com a seda, quando dá: no
+// celular, compor cada quadro do WebView sai mais barato com os canvas desenhados fora da thread
+// principal e no mesmo quadro. A página mede o canvas e repassa o ponteiro; o worker desenha, roda o
+// laço e baixa a capa.
 
 type Listener = (e: never) => void;
 
@@ -32,12 +34,13 @@ function fakeCanvas(doc: unknown = {}) {
   return { canvas: canvas as unknown as HTMLCanvasElement, raw: canvas, offscreen, listeners, fire };
 }
 
-/** Um Worker de mentira: guarda o que a página manda e deixa o teste responder. */
-class FakeWorker {
+/** A porta do CD no worker de desenho, de mentira: guarda o que a página manda e deixa o teste responder. */
+class FakeLink {
   sent: { msg: ToWorker; transfer: Transferable[] }[] = [];
   onmessage: ((e: MessageEvent<FromWorker>) => void) | null = null;
-  onerror: ((e: ErrorEvent) => void) | null = null;
-  terminate = vi.fn();
+  release = vi.fn();
+  kinds: string[] = [];
+  crash: (err: Error) => void = () => {};
   postMessage(msg: ToWorker, transfer: Transferable[] = []) {
     this.sent.push({ msg, transfer });
   }
@@ -47,6 +50,12 @@ class FakeWorker {
   last() {
     return this.sent[this.sent.length - 1].msg;
   }
+  /** O `connect` que createDiscInWorker recebe. */
+  connect = (kind: string, onCrash: (err: Error) => void) => {
+    this.kinds.push(kind);
+    this.crash = onCrash;
+    return { port: this as unknown as MessagePort, release: this.release };
+  };
 }
 
 /** O lado do worker com um port de mentira e desenhos de mentira. */
@@ -248,12 +257,12 @@ describe("CD no lado da página", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("vai para o worker só com OffscreenCanvas, na janela principal e sem ?disc=main", () => {
+  it("vai para o worker só com OffscreenCanvas, na janela principal e sem ?draw=main", () => {
     vi.stubGlobal("Worker", class {});
     const doc = {};
     vi.stubGlobal("document", doc);
     expect(workerSupported(fakeCanvas(doc).canvas, "")).toBe(true);
-    expect(workerSupported(fakeCanvas(doc).canvas, "?disc=main")).toBe(false);
+    expect(workerSupported(fakeCanvas(doc).canvas, "?draw=main")).toBe(false);
     expect(workerSupported(fakeCanvas({}).canvas, "")).toBe(false); // mini player: outra janela
     const old = fakeCanvas(doc);
     (old.raw as { transferControlToOffscreen?: unknown }).transferControlToOffscreen = undefined;
@@ -262,8 +271,9 @@ describe("CD no lado da página", () => {
 
   it("transfere o canvas com o tamanho e os desenhos, e espera o worker ficar pronto", async () => {
     const { canvas, offscreen } = fakeCanvas();
-    const worker = new FakeWorker();
-    const made = createDiscInWorker(canvas, { reducedMotion: false }, () => worker as unknown as Worker);
+    const worker = new FakeLink();
+    const made = createDiscInWorker(canvas, { reducedMotion: false }, worker.connect);
+    expect(worker.kinds).toEqual(["disc"]);
     const first = worker.sent[0];
     expect(first.msg).toEqual({ type: "init", canvas: offscreen, modes: ["webgl"], reducedMotion: false, size: [200, 200] });
     expect(first.transfer).toEqual([offscreen]);
@@ -281,18 +291,27 @@ describe("CD no lado da página", () => {
     expect(worker.sent.length - before).toBe(2); // repetidos não viram mensagem
     disc.dispose();
     expect(worker.last()).toEqual({ type: "dispose" });
-    expect(worker.terminate).not.toHaveBeenCalled();
+    expect(worker.release).not.toHaveBeenCalled();
     worker.reply({ type: "disposed" });
-    expect(worker.terminate).toHaveBeenCalled();
+    expect(worker.release).toHaveBeenCalled();
   });
 
-  it("erro no worker: termina ele e rejeita (a página tenta na thread principal)", async () => {
+  it("erro no desenho: solta a porta e rejeita (a página tenta na thread principal)", async () => {
     const { canvas } = fakeCanvas();
-    const worker = new FakeWorker();
-    const made = createDiscInWorker(canvas, { reducedMotion: false }, () => worker as unknown as Worker);
+    const worker = new FakeLink();
+    const made = createDiscInWorker(canvas, { reducedMotion: false }, worker.connect);
     worker.reply({ type: "error", message: "sem GPU no worker" });
     await expect(made).rejects.toThrow("sem GPU no worker");
-    expect(worker.terminate).toHaveBeenCalled();
+    expect(worker.release).toHaveBeenCalled();
+  });
+
+  it("worker caiu antes de ficar pronto: rejeita do mesmo jeito", async () => {
+    const { canvas } = fakeCanvas();
+    const worker = new FakeLink();
+    const made = createDiscInWorker(canvas, { reducedMotion: false }, worker.connect);
+    worker.crash(new Error("o arquivo do worker não carregou"));
+    await expect(made).rejects.toThrow("o arquivo do worker não carregou");
+    expect(worker.release).toHaveBeenCalled();
   });
 });
 

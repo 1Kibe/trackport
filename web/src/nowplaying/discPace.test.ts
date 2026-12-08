@@ -54,7 +54,7 @@ describe("ritmo do CD holográfico", () => {
       expect(ts).not.toContain("requestAnimationFrame");
       expect(ts).not.toContain("frameDue");
     }
-    expect(loop).toContain("frameDue(ts, lastTs)");
+    expect(loop).toContain("cadence.due(ts)");
     expect(loop).toContain("changed(state, drawn)");
     expect(loop).toContain("atRest(drawn, ends)");
   });

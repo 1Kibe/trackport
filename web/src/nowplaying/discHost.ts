@@ -1,9 +1,9 @@
 // O lado do worker do CD: recebe o OffscreenCanvas e as mensagens da página e roda o desenho e o laço
-// (discLoop.ts) fora da thread principal. A página mede o canvas e repassa o ponteiro; a capa o worker
-// baixa e decodifica sozinho. No celular, desenhar o canvas num worker cortou cerca de um quarto da CPU
-// que o WebView gasta para compor cada quadro.
+// (discLoop.ts) fora da thread principal, no worker de desenho junto com a seda (draw/host.ts). A página
+// mede o canvas e repassa o ponteiro; a capa o worker baixa e decodifica sozinho.
 import type { RenderMode } from "../renderBackend";
 import type { DiscLoop } from "./discLoop";
+import type { Cadence } from "./discPace";
 import { pushedSize, type SizeSource } from "./discSize";
 
 /** Da página para o worker. */
@@ -22,20 +22,20 @@ export type ToWorker =
 /** Do worker para a página. */
 export type FromWorker = { type: "ready"; mode: RenderMode } | { type: "error"; message: string } | { type: "disposed" };
 
-/** O pedaço do escopo do worker que isto usa (o `self` do worker). */
+/** A porta do CD no worker (uma MessagePort). */
 export interface DiscPort {
   postMessage(msg: FromWorker): void;
   onmessage: ((e: MessageEvent<ToWorker>) => void) | null;
   close(): void;
 }
 
-export type CreateDisc = (mode: RenderMode, canvas: OffscreenCanvas, opts: { reducedMotion: boolean; size: SizeSource }) => Promise<DiscLoop>;
+export type CreateDisc = (mode: RenderMode, canvas: OffscreenCanvas, opts: { reducedMotion: boolean; size: SizeSource; cadence?: Cadence }) => Promise<DiscLoop>;
 
 // o mesmo par de desenhos da thread principal, cada um no seu módulo (o WebGL2 não puxa o vgpu)
 const createDisc: CreateDisc = async (mode, canvas, opts) =>
   mode === "webgl" ? (await import("./holoDiscGL")).createHoloDiscGL(canvas, opts) : (await import("./holoDisc")).createHoloDisc(canvas, opts);
 
-export function serveDisc(port: DiscPort, create: CreateDisc = createDisc): void {
+export function serveDisc(port: DiscPort, create: CreateDisc = createDisc, cadence?: Cadence): void {
   let disc: DiscLoop | null = null;
   let size: ReturnType<typeof pushedSize> | null = null;
   let closed = false;
@@ -46,7 +46,7 @@ export function serveDisc(port: DiscPort, create: CreateDisc = createDisc): void
     for (const mode of msg.modes) {
       if (mode === "css") continue;
       try {
-        const made = await create(mode, msg.canvas, { reducedMotion: msg.reducedMotion, size });
+        const made = await create(mode, msg.canvas, { reducedMotion: msg.reducedMotion, size, cadence });
         if (closed) return made.dispose(); // a página desistiu no meio
         disc = made;
         port.postMessage({ type: "ready", mode });

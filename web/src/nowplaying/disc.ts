@@ -1,8 +1,10 @@
 // A porta de entrada do CD holográfico: escolhe o desenho (renderBackend.ts, o mesmo da seda) e onde ele
-// roda. Num worker (discHost.ts) quando o navegador deixa passar o canvas para lá (OffscreenCanvas): a
-// thread principal fica livre e, no celular, compor cada quadro sai mais barato. Sem isso, ou se o worker
-// falhar, na thread principal, com o mesmo visual. Cada desenho carrega só o seu módulo (o WebGL2 não puxa
-// o vgpu) e, se o primeiro falhar, tenta o outro. Sem nenhum, lança erro e a tela usa o CD em CSS.
+// roda. No worker de desenho (draw/host.ts, discHost.ts) quando a seda já está lá: os dois desenham no
+// mesmo quadro e a thread principal fica livre. Sozinho num worker, com a seda na página, o CD gastava mais
+// no celular (os quadros dos dois chegavam fora de fase). Sem isso, ou se o worker falhar, na thread
+// principal, com o mesmo visual. Cada desenho carrega só o seu módulo (o WebGL2 não puxa o vgpu) e, se o
+// primeiro falhar, tenta o outro. Sem nenhum, lança erro e a tela usa o CD em CSS.
+import { type Connect, drawClient, workerSupported } from "../draw/client";
 import { readRenderEnv, type RenderMode, renderOrder } from "../renderBackend";
 import type { FromWorker, ToWorker } from "./discHost";
 import type { DiscLoop, HoloDisc } from "./discLoop";
@@ -52,29 +54,14 @@ export async function createDisc(canvas: HTMLCanvasElement, opts: Options): Prom
 }
 
 /**
- * O canvas pode ir para um worker: o navegador tem OffscreenCanvas, o canvas está na janela principal (o
- * mini player abre o CD noutra janela, e lá ele fica na thread principal) e `?disc=main` não pediu a
- * thread principal (para comparar as duas).
+ * O CD no worker de desenho. O canvas é transferido (não serve mais para a thread principal, nem para
+ * outro worker), então quem chama precisa de um canvas novo se isto falhar.
  */
-export function workerSupported(canvas: HTMLCanvasElement, search: string = typeof location === "undefined" ? "" : location.search): boolean {
-  return (
-    typeof Worker === "function" &&
-    typeof canvas.transferControlToOffscreen === "function" &&
-    typeof document !== "undefined" &&
-    canvas.ownerDocument === document &&
-    new URLSearchParams(search).get("disc") !== "main"
-  );
-}
-
-const spawnWorker = () => new Worker(new URL("./discWorker.ts", import.meta.url), { type: "module", name: "cd" });
-
-/**
- * O CD num worker. O canvas é transferido (não serve mais para a thread principal, nem para outro worker),
- * então quem chama precisa de um canvas novo se isto falhar.
- */
-export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Options, spawn: () => Worker = spawnWorker): Promise<HoloDisc> {
-  const worker = spawn();
-  const post = (msg: ToWorker, transfer: Transferable[] = []) => worker.postMessage(msg, transfer);
+export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Options, link: Connect = drawClient.connect): Promise<HoloDisc> {
+  let crashed: (err: Error) => void = () => {};
+  const conn = link("disc", (err) => crashed(err));
+  const port = conn.port;
+  const post = (msg: ToWorker, transfer: Transferable[] = []) => port.postMessage(msg, transfer);
   const layout = layoutSize(canvas);
   try {
     await new Promise<void>((resolve, reject) => {
@@ -83,25 +70,22 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
         clearTimeout(timer);
         reject(err);
       };
-      worker.onmessage = (e: MessageEvent<FromWorker>) => {
+      port.onmessage = (e: MessageEvent<FromWorker>) => {
         if (e.data.type === "ready") {
           clearTimeout(timer);
           resolve();
         } else if (e.data.type === "error") fail(new Error(e.data.message));
       };
-      worker.onerror = (e) => {
-        e.preventDefault();
-        fail(new Error(e.message || "erro no worker do CD"));
-      };
+      crashed = fail;
       const offscreen = canvas.transferControlToOffscreen();
       const [w, h] = layout.current;
       post({ type: "init", canvas: offscreen, modes: gpuModes(), reducedMotion: opts.reducedMotion, size: [w, h] }, [offscreen]);
     });
   } catch (err) {
-    worker.terminate();
+    conn.release();
     throw err;
   }
-  worker.onerror = null;
+  crashed = () => {};
 
   const stopSize = layout.onChange(([w, h]) => post({ type: "size", size: [w, h] }));
   const unbind = bindPointer(canvas, {
@@ -136,12 +120,12 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
       disposed = true;
       unbind();
       stopSize();
-      // o worker solta o contexto da GPU e responde; sem resposta, para ele mesmo assim
-      const stop = setTimeout(() => worker.terminate(), 1000);
-      worker.onmessage = (e: MessageEvent<FromWorker>) => {
+      // o worker solta o contexto da GPU e responde; sem resposta, solta a porta mesmo assim
+      const stop = setTimeout(() => conn.release(), 1000);
+      port.onmessage = (e: MessageEvent<FromWorker>) => {
         if (e.data.type !== "disposed") return;
         clearTimeout(stop);
-        worker.terminate();
+        conn.release();
       };
       post({ type: "dispose" });
     },
@@ -149,12 +133,12 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
 }
 
 /**
- * Cria o canvas (por `make`) e o CD nele: no worker quando dá; se o worker falhar, num canvas novo na
- * thread principal, porque o primeiro já foi transferido.
+ * Cria o canvas (por `make`) e o CD nele: no worker de desenho quando a seda está lá; se o worker falhar,
+ * num canvas novo na thread principal, porque o primeiro já foi transferido.
  */
 export async function mountDisc(make: () => HTMLCanvasElement, opts: Options): Promise<HoloDisc> {
   const canvas = make();
-  if (!workerSupported(canvas)) return createDisc(canvas, opts);
+  if (!workerSupported(canvas) || !drawClient.isLive("silk")) return createDisc(canvas, opts);
   try {
     return await createDiscInWorker(canvas, opts);
   } catch {

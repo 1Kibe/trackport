@@ -4,7 +4,7 @@
 // e a capa na resolução do vidro. Sem WebGL2 que desenhe em ponto flutuante, o fundo fica em CSS.
 // A lente segue a do liquidGL (https://github.com/naughtyduk/liquidGL, MIT © NaughtyDuk).
 import { createFieldGate, edgeOf, fieldSize } from "./field";
-import { MAX_PANES, type Renderer, type Scene } from "./scene";
+import { MAX_PANES, type Renderer, type Scene } from "./sceneTypes";
 
 const VERTEX = `#version 300 es
 in vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
@@ -352,10 +352,10 @@ void main() {
 /**
  * O fundo em WebGL2. `scale` é a resolução do vidro em px por px de CSS (glassScale em field.ts); o
  * canvas tem esse tamanho, o campo da seda fica em FIELD_SCALE. Devolve null sem WebGL2 que desenhe
- * em ponto flutuante: aí o fundo fica em CSS.
+ * em ponto flutuante: aí o fundo fica em CSS. Roda também num worker, com o OffscreenCanvas (silk/silkHost.ts).
  */
-export function createWebGLRenderer(canvas: HTMLCanvasElement, scale: number): Renderer | null {
-  const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "low-power" });
+export function createWebGLRenderer(canvas: HTMLCanvasElement | OffscreenCanvas, scale: number): Renderer | null {
+  const gl = (canvas as OffscreenCanvas).getContext("webgl2", { antialias: false, alpha: false, powerPreference: "low-power" });
   if (!gl) return null;
   // o campo é RGBA16F: desenhar nele pede uma destas extensões
   if (!gl.getExtension("EXT_color_buffer_half_float") && !gl.getExtension("EXT_color_buffer_float")) return null;
@@ -439,12 +439,12 @@ export function createWebGLRenderer(canvas: HTMLCanvasElement, scale: number): R
   }
 
   return {
-    setCover(canvas) {
+    setCover(image) {
       toSlot = 1 - toSlot;
-      if (!canvas) return;
+      if (!image) return;
       gl.activeTexture(gl.TEXTURE1 + toSlot);
       gl.bindTexture(gl.TEXTURE_2D, covers[toSlot]);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.activeTexture(gl.TEXTURE0);
     },

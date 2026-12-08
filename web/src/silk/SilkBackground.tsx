@@ -3,6 +3,7 @@ import { type Cover, coverVeil, lerpPalette, loadCover, toShaderPalette } from "
 import { musicBackground, pickBackdrop } from "../background/music";
 import { background, type ShaderPalette } from "../background/store";
 import { useLibrary } from "../library";
+import { workerSupported } from "../draw/client";
 import { coverUrl, usePlayer } from "../player";
 import { chooseRender, type RenderMode } from "../renderBackend";
 import { isRevealed, reveal } from "../reveal";
@@ -11,6 +12,7 @@ import { createBackdrop, type Look, veilAt } from "./backdrop";
 import { glassScale } from "./field";
 import { createFluid } from "./fluid";
 import { due, MAX_STEP_MS, movesPanes, nextFrameIn, silkFps, silkTime, syncEq, WAKE_MS } from "./pace";
+import { createRemoteRenderer } from "./remote";
 import { collectPanes, createScene, type Renderer, resetPaneCache } from "./scene";
 import { createWebGLRenderer } from "./webgl";
 
@@ -39,9 +41,13 @@ function initialMode(): Mode {
  * mesmo ritmo); com a janela sem foco ou movimento reduzido, ela fica parada e só redesenha
  * quando um painel se move ou o tema muda (ver `pace.ts`).
  * Cada modo usa um canvas próprio: um canvas que pegou contexto WebGPU não aceita WebGL.
+ * Em WebGL (o celular), o desenho vai para o worker de desenho junto com o CD (draw/host.ts): a página
+ * segue com o laço e manda a cena de cada quadro. Se o worker falhar, a seda volta para a thread principal
+ * num canvas novo (o primeiro foi transferido).
  */
 export function SilkBackground({ theme }: { theme: Theme }) {
   const [mode, setMode] = useState<Mode>(initialMode);
+  const [where, setWhere] = useState<"worker" | "main">("worker");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const lightTarget = useRef(theme === "light" ? 1 : 0);
   // acorda o laço de quadros, que dorme quando nada muda (o tema e a capa mudam por aqui)
@@ -90,6 +96,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     const scene = createScene();
     scene.light = lightTarget.current;
     let renderer: Renderer | null = null;
+    let remote = false; // desenhando no worker: se falhar, tenta na thread principal antes do próximo modo
     let raf = 0;
     let timer = 0; // o próximo compasso da seda, com o laço dormindo
     let glassTimer = 0;
@@ -284,7 +291,8 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       renderer?.dispose();
       renderer = null;
       clearVeil();
-      setMode(mode === "webgpu" ? "webgl" : "css");
+      if (remote) setWhere("main");
+      else setMode(mode === "webgpu" ? "webgl" : "css");
     };
 
     // Lê os painéis a cada quadro da tela enquanto algo pode movê-los, para o vidro acompanhar
@@ -349,6 +357,10 @@ export function SilkBackground({ theme }: { theme: Theme }) {
         if (mode === "webgpu") {
           const { createWebGPURenderer } = await import("./webgpu");
           renderer = await createWebGPURenderer(canvas, scale);
+        } else if (where === "worker" && workerSupported(canvas)) {
+          remote = true;
+          renderer = await createRemoteRenderer(canvas, scale, () => fail());
+          canvas.dataset.worker = "";
         } else {
           renderer = createWebGLRenderer(canvas, scale);
         }
@@ -372,6 +384,9 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       dirty = false;
       awakeUntil = performance.now() + WAKE_MS;
       if (!raf) raf = requestAnimationFrame(frame); // `fit` já pode ter acordado o laço
+      // no worker, o primeiro quadro chega depois: o canvas só aparece quando ele já foi desenhado
+      await renderer.flush?.();
+      if (stopped) return;
       requestAnimationFrame(() => {
         if (stopped) return;
         canvas.dataset.ready = "true";
@@ -434,8 +449,8 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       clearVeil();
       renderer?.dispose();
     };
-  }, [mode]);
+  }, [mode, where]);
 
   if (mode === "css") return null;
-  return <canvas key={mode} ref={canvasRef} className="silk" data-mode={mode} aria-hidden="true" />;
+  return <canvas key={`${mode}-${where}`} ref={canvasRef} className="silk" data-mode={mode} aria-hidden="true" />;
 }

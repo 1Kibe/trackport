@@ -4,7 +4,7 @@
 // os mesmos (discPace.ts) nos dois. O laço não conhece o canvas: o ponteiro chega já em coordenadas do
 // disco (discSize.ts), da página ou, no worker, por mensagem; o quadro vem do requestAnimationFrame de
 // onde ele roda (o worker também tem um).
-import { atRest, changed, FRAME_MS, frameDue } from "./discPace";
+import { atRest, type Cadence, cancelFrame, changed, createCadence, FRAME_MS, nextFrame } from "./discPace";
 import type { DiscPointer } from "./discSize";
 
 export interface HoloDisc {
@@ -80,16 +80,13 @@ export async function coverBitmap(url: string | null, colors: [string, string]):
 /** A capa de antes de qualquer música: o gradiente padrão. */
 export const FIRST_COVER: [string, string] = ["#3a3f8f", "#f2ae2a"];
 
-// o quadro da tela: o do documento ou, no worker, o do OffscreenCanvas; sem nenhum, um timer de 60 por segundo
-const nextFrame: (cb: (ts: number) => void) => number =
-  typeof requestAnimationFrame === "function" ? (cb) => requestAnimationFrame(cb) : (cb) => setTimeout(() => cb(performance.now()), FRAME_MS) as unknown as number;
-const cancelFrame: (id: number) => void = typeof cancelAnimationFrame === "function" ? (id) => cancelAnimationFrame(id) : (id) => clearTimeout(id);
-
 /**
  * O controle do CD em cima de um desenho. `first` é a textura que já está no desenho como capa atual e
  * anterior. Quem chama libera o contexto se isto lançar erro.
  */
-export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boolean }, backend: DiscBackend<T>, first: T): DiscLoop {
+export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boolean; cadence?: Cadence }, backend: DiscBackend<T>, first: T): DiscLoop {
+  // no worker de desenho, o compasso é o mesmo da seda (draw/host.ts)
+  const cadence = opts.cadence ?? createCadence();
   let disposed = false;
   let coverTex = first;
   let dirty = true; // capa nova, tamanho novo ou play/pausa: desenha mesmo parado
@@ -204,17 +201,15 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
   };
 
   let raf = 0;
-  let lastTs: number | undefined;
   let stopped = false;
   const tick = (ts: number) => {
     raf = 0;
     if (stopped) return;
     // a 120 Hz, um passo a cada dois quadros da tela, como no frameLoop
-    if (!frameDue(ts, lastTs)) {
+    if (!cadence.due(ts)) {
       raf = nextFrame(tick);
       return;
     }
-    lastTs = ts;
     let busy: boolean;
     try {
       busy = step();
@@ -227,7 +222,7 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
   wake = () => {
     if (stopped || raf) return;
     resume = true;
-    lastTs = undefined;
+    cadence.reset();
     raf = nextFrame(tick);
   };
   void backend.lost.then(() => {

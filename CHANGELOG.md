@@ -5,6 +5,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Mudado
+
+- Títulos do YouTube Music escritos em dois idiomas (como "メフィスト - Mephisto") agora são reconhecidos, e mais músicas japonesas, coreanas e chinesas são baixadas sem pedir conferência.
+- Listas do Deezer: quando a busca pelo nome não acha a música certa, o TrackPort procura pelo código ISRC da gravação no YouTube Music.
+
 ## [0.3.2] - 2026-12-08
 
 ### Adicionado

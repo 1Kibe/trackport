@@ -5,11 +5,13 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
-## [0.3.0] - 2026-12-08
+## [0.3.1] - 2026-12-08
 
 ### Adicionado
 
-- App para Android na release: `TrackPort-0.3.0-android.apk`, com o `.sha256` ao lado, para celulares com Android 11 ou mais novo e processador de 64 bits (arm64). A primeira instalação é à mão, pelo arquivo (o Android pede para liberar a instalação desta fonte); depois o app se atualiza pelo botão **Atualizar**. Todas as versões saem assinadas com a mesma chave, e o workflow confere o certificado antes de publicar.
+- App para Android na release: `TrackPort-0.3.1-android.apk`, com o `.sha256` ao lado, para celulares com Android 11 ou mais novo e processador de 64 bits (arm64). A primeira instalação é à mão, pelo arquivo (o Android pede para liberar a instalação desta fonte); depois o app se atualiza por **Configurações > Sistema > Procurar atualização**. Todas as versões saem assinadas com a mesma chave, e o workflow confere o certificado antes de publicar. A 0.3.0 saiu sem o APK: a conferência do certificado não reconheceu a saída da versão nova do `apksigner` no GitHub, e agora usa uma versão fixa.
+
+## [0.3.0] - 2026-12-08
 
 ### Mudado
 

@@ -158,9 +158,34 @@ jobs:
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       # Sem cache do Gradle de propósito: nada do build de release fica guardado fora do job.
+      # Os repositórios às vezes falham de passagem ("could not resolve plugin artifact", timeout,
+      # 429, 5xx). Só nesses casos o Gradle roda de novo, até 3 vezes no total, com --info para
+      # registrar a causa. A procura é só no resumo do erro do Gradle (ou na exceção do wrapper, que
+      # baixa o próprio Gradle): um aviso no meio do log não conta, e as outras falhas saem na hora.
       - name: Monta o APK de release
         working-directory: android
-        run: ./gradlew --no-daemon --no-configuration-cache --no-build-cache assembleRelease
+        run: |
+          log="$RUNNER_TEMP/gradle.log"
+          rede='could not resolve plugin artifact|status code:? (408|429|5[0-9][0-9])|response code: (408|429|5[0-9][0-9])'
+          rede+='|timed out|failed: timeout|SocketTimeoutException|UnknownHostException|Connection (reset|refused)'
+          rede+='|Remote host terminated|Premature end of'
+          extra=()
+          for tentativa in 1 2 3; do
+            status=0
+            ./gradlew --no-daemon --no-configuration-cache --no-build-cache "${extra[@]}" assembleRelease 2>&1 \
+              | tee "$log" || status=$?
+            if [[ "$status" -eq 0 ]]; then
+              exit 0
+            fi
+            causa="$(sed -n '/^\* What went wrong:/,/^\* Try:/p; /^Exception in thread "main"/p' "$log")"
+            if [[ "$tentativa" -eq 3 ]] || ! grep -qiE "$rede" <<< "$causa"; then
+              exit "$status"
+            fi
+            echo "::warning::Falha de rede no Gradle (tentativa $tentativa de 3); tentando de novo"
+            sleep $((tentativa * 30))
+            # --refresh-dependencies: não reaproveita o que a tentativa anterior guardou como ausente
+            extra=(--info --refresh-dependencies)
+          done
 
       - name: Confere o APK e calcula o SHA-256
         id: apk

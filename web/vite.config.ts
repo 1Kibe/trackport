@@ -41,6 +41,12 @@ export default defineConfig({
       },
     }),
   ],
+  // o worker do CD (nowplaying/discWorker.ts) carrega o desenho sob demanda, como a página: módulo ES,
+  // com o shader WGSL lido pelo mesmo plugin
+  worker: {
+    format: "es",
+    plugins: () => [wgslVitePlugin()],
+  },
   build: {
     outDir: "../src/trackport/web/static",
     emptyOutDir: true,

@@ -1,9 +1,13 @@
 // CD holográfico em WebGL2: a mesma imagem de holoDisc.ts (WebGPU), com a conta em holoDisc.glsl. No
 // WebView do Android, um canvas WebGPU a 60 quadros por segundo gastou cerca de 50% mais CPU que o
 // mesmo canvas em WebGL2, por isso o toque usa este (ver renderBackend.ts). O laço e o estado são os de
-// discLoop.ts; aqui só o contexto, a textura da capa com mipmaps e o desenho. Não importa o vgpu.
-import { coverBitmap, createDiscLoop, type DiscBackend, type DiscParams, type DiscTexture, FIRST_COVER, type HoloDisc } from "./discLoop";
+// discLoop.ts; aqui só o contexto, a textura da capa com mipmaps e o desenho. Não importa o vgpu. Roda
+// também num worker, com o OffscreenCanvas: aí o tamanho vem da página (`opts.size`).
+import { coverBitmap, createDiscLoop, type DiscBackend, type DiscLoop, type DiscParams, type DiscTexture, FIRST_COVER } from "./discLoop";
+import { layoutSize, type SizeSource } from "./discSize";
 import fragment from "./holoDisc.glsl?raw";
+
+export { canvasSize } from "./discSize";
 
 export const VERTEX = `#version 300 es
 out vec2 uv;
@@ -25,17 +29,13 @@ ${fragment}`;
 /** Os campos de `params` em holoDisc.glsl, na ordem do struct. */
 export const UNIFORMS = ["resolution", "tilt", "pointer", "hover", "spin", "flip", "time", "progress", "playing", "fade"] as const;
 
-/** A resolução do canvas: a mesma regra do WebGPU (`surface(... dpr: [1, 1.5])`). */
-export function canvasSize(clientWidth: number, clientHeight: number, devicePixelRatio: number): [number, number] {
-  const dpr = Math.min(1.5, Math.max(1, devicePixelRatio));
-  return [Math.max(1, Math.floor(Math.round(clientWidth * dpr))), Math.max(1, Math.floor(Math.round(clientHeight * dpr)))];
-}
-
 interface GLTexture extends DiscTexture {
   tex: WebGLTexture;
 }
 
-export async function createHoloDiscGL(canvas: HTMLCanvasElement, opts: { reducedMotion: boolean }): Promise<HoloDisc> {
+export async function createHoloDiscGL(canvas: HTMLCanvasElement | OffscreenCanvas, opts: { reducedMotion: boolean; size?: SizeSource }): Promise<DiscLoop> {
+  // na página, o tamanho do layout (a mesma regra do WebGPU); no worker, o que a página manda
+  const size = opts.size ?? layoutSize(canvas as HTMLCanvasElement);
   // fundo transparente com alfa pré-multiplicado, como o alphaMode "premultiplied" do WebGPU
   const gl = canvas.getContext("webgl2", {
     alpha: true,
@@ -107,8 +107,7 @@ export async function createHoloDiscGL(canvas: HTMLCanvasElement, opts: { reduce
     };
     canvas.addEventListener("webglcontextlost", onLost);
 
-    const resize = () => {
-      const [w, h] = canvasSize(canvas.clientWidth, canvas.clientHeight, globalThis.devicePixelRatio ?? 1);
+    const resize = ([w, h]: readonly [number, number]) => {
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -139,18 +138,12 @@ export async function createHoloDiscGL(canvas: HTMLCanvasElement, opts: { reduce
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       },
       onResize(cb) {
-        const notify = () => {
-          resize();
+        const notify = (s: readonly [number, number]) => {
+          resize(s);
           cb();
         };
-        const observer = typeof ResizeObserver === "function" ? new ResizeObserver(notify) : null;
-        observer?.observe(canvas);
-        window.addEventListener("resize", notify);
-        notify(); // avisa uma vez na hora do registro, como o onResize do vgpu
-        return () => {
-          observer?.disconnect();
-          window.removeEventListener("resize", notify);
-        };
+        notify(size.current); // avisa uma vez na hora do registro, como o onResize do vgpu
+        return size.onChange(notify);
       },
       lost,
       dispose(live) {
@@ -162,8 +155,8 @@ export async function createHoloDiscGL(canvas: HTMLCanvasElement, opts: { reduce
         release();
       },
     };
-    resize();
-    return createDiscLoop(canvas, opts, backend, cover);
+    resize(size.current);
+    return createDiscLoop(opts, backend, cover);
   } catch (err) {
     release();
     throw err;

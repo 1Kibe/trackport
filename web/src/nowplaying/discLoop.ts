@@ -1,8 +1,11 @@
 // O CD holográfico sem depender de API de GPU: ponteiro, estado das animações (inclinação, giro,
 // virada, troca de capa) e o laço que dorme quando nada muda. Quem desenha (WebGPU em holoDisc.ts,
 // WebGL2 em holoDiscGL.ts) entra como `DiscBackend`; o ritmo e os eventos que acordam o laço são
-// os mesmos (discPace.ts) nos dois.
+// os mesmos (discPace.ts) nos dois. O laço não conhece o canvas: o ponteiro chega já em coordenadas do
+// disco (discSize.ts), da página ou, no worker, por mensagem; o quadro vem do requestAnimationFrame de
+// onde ele roda (o worker também tem um).
 import { atRest, changed, FRAME_MS, frameDue } from "./discPace";
+import type { DiscPointer } from "./discSize";
 
 export interface HoloDisc {
   setCover(url: string | null, colors: [string, string]): void;
@@ -24,6 +27,9 @@ export interface DiscParams {
   playing: number;
   fade: number;
 }
+
+/** O CD com o ponteiro: o que o desenho devolve; quem tem o canvas liga os eventos a ele. */
+export interface DiscLoop extends HoloDisc, DiscPointer {}
 
 export interface DiscTexture {
   dispose(): void;
@@ -74,16 +80,16 @@ export async function coverBitmap(url: string | null, colors: [string, string]):
 /** A capa de antes de qualquer música: o gradiente padrão. */
 export const FIRST_COVER: [string, string] = ["#3a3f8f", "#f2ae2a"];
 
+// o quadro da tela: o do documento ou, no worker, o do OffscreenCanvas; sem nenhum, um timer de 60 por segundo
+const nextFrame: (cb: (ts: number) => void) => number =
+  typeof requestAnimationFrame === "function" ? (cb) => requestAnimationFrame(cb) : (cb) => setTimeout(() => cb(performance.now()), FRAME_MS) as unknown as number;
+const cancelFrame: (id: number) => void = typeof cancelAnimationFrame === "function" ? (id) => cancelAnimationFrame(id) : (id) => clearTimeout(id);
+
 /**
  * O controle do CD em cima de um desenho. `first` é a textura que já está no desenho como capa atual e
  * anterior. Quem chama libera o contexto se isto lançar erro.
  */
-export function createDiscLoop<T extends DiscTexture>(
-  canvas: HTMLCanvasElement,
-  opts: { reducedMotion: boolean },
-  backend: DiscBackend<T>,
-  first: T,
-): HoloDisc {
+export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boolean }, backend: DiscBackend<T>, first: T): DiscLoop {
   let disposed = false;
   let coverTex = first;
   let dirty = true; // capa nova, tamanho novo ou play/pausa: desenha mesmo parado
@@ -100,21 +106,6 @@ export function createDiscLoop<T extends DiscTexture>(
   let tiltX = 0;
   let tiltY = 0;
   let hover = 0;
-  const move = (e: PointerEvent) => {
-    if (!e.isPrimary) return;
-    const r = canvas.getBoundingClientRect();
-    const s = Math.max(1, Math.min(r.width, r.height));
-    px = ((e.clientX - r.left - r.width / 2) / s) * 2.5;
-    py = ((e.clientY - r.top - r.height / 2) / s) * 2.5;
-    const out = Math.max(0, Math.hypot(px, py) - 1);
-    const near = Math.max(0, 1 - out / 1.2);
-    targetHover = near * near * (3 - 2 * near);
-    wake();
-  };
-  const leave = () => {
-    targetHover = 0;
-    wake();
-  };
   let flipTarget = 0;
   let flip = 0;
   // troca de capa: o disco dá uma volta (360°) e a impressão troca enquanto ele está de costas;
@@ -129,19 +120,6 @@ export function createDiscLoop<T extends DiscTexture>(
     backend.setCovers(coverTex, coverTex);
     old.dispose();
   };
-  const click = (e: PointerEvent) => {
-    const r = canvas.getBoundingClientRect();
-    const s = Math.max(1, Math.min(r.width, r.height));
-    const x = ((e.clientX - r.left - r.width / 2) / s) * 2.5;
-    const y = ((e.clientY - r.top - r.height / 2) / s) * 2.5;
-    if (Math.hypot(x, y) <= 1.02 && !swap) flipTarget = flipTarget ? 0 : 1;
-    wake();
-  };
-  canvas.addEventListener("pointermove", move, { passive: true });
-  canvas.addEventListener("pointerdown", move, { passive: true });
-  canvas.addEventListener("pointerleave", leave);
-  canvas.addEventListener("pointercancel", leave);
-  canvas.addEventListener("click", click as unknown as EventListener);
 
   let playing = false;
   let progress = 0;
@@ -233,7 +211,7 @@ export function createDiscLoop<T extends DiscTexture>(
     if (stopped) return;
     // a 120 Hz, um passo a cada dois quadros da tela, como no frameLoop
     if (!frameDue(ts, lastTs)) {
-      raf = requestAnimationFrame(tick);
+      raf = nextFrame(tick);
       return;
     }
     lastTs = ts;
@@ -244,17 +222,17 @@ export function createDiscLoop<T extends DiscTexture>(
       stopped = true; // como no frameLoop: o erro para o laço
       throw err;
     }
-    if (busy) raf = requestAnimationFrame(tick);
+    if (busy) raf = nextFrame(tick);
   };
   wake = () => {
     if (stopped || raf) return;
     resume = true;
     lastTs = undefined;
-    raf = requestAnimationFrame(tick);
+    raf = nextFrame(tick);
   };
   void backend.lost.then(() => {
     stopped = true;
-    cancelAnimationFrame(raf);
+    cancelFrame(raf);
   });
   // depois do laço: o onResize já avisa uma vez na hora em que é registrado
   const stopResize = backend.onResize(() => {
@@ -266,6 +244,24 @@ export function createDiscLoop<T extends DiscTexture>(
   let coverId = 0;
   let firstCover = true;
   return {
+    // ponteiro perto do disco: ele inclina e a luz segue
+    pointer(x, y) {
+      px = x;
+      py = y;
+      const out = Math.max(0, Math.hypot(px, py) - 1);
+      const near = Math.max(0, 1 - out / 1.2);
+      targetHover = near * near * (3 - 2 * near);
+      wake();
+    },
+    leave() {
+      targetHover = 0;
+      wake();
+    },
+    // clique no disco: vira (não no meio da volta da troca de capa)
+    click(x, y) {
+      if (Math.hypot(x, y) <= 1.02 && !swap) flipTarget = flipTarget ? 0 : 1;
+      wake();
+    },
     setCover(url, colors) {
       const id = ++coverId;
       void coverBitmap(url, colors).then((bitmap) => {
@@ -310,13 +306,8 @@ export function createDiscLoop<T extends DiscTexture>(
     dispose() {
       disposed = true;
       stopped = true;
-      cancelAnimationFrame(raf);
+      cancelFrame(raf);
       stopResize();
-      canvas.removeEventListener("pointermove", move);
-      canvas.removeEventListener("pointerdown", move);
-      canvas.removeEventListener("pointerleave", leave);
-      canvas.removeEventListener("pointercancel", leave);
-      canvas.removeEventListener("click", click as unknown as EventListener);
       backend.dispose([coverTex, prevTex, swap?.tex].filter((t): t is T => !!t));
     },
   };

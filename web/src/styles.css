@@ -3041,6 +3041,10 @@ button.lyrics-line:focus-visible {
   opacity: 0.5;
   transition: background-color 0.8s;
 }
+/* o canvas é criado por código dentro dele (NowPlaying.tsx); a caixa é a do canvas */
+.holo-disc-host {
+  display: contents;
+}
 .holo-disc {
   position: relative;
   width: 100%;

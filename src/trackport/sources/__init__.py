@@ -29,7 +29,7 @@ ALLOWED_HOSTS = {
 }
 DEEZER_HOSTS = {"deezer.com", "www.deezer.com"}
 SPOTIFY_HOSTS = {"open.spotify.com"}
-YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
+YOUTUBE_HOSTS = youtube.HOSTS
 # links curtos de compartilhamento: o destino é descoberto seguindo o redirecionamento
 SHORT_HOSTS = {"link.deezer.com": "Deezer", "deezer.page.link": "Deezer", "spotify.link": "Spotify"}
 SPOTIFY_URI_RE = re.compile(r"^spotify:(playlist|album|track):([A-Za-z0-9]+)$")
@@ -126,7 +126,7 @@ def _resolve(link: str) -> Collection:
         return deezer.fetch(*m.groups())
     if m := deezer.PROFILE_RE.search(link):
         return deezer.favorites(m.group(1))
-    if youtube.LINK_RE.search(link):
+    if youtube.is_link(link):
         return youtube.fetch(link)
     host = host_of(link)
     for platform, hosts in (("Spotify", SPOTIFY_HOSTS), ("Deezer", DEEZER_HOSTS), ("YouTube", YOUTUBE_HOSTS)):

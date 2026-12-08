@@ -167,11 +167,59 @@ def test_link_regex(regex, link, groups):
     [
         "https://music.youtube.com/playlist?list=PLx",
         "https://www.youtube.com/watch?v=abc",
+        "https://m.youtube.com/watch?v=abc&list=PLx",
         "https://youtu.be/abc",
+        "https://youtu.be/abc?si=x",
+        "https://www.youtube.com/shorts/abc",
+        "https://music.youtube.com/browse/MPREb_abc",
     ],
 )
-def test_youtube_regex(link):
-    assert youtube.LINK_RE.search(link)
+def test_youtube_link(link):
+    assert youtube.is_link(link)
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://www.deezer.com/x?a=youtu.be/abc",  # o texto de um link do YouTube dentro de outra URL
+        "https://www.youtube.com/redirect?q=http://127.0.0.1:8765/&x=youtu.be/abc",
+        "https://www.youtube.com/@canal",
+        "https://www.youtube.com/playlist",  # sem a lista
+        "https://youtu.be/",
+        "ftp://www.youtube.com/watch?v=abc",
+        "https://youtube.com.evil.example/watch?v=abc",
+    ],
+)
+def test_youtube_link_needs_youtube_host_and_path(link):
+    assert not youtube.is_link(link)
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://www.deezer.com/x?a=youtu.be/abc",
+        "https://www.youtube.com/redirect?q=http://127.0.0.1:8765/&x=youtu.be/abc",
+    ],
+)
+def test_youtube_text_hidden_in_another_url_never_reaches_yt_dlp(fake_ydl, link):
+    # SSRF: com o extrator genérico, o yt-dlp buscaria a URL e seguiria redirecionamentos
+    with pytest.raises(ValueError):
+        resolve(link)
+    assert fake_ydl.opts == {}
+
+
+def test_youtube_lists_only_with_youtube_extractors(fake_ydl):
+    resolve("https://www.youtube.com/playlist?list=PLabc")
+    assert fake_ydl.opts["allowed_extractors"] == youtube.EXTRACTORS
+
+
+def test_youtube_extractor_allowlist_leaves_out_generic():
+    import yt_dlp
+
+    with yt_dlp.YoutubeDL({"allowed_extractors": youtube.EXTRACTORS, "quiet": True}) as ydl:
+        names = set(ydl._ies)
+    assert "Generic" not in names
+    assert {"Youtube", "YoutubeTab", "YoutubeYtBe"} <= names
 
 
 @pytest.mark.parametrize("link", ["liked", "spotify:liked", "https://open.spotify.com/collection/tracks"])

@@ -8,13 +8,16 @@ colocá-las numa playlist "Não listada".
 from __future__ import annotations
 
 import re
+from urllib.parse import parse_qs, urlsplit
 
 from trackport import ytdlp
 from trackport.models import Collection, Track
 
-LINK_RE = re.compile(
-    r"(?:music\.)?youtube\.com/(?:playlist\?list=|watch\?v=|shorts/[\w-]+|browse/MPREb_)|youtu\.be/"
-)
+HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
+PATH_RE = re.compile(r"/shorts/[\w-]+/?|/browse/MPREb_[\w-]+")
+VIDEO_ID_RE = re.compile(r"[\w-]+")
+# só os extratores do YouTube (nomes do yt-dlp, como regex): o genérico buscaria qualquer endereço
+EXTRACTORS = ["youtube.*"]
 SHORTS_RE = re.compile(r"youtube\.com/shorts/([\w-]+)")
 LIKED_RE = re.compile(r"[?&]list=(?:LM|LL)(?:&|$)")
 LIKED_MESSAGE = (
@@ -31,6 +34,23 @@ def _unavailable(e: dict) -> bool:
     """Vídeo removido ou privado: a lista rasa traz a entrada sem título (ou com título de aviso)."""
     title = e.get("track") or e.get("title")
     return not title or title in PLACEHOLDER_TITLES
+
+
+def is_link(url: str) -> bool:
+    """Link de playlist, álbum, vídeo ou Short do YouTube. Confere o host e o caminho: não basta o
+    texto de um link do YouTube aparecer em alguma parte da URL (o yt-dlp abriria qualquer endereço)."""
+    parts = urlsplit(url.strip())
+    host = (parts.hostname or "").lower()
+    if parts.scheme not in ("http", "https") or host not in HOSTS:
+        return False
+    if host == "youtu.be":
+        return bool(VIDEO_ID_RE.fullmatch(parts.path.strip("/")))
+    query = parse_qs(parts.query)
+    if parts.path == "/playlist":
+        return bool(query.get("list"))
+    if parts.path == "/watch":
+        return bool(query.get("v"))
+    return bool(PATH_RE.fullmatch(parts.path))
 
 
 def normalize(url: str) -> str:
@@ -51,8 +71,16 @@ def fetch(url: str) -> Collection:
     liked = bool(LIKED_RE.search(url))
     if liked:
         raise ValueError(LIKED_MESSAGE)
+    if not is_link(url):
+        raise ValueError("Esse link do YouTube não é de playlist, álbum ou faixa.")
     # no_warnings: o yt-dlp avisa que redireciona music.youtube.com pra www.youtube.com (inofensivo)
-    opts = ytdlp.options(quiet=True, no_warnings=True, extract_flat="in_playlist", skip_download=True)
+    opts = ytdlp.options(
+        quiet=True,
+        no_warnings=True,
+        extract_flat="in_playlist",
+        skip_download=True,
+        allowed_extractors=EXTRACTORS,
+    )
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)

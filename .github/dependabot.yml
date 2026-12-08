@@ -49,6 +49,5 @@ updates:
         versions: [">=0.51"]
       - dependency-name: anyio
         versions: [">=5"]
-      # compilados para Android pelo índice do Chaquopy: só sobem quando ele publicar a versão nova
-      - dependency-name: brotli
+      # compilado para Android pelo índice do Chaquopy: só sobe quando ele publicar a versão nova
       - dependency-name: pycryptodomex

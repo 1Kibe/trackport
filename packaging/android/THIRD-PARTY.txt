@@ -78,7 +78,6 @@ https://pypi.org/project/<nome>/<versão>/ e nos repositórios indicados):
   click 8.5.1                    BSD-3-Clause        https://github.com/pallets/click
   h11 0.16.0                     MIT                 https://github.com/python-hyper/h11
   websockets 17.4                BSD-3-Clause        https://github.com/python-websockets/websockets
-  brotli 1.1.0                   MIT                 https://github.com/google/brotli
   pycryptodomex 3.21.0           BSD e domínio público https://www.pycryptodome.org
   Os textos de licença dessas bibliotecas ficam dentro do APK, em
   assets/chaquopy/requirements-common.imy (pasta *.dist-info/licenses de cada uma).

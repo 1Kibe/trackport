@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrackPort — mockup do desktop v3</title>
+<style>
+@font-face { font-family: "Geist"; src: url(assets/geist.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #0b0a10; color: #f4f3f8; font-family: "Geist", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---------- temas (os mesmos do celular) ---------- */
+.win { --accent: #ffc94d; --on-accent: #14091a; --acc-txt: #ffc94d;
+  --text: #f4f3f8; --muted: rgba(244,243,248,.66); --faint: rgba(244,243,248,.46);
+  --tinta: rgba(255,255,255,.075); --tinta-b: rgba(255,255,255,.06); --tinta-2: rgba(255,255,255,.13); --linha: rgba(255,255,255,.08);
+  --vidro: rgba(22,17,30,.46); --vidro-b: rgba(255,255,255,.15); --vidro-hi: rgba(255,255,255,.13); --sombra: rgba(0,0,0,.34);
+  --chip-on: rgba(255,255,255,.93); --chip-on-t: #14111c; --ok: #6ee7a8; --danger: #ff8a8a;
+  --aviso-bg: rgba(255,180,60,.11); --aviso-b: rgba(255,190,80,.26); --aviso-t: #ffd27a;
+  --scrim: linear-gradient(180deg, rgba(7,6,14,.28), rgba(7,6,14,.42));
+  --seda: url(assets/seda-desk-dark.jpg); color: var(--text); }
+.win.claro { --acc-txt: #8a5a00; --text: #17131f; --muted: rgba(23,19,31,.64); --faint: rgba(23,19,31,.46);
+  --tinta: rgba(255,255,255,.5); --tinta-b: rgba(40,20,70,.07); --tinta-2: rgba(255,255,255,.8); --linha: rgba(40,20,70,.09);
+  --vidro: rgba(255,255,255,.5); --vidro-b: rgba(255,255,255,.85); --vidro-hi: rgba(255,255,255,.9); --sombra: rgba(70,40,110,.14);
+  --chip-on: #17131f; --chip-on-t: #fff; --ok: #13774a; --danger: #b42318;
+  --aviso-bg: rgba(255,190,60,.2); --aviso-b: rgba(190,120,0,.25); --aviso-t: #7a4a00;
+  --scrim: linear-gradient(180deg, rgba(246,243,250,.25), rgba(246,243,250,.4));
+  --seda: url(assets/seda-desk-light.jpg); }
+
+/* ---------- quadros ---------- */
+.board { display: flex; gap: 36px; padding: 26px 30px 30px; width: max-content; align-items: flex-start; }
+.col { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.rotulo { font: 600 16px/1 "Geist"; color: rgba(255,255,255,.9); text-align: center; }
+.rotulo small { display: block; margin-top: 7px; font-weight: 450; font-size: 13px; color: rgba(255,255,255,.5); }
+.hoje { width: 1440px; height: 900px; border-radius: 14px; outline: 1px solid rgba(255,255,255,.12); display: block; }
+.proto { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; gap: 20px; }
+.painel { width: 210px; display: flex; flex-direction: column; gap: 9px; font-size: 13px; color: rgba(255,255,255,.7); flex: none; }
+.painel b { font-size: 15px; color: #fff; }
+.painel button { all: unset; cursor: pointer; padding: 9px 12px; border-radius: 10px; background: rgba(255,255,255,.08); color: #fff; font: 550 13.5px/1.2 "Geist"; }
+.painel button[aria-pressed=true] { background: #ffc94d; color: #14091a; }
+.painel p { line-height: 1.45; color: rgba(255,255,255,.55); font-size: 12.5px; }
+.escala { transform-origin: top left; }
+
+/* ---------- janela ---------- */
+.win { position: relative; width: var(--W, 1440px); height: var(--H, 900px); border-radius: 14px; overflow: hidden; outline: 1px solid rgba(255,255,255,.12); isolation: isolate; flex: none; background: #000;
+  display: grid; grid-template-columns: 252px minmax(0, 1fr) 340px; gap: 14px; padding: 16px; }
+.win.compacto { grid-template-columns: 72px minmax(0, 1fr); }
+.win.compacto .direita { display: none; }
+.bg { position: absolute; inset: 0; background: var(--seda) center / cover; z-index: -2; }
+.scrim { position: absolute; inset: 0; z-index: -1; background: var(--scrim); }
+.vidro { background: var(--vidro); backdrop-filter: blur(30px) saturate(170%); -webkit-backdrop-filter: blur(30px) saturate(170%);
+  border: 1px solid var(--vidro-b); box-shadow: inset 0 1px 0 var(--vidro-hi), 0 18px 44px var(--sombra); }
+.tinta { background: var(--tinta); border: 1px solid var(--tinta-b); }
+.ibtn { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; flex: none; color: var(--text); cursor: pointer; }
+.ibtn.tinta { background: var(--tinta); }
+.ibtn.red { border-radius: 50%; }
+.kbd { font: 600 11.5px/1 "Geist"; padding: 4px 6px; border-radius: 6px; background: var(--tinta-2); color: var(--muted); letter-spacing: .02em; }
+.t1 { font: 560 15px/1.25 "Geist"; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t2 { font: 400 13.5px/1.3 "Geist"; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.txt { flex: 1; min-width: 0; }
+.capa { width: 40px; height: 40px; border-radius: 9px; background: center / cover; flex: none; position: relative; box-shadow: 0 0 0 1px rgba(255,255,255,.08) inset; }
+.capa.eq::after, .capa.sobre::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgba(8,6,14,.5); }
+.eqico { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; gap: 3px; padding-bottom: 12px; z-index: 1; }
+.eqico b { width: 3px; border-radius: 2px; background: var(--accent); }
+.sobre-i { position: absolute; inset: 0; display: grid; place-items: center; z-index: 1; color: #fff; }
+
+/* barra lateral */
+.lado { border-radius: 24px; display: flex; flex-direction: column; padding: 18px 12px 12px; min-height: 0; }
+.lado .marca { display: flex; align-items: center; gap: 10px; padding: 0 4px 0 6px; font: 700 18px/1 "Geist"; letter-spacing: -.01em; }
+.lado .marca img { width: 32px; height: 32px; border-radius: 9px; box-shadow: 0 0 0 1px rgba(255,255,255,.14); }
+.lado .marca .ibtn { margin-left: auto; color: var(--muted); }
+.busca { margin: 18px 0 12px; height: 40px; border-radius: 12px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 12px; color: var(--faint); font-size: 14.5px; cursor: pointer; }
+.busca .kbd { margin-left: auto; }
+.nav-i { height: 42px; border-radius: 12px; display: flex; align-items: center; gap: 12px; padding: 0 12px; font: 560 15px/1 "Geist"; color: var(--muted); cursor: pointer; }
+.nav-i.on { background: var(--tinta-2); color: var(--text); }
+.nav-i .bdg { margin-left: auto; display: flex; align-items: center; gap: 7px; font: 620 12.5px/1 "Geist"; color: var(--acc-txt); }
+.anel-p { width: 16px; height: 16px; border-radius: 50%; background: conic-gradient(var(--accent) 0 30%, var(--linha) 30%); -webkit-mask: radial-gradient(circle, transparent 4.5px, #000 5px); mask: radial-gradient(circle, transparent 4.5px, #000 5px); }
+.sec-l { margin: 22px 12px 6px; display: flex; align-items: center; justify-content: space-between; font: 620 12px/1 "Geist"; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
+.pl-i { height: 52px; border-radius: 12px; display: flex; align-items: center; gap: 12px; padding: 0 10px; cursor: pointer; }
+.pl-i .t1 { font-size: 14.5px; } .pl-i .t2 { font-size: 12.5px; }
+.mini-arte { width: 36px; height: 36px; border-radius: 9px; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; flex: none; background: center / cover; }
+.mini-arte i { background: center / cover; }
+.mini-arte.fav { display: grid; place-items: center; grid-template-columns: 1fr; background: linear-gradient(145deg, #ffcf5a, #ff7a59 55%, #c2417d); color: #fff; }
+.lado .fim { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+.aviso-l { border-radius: 14px; padding: 10px 12px; background: var(--aviso-bg); border: 1px solid var(--aviso-b); color: var(--aviso-t); font: 560 13.5px/1.35 "Geist"; display: flex; gap: 10px; }
+.aviso-l u { display: block; font-weight: 450; opacity: .8; }
+.rodape-l { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 0 12px; color: var(--muted); font: 540 14px/1 "Geist"; }
+.rodape-l span { display: flex; gap: 10px; align-items: center; }
+.compacto .lado { padding: 16px 10px 12px; align-items: center; }
+.compacto .lado .marca span, .compacto .lado .marca .ibtn, .compacto .nav-i span, .compacto .busca span, .compacto .busca .kbd, .compacto .sec-l, .compacto .pl-i, .compacto .aviso-l, .compacto .rodape-l span b { display: none; }
+.compacto .nav-i { width: 46px; padding: 0; justify-content: center; }
+.compacto .nav-i .bdg { position: absolute; margin: 0; transform: translate(14px, -12px); }
+.compacto .nav-i .bdg b { display: none; }
+.compacto .busca { width: 46px; padding: 0; justify-content: center; }
+.compacto .lado .marca { padding: 0; }
+.compacto .rodape-l { padding: 0; flex-direction: column; gap: 8px; }
+
+/* área principal: um vidro só */
+.principal { border-radius: 24px; overflow: hidden; position: relative; min-width: 0; display: flex; flex-direction: column; }
+.rola-p { flex: 1; overflow-y: auto; scrollbar-width: none; padding: 30px 32px 40px;
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 60px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 60px), transparent); }
+.rola-p::-webkit-scrollbar { display: none; }
+.cab-p { display: flex; align-items: flex-end; gap: 10px; }
+.h1 { font: 720 38px/1.05 "Geist"; letter-spacing: -.034em; }
+.meta { margin-top: 8px; font-size: 14.5px; color: var(--muted); }
+.cab-p .esp { flex: 1; }
+.play-red { width: 52px; height: 52px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; flex: none; box-shadow: 0 8px 22px rgba(255,201,77,.28); cursor: pointer; }
+.chips { display: flex; gap: 8px; margin-top: 20px; align-items: center; }
+.chip { height: 34px; padding: 0 14px; border-radius: 17px; display: inline-flex; align-items: center; gap: 6px; font: 560 14px/1 "Geist"; background: var(--tinta); border: 1px solid var(--tinta-b); flex: none; cursor: pointer; white-space: nowrap; }
+.chip.on { background: var(--chip-on); color: var(--chip-on-t); border-color: transparent; }
+.chip .n { opacity: .55; }
+.chips .dir { margin-left: auto; display: flex; gap: 6px; align-items: center; font: 550 14px/1 "Geist"; color: var(--muted); }
+.sec { display: flex; align-items: baseline; justify-content: space-between; margin: 30px 0 14px; }
+.sec h4 { font: 680 21px/1.2 "Geist"; letter-spacing: -.018em; }
+.sec span { font: 550 14px/1 "Geist"; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; }
+.estante { display: flex; gap: 16px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 70px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 70px), transparent); }
+.cartao { width: 156px; flex: none; }
+.arte { width: 156px; height: 156px; border-radius: 18px; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; box-shadow: 0 10px 24px rgba(0,0,0,.25), 0 0 0 1px rgba(255,255,255,.08) inset; background: center / cover; }
+.arte i { background: center / cover; }
+.arte.um { display: block; }
+.arte.fav { display: grid; place-items: center; grid-template-columns: 1fr; background: linear-gradient(145deg, #ffcf5a, #ff7a59 55%, #c2417d); color: #fff; }
+.cartao b { display: block; margin-top: 10px; font: 600 15px/1.25 "Geist"; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cartao small { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); }
+
+/* tabela */
+.tab-cab, .tr { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.3fr) 112px 72px 40px; align-items: center; gap: 12px; padding: 0 10px; }
+.tab-cab { height: 36px; font: 550 13px/1 "Geist"; color: var(--faint); border-bottom: 1px solid var(--linha); margin-bottom: 6px; }
+.tab-cab .d, .tr .d { text-align: right; }
+.tr { height: 58px; border-radius: 14px; font-size: 14px; color: var(--muted); }
+.tr .tit { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.tr.toca { background: var(--tinta); }
+.tr.toca .t1 { color: var(--acc-txt); }
+.tr.hover { background: var(--tinta-2); }
+.tr .mais { opacity: 0; color: var(--muted); display: grid; place-items: center; }
+.tr.hover .mais, .tr.toca .mais { opacity: 1; }
+.tr .cor { color: var(--text); }
+.pe { padding: 18px 0 0; text-align: center; font-size: 13.5px; color: var(--faint); }
+
+/* painel da direita: o player inteiro */
+.direita { border-radius: 24px; display: flex; flex-direction: column; padding: 16px 20px 18px; min-height: 0; overflow: hidden; }
+.dir-top { display: flex; align-items: center; gap: 4px; margin: 0 -6px 0 0; }
+.dir-top .de { flex: 1; min-width: 0; }
+.dir-top small { display: block; font: 620 11px/1 "Geist"; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.dir-top b { display: block; margin-top: 5px; font: 620 14.5px/1 "Geist"; }
+.dir-top .ibtn { color: var(--muted); }
+.capa-g { margin-top: 14px; width: 100%; aspect-ratio: 1; border-radius: 18px; background: center / cover; box-shadow: 0 18px 40px rgba(0,0,0,.35), 0 0 0 1px rgba(255,255,255,.1) inset; flex: none; }
+.info-d { margin-top: 18px; display: flex; gap: 8px; align-items: flex-start; }
+.info-d h3 { font: 700 23px/1.15 "Geist"; letter-spacing: -.022em; }
+.info-d p { margin-top: 4px; font-size: 15.5px; color: var(--muted); }
+.selo { display: inline-flex; margin-top: 8px; height: 22px; padding: 0 8px; border-radius: 7px; align-items: center; font: 600 11.5px/1 "Geist"; letter-spacing: .02em; color: var(--muted); background: var(--tinta); }
+.trilho { height: 5px; border-radius: 3px; background: var(--linha); position: relative; }
+.trilho i { position: absolute; left: 0; top: 0; bottom: 0; width: 9%; border-radius: inherit; background: var(--text); }
+.trilho i::after { content: ""; position: absolute; right: -6px; top: -4.5px; width: 14px; height: 14px; border-radius: 50%; background: var(--text); }
+.tempos { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+.prog-d { margin-top: 16px; }
+.ctrl-d { margin-top: 8px; display: flex; align-items: center; justify-content: space-between; }
+.ctrl-d .p { width: 60px; height: 60px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; box-shadow: 0 8px 24px rgba(255,201,77,.28); cursor: pointer; }
+.ctrl-d .s { width: 46px; height: 46px; display: grid; place-items: center; cursor: pointer; }
+.ctrl-d .x { width: 40px; height: 40px; display: grid; place-items: center; color: var(--muted); cursor: pointer; }
+.vol { margin-top: 8px; display: flex; align-items: center; gap: 10px; color: var(--muted); }
+.vol .slider { flex: 1; height: 4px; border-radius: 2px; background: var(--linha); position: relative; }
+.vol .slider i { position: absolute; left: 0; top: 0; bottom: 0; width: 70%; border-radius: inherit; background: var(--muted); }
+.vol .ic2 { display: flex; gap: 2px; }
+.vol .ic2 span { width: 34px; height: 34px; display: grid; place-items: center; cursor: pointer; }
+.letra { margin-top: 14px; border-radius: 18px; padding: 12px 14px 13px; flex: none; }
+.letra small { display: flex; justify-content: space-between; font: 620 11px/1 "Geist"; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
+.letra b { display: block; margin-top: 8px; font: 650 16px/1.3 "Geist"; }
+.letra span { display: block; margin-top: 2px; font: 500 14.5px/1.3 "Geist"; color: var(--faint); }
+.seg-d { margin-top: 14px; font: 620 11px/1 "Geist"; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
+.seg-i { margin-top: 8px; display: flex; gap: 12px; align-items: center; }
+.seg-i .capa { width: 36px; height: 36px; border-radius: 8px; }
+.seg-i .t1 { font-size: 14px; } .seg-i .t2 { font-size: 12.5px; }
+
+/* mini player da janela compacta (igual ao do celular) */
+.mini-d { margin: 0 12px 12px; height: 64px; border-radius: 20px; display: flex; align-items: center; gap: 12px; padding: 0 10px; position: relative; flex: none;
+  background: linear-gradient(90deg, rgba(150,46,34,.38), transparent 60%), var(--tinta); border: 1px solid var(--tinta-b); }
+.mini-d .capa { width: 44px; height: 44px; border-radius: 11px; }
+.mini-d .ctr { display: flex; align-items: center; gap: 4px; }
+.mini-d .ctr span { width: 40px; height: 40px; display: grid; place-items: center; }
+.mini-d .ctr .p { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.fio { position: absolute; left: 18px; right: 18px; bottom: 0; height: 2px; border-radius: 1px; background: var(--linha); }
+.fio i { position: absolute; left: 0; top: 0; bottom: 0; width: 9%; background: var(--accent); border-radius: inherit; }
+
+/* Início */
+.hero h2 { font: 760 62px/1.0 "Geist"; letter-spacing: -.045em; margin-top: 18px; }
+.hero p { margin-top: 14px; font-size: 17px; line-height: 1.5; color: var(--muted); max-width: 520px; }
+.campo-l { margin-top: 26px; display: flex; gap: 10px; max-width: 760px; }
+.campo { flex: 1; height: 58px; border-radius: 18px; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 18px; font-size: 16px; color: var(--faint); }
+.campo .colar { margin-left: auto; height: 40px; padding: 0 12px; border-radius: 12px; background: var(--tinta-2); color: var(--text); font: 620 14px/40px "Geist"; display: flex; gap: 6px; align-items: center; }
+.campo .colar .kbd { background: transparent; padding: 0; }
+.btn { height: 58px; padding: 0 26px; border-radius: 18px; display: flex; align-items: center; justify-content: center; gap: 8px; font: 660 16px/1 "Geist"; flex: none; cursor: pointer; }
+.btn.acc { background: var(--accent); color: var(--on-accent); }
+.nota { margin-top: 10px; font-size: 13.5px; color: var(--faint); }
+.ladrilhos { border-radius: 18px; overflow: hidden; background: var(--tinta); border: 1px solid var(--tinta-b); max-width: 760px; }
+.ladrilho { padding: 12px 16px 12px 14px; display: flex; align-items: center; gap: 14px; cursor: pointer; background: none !important; border: 0 !important; }
+.ladrilho + .ladrilho { border-top: 1px solid var(--linha) !important; }
+.ladrilho .ico { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; flex: none; background: var(--tinta-2); }
+.ladrilho .t2 { white-space: normal; }
+.seta { color: var(--faint); }
+
+/* Downloads */
+.campo-m { margin-top: 20px; height: 50px; border-radius: 16px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 16px; font-size: 15.5px; color: var(--faint); max-width: 760px; }
+.campo-m .ir { margin-left: auto; height: 38px; padding: 0 14px; border-radius: 12px; display: flex; gap: 6px; align-items: center; background: var(--accent); color: var(--on-accent); font: 650 14px/1 "Geist"; }
+.job { margin-top: 16px; border-radius: 20px; padding: 16px; }
+.job-top { display: flex; gap: 14px; align-items: center; }
+.mosaico { width: 64px; height: 64px; border-radius: 13px; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; flex: none; }
+.mosaico i { background: center / cover; }
+.bt-sec { height: 36px; padding: 0 14px; border-radius: 12px; background: var(--tinta-2); font: 620 14px/36px "Geist"; flex: none; display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.barra { margin-top: 14px; height: 6px; border-radius: 3px; background: var(--linha); overflow: hidden; }
+.barra i { display: block; height: 100%; width: 30%; background: var(--accent); border-radius: 3px; }
+.barra-txt { margin-top: 8px; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.cont { display: flex; gap: 6px; margin-top: 12px; }
+.cont span { height: 28px; padding: 0 10px; border-radius: 14px; display: inline-flex; align-items: center; gap: 6px; font: 560 12.5px/1 "Geist"; background: var(--tinta); }
+.cont .d { width: 7px; height: 7px; border-radius: 50%; }
+.tr.dl { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.6fr) 150px; }
+.tab-cab.dl { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.6fr) 150px; }
+.st { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.st.ok { color: var(--ok); } .st.esp { color: var(--faint); } .st.vai { color: var(--acc-txt); }
+.err { color: var(--danger); }
+
+/* Ajustes */
+.duas { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 6px; align-items: start; }
+.cap { margin: 22px 14px 10px; font: 620 12px/1 "Geist"; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
+.grupo { border-radius: 18px; overflow: hidden; }
+.op { min-height: 58px; display: flex; align-items: center; gap: 14px; padding: 11px 14px; }
+.op + .op { border-top: 1px solid var(--linha); }
+.op .ico { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; flex: none; background: var(--tinta-2); }
+.op .v { font-size: 14.5px; color: var(--muted); }
+.op .txt .t2 { white-space: normal; }
+.seg { display: flex; background: var(--tinta); border-radius: 11px; padding: 3px; gap: 2px; }
+.seg span { padding: 7px 12px; border-radius: 9px; font: 560 13.5px/1 "Geist"; color: var(--muted); }
+.seg span.on { background: var(--chip-on); color: var(--chip-on-t); }
+.rodape { margin: 10px 14px 0; font-size: 13px; line-height: 1.45; color: var(--faint); }
+.cod { font-family: ui-monospace, monospace; font-size: 12.5px; background: var(--tinta); padding: 1px 5px; border-radius: 5px; }
+
+/* menu do botão direito e Ctrl+K */
+.menu { position: absolute; z-index: 20; width: 260px; border-radius: 16px; padding: 6px; }
+.mi { height: 38px; border-radius: 10px; display: flex; align-items: center; gap: 12px; padding: 0 10px; font: 540 14px/1 "Geist"; cursor: pointer; }
+.mi svg { color: var(--muted); }
+.mi .kbd { margin-left: auto; background: transparent; padding: 0; color: var(--faint); }
+.mi.on { background: var(--tinta-2); }
+.mi.perigo, .mi.perigo svg { color: var(--danger); }
+.mi .seta { margin-left: auto; }
+.msep { height: 1px; background: var(--linha); margin: 5px 8px; }
+.veu { position: absolute; inset: 0; z-index: 18; background: rgba(4,3,10,.45); }
+.claro .veu { background: rgba(60,40,90,.18); }
+.paleta { position: absolute; z-index: 20; left: 50%; top: 110px; width: 640px; margin-left: -320px; border-radius: 22px; overflow: hidden; }
+.paleta .ent { height: 62px; display: flex; align-items: center; gap: 14px; padding: 0 20px; font: 500 18px/1 "Geist"; border-bottom: 1px solid var(--linha); }
+.paleta .ent .cur { width: 2px; height: 22px; background: var(--accent); margin-left: -12px; }
+.paleta .grp { padding: 8px; }
+.paleta .gt { padding: 10px 12px 6px; font: 620 11.5px/1 "Geist"; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
+.pi { height: 52px; border-radius: 12px; display: flex; align-items: center; gap: 12px; padding: 0 12px; }
+.pi.on { background: var(--tinta-2); }
+.pi .kbd { margin-left: auto; }
+.pi .ico { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; background: var(--tinta-2); flex: none; }
+.paleta .pe2 { display: flex; gap: 16px; padding: 12px 20px; border-top: 1px solid var(--linha); font-size: 12.5px; color: var(--faint); }
+.paleta .pe2 span { display: flex; gap: 6px; align-items: center; }
+.solta { position: absolute; z-index: 20; inset: 16px; border-radius: 24px; border: 2px dashed var(--accent); background: rgba(20,12,26,.55); display: grid; place-items: center; text-align: center; }
+.solta b { display: block; margin-top: 14px; font: 700 26px/1.2 "Geist"; }
+.solta span { display: block; margin-top: 6px; color: var(--muted); font-size: 15px; }
+.solta .circ { width: 78px; height: 78px; border-radius: 50%; display: grid; place-items: center; margin: 0 auto; background: var(--accent); color: var(--on-accent); }
+
+/* Tocando agora em tela cheia */
+.npf { position: absolute; inset: 0; z-index: 15; display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding: 70px 90px 60px; gap: 70px; }
+.npf .bg { z-index: -2; }
+.npf .scrim { background: linear-gradient(90deg, rgba(7,6,14,.15), rgba(7,6,14,.55) 55%, rgba(7,6,14,.7)); }
+.claro .npf .scrim { background: linear-gradient(90deg, rgba(246,243,250,.15), rgba(246,243,250,.65) 55%, rgba(246,243,250,.8)); }
+.npf-top { position: absolute; top: 20px; left: 24px; right: 24px; display: flex; align-items: center; justify-content: space-between; }
+.npf-top .fechar { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 14px 0 8px; border-radius: 14px; font: 600 14px/1 "Geist"; filter: drop-shadow(0 1px 6px rgba(0,0,0,.35)); cursor: pointer; }
+.cd { --cd: 470px; width: var(--cd); height: var(--cd); justify-self: end; border-radius: 50%; flex: none;
+  background: url(hoje/desk-tocando-agora.webp) no-repeat; background-size: calc(var(--cd) * 3.871) auto; background-position: calc(var(--cd) * -.7688) calc(var(--cd) * -.7849);
+  clip-path: circle(49.4%); filter: drop-shadow(0 30px 50px rgba(0,0,0,.5)); }
+.npf-info { max-width: 520px; }
+.npf-info small { font: 620 12px/1 "Geist"; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.npf-info h3 { margin-top: 10px; font: 740 50px/1.04 "Geist"; letter-spacing: -.035em; }
+.npf-info p { margin-top: 8px; font-size: 21px; color: var(--muted); }
+.npf .ctrl-d { margin-top: 18px; justify-content: flex-start; gap: 18px; }
+.npf .ctrl-d .p { width: 72px; height: 72px; }
+.npf .letra { margin-top: 22px; padding: 16px 18px; }
+.npf .letra .l0 { font: 500 17px/1.4 "Geist"; color: var(--faint); margin-top: 8px; }
+.npf .letra b { font-size: 21px; }
+.npf .letra span { font-size: 17px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="assets/comum.js"></script>
+<script>
+Object.assign(P, {
+  volume: "M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12", expand: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
+  pip: "M3 5h18v14H3zM12 12h7v5h-7z", panel: "M4 4h16v16H4zM9 4v16", sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+  help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01", refresh: "M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4",
+  playCircle: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM10 8.5v7l5.5-3.5z", ext: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
+});
+const DUR = ["3:19", "3:34", "3:07", "4:03", "4:22", "4:36", "3:25", "3:51"];
+const PL = ["Noites de Galeria", "Noites de Galeria", "Noites de Galeria", "Noites de Galeria", "—", "Órbita Lenta", "Noites de Galeria", "—"];
+const QUANDO = ["hoje", "ontem", "ontem", "ontem", "3 dias", "5 dias", "1 semana", "1 semana"];
+const cartao = (arte, nome, sub) => `<div class="cartao">${arte}<b>${nome}</b><small class="num">${sub}</small></div>`;
+const trow = (i, { hover } = {}) => `<div class="tr ${i === 0 ? "toca" : ""} ${hover ? "hover" : ""}" data-i="${i}">
+  <div class="tit"><div class="capa ${i === 0 ? "eq" : hover ? "sobre" : ""}" style="${cv(i)}">${i === 0 ? eq : hover ? `<div class="sobre-i">${ic("play", 18)}</div>` : ""}</div>
+  <div class="txt"><div class="t1 cor">${S[i][1]}</div><div class="t2">${S[i][2]}</div></div>${hover ? `<span style="color:var(--muted)">${ic("heart", 19)}</span>` : ""}</div>
+  <div class="t1" style="font-weight:450;color:var(--muted)">${PL[i]}</div><div>${QUANDO[i]}</div><div class="d num">${DUR[i]}</div><div class="mais">${ic("moreV", 20)}</div></div>`;
+
+/* ---------- barra lateral ---------- */
+const lado = (on, baixando) => `<aside class="lado vidro">
+  <div class="marca"><img src="assets/logo.svg" alt=""><span>TrackPort</span><div class="ibtn" title="Recolher">${ic("panel", 19)}</div></div>
+  <div class="busca tinta" data-k>${ic("search", 18)}<span>Buscar</span><span class="kbd">Ctrl K</span></div>
+  ${[["inicio", "home", "Início"], ["downloads", "download", "Downloads"], ["biblioteca", "music", "Biblioteca"], ["ajustes", "settings", "Ajustes"]].map(([k, i, n]) =>
+    `<div class="nav-i ${k === on ? "on" : ""}" data-nav="${k}" style="position:relative">${ic(i, 20)}<span>${n}</span>${k === "downloads" && baixando ? `<span class="bdg num"><i class="anel-p"></i><b>12/40</b></span>` : ""}</div>`).join("")}
+  <div class="sec-l">Playlists <span style="cursor:pointer">${ic("plus", 16, 2.2)}</span></div>
+  <div class="pl-i"><div class="mini-arte fav">${ic("heart", 18, 1.6, "currentColor")}</div><div class="txt"><div class="t1">Favoritas</div><div class="t2 num">3 músicas</div></div></div>
+  <div class="pl-i"><div class="mini-arte">${mos(1, 2, 3, 6)}</div><div class="txt"><div class="t1">Noites de Galeria</div><div class="t2 num">8 músicas · 4,1 MB</div></div></div>
+  <div class="pl-i"><div class="mini-arte">${mos(0, 5, 4, 7)}</div><div class="txt"><div class="t1">Recentes</div><div class="t2">Tocadas há pouco</div></div></div>
+  <div class="pl-i"><div class="mini-arte">${mos(2, 0, 7, 1)}</div><div class="txt"><div class="t1">Mais tocadas</div><div class="t2">Este mês</div></div></div>
+  <div class="fim"><div class="aviso-l">${ic("alert", 18)}<div>ffmpeg não encontrado<u>Ver como instalar</u></div></div>
+    <div class="rodape-l"><span>${ic("help", 19)}<b style="font-weight:540">Ajuda</b></span><div class="ibtn" data-tema title="Tema">${ic("sun", 19)}</div></div></div>
+</aside>`;
+
+/* ---------- painel da direita ---------- */
+const direita = `<aside class="direita vidro">
+  <div class="dir-top"><div class="de"><small>Tocando de</small><b>Todas as músicas</b></div><div class="ibtn" data-np title="Tela cheia">${ic("expand", 19)}</div><div class="ibtn" title="Fechar painel">${ic("close", 19)}</div></div>
+  <div class="capa-g" style="${cv(0)}"></div>
+  <div class="info-d"><div class="txt"><h3>Manhã Vermelha</h3><p>Kaio Nami</p><span class="selo num">MP3 · 245 kbps</span></div><div class="ibtn">${ic("heart", 22)}</div></div>
+  <div class="prog-d"><div class="trilho"><i></i></div><div class="tempos num"><span>0:18</span><span>−3:01</span></div></div>
+  <div class="ctrl-d"><span class="x">${ic("shuffle", 20)}</span><span class="s">${ic("skipBack", 26)}</span><span class="p">${ic("pause", 26, 2.8)}</span><span class="s">${ic("skipForward", 26)}</span><span class="x">${ic("repeat", 20)}</span></div>
+  <div class="vol">${ic("volume", 19)}<div class="slider"><i></i></div><div class="ic2"><span title="Fila">${ic("queue", 19)}</span><span title="Timer">${ic("timer", 19)}</span><span title="Mini player">${ic("pip", 19)}</span></div></div>
+  <div class="letra tinta"><small><span>Letra</span><span>${ic("chevronRight", 14, 2.2)}</span></small><b>Vermelho no céu, manhã de março</b><span>o vento leva o que ficou</span></div>
+  <div class="seg-d">A seguir</div>
+  <div class="seg-i"><div class="capa" style="${cv(1)}"></div><div class="txt"><div class="t1">Noite Sem Fim</div><div class="t2">Aurora Vesper</div></div></div>
+  <div class="seg-i"><div class="capa" style="${cv(2)}"></div><div class="txt"><div class="t1">Mesa Para Dois</div><div class="t2">Os Lampiões</div></div></div>
+</aside>`;
+const miniD = `<div class="mini-d" data-np><div class="capa" style="${cv(0)}"></div><div class="txt"><div class="t1">Manhã Vermelha</div><div class="t2">Kaio Nami</div></div>
+  <div class="ctr"><span style="color:var(--muted)">${ic("heart", 20)}</span><span>${ic("skipBack", 20)}</span><span class="p">${ic("pause", 20, 2.6)}</span><span>${ic("skipForward", 20)}</span><span style="color:var(--muted)">${ic("expand", 19)}</span></div><div class="fio"><i></i></div></div>`;
+
+/* ---------- conteúdo de cada tela ---------- */
+const TELAS = {
+  biblioteca: (o) => `
+    <div class="cab-p"><div><div class="h1">Biblioteca</div><div class="meta num">8 músicas · 1 playlist · 29 min · 4,1 MB</div></div><div class="esp"></div>
+      <div class="ibtn tinta" title="Procurar músicas novas na pasta">${ic("refresh", 19)}</div><div class="ibtn tinta" title="Abrir a pasta">${ic("folder", 19)}</div>
+      <div class="ibtn tinta red" style="width:46px;height:46px">${ic("shuffle", 20)}</div><div class="play-red">${ic("play", 22)}</div></div>
+    <div class="chips"><span class="chip on">Todas <span class="n num">8</span></span><span class="chip">Noites de Galeria</span><span class="chip">Favoritas</span><span class="chip">Recentes</span><span class="chip">Mais tocadas</span>
+      <span class="dir">${ic("sort", 17)} Recentes</span></div>
+    <div class="sec"><h4>Playlists</h4><span>Ver todas ${ic("chevronRight", 16)}</span></div>
+    <div class="estante">
+      ${cartao(`<div class="arte fav">${ic("heart", 50, 1.6, "currentColor")}</div>`, "Favoritas", "3 músicas")}
+      ${cartao(`<div class="arte">${mos(1, 2, 3, 6)}</div>`, "Noites de Galeria", "8 músicas")}
+      ${cartao(`<div class="arte">${mos(0, 5, 4, 7)}</div>`, "Recentes", "Tocadas há pouco")}
+      ${cartao(`<div class="arte">${mos(2, 0, 7, 1)}</div>`, "Mais tocadas", "Este mês")}
+      ${o.compacto ? "" : cartao(`<div class="arte um" style="${cv(5)}"></div>`, "Órbita Lenta", "Álbum · 6 músicas")}
+    </div>
+    <div class="sec"><h4>Músicas</h4></div>
+    <div class="tab-cab"><span>Título</span><span>Playlist</span><span>Adicionada</span><span class="d">Duração</span><span></span></div>
+    ${S.map((_, i) => trow(i, { hover: i === (o.hover ?? 2) })).join("")}
+    <div class="pe num">8 músicas · 29 min · 4,1 MB</div>`,
+  inicio: () => `
+    <div class="hero"><h2>Cole um link.<br>Leve a playlist.</h2><p>Spotify, Deezer ou YouTube Music em MP3, com capa e tags, salvos direto no seu computador.</p></div>
+    <div class="campo-l"><div class="campo vidro">${ic("link", 20)}<span>Cole um link ou uma lista de músicas</span><span class="colar">${ic("copy", 16)}Colar <span class="kbd">Ctrl V</span></span></div>
+      <div class="btn acc">Continuar ${ic("arrowRight", 18, 2.2)}</div></div>
+    <div class="nota">Playlists do Spotify por link trazem até 100 músicas. Também dá para arrastar o link para a janela.</div>
+    <div class="sec"><h4>Baixadas há pouco</h4><span>Ver tudo ${ic("chevronRight", 16)}</span></div>
+    <div class="estante">
+      ${cartao(`<div class="arte">${mos(1, 2, 3, 6)}</div>`, "Noites de Galeria", "8 músicas · ontem")}
+      ${cartao(`<div class="arte um" style="${cv(0)}"></div>`, "Manhã Vermelha", "1 música · hoje")}
+      ${cartao(`<div class="arte um" style="${cv(5)}"></div>`, "Órbita Lenta", "Álbum · 6 músicas")}
+    </div>
+    <div class="sec"><h4>Não tem um link?</h4></div>
+    <div class="ladrilhos">
+      <div class="ladrilho tinta"><div class="ico" style="color:#1ed760">${ic("heart", 20)}</div><div class="txt"><div class="t1">Curtidas do Spotify</div><div class="t2">Sem login e sem Premium</div></div><span class="seta">${ic("chevronRight", 18)}</span></div>
+      <div class="ladrilho tinta"><div class="ico" style="color:#1ed760">${ic("list", 20)}</div><div class="txt"><div class="t1">Playlist grande ou privada</div><div class="t2">Mais de 100 músicas ou não pública</div></div><span class="seta">${ic("chevronRight", 18)}</span></div>
+      <div class="ladrilho tinta"><div class="ico" style="color:#b986ff">${ic("heart", 20)}</div><div class="txt"><div class="t1">Favoritas do Deezer</div><div class="t2">Pelo link do seu perfil público</div></div><span class="seta">${ic("chevronRight", 18)}</span></div>
+    </div>`,
+  downloads: () => `
+    <div class="h1">Downloads</div>
+    <div class="campo-m tinta">${ic("link", 19)}<span>Link de playlist, álbum ou faixa</span><span class="ir">Baixar ${ic("arrowRight", 16, 2.2)}</span></div>
+    <div class="chips"><span class="chip on">Noites de Galeria <span class="n num">12/40</span></span><span class="chip">${ic("check", 15, 2.4)} Doze Casas</span><span class="chip">${ic("check", 15, 2.4)} Órbita Lenta</span></div>
+    <div class="job tinta"><div class="job-top"><div class="mosaico">${mos(1, 2, 3, 6)}</div>
+      <div class="txt"><div class="t1" style="font-size:19px;font-weight:680">Noites de Galeria</div><div class="t2">Spotify · 40 músicas · começou às 21:12</div></div>
+      <span class="bt-sec">${ic("pause", 16, 2.4)} Pausar</span><span class="bt-sec">${ic("close", 16, 2.2)} Cancelar</span></div>
+      <div class="barra"><i></i></div><div class="barra-txt num"><span>12 de 40</span><span>2,4 MB/s · ~3 min</span></div>
+      <div class="cont num"><span><i class="d" style="background:var(--ok)"></i>11 prontas</span><span><i class="d" style="background:var(--danger)"></i>1 falha</span><span><i class="d" style="background:var(--faint)"></i>28 na fila</span></div></div>
+    <div class="sec" style="margin-top:22px"><h4>Músicas</h4><span>Só falhas</span></div>
+    <div class="tab-cab dl"><span>Título</span><span>Situação</span><span class="d"></span></div>
+    <div class="tr dl"><div class="tit"><div class="capa" style="${cv(4)}"></div><div class="txt"><div class="t1 cor">Ilha Quieta</div><div class="t2">Cipreste</div></div></div><div class="err">Não encontrada</div><div class="st"><span class="bt-sec">Escolher áudio</span></div></div>
+    <div class="tr dl"><div class="tit"><div class="capa" style="${cv(2)}"></div><div class="txt"><div class="t1 cor">Mesa Para Dois</div><div class="t2">Os Lampiões</div></div></div><div class="num">Baixando · 62%</div><div class="st vai">${ic("loader", 19, 2.4)}</div></div>
+    <div class="tr dl"><div class="tit"><div class="capa" style="${cv(1)}"></div><div class="txt"><div class="t1 cor">Noite Sem Fim</div><div class="t2">Aurora Vesper</div></div></div><div>Pronta · 555 KB</div><div class="st ok">${ic("check", 19, 2.4)}</div></div>
+    <div class="tr dl"><div class="tit"><div class="capa" style="${cv(3)}"></div><div class="txt"><div class="t1 cor">Céu de Março</div><div class="t2">Lina Arvoredo</div></div></div><div>Na fila</div><div class="st esp">${ic("clock", 19)}</div></div>
+    <div class="tr dl"><div class="tit"><div class="capa" style="${cv(5)}"></div><div class="txt"><div class="t1 cor">Órbita Lenta</div><div class="t2">Orquestra Nebulosa</div></div></div><div>Na fila</div><div class="st esp">${ic("clock", 19)}</div></div>`,
+  ajustes: () => `
+    <div class="h1">Ajustes</div>
+    <div class="chips"><span class="chip on">Geral</span><span class="chip">Cores do fundo</span><span class="chip">Player</span><span class="chip">Sistema</span></div>
+    <div class="duas"><div>
+      <div class="cap">Aparência</div>
+      <div class="grupo tinta"><div class="op"><div class="ico">${ic("moon", 18)}</div><div class="txt"><div class="t1">Tema</div></div><div class="seg"><span>Claro</span><span class="on">Escuro</span></div></div></div>
+      <div class="cap">Músicas</div>
+      <div class="grupo tinta"><div class="op"><div class="ico">${ic("folder", 18)}</div><div class="txt"><div class="t1">Pasta das músicas</div><div class="t2">D:\\Músicas\\TrackPort</div><div class="t2" style="font-size:13px;color:var(--faint)">Definida pelo comando (-o). Para escolher aqui, inicie sem -o.</div></div><span class="bt-sec">Abrir</span></div></div>
+    </div><div>
+      <div class="cap">Download</div>
+      <div class="grupo tinta">
+        <div class="op"><div class="ico">${ic("headphones", 18)}</div><div class="txt"><div class="t1">Formato</div></div><div class="v num">MP3 · V0 · ~245 kbps</div></div>
+        <div class="op"><div class="ico">${ic("download", 18)}</div><div class="txt"><div class="t1">Em paralelo</div></div><div class="v num">4</div></div></div>
+      <div class="rodape">Formato e downloads em paralelo vêm do comando que iniciou o TrackPort (<span class="cod">--bitrate</span> e <span class="cod">-j</span>).</div>
+      <div class="cap">Sobre</div>
+      <div class="grupo tinta"><div class="op"><div class="ico">${ic("info", 18)}</div><div class="txt"><div class="t1">TrackPort 0.3.3</div><div class="t2">Você está na versão mais nova</div></div><span class="bt-sec">Novidades</span></div></div>
+    </div></div>`,
+};
+
+const npf = `<div class="npf"><div class="bg"></div><div class="scrim"></div>
+  <div class="npf-top"><div class="fechar" data-fecha>${ic("chevronDown", 22)} Fechar <span class="kbd">Esc</span></div><div class="ibtn">${ic("more", 22)}</div></div>
+  <div class="cd"></div>
+  <div class="npf-info"><small>Tocando de Todas as músicas</small><h3>Manhã Vermelha</h3><p>Kaio Nami</p><span class="selo num">MP3 · 245 kbps</span>
+    <div class="prog-d" style="margin-top:26px"><div class="trilho"><i></i></div><div class="tempos num"><span>0:18</span><span>−3:01</span></div></div>
+    <div class="ctrl-d"><span class="x">${ic("shuffle", 22)}</span><span class="s">${ic("skipBack", 30)}</span><span class="p">${ic("pause", 30, 2.8)}</span><span class="s">${ic("skipForward", 30)}</span><span class="x">${ic("repeat", 22)}</span>
+      <span style="flex:1"></span><span class="x">${ic("heart", 22)}</span><span class="x">${ic("queue", 22)}</span><span class="x">${ic("timer", 22)}</span></div>
+    <div class="vol" style="max-width:320px">${ic("volume", 19)}<div class="slider"><i></i></div></div>
+    <div class="letra tinta"><small><span>Letra</span><span>${ic("chevronRight", 14, 2.2)}</span></small><div class="l0">Acordei com a cidade calada</div><b>Vermelho no céu, manhã de março</b><span>o vento leva o que ficou</span></div>
+  </div></div>`;
+
+const menuRow = (x, y) => `<div class="menu vidro" style="left:${x}px;top:${y}px">
+  <div class="mi on">${ic("playCircle", 18)}Tocar agora<span class="kbd">Enter</span></div>
+  <div class="mi">${ic("queue", 18)}Tocar a seguir</div>
+  <div class="mi">${ic("plus", 18)}Adicionar à playlist<span class="seta">${ic("chevronRight", 16)}</span></div>
+  <div class="mi">${ic("heart", 18)}Favoritar<span class="kbd">L</span></div>
+  <div class="msep"></div>
+  <div class="mi">${ic("info", 18)}Detalhes do arquivo</div>
+  <div class="mi">${ic("folder", 18)}Mostrar na pasta</div>
+  <div class="msep"></div>
+  <div class="mi perigo">${ic("trash", 18)}Apagar do computador<span class="kbd">Del</span></div></div>`;
+const paleta = `<div class="veu" data-fecha></div><div class="paleta vidro">
+  <div class="ent">${ic("search", 20)}<span>noi</span><i class="cur"></i></div>
+  <div class="grp"><div class="gt">Músicas</div>
+    <div class="pi on"><div class="capa" style="${cv(1)}"></div><div class="txt"><div class="t1">Noite Sem Fim</div><div class="t2">Aurora Vesper</div></div><span class="kbd">Enter toca</span></div>
+    <div class="gt">Playlists</div>
+    <div class="pi"><div class="capa" style="display:grid;grid-template-columns:1fr 1fr;overflow:hidden">${mos(1, 2, 3, 6)}</div><div class="txt"><div class="t1">Noites de Galeria</div><div class="t2">8 músicas</div></div></div>
+    <div class="gt">Ações</div>
+    <div class="pi"><div class="ico">${ic("link", 18)}</div><div class="txt"><div class="t1">Colar um link e baixar</div></div><span class="kbd">Ctrl V</span></div>
+    <div class="pi"><div class="ico">${ic("moon", 18)}</div><div class="txt"><div class="t1">Trocar o tema</div></div></div></div>
+  <div class="pe2"><span><span class="kbd">↑</span><span class="kbd">↓</span> navegar</span><span><span class="kbd">Enter</span> abrir</span><span><span class="kbd">Esc</span> fechar</span></div></div>`;
+const solta = `<div class="solta"><div><div class="circ">${ic("download", 34, 2.2)}</div><b>Solte para baixar</b><span>Link do Spotify, Deezer ou YouTube Music, ou uma lista de músicas</span></div></div>`;
+
+function janela(o = {}) {
+  const { tela = "biblioteca", tema = "escuro", compacto = false, extra = "" } = o;
+  const el = document.createElement("div");
+  el.className = `win ${tema === "claro" ? "claro" : ""} ${compacto ? "compacto" : ""}`;
+  if (compacto) { el.style.setProperty("--W", "1024px"); el.style.setProperty("--H", "700px"); }
+  el.innerHTML = `<div class="bg"></div><div class="scrim"></div>${lado(tela, true)}
+    <main class="principal vidro"><div class="rola-p">${TELAS[tela](o)}</div>${compacto ? miniD : ""}</main>
+    ${direita}${o.np ? npf : ""}${o.menu ? menuRow(o.menu[0], o.menu[1]) : ""}${o.paleta ? paleta : ""}${o.solta ? solta : ""}${extra}`;
+  return el;
+}
+
+/* ---------- quadros para as fotos ---------- */
+const H = (f) => `<img class="hoje" src="hoje/${f}.webp" alt="">`;
+const QUADROS = {
+  biblioteca: [["Hoje", "como está no app", H("desk-biblioteca")], ["Proposta", "três vidros; o player inteiro fica à direita", { tela: "biblioteca" }]],
+  inicio: [["Hoje", "", H("desk-inicio")], ["Proposta", "Colar no campo, baixadas há pouco, opções sem link em lista", { tela: "inicio" }]],
+  downloads: [["Hoje", "", H("desk-downloads")], ["Proposta", "contagens, ação no erro; progresso também na barra lateral", { tela: "downloads" }]],
+  ajustes: [["Hoje", "", H("desk-config-1-Geral")], ["Proposta", "grupos em duas colunas, sem fonte mono", { tela: "ajustes" }]],
+  tocando: [["Hoje", "", H("desk-tocando-agora")], ["Proposta", "mesmo CD; letra e volume ao lado", { tela: "biblioteca", np: true }]],
+  mouse: [["Botão direito", "o mesmo menu do 'segurar' do celular", { tela: "biblioteca", hover: 2, menu: [430, 470] }], ["Ctrl+K", "busca de músicas, playlists e ações", { tela: "biblioteca", paleta: true, hover: -1 }]],
+  claro: [["Tema claro", "", { tela: "biblioteca", tema: "claro" }], ["Janela pequena (1024 × 700)", "barra lateral só com ícones; player vira o mini do celular", { tela: "biblioteca", compacto: true, hover: -1 }]],
+  arrastar: [["Arrastar um link para a janela", "", { tela: "inicio", solta: true }]],
+};
+
+const prm = new URLSearchParams(location.search), q = prm.get("tela");
+const app = document.getElementById("app");
+if (q) {
+  const b = document.createElement("div"); b.className = "board"; app.append(b);
+  for (const [rot, sub, op] of QUADROS[q]) {
+    const c = document.createElement("div"); c.className = "col"; c.innerHTML = `<div class="rotulo">${rot}<small>${sub || "&nbsp;"}</small></div>`;
+    if (typeof op === "string") c.insertAdjacentHTML("beforeend", op); else c.append(janela(op));
+    b.append(c);
+  }
+} else {
+  /* protótipo clicável */
+  const st = { tela: "biblioteca", tema: "escuro", compacto: false };
+  app.innerHTML = `<div class="proto"><div class="painel"><b>TrackPort · desktop v3</b>
+    <p>Clique na barra lateral. Botão direito numa música abre o menu. Ctrl+K abre a busca. O ícone de tela cheia abre o Tocando agora. Esc fecha.</p>
+    <button data-t>Tema claro</button><button data-c>Janela pequena (1024)</button><button data-s>Arrastar um link</button></div><div id="slot"></div></div>`;
+  const slot = document.getElementById("slot");
+  let win;
+  const fit = () => { const w = win.offsetWidth, h = win.offsetHeight, k = Math.min(1, (innerWidth - 270) / w, (innerHeight - 40) / h); slot.style.width = w * k + "px"; slot.style.height = h * k + "px"; win.style.transform = `scale(${k})`; win.style.transformOrigin = "top left"; };
+  const montar = (extra = {}) => { win = janela({ ...st, hover: -1, ...extra }); slot.replaceChildren(win); fit(); };
+  addEventListener("resize", () => win && fit());
+  montar();
+  const pos = (e) => { const r = win.getBoundingClientRect(), k = r.width / win.offsetWidth; return [(e.clientX - r.left) / k, (e.clientY - r.top) / k]; };
+  app.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-nav],[data-tema],[data-t],[data-c],[data-s],[data-np],[data-fecha],[data-k],.mi,.tr");
+    if (win.querySelector(".menu") && !e.target.closest(".menu")) { win.querySelector(".menu").remove(); if (!t) return; }
+    if (!t) return;
+    if (t.dataset.nav) { st.tela = t.dataset.nav; montar(); }
+    else if (t.hasAttribute("data-tema") || t.hasAttribute("data-t")) { st.tema = st.tema === "escuro" ? "claro" : "escuro"; app.querySelector("[data-t]").setAttribute("aria-pressed", st.tema === "claro"); montar(); }
+    else if (t.hasAttribute("data-c")) { st.compacto = !st.compacto; t.setAttribute("aria-pressed", st.compacto); montar(); }
+    else if (t.hasAttribute("data-s")) { montar({ solta: true }); setTimeout(() => win.querySelector(".solta")?.remove(), 1800); }
+    else if (t.hasAttribute("data-np")) montar({ np: true });
+    else if (t.hasAttribute("data-fecha")) montar();
+    else if (t.hasAttribute("data-k")) montar({ paleta: true });
+    else if (t.classList.contains("mi")) t.closest(".menu").remove();
+  });
+  app.addEventListener("contextmenu", (e) => {
+    const r = e.target.closest(".tr"); if (!r) return; e.preventDefault();
+    win.querySelector(".menu")?.remove(); win.querySelectorAll(".tr.hover").forEach((x) => x.classList.remove("hover")); r.classList.add("hover");
+    const [x, y] = pos(e); win.insertAdjacentHTML("beforeend", menuRow(Math.min(x, win.offsetWidth - 270), Math.min(y, win.offsetHeight - 360)));
+  });
+  app.addEventListener("mouseover", (e) => { const r = e.target.closest(".tr"); if (!r || win.querySelector(".menu")) return; win.querySelectorAll(".tr.hover").forEach((x) => x !== r && x.classList.remove("hover")); r.classList.add("hover"); });
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape") montar();
+    else if (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); montar({ paleta: true }); }
+  });
+}
+</script>
+</body>
+</html>

@@ -493,3 +493,167 @@ def test_duo_joined_channel_counts_for_videos_with_affixes_too():
 def test_duo_partial_names_are_not_sure(channel):
     res = find(DUO, searches=Fake(songs=[r("v", "Evidências", channel, 282)]))
     assert res.sure is None
+
+
+def test_bilingual_title_is_sure():
+    t = Track("Mephisto", ["QUEEN BEE"], duration=180)
+    assert (
+        find(t, searches=Fake(songs=[r("a", "メフィスト - Mephisto", "QUEEN BEE", 181)])).sure.video_id == "a"
+    )
+    t = Track("夜に駆ける", ["YOASOBI"], duration=261)
+    assert (
+        find(t, searches=Fake(songs=[r("a", "夜に駆ける - Yoru ni Kakeru", "YOASOBI", 261)])).sure.video_id
+        == "a"
+    )
+
+
+def test_bilingual_title_skips_artist_part():
+    t = Track("Mephisto", ["QUEEN BEE"], duration=180)
+    fake = Fake(videos=[r("a", "QUEEN BEE - メフィスト - Mephisto", "QUEEN BEE", 180)])
+    assert find(t, searches=fake).sure.video_id == "a"
+
+
+def test_bilingual_title_from_other_channel_is_review():
+    t = Track("Mephisto", ["QUEEN BEE"], duration=180)
+    res = find(t, searches=Fake(videos=[r("a", "メフィスト - Mephisto", "Cover Person", 181)]))
+    assert res.sure is None and verdicts(res) == {"a": "review"}
+
+
+def test_bilingual_rule_needs_two_scripts_two_parts_and_no_foreign_version():
+    t = Track("Mephisto", ["QUEEN BEE"], duration=180)
+    for title in (
+        "Mephisto - Something Else",  # as duas em latino
+        "メフィスト - Mephisto - Off Vocal",  # três partes
+        "メフィスト (歌ってみた) - Mephisto",  # marca de versão em japonês
+        "メフィスト (インスト) - Mephisto",
+    ):
+        assert find(t, searches=Fake(songs=[r("a", title, "QUEEN BEE", 180)])).sure is None, title
+
+
+def test_bilingual_title_keeps_number_check():
+    t = Track("Odo 2", ["ShiroNeko"], duration=200)
+    assert find(t, searches=Fake(songs=[r("a", "踊 - Odo 3", "ShiroNeko", 200)])).sure is None
+
+
+class ByQuery:
+    """Busca falsa por (texto, filtro); `fail` são os textos (ou pares texto e filtro) que dão erro."""
+
+    def __init__(self, answers=None, fail=()):
+        self.answers, self.fail = dict(answers or {}), set(fail)
+        self.calls: list[tuple[str, str]] = []
+
+    def __call__(self, query, flt):
+        self.calls.append((query, flt))
+        if query in self.fail or (query, flt) in self.fail:
+            raise RuntimeError("rede caiu")
+        return list(self.answers.get((query, flt), []))
+
+
+GURENGE = Track("Gurenge", ["LiSA"], duration=239, isrc="JPU901900905")
+JUNK = r("junk", "Ford 6610", "Jpf Music", 296)
+
+
+def test_isrc_rescues_when_text_has_no_sure():
+    fake = ByQuery({("JPU901900905", "songs"): [JUNK, r("g", "紅蓮華", "LiSA", 240)]})
+    res = find(GURENGE, searches=fake)
+    assert res.sure.video_id == "g"
+    assert fake.calls[-1] == ("JPU901900905", "songs")
+    assert sum(1 for q, _ in fake.calls if q == "JPU901900905") == 1
+
+
+def test_isrc_is_not_searched_when_text_is_sure():
+    fake = ByQuery({("LiSA Gurenge", "songs"): [r("t", "Gurenge", "LiSA", 239)]})
+    assert find(GURENGE, searches=fake).sure.video_id == "t"
+    assert all(q != "JPU901900905" for q, _ in fake.calls)
+
+
+def test_isrc_result_still_needs_artist_and_duration():
+    fake = ByQuery(
+        {("JPU901900905", "songs"): [r("a", "紅蓮華", "Other", 240), r("b", "紅蓮華", "LiSA", 250)]}
+    )
+    assert find(GURENGE, searches=fake).sure is None
+
+
+def test_isrc_extra_version_or_other_number_is_not_sure():
+    fake = ByQuery({("JPU901900905", "songs"): [r("a", "紅蓮華 (Live)", "LiSA", 240)]})
+    assert find(GURENGE, searches=fake).sure is None
+    t = Track("Song 2", ["A"], duration=200, isrc="QZDA82165855")
+    fake = ByQuery({("QZDA82165855", "songs"): [r("a", "歌 3", "A", 200)]})
+    assert find(t, searches=fake).sure is None
+
+
+def test_isrc_missing_version_word_is_fine():
+    t = Track("Hollow Purple Theme (Cover)", ["Samuel Kim"], duration=200, isrc="QZDA82165855")
+    fake = ByQuery({("QZDA82165855", "songs"): [r("s", "Hollow Purple Theme", "Samuel Kim", 200)]})
+    assert find(t, searches=fake).sure.video_id == "s"
+
+
+def test_isrc_is_normalized_and_invalid_is_not_searched():
+    t = Track("Gurenge", ["LiSA"], duration=239, isrc=" jp-u90-19-00905 ")
+    fake = ByQuery()
+    find(t, searches=fake)
+    assert ("JPU901900905", "songs") in fake.calls
+    for bad in ("not-an-isrc", "", "JPU9019009"):
+        fake = ByQuery()
+        find(Track("Gurenge", ["LiSA"], duration=239, isrc=bad), searches=fake)
+        assert all(q.startswith("LiSA") for q, _ in fake.calls), bad
+
+
+def test_isrc_search_error_is_ignored():
+    fake = ByQuery(
+        {("LiSA Gurenge", "songs"): [r("x", "Gurenge from Demon Slayer", "LiSA", 239)]}, fail={"JPU901900905"}
+    )
+    res = find(GURENGE, searches=fake)
+    assert res.sure is None and verdicts(res) == {"x": "review"}  # sem SearchError; a opção do texto continua
+
+
+def test_all_text_failing_raises_without_isrc():
+    fake = ByQuery(fail={"LiSA Gurenge"})
+    with pytest.raises(SearchError):
+        find(GURENGE, searches=fake)
+    assert all(q != "JPU901900905" for q, _ in fake.calls)
+
+
+def test_isrc_sure_is_kept_even_if_a_text_search_failed():
+    fake = ByQuery(
+        {("JPU901900905", "songs"): [r("g", "紅蓮華", "LiSA", 240)]}, fail={("LiSA Gurenge", "videos")}
+    )
+    assert find(GURENGE, searches=fake).sure.video_id == "g"
+
+
+def test_bilingual_rule_ignores_annotated_other_part():
+    t = Track("Mephisto", ["QUEEN BEE"], duration=180)
+    for title in (
+        "メフィスト (Off Vocal) - Mephisto",
+        "メフィスト (Inst.) - Mephisto",
+        "メフィスト2 - Mephisto",
+        "メフィスト (TVサイズ) - Mephisto",
+        "Mephisto - メフィスト (ゲームサイズ)",
+    ):
+        assert find(t, searches=Fake(songs=[r("a", title, "QUEEN BEE", 180)])).sure is None, title
+    t = Track("夜に駆ける", ["YOASOBI"], duration=261)
+    fake = Fake(songs=[r("a", "夜に駆ける - Yoru ni Kakeru (Off Vocal)", "YOASOBI", 261)])
+    assert find(t, searches=fake).sure is None
+
+
+def test_bilingual_title_allows_same_annotation_on_both_sides():
+    t = Track("Tetoris (Sped Up Version)", ["ShiroNeko"], duration=150)
+    fake = Fake(songs=[r("a", "テトリス (Sped Up Version) - Tetoris (Sped Up Version)", "ShiroNeko", 150)])
+    assert find(t, searches=fake).sure.video_id == "a"
+
+
+def test_isrc_does_not_lift_unrelated_title_in_same_script():
+    t = Track("Mephisto", ["Ado"], duration=200, isrc="JPU902301574")
+    fake = ByQuery({("JPU902301574", "songs"): [r("x", "Totally Different Song", "Ado", 201)]})
+    assert find(t, searches=fake).sure is None
+
+
+def test_isrc_two_results_that_would_be_lifted_are_not_sure():
+    fake = ByQuery({("JPU901900905", "songs"): [r("a", "紅蓮華", "LiSA", 240), r("b", "炎", "LiSA", 239)]})
+    assert find(GURENGE, searches=fake).sure is None
+
+
+def test_isrc_does_not_lift_symbol_only_title():
+    t = Track("♡", ["Ado"], duration=200, isrc="JPU902301574")
+    fake = ByQuery({("JPU902301574", "songs"): [r("x", "愛", "Ado", 200)]})
+    assert find(t, searches=fake).sure is None

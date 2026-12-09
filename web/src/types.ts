@@ -241,11 +241,15 @@ export interface LibraryStats {
   top: { id: string; count: number }[];
 }
 
-/** GET /api/library/lyrics/{id} */
+export type LyricsSource = "lrclib" | "youtube_music";
+
+/** GET /api/library/lyrics/{id} e POST /api/library/lyrics/{id}/source */
 export interface Lyrics {
   synced: boolean;
   instrumental: boolean;
-  source: "arquivo" | "lrclib";
+  source: "arquivo" | LyricsSource; // de onde veio agora
+  origin: LyricsSource | null; // de que serviço veio a letra (null: .lrc antigo ou feito à mão)
+  other: LyricsSource | null; // a fonte que "Buscar na outra fonte" oferece
   lines: { time: number | null; text: string }[];
 }
 

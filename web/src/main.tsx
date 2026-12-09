@@ -1,10 +1,4 @@
-import "@fontsource-variable/geist";
-import "@fontsource-variable/geist-mono";
-import "./styles.css";
-import "./layout.css";
-import "./scroll.css";
-import "./background/background.css";
-
+// os estilos globais e as preferências guardadas vêm antes, em boot.ts
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";

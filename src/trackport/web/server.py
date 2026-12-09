@@ -89,6 +89,7 @@ def prepare(
     data_dir: pasta das configurações (pasta de saída) quando elas não vêm prontas."""
     from trackport import library, swap
     from trackport.jobs import JobManager
+    from trackport.uiprefs import UiPrefs
     from trackport.web.app import create_app
     from trackport.web.build import ensure_built
 
@@ -115,6 +116,7 @@ def prepare(
         out_locked=out_locked,
         token=token,
         android=android,
+        ui_prefs=UiPrefs(data_dir),  # ao lado do settings.json
     )
 
     def sync_library() -> None:

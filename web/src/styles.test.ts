@@ -796,3 +796,20 @@ describe("celular: arraste da folha", () => {
     expect(decl(block(layout, ".sheet.is-on"), "transition")).toContain("320ms");
   });
 });
+
+describe("celular: arraste do mini player", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("a linha do mini player tem touch-action: none", () => {
+    expect(decl(phoneBlock(".mini-dock .mini-row"), "touch-action")).toBe("none");
+  });
+  it("a capa e o texto seguem o dedo sem transição", () => {
+    expect(decl(phoneBlock(".mini-row[data-dragging] .mini-open"), "transition")).toBe("none");
+  });
+  it("fora do arraste, a troca de música tem transição de 170 ms", () => {
+    expect(decl(phoneBlock(".mini-dock .mini-open"), "transition")).toContain("170ms");
+  });
+});

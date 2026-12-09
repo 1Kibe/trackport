@@ -1793,6 +1793,18 @@ body {
     position: absolute;
     inset: -10px -40px;
   }
+  /* mini player: o dedo manda na linha toda; a capa e o texto deslizam e voltam por transição */
+  .mini-dock .mini-row {
+    touch-action: none;
+  }
+  .mini-dock .mini-open {
+    transition:
+      transform 170ms var(--ease-out),
+      opacity 170ms var(--ease-out);
+  }
+  .mini-row[data-dragging] .mini-open {
+    transition: none;
+  }
 }
 .sheet-head {
   flex: none;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { LibrarySong } from "../types";
 import { paletteResults, stepActive, type PaletteData, type PaletteGroup } from "./paletteLogic";
 
@@ -137,6 +137,18 @@ describe("paletteResults", () => {
 
   it("nada achado devolve lista vazia", () => {
     expect(paletteResults("xyzw", data)).toEqual([]);
+  });
+
+  it("o texto sem acento de cada música é calculado uma vez só", () => {
+    const d = { ...data, songs: [song("9", "Água de Março")] };
+    const normalize = vi.spyOn(String.prototype, "normalize");
+    paletteResults("agua", d);
+    const first = normalize.mock.calls.length;
+    normalize.mockClear();
+    expect(keys(paletteResults("agua", d))).toEqual(["song:9"]);
+    // título + artista + álbum e o título sozinho já estão guardados
+    expect(normalize.mock.calls.length).toBe(first - 2);
+    normalize.mockRestore();
   });
 });
 

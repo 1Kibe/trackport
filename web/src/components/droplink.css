@@ -17,6 +17,7 @@
 
 :root[data-theme="light"] .drop-veil {
   background: rgba(246, 243, 250, 0.86);
+  border-color: var(--accent-text);
 }
 
 .drop-veil-circle {

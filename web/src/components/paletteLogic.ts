@@ -49,15 +49,22 @@ const ACTIONS: { action: PaletteAction; label: string; icon: IconName; also: str
 /** Sem acento e sem caixa. */
 const fold = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
-/** Cada palavra da busca aparece no texto do item (sem busca, tudo passa). */
-const matches = (text: string, words: string[]) => {
-  const folded = fold(text);
-  return words.every((w) => folded.includes(w));
-};
+/** Cada palavra da busca aparece no texto já dobrado (sem busca, tudo passa). */
+const hasAll = (folded: string, words: string[]) => words.every((w) => folded.includes(w));
 
-/** Posição da música na lista: quanto menor, antes ela aparece. */
-function songRank(title: string, words: string[]): number {
-  const folded = fold(title);
+const matches = (text: string, words: string[]) => hasAll(fold(text), words);
+
+// o texto dobrado de cada música: o NFD não se refaz a cada tecla, e sai junto com a música
+const foldedSongs = new WeakMap<LibrarySong, { all: string; title: string }>();
+
+function foldedSong(song: LibrarySong) {
+  let folded = foldedSongs.get(song);
+  if (!folded) foldedSongs.set(song, (folded = { all: fold(`${song.title} ${song.artist} ${song.album}`), title: fold(song.title) }));
+  return folded;
+}
+
+/** Posição da música na lista pelo título já dobrado: quanto menor, antes ela aparece. */
+function songRank(folded: string, words: string[]): number {
   const query = words.join(" ");
   if (folded.startsWith(query)) return 0;
   if ([...folded.matchAll(/[\p{L}\p{N}]+/gu)].some((word) => folded.startsWith(query, word.index))) return 1;
@@ -67,8 +74,8 @@ function songRank(title: string, words: string[]): number {
 function songItems(songs: LibrarySong[], words: string[]): PaletteItem[] {
   return (
     songs
-      .filter((s) => matches(`${s.title} ${s.artist} ${s.album}`, words))
-      .map((song) => ({ song, rank: songRank(song.title, words) }))
+      .filter((s) => hasAll(foldedSong(s).all, words))
+      .map((song) => ({ song, rank: songRank(foldedSong(song).title, words) }))
       // a ordenação é estável: no empate, fica a ordem da biblioteca
       .sort((a, b) => a.rank - b.rank)
       .slice(0, MAX_SONGS)
@@ -79,10 +86,10 @@ function songItems(songs: LibrarySong[], words: string[]): PaletteItem[] {
 /** Os grupos com o que a busca achou; sem busca, só as telas e as ações. */
 export function paletteResults(query: string, data: PaletteData): PaletteGroup[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
-  const library = words.length > 0;
+  const searching = words.length > 0;
 
-  const songs = library ? songItems(data.songs, words) : [];
-  const playlists: PaletteItem[] = library
+  const songs = searching ? songItems(data.songs, words) : [];
+  const playlists: PaletteItem[] = searching
     ? data.playlists
         .filter((p) => matches(p.label, words))
         .slice(0, MAX_PLAYLISTS)

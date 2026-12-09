@@ -47,8 +47,10 @@ describe("keyAction: modificadores e tecla segurada", () => {
     expect(keyAction(press("ArrowRight", "page", { repeat: true }))).toBeNull();
     expect(keyAction(press("ArrowRight", "page", { repeat: true, shiftKey: true }))).toBe("forward");
   });
-  it("segurar o espaço ou o Ctrl+K não repete; o volume continua", () => {
+  it("segurar o espaço, o M ou o Ctrl+K não repete; o volume continua", () => {
     expect(keyAction(press(" ", "page", { repeat: true }))).toBeNull();
+    expect(keyAction(press("m", "page", { repeat: true }))).toBeNull();
+    expect(keyAction(press("M", "page", { repeat: true, shiftKey: true }))).toBeNull();
     expect(keyAction(press("k", "page", { repeat: true, ctrlKey: true }))).toBeNull();
     expect(keyAction(press("ArrowUp", "page", { repeat: true }))).toBe("volumeUp");
   });

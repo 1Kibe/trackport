@@ -137,11 +137,10 @@ export function PaletteView({ query, groups, active, error, theme, onQuery, onKe
           </div>
         ))}
       </div>
-      {items.length === 0 && (
-        <p className="palette-empty" role="status">
-          Nada encontrado.
-        </p>
-      )}
+      {/* sempre montado: o leitor de tela só anuncia o que muda num `status` que já estava na tela */}
+      <p className="palette-empty" role="status">
+        {items.length === 0 ? "Nada encontrado." : ""}
+      </p>
       {error && (
         <p className="palette-error" role="alert">
           {error}
@@ -258,7 +257,7 @@ function PaletteDialog({ opener, onClose, local, theme, onNavigate, onToggleThem
       setActive(stepActive(index, e.key === "ArrowDown" ? 1 : -1, items.length));
     } else if (e.key === "Enter" && !e.nativeEvent.isComposing && items[index]) {
       e.preventDefault();
-      run(items[index]);
+      if (!e.repeat) run(items[index]);
     }
   }
 
@@ -312,13 +311,11 @@ export function CommandPalette(props: Props) {
 
   useEffect(() => {
     const onOpen = (e: Event) => {
-      if (!open.current) {
-        if (layerOpen()) return; // há janela ou menu por cima
-        open.current = true;
-        const el = document.activeElement;
-        setFrom({ opener: el instanceof HTMLElement && el !== document.body ? el : null });
-      }
-      e.preventDefault();
+      e.preventDefault(); // mesmo sem abrir, o atalho é do app e não vai para o navegador
+      if (open.current || layerOpen()) return; // já aberta, ou há janela ou menu por cima
+      open.current = true;
+      const el = document.activeElement;
+      setFrom({ opener: el instanceof HTMLElement && el !== document.body ? el : null });
     };
     window.addEventListener(OPEN_PALETTE, onOpen);
     return () => window.removeEventListener(OPEN_PALETTE, onOpen);

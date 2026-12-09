@@ -25,7 +25,7 @@ export function keyAction(e: KeyPress): Action | null {
   if (target === "text" || e.altKey) return null;
   if (e.ctrlKey || e.metaKey) return key.toLowerCase() === "k" && !e.shiftKey && !e.repeat ? "palette" : null;
   if (key === "Escape") return "close";
-  if (key === "m" || key === "M") return "mute";
+  if (key === "m" || key === "M") return e.repeat ? null : "mute";
   // o botão e a escolha em foco já usam o espaço
   if (key === " ") return e.repeat || target === "button" || target === "choice" ? null : "toggle";
   // as setas são do controle deslizante e da escolha em foco

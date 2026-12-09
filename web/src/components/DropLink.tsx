@@ -6,7 +6,7 @@ import { Icon } from "./Icon";
 import "./droplink.css";
 
 // o dragover se repete enquanto o arraste está sobre a página: sem um novo nesse prazo, ele saiu
-const VEIL_MS = 150;
+const VEIL_MS = 400;
 
 /** O que aparece sobre a janela enquanto um link é arrastado. */
 export function DropVeil() {
@@ -43,7 +43,9 @@ export function DropLink({ onLink }: { onLink: (text: string) => void }) {
       if (inner || !data || !acceptsDrag(data.types)) return null;
       const node = e.target as Node | null;
       // há navegador que entrega o nó de texto, e não o elemento
-      if (targetKind(node?.nodeType === 3 ? node.parentElement : node) === "text") return null;
+      const el = (node?.nodeType === 3 ? node.parentElement : node) as HTMLInputElement | null;
+      // campo só de leitura ou desligado não recebe o texto: aí quem pega é o app
+      if (targetKind(el) === "text" && !el?.readOnly && !el?.disabled) return null;
       return data;
     };
     const blocked = () => document.querySelector('[aria-modal="true"]') !== null;
@@ -55,7 +57,7 @@ export function DropLink({ onLink }: { onLink: (text: string) => void }) {
         data.dropEffect = "none";
         return;
       }
-      data.dropEffect = "copy";
+      // aceito, o dropEffect fica com o navegador: forçar "copy" recusaria a origem que só deixa "link"
       window.clearTimeout(timer);
       timer = window.setTimeout(hide, VEIL_MS);
       setOver(true);
@@ -74,6 +76,7 @@ export function DropLink({ onLink }: { onLink: (text: string) => void }) {
       inner = false;
     };
     const onStart = (e: DragEvent) => {
+      if (e.defaultPrevented) return; // cancelado: não há arraste, e o dragend nunca viria
       inner = true;
       // se a origem sair da página no meio do arraste, o dragend dela não chega até a window
       e.target?.addEventListener("dragend", onEnd, { once: true });

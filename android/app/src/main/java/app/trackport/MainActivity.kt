@@ -365,6 +365,8 @@ class MainActivity : ComponentActivity() {
         PlayerSession.coverLoader = null
         PlaybackController.interfaceGone()
         back.isEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+        // sem página, a tela de espera nativa precisa das barras de volta
+        applyImmersive(false)
         container.removeView(view)
         view.destroy()
     }

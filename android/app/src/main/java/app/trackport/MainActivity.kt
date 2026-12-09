@@ -199,7 +199,7 @@ class MainActivity : ComponentActivity() {
         waiting = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            val pad = (32 * dp).toInt()
+            val pad = (WAITING_PAD_DP * dp).toInt()
             setPadding(pad, pad, pad, pad)
             val gap = (24 * dp).toInt()
             addView(waitingTitle)
@@ -217,7 +217,7 @@ class MainActivity : ComponentActivity() {
             val result = SystemInsets.layout(Edges(bars.top, bars.right, bars.bottom, bars.left), ime)
             view.setPadding(0, 0, 0, result.padBottom)
             // a tela de espera é nativa e não lê --safe-*: ela mesma se afasta das barras
-            val pad = (32 * resources.displayMetrics.density).toInt()
+            val pad = (WAITING_PAD_DP * resources.displayMetrics.density).toInt()
             waiting.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom)
             pageInsets = result.page
             sendInsets()
@@ -499,7 +499,7 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
         // barra de 3 botões sem a película que o sistema põe por cima
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+        window.isNavigationBarContrastEnforced = false
     }
 
     private fun themeColor() = getColor(if (light) R.color.theme_light else R.color.theme_dark)
@@ -526,6 +526,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val TAG = "TrackPort"
+        const val WAITING_PAD_DP = 32
         const val KEY_LIGHT = "light_theme"
         const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
     }

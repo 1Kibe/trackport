@@ -1,3 +1,4 @@
+import { backStack } from "./components/backStack";
 import { AnimatePresence, MotionConfig, motion, useIsPresent } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { api } from "./api";
@@ -108,6 +109,10 @@ export function App() {
   const { jobs, connection } = useJobs({ onReview: review.setList, onReviewProgress: review.progress, onPreview: emitPreview, onRefresh: emitRefresh, onOpen: () => { void review.reload(); emitRefresh(null); } });
   const side = useSideMode();
   const phone = useMedia(PHONE_QUERY);
+  // a pilha do voltar nasce com o app: pula entrada de camada que sobrou de antes de recarregar
+  useEffect(() => {
+    if (phone) backStack();
+  }, [phone]);
   const [view, setView] = useState<View>(viewFromHash);
   const [selected, setSelected] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);

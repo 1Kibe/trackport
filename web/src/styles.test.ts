@@ -308,3 +308,33 @@ describe("celular: barra de baixo e mini player", () => {
     expect(decl(body, "pointer-events")).toBe("none");
   });
 });
+
+describe("celular: aviso de versão nova", () => {
+  const phoneRule = (selector: string) => {
+    const hit = medias(styles, "(max-width: 860px)").find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(hit, selector);
+  };
+  it("no celular: sem desfoque próprio, raio da barra de baixo", () => {
+    const body = phoneRule(".update-toast");
+    expect(decl(body, "backdrop-filter")).toBeUndefined();
+    expect(decl(body, "background")).toBeUndefined();
+    expect(decl(body, "border-radius")).toBe("var(--card-r)");
+  });
+  it("no celular: botões de 44 px e área de toque do fechar", () => {
+    expect(decl(phoneRule(".update-btn"), "height")).toBe("var(--hit)");
+    expect(decl(phoneRule(".update-btn"), "border-radius")).toBe("999px");
+    expect(decl(phoneRule(".update-close::before"), "width")).toBe("44px");
+    expect(decl(phoneRule(".update-close::before"), "height")).toBe("44px");
+  });
+  it("desktop igual: vidro próprio e raio 16 px", () => {
+    const body = block(styles, ".update-toast");
+    expect(decl(body, "backdrop-filter")).toBe("blur(24px) saturate(160%)");
+    expect(decl(body, "border-radius")).toBe("16px");
+  });
+  it("Tocando agora aberto: a barra de baixo sai da ordem de foco (visibility)", () => {
+    const body = block(styles, ":root[data-nowplaying] .mobile-dock");
+    expect(decl(body, "visibility")).toBe("hidden");
+    expect(decl(body, "transition")).toMatch(/visibility 0s linear/);
+  });
+});

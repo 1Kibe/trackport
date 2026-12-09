@@ -353,6 +353,32 @@ describe("celular: folha alta com ações fixas", () => {
   });
 });
 
+describe("celular: topo da música nas folhas de áudio", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("capa de 48 px, título, artista e origem numa linha só cada, com reticências", () => {
+    expect(decl(phoneBlock(".ac-cover"), "width")).toBe("48px");
+    const b = phoneBlock(".ac-song-phone .ac-song-title, .ac-song-phone .ac-song-artist, .ac-song-phone .ac-song-meta");
+    expect(decl(b, "white-space")).toBe("nowrap");
+    expect(decl(b, "text-overflow")).toBe("ellipsis");
+    expect(decl(phoneBlock(".ac-song-text"), "min-width")).toBe("0");
+  });
+  it("Ouvir o áudio atual é um botão de ícone de 44×44 e a prévia desce para a linha de baixo", () => {
+    const b = phoneBlock(".ac-song-phone .ac-current-audio > .btn-ghost");
+    expect(decl(b, "width")).toBe("44px");
+    expect(decl(b, "height")).toBe("44px");
+    expect(decl(b, "font-size")).toBe("0");
+    expect(decl(phoneBlock(".ac-song-phone .ac-current-audio"), "display")).toBe("contents");
+    expect(decl(phoneBlock(".ac-song-phone"), "flex-wrap")).toBe("wrap");
+  });
+  it("o botão continua com o nome completo no aria-label", () => {
+    expect(raw["./components/PreviewControl.tsx"]).toContain("o áudio atual de ${label}");
+  });
+});
+
 describe("celular: título do cabeçalho não quebra a palavra", () => {
   const phoneBlock = (selector: string) => {
     const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));

@@ -2359,10 +2359,14 @@ body {
   /* topo: capa de 48 px, título e artista numa linha só, origem e arquivo */
   .ac-song-phone {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
-    padding-bottom: 12px;
+    padding: 0 0 12px;
+    border: 0;
     border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: none;
   }
   .ac-cover {
     flex: none;
@@ -2379,10 +2383,32 @@ body {
     flex-direction: column;
   }
   .ac-song-phone .ac-song-title,
-  .ac-song-phone .ac-song-artist {
+  .ac-song-phone .ac-song-artist,
+  .ac-song-phone .ac-song-meta {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  /* "Ouvir o áudio atual" vira um botão de ícone de 44 px à direita (o texto fica no aria-label); a prévia que
+     abre (barra de tempo, erro) desce para uma linha própria, na largura toda */
+  .ac-song-phone .ac-current-audio {
+    display: contents;
+  }
+  .ac-song-phone .ac-current-audio > .btn-ghost {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    margin: 0;
+    padding: 0;
+    justify-content: center;
+    border-radius: 22px;
+    font-size: 0;
+    gap: 0;
+  }
+  .ac-song-phone .ac-current-audio > :not(.btn-ghost) {
+    flex: 1 0 100%;
+    margin: 0;
   }
   .ac-dur.is-off {
     color: var(--warn);

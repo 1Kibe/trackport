@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { SheetPanel, SheetVeil } from "./Sheet";
+import { renderPhone } from "./phoneTest";
 import { SongMenuList, songMenuItems } from "./SongMenu";
 import type { LibrarySong } from "../types";
 
@@ -8,6 +9,24 @@ const song = { id: "abcd1234", title: "Mesa Para Dois", artist: "Os Lampiões", 
 const noop = () => {};
 
 describe("Sheet", () => {
+  it("folha alta com subtítulo e X", () => {
+    const html = renderPhone(
+      <SheetPanel tall title="Trocar áudio" sub="Noite Sem Fim" onClose={() => {}}>
+        <p>opções</p>
+        <div className="modal-actions"><button>Trocar</button></div>
+      </SheetPanel>,
+    );
+    expect(html).toContain("sheet-tall");
+    expect(html).toContain("Noite Sem Fim");
+    expect(html).toContain('aria-label="Fechar"');
+  });
+
+  it("sem onClose não há X, e sem tall não há a classe alta", () => {
+    const html = renderPhone(<SheetPanel title="Menu">x</SheetPanel>);
+    expect(html).not.toContain('aria-label="Fechar"');
+    expect(html).not.toContain("sheet-tall");
+  });
+
   it("SheetPanel: alça, capa e nome no topo, vidro de CSS, sem o do shader", () => {
     const html = renderToStaticMarkup(
       <SheetPanel title="Manhã Vermelha" art={<img alt="" />}>

@@ -314,6 +314,29 @@ describe("celular: folha com vidro de CSS", () => {
   });
 });
 
+describe("celular: folha alta com ações fixas", () => {
+  it(".sheet-tall limita a altura pela área segura de cima", () => {
+    expect(decl(block(layout, ".sheet-tall"), "max-height")).toBe("calc(100dvh - var(--safe-t) - 24px)");
+  });
+  it(".sheet-tall .sheet-body rola por dentro", () => {
+    const body = block(layout, ".sheet-tall .sheet-body");
+    expect(decl(body, "overflow-y")).toBe("auto");
+    expect(decl(body, "overscroll-behavior")).toBe("contain");
+    expect(decl(body, "min-height")).toBe("0");
+  });
+  it(".sheet-tall .modal-actions gruda embaixo, sem desfoque próprio", () => {
+    const body = block(layout, ".sheet-tall .modal-actions");
+    expect(decl(body, "position")).toBe("sticky");
+    expect(decl(body, "bottom")).toBe("0");
+    expect(body).not.toContain("backdrop-filter");
+  });
+  it("listas de dentro do corpo não rolam sozinhas", () => {
+    const body = block(layout, ".sheet-tall .ab-list, .sheet-tall .swap-card-list");
+    expect(decl(body, "overflow")).toBe("visible");
+    expect(decl(body, "max-height")).toBe("none");
+  });
+});
+
 describe("celular: título do cabeçalho não quebra a palavra", () => {
   const phoneBlock = (selector: string) => {
     const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));

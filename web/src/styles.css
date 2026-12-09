@@ -4010,7 +4010,7 @@ button.lyrics-line:focus-visible {
     height: 100dvh;
     border-radius: 0;
     padding: 16px;
-    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    padding-bottom: calc(16px + var(--safe-b));
   }
   .ac-opt {
     flex-direction: column;
@@ -4023,9 +4023,9 @@ button.lyrics-line:focus-visible {
     flex-wrap: wrap;
   }
   .ac-modal .modal-actions {
-    bottom: calc(-16px - env(safe-area-inset-bottom));
-    margin: auto -16px calc(-16px - env(safe-area-inset-bottom));
-    padding: 2px 16px calc(16px + env(safe-area-inset-bottom));
+    bottom: calc(-16px - var(--safe-b));
+    margin: auto -16px calc(-16px - var(--safe-b));
+    padding: 2px 16px calc(16px + var(--safe-b));
   }
   /* pergunta curta (só a música ou a lista toda): folha no pé da tela, não a tela toda */
   .modal.ac-modal.choice-modal {

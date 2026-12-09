@@ -56,5 +56,33 @@ describe("modo Android", () => {
     expect(m.extractLink("sem link")).toBeNull();
     expect(m.extractLink("https://exemplo.com")).toBeNull();
   });
+
+  it("setImmersive chama a ponte", async () => {
+    const spy = vi.fn();
+    const m = await load("?android=1", { TrackPortAndroid: { immersive: spy } });
+    m.setImmersive(true);
+    expect(spy).toHaveBeenCalledWith(true);
+  });
+
+  it("setImmersive sem ponte não faz nada", async () => {
+    const m = await load("", {});
+    expect(() => m.setImmersive(true)).not.toThrow();
+  });
+
+  it("ponte sem immersive não quebra", async () => {
+    const m = await load("?android=1", { TrackPortAndroid: { theme: vi.fn() } });
+    expect(() => m.setImmersive(false)).not.toThrow();
+  });
+
+  it("erro da ponte não sobe", async () => {
+    const m = await load("?android=1", {
+      TrackPortAndroid: {
+        immersive: () => {
+          throw new Error("falhou");
+        },
+      },
+    });
+    expect(() => m.setImmersive(true)).not.toThrow();
+  });
 });
 

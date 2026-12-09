@@ -862,3 +862,11 @@ describe("celular: linha da lista e aviso do topo", () => {
     expect(decl(phoneBlock(".top-notice"), "z-index")).toBe("30");
   });
 });
+
+describe("insets das barras", () => {
+  it("env(safe-area-inset-) só aparece nas 4 definições de --safe-* e nunca no layout.css", () => {
+    expect(styles.match(/env\(safe-area-inset-/g)?.length).toBe(4);
+    expect(styles).toMatch(/--safe-t: env\(safe-area-inset-top/);
+    expect(layout).not.toContain("env(safe-area-inset-");
+  });
+});

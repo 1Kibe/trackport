@@ -1,6 +1,7 @@
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { setImmersive } from "../android";
 import { useLibrary } from "../library";
 import { fadeChrome } from "../motion/chromeFade";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
@@ -295,6 +296,11 @@ function NowPlayingError({ onClose }: { onClose: () => void }) {
  */
 export function NowPlaying(props: NowPlayingProps) {
   const show = props.open && !!usePlayer().current;
+  useEffect(() => {
+    if (!show) return;
+    setImmersive(true);
+    return () => setImmersive(false);
+  }, [show]);
   return (
     <ErrorBoundary resetKey={show} fallback={show ? <NowPlayingError onClose={props.onClose} /> : null}>
       <NowPlayingView {...props} />

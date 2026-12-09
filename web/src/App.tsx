@@ -235,7 +235,7 @@ export function App() {
       {phone && <div className="top-slot" ref={setTopSlot} />}
       {phone && <PhoneDock view={view} onNavigate={navigate} activeCount={activeCount} setDock={setDock} />}
       <UpdateToast downloads={activeCount} local={health?.local ?? false} />
-      <TopNotice />
+      {phone && <TopNotice />}
       </ReviewProvider>
       </PreviewProvider>
       </LibraryProvider>

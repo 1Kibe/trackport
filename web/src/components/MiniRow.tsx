@@ -57,6 +57,7 @@ export function MiniRow({ song, playing, favorite, progress, onOpen, onNext, onP
   useDrag(row, {
     enabled: phone && !!song,
     axes: "xy",
+    edge: true, // a faixa da esquerda fica com o gesto voltar do Android; o toque ali ainda abre pelo clique
     ignore: ".mini-btn",
     onStart: settle,
     onMove: (dx, _dy, axis) => {

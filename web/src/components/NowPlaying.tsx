@@ -24,6 +24,7 @@ import { useSongMenu } from "./SongMenu";
 import { coverColors } from "./covers";
 import { startsAtTop } from "./drag";
 import { useDrag } from "./useDrag";
+import { useMedia } from "../useMedia";
 import { MINI_SLIDE_MS } from "./miniLogic";
 import { useBackLayer } from "./useBackLayer";
 
@@ -559,6 +560,8 @@ function DesktopBody({ song, onClose, onMini, lyricsFirst = false }: BodyProps) 
 function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayingProps) {
   const p = usePlayer();
   const phone = usePhone();
+  // deitado o overlay é `pan-y` (a tela rola): o navegador tomaria o gesto e mandaria `pointercancel`, então sem arraste
+  const landscape = useMedia("(max-height: 500px)");
   const reduced = useReducedMotion() ?? false;
   const song = p.current;
   const show = open && !!song;
@@ -596,7 +599,7 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
     if (show) entering.current = true;
   }, [show]);
   useDrag(overlay, {
-    enabled: phone && show,
+    enabled: phone && show && !landscape,
     axes: "y",
     ignore: NP_DRAG_IGNORE,
     canStart: (_dx, dy, target) => !entering.current && dy > 0 && !topSheet() && !!overlay.current && target instanceof Element && startsAtTop(target, overlay.current),

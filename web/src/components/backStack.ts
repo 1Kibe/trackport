@@ -23,6 +23,8 @@ export function createBackStack(h: HistoryLike) {
     }
   };
   skipStale();
+  // Cuidado: uma camada que navegue (mude `location.hash`) e feche no mesmo instante teria a navegação desfeita
+  // pelo `back()` de `closed`. Hoje nenhuma camada faz isso.
   return {
     /** A camada abriu: grava a entrada. Reabrir um `id` que já está na pilha não duplica. */
     open(id: string, close: () => void): void {

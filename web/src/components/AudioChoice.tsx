@@ -57,6 +57,9 @@ interface ShellProps {
   sheet?: string;
 }
 
+/** Só a folha se registra na saída do AnimatePresence (o modal sai pelas animações dele; registrar sem chamar `safeToRemove` o prenderia na tela). */
+export const presenceSubscribe = (mode: "sheet" | "modal"): boolean => mode === "sheet";
+
 /** Folha só no celular e só quando a janela pede (`sheet`); o resto continua modal. */
 export const shellMode = (phone: boolean, sheet?: string): "sheet" | "modal" => (phone && sheet ? "sheet" : "modal");
 
@@ -70,7 +73,7 @@ export function DialogShell({ title, sub, opener, onClose, announce, children, c
   useDialog(ref, onClose, opener);
   // saindo (AnimatePresence no ReviewProvider): não recebe mais cliques
   const present = useIsPresent();
-  const [here, safeToRemove] = usePresence();
+  const [here, safeToRemove] = usePresence(presenceSubscribe(asSheet ? "sheet" : "modal"));
   // na folha: ao sair, ela desce (`open={false}`) e só depois a moldura sai da árvore
   useEffect(() => {
     if (!asSheet || here) return;

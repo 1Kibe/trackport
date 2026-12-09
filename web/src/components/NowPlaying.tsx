@@ -20,9 +20,9 @@ import { QueuePanel, SleepMenu } from "./QueuePanel";
 import { Sheet } from "./Sheet";
 import { topSheet } from "./sheetStore";
 import { useSongMenu } from "./SongMenu";
-import { COVERS } from "./TrackList";
+import { coverColors } from "./covers";
 
-export const colorsOf = (id: string): [string, string] => COVERS[parseInt(id.slice(0, 4), 16) % COVERS.length] as [string, string];
+export const colorsOf = coverColors;
 
 /** Entrada da tela (s): a interface por trás some de vez quando ela termina. */
 const ENTER = 0.3;
@@ -467,10 +467,10 @@ function DesktopBody({ song, onClose, onMini, lyricsFirst = false }: BodyProps) 
 function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayingProps) {
   const p = usePlayer();
   const phone = usePhone();
-  const short = useNpShort();
   const reduced = useReducedMotion() ?? false;
   const song = p.current;
   const show = open && !!song;
+  const short = useNpShort(show);
   // celular: sobe de baixo (translateY, no compositor) em 420 ms com a curva da folha; com movimento
   // reduzido, só a troca de opacidade
   const slide = phone && !reduced;

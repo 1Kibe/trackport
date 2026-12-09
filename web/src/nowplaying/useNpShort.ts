@@ -13,14 +13,42 @@ function usableHeight(): number {
   return window.innerHeight - safe;
 }
 
-/** `true` em tela baixa (`npShort`); só muda no resize/rotação, não a cada quadro. */
-export function useNpShort(): boolean {
-  const [short, setShort] = useState(() => npShort(usableHeight()));
+/** Roda `fn` no máximo uma vez por quadro: chamadas seguidas (um resize dispara várias) esperam o mesmo quadro. */
+export function frameCoalesced(
+  fn: () => void,
+  raf: (cb: () => void) => number = (cb) => requestAnimationFrame(cb),
+  caf: (id: number) => void = (id) => cancelAnimationFrame(id),
+) {
+  let pending: number | null = null;
+  return {
+    run() {
+      if (pending !== null) return;
+      pending = raf(() => {
+        pending = null;
+        fn();
+      });
+    },
+    cancel() {
+      if (pending === null) return;
+      caf(pending);
+      pending = null;
+    },
+  };
+}
+
+/** `true` em tela baixa (`npShort`); só muda no resize/rotação (uma medida por quadro) e só mede com o Tocando agora à mostra (`active`). */
+export function useNpShort(active: boolean): boolean {
+  const [short, setShort] = useState(false);
   useEffect(() => {
+    if (!active) return;
     const on = () => setShort(npShort(usableHeight()));
     on();
-    window.addEventListener("resize", on);
-    return () => window.removeEventListener("resize", on);
-  }, []);
+    const frame = frameCoalesced(on);
+    window.addEventListener("resize", frame.run);
+    return () => {
+      window.removeEventListener("resize", frame.run);
+      frame.cancel();
+    };
+  }, [active]);
   return short;
 }

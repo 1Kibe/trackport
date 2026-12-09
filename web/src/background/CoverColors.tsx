@@ -21,11 +21,11 @@ export function CoverColors({ palette }: { palette: readonly Rgb[] | null }) {
   );
 }
 
-/** As cores da capa da música aberta (ou da última); `null` sem música ou enquanto a capa não chegou. */
-export function useCoverPalette(): readonly Rgb[] | null {
+/** As cores da capa da música aberta (ou da última); `null` sem música, desligado (`enabled` falso: no desktop não há amostras) ou enquanto a capa não chegou. */
+export function useCoverPalette(enabled: boolean): readonly Rgb[] | null {
   const player = usePlayer();
   const library = useLibrary();
-  const wanted = pickBackdrop("palette", player.current, musicBackground.last(), library.data ? library.byId : null);
+  const wanted = enabled ? pickBackdrop("palette", player.current, musicBackground.last(), library.data ? library.byId : null) : null;
   const id = wanted?.id ?? null;
   const [state, setState] = useState<{ id: string | null; palette: readonly Rgb[] | null }>({ id: null, palette: null });
   useEffect(() => {

@@ -8,7 +8,7 @@ import { PasteForm } from "../components/PasteForm";
 import { recentSongs } from "../components/pasteLogic";
 import { usePlaylistUpdate } from "../components/PlaylistUpdate";
 import { Shelf, type ShelfItem } from "../components/Shelf";
-import { COVERS } from "../components/TrackList";
+import { coverBackground } from "../components/covers";
 import { useLibrary } from "../library";
 import { usePlayer } from "../player";
 import { useScrollFade } from "../components/scrollFade";
@@ -16,13 +16,6 @@ import { plural } from "../format";
 import { CARD, enterWith, staggerNew } from "../motion/presence";
 import type { Job } from "../types";
 import { glass, usePhone } from "../components/phone";
-
-/** O `background` da capa de uma música da estante (a capa do arquivo, ou o degradê da música). */
-function coverBackground(id: string, hasCover: boolean): string {
-  if (hasCover) return `center / cover url(/api/library/cover/${id})`;
-  const [a, b] = COVERS[parseInt(id.slice(0, 4), 16) % COVERS.length];
-  return `linear-gradient(135deg, ${a}, ${b})`;
-}
 
 const STATUS_TEXT: Record<Job["status"], string> = {
   resolving: "preparando",
@@ -52,7 +45,7 @@ export function Home({ jobs, onCreated, onOpen }: Props) {
   // celular: as últimas músicas baixadas, numa estante de capas; some com a biblioteca vazia
   const lib = useLibrary();
   const player = usePlayer();
-  const songs = useMemo(() => recentSongs(lib.data?.songs ?? []), [lib.data]);
+  const songs = useMemo(() => (phone ? recentSongs(lib.data?.songs ?? []) : []), [phone, lib.data]);
   const shelf: ShelfItem[] = songs.map((s) => ({ key: s.id, title: s.title, sub: s.artist, covers: [coverBackground(s.id, s.has_cover)], kind: "recent" }));
   // A tela não rola: o card de cima e a lista da sessão ficam parados e o que não cabe rola dentro de
   // cada um. Card que se move com a rolagem deixa o vidro do fundo um quadro atrás da borda.

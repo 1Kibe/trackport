@@ -82,3 +82,14 @@ describe("linha de Downloads: capa no lugar do número", () => {
     expect(row(track("queued"))).toContain("Na fila");
   });
 });
+
+describe("capa pelo id", () => {
+  it("coverBackground: a capa do arquivo ou o degradê do id, igual ao que as telas montavam", async () => {
+    const { COVERS, coverBackground } = await import("./covers");
+    expect(coverBackground("abcd1234", true)).toBe("center / cover url(/api/library/cover/abcd1234)");
+    const [a, b] = COVERS[0xabcd % COVERS.length];
+    expect(coverBackground("abcd1234", false)).toBe(`linear-gradient(135deg, ${a}, ${b})`);
+    const [c, d] = COVERS[0];
+    expect(coverBackground("0000", false)).toBe(`linear-gradient(135deg, ${c}, ${d})`);
+  });
+});

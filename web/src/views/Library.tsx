@@ -16,7 +16,7 @@ import { ReviewNotice } from "../components/ReviewNotice";
 import { SHORT_SCREEN, useScrollFade } from "../components/scrollFade";
 import { Shelf, type ShelfItem } from "../components/Shelf";
 import { useSongMenu } from "../components/SongMenu";
-import { COVERS } from "../components/TrackList";
+import { coverBackground } from "../components/covers";
 import { doneText, trashNoticeText } from "../deletePlaylist";
 import { bytes, clock, folderSize, plural, songsSize } from "../format";
 import { FAVORITES, useLibrary } from "../library";
@@ -48,17 +48,12 @@ const fade = {
   transition: { duration: 0.2, ease: [0.16, 1, 0.3, 1] as const },
 };
 
-function hashIndex(id: string) {
-  return parseInt(id.slice(0, 4), 16) % COVERS.length;
-}
-
 export function SongCover({ song, className = "cover" }: { song: LibrarySong | undefined; className?: string }) {
   const [broken, setBroken] = useState(false);
   if (song?.has_cover && !broken) {
     return <img className={className} src={`/api/library/cover/${song.id}`} alt="" loading="lazy" onError={() => setBroken(true)} />;
   }
-  const [a, b] = COVERS[song ? hashIndex(song.id) : 0];
-  return <span className={className} style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} aria-hidden="true" />;
+  return <span className={className} style={{ background: coverBackground(song ? song.id : "0000", false) }} aria-hidden="true" />;
 }
 
 export interface RowProps {
@@ -568,9 +563,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
 
   const coverOf = (id: string): string => {
     const song = lib.byId.get(id);
-    if (song?.has_cover) return `center / cover url(/api/library/cover/${id})`;
-    const [a, b] = COVERS[song ? hashIndex(song.id) : 0];
-    return `linear-gradient(135deg, ${a}, ${b})`;
+    return coverBackground(song ? song.id : "0000", !!song?.has_cover);
   };
   const shelfItems: ShelfItem[] = [];
   if (phone) {
@@ -593,7 +586,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
   const showShelf = phone && !open && tab !== "playlists" && !q;
   const showList = showing !== "playlists" && songs.length > 0;
 
-  const below = (
+  const below = phone ? (
     <div className="head-sub">
       <span className="head-line num">{libraryLine(songs)}</span>
       {showList && (
@@ -607,7 +600,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
         </>
       )}
     </div>
-  );
+  ) : null;
 
   return (
     <div className="library">

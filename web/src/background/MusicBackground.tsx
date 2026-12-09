@@ -19,8 +19,8 @@ export function MusicBackground() {
   const group = useId();
   const slider = useId();
   const percent = Math.round(prefs.intensity * 100);
-  const palette = useCoverPalette();
   const phone = usePhone();
+  const palette = useCoverPalette(phone);
 
   return (
     <section className={`settings-section music-bg${phone ? " soft-card" : ""}`} aria-labelledby={`${group}-title`}>

@@ -21,6 +21,9 @@ export function useDrag<T extends HTMLElement>(ref: RefObject<T | null>, o: UseD
       get edge() {
         return latest.current.edge;
       },
+      get top() {
+        return latest.current.top;
+      },
       get hold() {
         return latest.current.hold;
       },

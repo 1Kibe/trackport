@@ -1,7 +1,7 @@
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { setImmersive } from "../android";
+import { ANDROID, setImmersive } from "../android";
 import { useLibrary } from "../library";
 import { fadeChrome } from "../motion/chromeFade";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
@@ -37,6 +37,9 @@ const ENTER = 0.3;
 const PHONE_ENTER = 0.42;
 const SHEET_EASE = [0.32, 0.72, 0, 1] as const;
 /** O arraste para baixo não começa em botões, links, campos, sliders nem no CD (que tem o gesto dele). */
+// px de CSS: cobre a barra de status (24–34 dp) com folga, só no APK, onde o Tocando agora fica em tela cheia.
+export const NP_TOP_EDGE = 40;
+
 const NP_DRAG_IGNORE = "button, a, input, select, textarea, [role=slider]";
 /** Quanto o CD espera, escondido, a capa da música nova antes de voltar da troca, em ms. */
 const COVER_HOLD_MS = 200;
@@ -551,6 +554,7 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
   useDrag(overlay, {
     enabled: phone && show && !landscape,
     axes: "y",
+    top: ANDROID ? NP_TOP_EDGE : undefined,
     ignore: NP_DRAG_IGNORE,
     canStart: (_dx, dy, target) => !entering.current && dy > 0 && !topSheet() && !!overlay.current && target instanceof Element && startsAtTop(target, overlay.current),
     onStart: () => {

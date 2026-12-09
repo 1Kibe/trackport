@@ -6,6 +6,7 @@ import contextlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterable
@@ -14,6 +15,8 @@ from pathlib import Path
 REFERENCE_LUFS = -18.0
 TIMEOUT = 120  # segundos por faixa
 GAIN_TAG, PEAK_TAG = "REPLAYGAIN_TRACK_GAIN", "REPLAYGAIN_TRACK_PEAK"
+# No app do Windows não há console: sem esta marca, cada ffmpeg abria uma janela de terminal na frente.
+HIDDEN = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
 
 _LOUDNESS = re.compile(r"\bI:\s+(-?\d+(?:\.\d+)?)\s+LUFS")
 _PEAK = re.compile(r"\bPeak:\s+(-?\d+(?:\.\d+)?|-inf)\s+dBFS")
@@ -44,7 +47,9 @@ def measure(path: Path) -> tuple[float, float] | None:
         "-",
     ]
     try:
-        done = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT, errors="replace")
+        done = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=TIMEOUT, errors="replace", **HIDDEN
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     return parse_summary(done.stderr) if done.returncode == 0 else None

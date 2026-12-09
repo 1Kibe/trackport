@@ -6,6 +6,7 @@ import { ANDROID } from "../android";
 import { apiMessage } from "../components/AudioOptions";
 import { DeletePlaylistDialog } from "../components/DeletePlaylistDialog";
 import { Icon } from "../components/Icon";
+import { glass, usePhone } from "../components/phone";
 import { PageHead, type HeadAction } from "../components/PageHead";
 import type { ChipItem, MenuEntry } from "../components/pageHeadLogic";
 import { usePlaylistUpdate } from "../components/PlaylistUpdate";
@@ -346,6 +347,7 @@ interface Props {
 }
 
 export function Library({ local, trash = false, onCreated, onDownloads }: Props) {
+  const phone = usePhone();
   const lib = useLibrary();
   const { data, open, setOpen } = lib;
   const [error, setError] = useState("");
@@ -446,7 +448,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
 
   if (!data) {
     return (
-      <section className="panel list-card glass pane empty">
+      <section className={`panel list-card ${glass(phone, "soft")} empty`}>
         {lib.error ? (
           <>
             <Icon name="alert" size={22} className="tone-warn" />
@@ -572,7 +574,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
 
       <div className="notes">
         {local && data.trash_notice && (
-          <section className="failed-note glass trash-notice" role="status">
+          <section className={`failed-note ${phone ? glass(true, "soft") : "glass"} trash-notice`} role="status">
             <div className="failed-head">
               <Icon name="alert" size={16} className="tone-warn" />
               <span className="small">{trashNoticeText(data.trash_notice)}</span>
@@ -600,7 +602,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
         )}
         <PreviousSource playlist={playlist} />
         {playlist && playlist.failed.length > 0 && (
-          <section className="failed-note glass pane">
+          <section className={`failed-note ${glass(phone, "soft")}`}>
             <div className="failed-head">
               <Icon name="alert" size={16} className="tone-warn" />
               <strong className="small">{plural(playlist.failed.length, "faixa não foi encontrada", "faixas não foram encontradas")}</strong>
@@ -698,14 +700,14 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
       )}
 
       {total === 0 ? (
-        <section className="panel list-card glass pane empty">
+        <section className={`panel list-card ${glass(phone, "soft")} empty`}>
           <Icon name="music" size={22} className="faint" />
           <p className="muted">Nenhuma música ainda. Cole o link de uma playlist em Início para começar.</p>
         </section>
       ) : (
         <AnimatePresence mode="wait" initial={false} presenceAffectsLayout={false}>
           {showing === "playlists" ? (
-            <motion.section key="playlists" className="panel list-card glass pane" {...fade}>
+            <motion.section key="playlists" className={`panel list-card ${glass(phone)}`} {...fade}>
               <PlaylistGrid
                 playlists={playlists}
                 onOpen={(name) => {
@@ -715,7 +717,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
               />
             </motion.section>
           ) : (
-            <motion.section key={`list-${open ?? tab}`} className="panel list-card glass pane job library-list" {...fade}>
+            <motion.section key={`list-${open ?? tab}`} className={`panel list-card ${glass(phone)} job library-list`} {...fade}>
               {songs.length ? (
                 <SongList songs={songs} extra={tab === "mais" && !open ? counts : undefined} context={listName} />
               ) : (

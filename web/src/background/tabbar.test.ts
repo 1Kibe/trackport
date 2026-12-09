@@ -10,7 +10,7 @@ const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":
 };
 const css = readFileSync(new URL("./background.css", import.meta.url), "utf8");
 
-// A barra de baixo (a .tabbar do celular) é um vidro de CSS, não um painel do shader: no escuro ela
+// A barra de baixo (a .mobile-dock do celular) tem o vidro de CSS por baixo do painel do shader: no escuro ela
 // pintava sempre o azul da Original por cima da seda e não acompanhava a combinação escolhida.
 // No claro o vidro é branco e já acompanha. Aqui: a tinta do escuro sai da cor Onda, com a claridade
 // do azul de sempre, e a Original não ganha nada.
@@ -135,19 +135,19 @@ describe("regra de CSS da barra", () => {
   // um bloco `seletor { ... }` do background.css
   const block = (selector: RegExp) => code.match(new RegExp(`${selector.source}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
-  it("só vale no tema escuro, fora da Original, e só na .tabbar", () => {
-    const body = block(/:root\[data-theme="dark"\]\[data-bg-dark\]\s+\.tabbar/);
+  it("só vale no tema escuro, fora da Original, e só na .mobile-dock", () => {
+    const body = block(/:root\[data-theme="dark"\]\[data-bg-dark\]\s+\.mobile-dock/);
     expect(body).toContain("var(--bar-dark");
     expect(body).toContain("background");
   });
 
   it("usa a mesma opacidade do vidro de sempre (66%)", () => {
     expect(BAR_ALPHA).toBe(0.66);
-    expect(block(/:root\[data-theme="dark"\]\[data-bg-dark\]\s+\.tabbar/)).toContain("66%");
+    expect(block(/:root\[data-theme="dark"\]\[data-bg-dark\]\s+\.mobile-dock/)).toContain("66%");
   });
 
   it("não troca o vidro de nada além da barra", () => {
     const rules = [...code.matchAll(/([^{}]+)\{[^}]*var\(--bar-dark/g)].map((m) => m[1].trim());
-    expect(rules).toEqual([':root[data-theme="dark"][data-bg-dark] .tabbar']);
+    expect(rules).toEqual([':root[data-theme="dark"][data-bg-dark] .mobile-dock']);
   });
 });

@@ -5,6 +5,7 @@ import { Collapse } from "../motion/Collapse";
 import { DETAIL, pop } from "../motion/presence";
 import type { Job } from "../types";
 import { Icon } from "./Icon";
+import { glass, usePhone } from "./phone";
 import { usePlaylistUpdate } from "./PlaylistUpdate";
 import { SPOTIFY, usePasteField } from "./pasteField";
 
@@ -51,6 +52,7 @@ interface Props {
  * quebra de linha, e não um input: o input juntaria as linhas da lista ao colar.
  */
 export function LinkForm({ size = "normal", onCreated, inputRef, acceptShared = false }: Props) {
+  const phone = usePhone();
   const id = useId();
   // confere a playlist antes: nova já baixa; uma que você já tem mostra o que mudou na origem
   const update = usePlaylistUpdate((job) => {
@@ -91,7 +93,7 @@ export function LinkForm({ size = "normal", onCreated, inputRef, acceptShared = 
         <label htmlFor={id} className="sr-only">
           Link da playlist, álbum ou faixa, ou uma lista de músicas
         </label>
-        <div className={`link-field ${size === "inline" ? "" : "glass pane"} ${error ? "has-error" : ""}`}>
+        <div className={`link-field ${size === "inline" ? "" : glass(phone, "soft")} ${error ? "has-error" : ""}`}>
           <Icon name="link" className="faint" />
           <textarea
             ref={inputRef}

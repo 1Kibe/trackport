@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import librarySource from "../views/Library.tsx?raw";
 import { PageHead } from "./PageHead";
+import { renderPhone } from "./phoneTest";
+import { TopBar } from "./TopBar";
 
 const noop = () => undefined;
 
@@ -25,4 +27,30 @@ it("contagem no chip: o número vem depois do nome, sem o '·'", () => {
 
 it("a Biblioteca passa a contagem à parte, não no texto do chip", () => {
   expect(librarySource).not.toMatch(/label: `[^`]*· \$\{/);
+});
+
+const search = (value: string) => ({ value, onChange: noop, placeholder: "Buscar" });
+
+it("celular: lupa no lugar do campo; campo só com a busca aberta", () => {
+  const html = renderPhone(<PageHead title="Biblioteca" search={search("")} />);
+  expect(html).toContain('aria-label="Buscar"');
+  expect(html).not.toContain("<input");
+});
+
+it("busca com texto continua aberta (não esconde um filtro ativo)", () => {
+  expect(renderPhone(<PageHead title="Biblioteca" search={search("noite")} />)).toContain("<input");
+});
+
+it("desktop: o campo de busca fica sempre à vista, sem lupa", () => {
+  const html = renderToStaticMarkup(<PageHead title="Biblioteca" search={search("")} />);
+  expect(html).toContain("<input");
+  expect(html).not.toContain('aria-label="Buscar"');
+});
+
+it("barra fina: título numa linha e a lupa só quando há busca", () => {
+  const withSearch = renderPhone(<TopBar title="Biblioteca" onSearch={noop} />);
+  expect(withSearch).toContain('class="top-bar-title"');
+  expect(withSearch).toContain("Biblioteca");
+  expect(withSearch).toContain('aria-label="Buscar"');
+  expect(renderPhone(<TopBar title="Downloads" />)).not.toContain("<button");
 });

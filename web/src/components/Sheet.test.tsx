@@ -1,0 +1,54 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { SheetPanel, SheetVeil } from "./Sheet";
+import { SongMenuList, songMenuItems } from "./SongMenu";
+import type { LibrarySong } from "../types";
+
+const song = { id: "abcd1234", title: "Mesa Para Dois", artist: "Os Lampiões", has_cover: false } as LibrarySong;
+const noop = () => {};
+
+describe("Sheet", () => {
+  it("SheetPanel: alça, capa e nome no topo, vidro de CSS, sem o do shader", () => {
+    const html = renderToStaticMarkup(
+      <SheetPanel title="Manhã Vermelha" art={<img alt="" />}>
+        <button>Tocar a seguir</button>
+      </SheetPanel>,
+    );
+    expect(html).toMatch(/class="sheet glass/);
+    expect(html).not.toMatch(/\bpane\b/);
+    expect(html).toContain("sheet-handle");
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-modal="true"');
+    expect(html).toContain("Manhã Vermelha");
+  });
+
+  it("toque no véu chama onClose", () => {
+    const onClose = vi.fn();
+    const veil = SheetVeil({ on: true, onClose });
+    expect(veil.props.className).toContain("sheet-veil");
+    veil.props.onClick();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("menu da música no celular lista as ações de hoje", () => {
+    const items = songMenuItems({
+      song,
+      fav: false,
+      canSwap: true,
+      playNext: noop,
+      addToQueue: noop,
+      toggleFavorite: noop,
+      openSwap: noop,
+      openDetails: noop,
+    });
+    expect(items.map((i) => i.label)).toEqual(["Tocar a seguir", "Adicionar à fila", "Adicionar às favoritas", "Trocar áudio", "Detalhes"]);
+    const html = renderToStaticMarkup(<SongMenuList items={items} onPick={noop} />);
+    for (const i of items) expect(html).toContain(i.label);
+    expect(html).toContain("sheet-op");
+  });
+
+  it("sem trocar de áudio a ação some e favorita vira tirar", () => {
+    const items = songMenuItems({ song, fav: true, canSwap: false, playNext: noop, addToQueue: noop, toggleFavorite: noop, openSwap: noop, openDetails: noop });
+    expect(items.map((i) => i.label)).toEqual(["Tocar a seguir", "Adicionar à fila", "Tirar das favoritas", "Detalhes"]);
+  });
+});

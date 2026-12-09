@@ -2,23 +2,29 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { api } from "./api";
 import { musicBackground } from "./background/music";
+import { ScrollContext, TOP_BAR_QUERY, TopSlotContext, collapsedFor } from "./components/collapseTitle";
 import { ControlBar } from "./components/ControlBar";
+import { dockRow } from "./components/dockLogic";
 import { DockContext } from "./components/Dock";
+import { MobileDock } from "./components/MobileDock";
 import { PlayerBar } from "./components/PlayerBar";
+import { PHONE_QUERY, PhoneContext } from "./components/phone";
 import { Icon } from "./components/Icon";
 import { useScrollFade } from "./components/scrollFade";
 import { UpdateToast } from "./components/UpdateToast";
-import { MobileTabs, SideReveal, Sidebar, type View } from "./components/Sidebar";
+import { SideReveal, Sidebar, type View } from "./components/Sidebar";
 import { useSideMode } from "./components/useSideMode";
 import { LibraryProvider } from "./library";
 import { EASE_IN, EASE_OUT, reducedMotion } from "./motion/tokens";
 import { PreviewProvider, emitPreview } from "./preview/context";
 import { emitRefresh } from "./refresh/useRefresh";
+import { useReview } from "./review/context";
 import { ReviewProvider, useReviewData } from "./review/store";
 import { PlayerProvider } from "./player";
 import { SilkBackground } from "./silk/SilkBackground";
 import { sortedJobs, useJobs } from "./store";
 import { useTheme } from "./theme";
+import { useMedia } from "./useMedia";
 import { bridge } from "./android";
 import { syncWindowTheme } from "./desktop";
 import { ACTIVE_JOB, type Health, type Job, type Settings as SettingsData } from "./types";
@@ -53,11 +59,38 @@ function bannerMotion() {
   };
 }
 
-/** A área de uma tela: esmaece o conteúdo na borda em que ainda há o que rolar (só vale onde ela rola). */
+/**
+ * A área de uma tela: esmaece o conteúdo na borda em que ainda há o que rolar (só vale onde ela rola) e
+ * diz às telas se o título grande já encolheu (`ScrollContext`). Cada tela tem a sua (a chave é a tela).
+ */
 function ViewFrame(props: ComponentProps<typeof motion.div>) {
   const ref = useRef<HTMLDivElement>(null);
+  // a barra fina só existe com o celular em pé; ao girar, o `collapsed` é recalculado com a rolagem atual
+  const topBar = useMedia(TOP_BAR_QUERY);
+  const [collapsed, setCollapsed] = useState(() => collapsedFor(0, topBar));
   useScrollFade(ref);
-  return <motion.div ref={ref} {...props} />;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // só grava o estado quando o título muda de lado, não a cada pixel rolado
+    const update = () => setCollapsed(collapsedFor(el.scrollTop, topBar));
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    return () => el.removeEventListener("scroll", update);
+  }, [topBar]);
+  const toTop = useCallback(() => ref.current?.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }), []);
+  const scroll = useMemo(() => ({ collapsed, toTop }), [collapsed, toTop]);
+  return (
+    <ScrollContext.Provider value={scroll}>
+      <motion.div ref={ref} data-collapsed={collapsed ? "" : undefined} {...props} />
+    </ScrollContext.Provider>
+  );
+}
+
+/** A barra de baixo do celular, com a contagem de pendências (que mora no ReviewProvider). */
+function PhoneDock(props: Omit<ComponentProps<typeof MobileDock>, "waiting">) {
+  const { total } = useReview();
+  return <MobileDock {...props} waiting={total} />;
 }
 
 export function App() {
@@ -72,12 +105,15 @@ export function App() {
   const review = useReviewData();
   const { jobs, connection } = useJobs({ onReview: review.setList, onReviewProgress: review.progress, onPreview: emitPreview, onRefresh: emitRefresh, onOpen: () => { void review.reload(); emitRefresh(null); } });
   const side = useSideMode();
+  const phone = useMedia(PHONE_QUERY);
   const [view, setView] = useState<View>(viewFromHash);
   const [selected, setSelected] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [settings, setSettings] = useState<SettingsData | null>(null);
   // o espaço do player no fim da coluna principal (ver components/Dock.tsx)
   const [dock, setDock] = useState<HTMLElement | null>(null);
+  // o encaixe fixo no topo do celular, onde entra a barra fina (ver components/TopBar.tsx)
+  const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     const onHash = () => setView(viewFromHash());
@@ -100,7 +136,9 @@ export function App() {
   const current: Job | null = (selected && jobs[selected]) || list[0] || null;
   const activeCount = list.filter((j) => ACTIVE_JOB.includes(j.status)).length;
   const finishedCount = list.filter((j) => !ACTIVE_JOB.includes(j.status)).length; // a biblioteca relê quando muda
-  const showControls = !!current && ACTIVE_JOB.includes(current.status) && view === "downloads";
+  const hasJob = !!current && ACTIVE_JOB.includes(current.status);
+  // o controle do download só toma o lugar do player na aba Downloads (a PlayerBar não precisa do `playing` aqui)
+  const showControls = dockRow({ view, controls: hasJob, playing: false }) === "control";
 
   const onCreated = (job: Job) => {
     setSelected(job.id);
@@ -109,12 +147,15 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <PhoneContext.Provider value={phone}>
       <PlayerProvider>
       <DockContext.Provider value={dock}>
+      <TopSlotContext.Provider value={topSlot}>
       <LibraryProvider finished={finishedCount}>
       <PreviewProvider local={health?.local ?? false}>
       <ReviewProvider data={review} local={health?.local ?? false}>
       <SilkBackground theme={theme} />
+      <div className="scrim" aria-hidden="true" />
       <div className="shell" data-menu={side.mode} data-last={side.last}>
         <Sidebar
           mode={side.mode}
@@ -179,18 +220,21 @@ export function App() {
               {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} theme={theme} onToggleTheme={toggle} />}
             </ViewFrame>
           </AnimatePresence>
-          <div className="dock" ref={setDock} />
+          {!phone && <div className="dock" ref={setDock} />}
         </main>
       </div>
       <ControlBar job={showControls ? current : null} />
       <PlayerBar hideSide={view === "downloads"} hideBar={showControls} />
-      <MobileTabs view={view} onNavigate={navigate} activeCount={activeCount} />
+      {phone && <div className="top-slot" ref={setTopSlot} />}
+      {phone && <PhoneDock view={view} onNavigate={navigate} activeCount={activeCount} setDock={setDock} />}
       <UpdateToast downloads={activeCount} />
       </ReviewProvider>
       </PreviewProvider>
       </LibraryProvider>
+      </TopSlotContext.Provider>
       </DockContext.Provider>
       </PlayerProvider>
+      </PhoneContext.Provider>
     </MotionConfig>
   );
 }

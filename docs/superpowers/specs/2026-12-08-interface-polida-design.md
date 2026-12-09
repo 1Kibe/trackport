@@ -136,7 +136,7 @@ Escolha: B. A variante C fica fora desta entrega (decisão minha, ver "Decisões
   - **Vidro:**
     - O Tocando agora não usa o vidro do shader: é tela cheia sobre a seda, com cartões de fundo translúcido simples, sem desfoque.
     - Enquanto ele está aberto, a barra de baixo some e o vidro dela sai da conta.
-    - As folhas usam o vidro do shader (`.pane`) só enquanto estão abertas, e no máximo uma por vez.
+    - As folhas usam o vidro de CSS (desfoque de 30 px), não o do shader, e no máximo uma fica aberta por vez (ver a decisão 16).
 - **Menu da música:** é uma folha (bottom sheet) com a capa e o nome no topo e as ações de hoje. Fecha arrastando para baixo ou tocando fora.
 
 ### Gestos
@@ -231,7 +231,7 @@ A barra de player de baixo (`PlayerBar`) sai enquanto o painel da direita está 
 
 São as janelas de hoje com o visual novo: "Conferir" (`AudioBatch`), "Qual é o áudio certo?" e "Trocar áudio" (`AudioChoice`), os avisos de troca (`SwapNotices`) e o cartão "Escolhas e trocas de áudio" (`SwapQueueCard`). Os fluxos, os textos e as proteções continuam os de hoje: nada vem marcado, nada baixa antes de a pessoa confirmar e "Trocar N áudios" só aparece na etapa de revisar.
 
-- **No celular, folha de baixo.** "Conferir", "Qual é o áudio certo?" e "Trocar áudio" abrem na folha da parte 2 (o mesmo vidro da barra de baixo, alça, X, véu), uma por vez.
+- **No celular, folha de baixo.** "Conferir", "Qual é o áudio certo?" e "Trocar áudio" abrem na folha da parte 2 (vidro de CSS, alça, X, véu), uma por vez.
   - **Topo:** capa, título e artista, e "Origem 4:03 · Arquivo 4:18", com a duração que foge em âmbar.
   - **Opções:** cada áudio é uma linha com fonte e canal, duração e a diferença para a origem ("38 s a mais"), os selos de hoje ("Parece ser o certo", "Versão diferente", "Faixa do catálogo", "Áudio atual"), o botão "Ouvir" de 44 px e um círculo que vira check na escolhida. A escolhida ganha o fundo `--row-on`. As rejeitadas ficam em vermelho, com a nota de hoje.
   - **Conferir:** "2 de 5" com anterior e próxima, e o botão "Lista", que troca as opções pela lista das músicas ("Escolhida", "Para depois"). Embaixo, fixos: "N escolhidas de M", "Decidir depois", "Está certa" e "Revisar trocas · N". A etapa "Revisar trocas" lista o que vai mudar, avisa que o áudio atual será apagado e tem "Voltar" e "Trocar N áudios".
@@ -308,3 +308,4 @@ São as janelas de hoje com o visual novo: "Conferir" (`AudioBatch`), "Qual é o
 13. **Borda de 24 px** fica para o "voltar" do Android.
 14. **Versão nova** só quando celular e desktop estiverem prontos.
 15. **Avisos de troca no celular** seguem o aviso de versão nova já feito (raio `--card-r` e as margens da barra), e não os 22 px de raio e 10 px de margem do mockup, para os avisos de baixo serem um só desenho.
+16. **Folhas e avisos de baixo do celular com vidro de CSS** (desfoque de 30 px), e não com o do shader. O vidro do shader é desenhado no fundo e só enxerga a seda: por cima da lista, deixava o texto de trás aparecer nítido (visto nas fotos da 2a). A barra de baixo segue com o shader, e o véu escuro termina no topo dela.

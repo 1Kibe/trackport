@@ -1,8 +1,12 @@
 import { AnimatePresence, motion } from "motion/react";
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ActiveMark } from "./ActiveMark";
+import { ScrollContext, TopSlotContext } from "./collapseTitle";
 import { Icon, type IconName } from "./Icon";
+import { glass, usePhone } from "./phone";
 import { type ChipItem, type ChipRow, menuKeyAction, selectorAria, selectorView } from "./pageHeadLogic";
+import { TopBar } from "./TopBar";
 
 export interface HeadAction {
   key: string;
@@ -198,8 +202,23 @@ function ChipsRow({ row }: { row: NonNullable<Props["row"]> }) {
  */
 export function PageHead({ back, eyebrow, title, info, actions, extraActions, children, row, search, id }: Props) {
   const titleId = useId();
+  const phone = usePhone();
+  const { collapsed, toTop } = useContext(ScrollContext);
+  const topSlot = useContext(TopSlotContext);
+  // celular: a busca é uma lupa que abre o campo; com texto digitado o campo não se esconde
+  const [searchOpen, setSearchOpen] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const showField = !!search && (!phone || searchOpen || search.value !== "");
+  useEffect(() => {
+    if (phone && searchOpen) field.current?.focus({ preventScroll: true });
+  }, [phone, searchOpen]);
+  const openSearch = () => setSearchOpen(true);
+  const closeEmpty = () => {
+    if (search?.value === "") setSearchOpen(false);
+  };
   return (
-    <header className="page-head glass pane" aria-labelledby={titleId} id={id}>
+    <header className={`page-head ${glass(phone)}`} aria-labelledby={titleId} id={id}>
+      {phone && collapsed && topSlot && createPortal(<TopBar title={title} onSearch={search ? () => { toTop(); openSearch(); } : undefined} />, topSlot)}
       {back && (
         <button type="button" className="head-back" onClick={back.onClick} aria-label={`Voltar para ${back.label}`}>
           <Icon name="back" size={18} />
@@ -214,7 +233,7 @@ export function PageHead({ back, eyebrow, title, info, actions, extraActions, ch
           </h1>
           {info !== undefined && info !== null && <p className="head-info small muted">{info}</p>}
         </div>
-        {(actions?.length || extraActions) && (
+        {(actions?.length || extraActions || (phone && search && !showField)) && (
           <div className="head-actions">
             {actions?.map((a) => (
               <motion.button
@@ -231,22 +250,30 @@ export function PageHead({ back, eyebrow, title, info, actions, extraActions, ch
               </motion.button>
             ))}
             {extraActions}
+            {phone && search && !showField && (
+              <motion.button type="button" className="act-btn" aria-label="Buscar" title="Buscar" onClick={openSearch} whileTap={{ scale: 0.94 }}>
+                <Icon name="search" size={19} />
+              </motion.button>
+            )}
           </div>
         )}
       </div>
       {children}
       {row && <ChipsRow row={row} />}
-      {search && (
+      {search && showField && (
         <label className="search-field">
           <Icon name="search" size={16} className="faint" />
           <span className="sr-only">Buscar</span>
           <input
+            ref={field}
             enterKeyHint="search"
             value={search.value}
             onChange={(e) => search.onChange(e.target.value)}
             placeholder={search.placeholder}
             spellCheck={false}
             autoComplete="off"
+            onBlur={phone ? closeEmpty : undefined}
+            onKeyDown={phone ? (e) => e.key === "Escape" && closeEmpty() : undefined}
           />
         </label>
       )}

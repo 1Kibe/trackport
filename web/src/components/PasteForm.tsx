@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useId, useLayoutEffect } from "react";
 import { bridge, extractLink } from "../android";
 import { Collapse } from "../motion/Collapse";
 import { Icon } from "./Icon";
+import { glass, usePhone } from "./phone";
 import { SourceChip } from "./LinkForm";
 import type { usePlaylistUpdate } from "./PlaylistUpdate";
 import { usePasteField } from "./pasteField";
@@ -20,6 +21,7 @@ interface Props {
  * Um textarea, e não um input: o input juntaria as linhas da lista ao colar.
  */
 export function PasteForm({ update, fieldRef }: Props) {
+  const phone = usePhone();
   const { text, setText, change, paste, source, busy, error, submit } = usePasteField(update);
   const id = useId();
 
@@ -82,7 +84,7 @@ export function PasteForm({ update, fieldRef }: Props) {
       <label htmlFor={id} className="sr-only">
         Cole um link ou uma lista de músicas
       </label>
-      <div className={`link-field glass pane multi ${error ? "has-error" : ""}`}>
+      <div className={`link-field ${glass(phone, "soft")} multi ${error ? "has-error" : ""}`}>
         <Icon name="link" className="faint" />
         <textarea
           ref={fieldRef}

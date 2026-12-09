@@ -114,19 +114,29 @@ def test_checker_keeps_the_answer_for_a_while():
     assert len(calls) == 2
 
 
-def test_checker_does_not_keep_errors():
+def test_checker_keeps_an_error_only_for_a_minute():
     answers = [requests.ConnectionError("sem rede"), release("v0.4.0")]
+    calls = []
 
     def fetch():
+        calls.append(1)
         a = answers.pop(0)
         if isinstance(a, Exception):
             raise a
         return a
 
-    c = notice.Checker("0.3.3", fetch=fetch, clock=Clock())
+    clock = Clock()
+    c = notice.Checker("0.3.3", fetch=fetch, clock=clock)
     with pytest.raises(requests.ConnectionError):
         c.latest()
+    # logo depois: a mesma falha, sem consultar de novo (nem esperar os 8 s da consulta)
+    clock.now += notice.ERROR_SECONDS - 1
+    with pytest.raises(requests.ConnectionError):
+        c.latest()
+    assert len(calls) == 1
+    clock.now += 1
     assert c.latest().version == "0.4.0"
+    assert len(calls) == 2
 
 
 # ───────────── terminal ─────────────
@@ -155,6 +165,13 @@ def test_announce_is_quiet_when_up_to_date(fetch):
     lines = []
     notice.announce(notice.Checker("0.3.3", fetch=fetch), "0.3.3", out=lines.append)
     assert lines == []
+
+
+def test_announce_never_raises_even_if_printing_fails():
+    def out(_line):
+        raise UnicodeEncodeError("cp1252", "ã", 0, 1, "terminal sem UTF-8")
+
+    notice.announce(notice.Checker("0.3.3", fetch=lambda: release("v0.4.0")), "0.3.3", out=out)
 
 
 def test_announce_is_quiet_without_network():

@@ -30,6 +30,9 @@ INSTALL_LINES = {
 }
 # a interface procura ao abrir e a cada 12 h: várias abas abertas não repetem a consulta ao GitHub
 CACHE_SECONDS = 15 * 60
+# sem rede ou com o GitHub fora, a falha também fica guardada um pouco: cada pedido não espera de novo
+# os 8 s da consulta, nem ocupa uma thread do servidor esperando a vez
+ERROR_SECONDS = 60
 # a preferência "Avisar quando houver versão nova" da interface (updateFlow.ts), que fica também no
 # servidor (uiprefs.py): desligada, o terminal também não procura
 NOTICE_PREF = "trackport:update-notice"
@@ -90,7 +93,7 @@ def install_line(prefix: str = sys.prefix, platform: str = sys.platform) -> str 
 
 
 class Checker:
-    """A última busca, guardada por CACHE_SECONDS. Um erro não fica guardado: a próxima tenta de novo."""
+    """A última busca, guardada por CACHE_SECONDS; uma falha, por ERROR_SECONDS."""
 
     def __init__(
         self,
@@ -104,15 +107,23 @@ class Checker:
         self._lock = threading.Lock()
         self._at: float | None = None
         self._found: Release | None = None
+        self._failure: tuple[float, Exception] | None = None  # quando falhou e o erro
 
     def latest(self) -> Release | None:
         """A versão nova, ou None se esta já é a mais recente. Erros de rede sobem para quem chamou."""
         with self._lock:  # duas abas ao mesmo tempo fazem uma consulta só
             now = self._clock()
-            if self._at is None or now - self._at >= CACHE_SECONDS:
-                self._found = select(self._fetch(), self._installed)
-                self._at = now
-            return self._found
+            if self._at is not None and now - self._at < CACHE_SECONDS:
+                return self._found
+            if self._failure is not None and now - self._failure[0] < ERROR_SECONDS:
+                raise self._failure[1]
+            try:
+                found = select(self._fetch(), self._installed)
+            except Exception as e:  # guardada e relançada: quem chamou decide
+                self._failure = (now, e)
+                raise
+            self._found, self._at, self._failure = found, now, None
+            return found
 
 
 def wanted(prefs: Mapping[str, str]) -> bool:
@@ -124,13 +135,12 @@ def announce(checker: Checker, installed: str, out: Callable[[str], None] = prin
     """Para o terminal, ao abrir: avisa da versão nova. Sem rede, ou com o GitHub fora, fica quieto."""
     try:
         found = checker.latest()
-    except Exception as e:  # noqa: BLE001 — um aviso nunca derruba nada
-        log.debug("busca de versão nova falhou: %s", e)
-        return
-    if found is None:
-        return
-    line = install_line()
-    out(f"  Versão nova do TrackPort: {found.version} (esta é a {installed}).")
-    if line:
-        out(f"  Para atualizar, rode: {line}")
-    out(f"  Novidades: {found.page_url}\n")
+        if found is None:
+            return
+        line = install_line()
+        out(f"  Versão nova do TrackPort: {found.version} (esta é a {installed}).")
+        if line:
+            out(f"  Para atualizar, rode: {line}")
+        out(f"  Novidades: {found.page_url}\n")
+    except Exception as e:  # noqa: BLE001 — um aviso nunca derruba nada (nem um terminal sem UTF-8)
+        log.debug("aviso de versão nova falhou: %s", e)

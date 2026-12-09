@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ActiveMark } from "./ActiveMark";
 import { Icon, type IconName } from "./Icon";
+import { glass, usePhone } from "./phone";
 import { type ChipItem, type ChipRow, menuKeyAction, selectorAria, selectorView } from "./pageHeadLogic";
 
 export interface HeadAction {
@@ -198,8 +199,9 @@ function ChipsRow({ row }: { row: NonNullable<Props["row"]> }) {
  */
 export function PageHead({ back, eyebrow, title, info, actions, extraActions, children, row, search, id }: Props) {
   const titleId = useId();
+  const phone = usePhone();
   return (
-    <header className="page-head glass pane" aria-labelledby={titleId} id={id}>
+    <header className={`page-head ${glass(phone)}`} aria-labelledby={titleId} id={id}>
       {back && (
         <button type="button" className="head-back" onClick={back.onClick} aria-label={`Voltar para ${back.label}`}>
           <Icon name="back" size={18} />

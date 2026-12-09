@@ -45,6 +45,7 @@
   --chip-on-bg: rgba(255, 255, 255, .93);
   --chip-on-text: #14111c;
   --row-on: rgba(255, 255, 255, .07);
+  --scrim: linear-gradient(180deg, rgba(7, 6, 14, 0.5) 0%, rgba(7, 6, 14, 0.64) 24%, rgba(7, 6, 14, 0.77) 50%, rgba(7, 6, 14, 0.84) 100%);
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -68,6 +69,7 @@
   --chip-on-bg: #17131f;
   --chip-on-text: #fff;
   --row-on: rgba(255, 255, 255, .55);
+  --scrim: linear-gradient(180deg, rgba(246, 243, 250, 0.42) 0%, rgba(246, 243, 250, 0.62) 24%, rgba(246, 243, 250, 0.76) 50%, rgba(246, 243, 250, 0.84) 100%);
 }
 
 /* ───────────── base ───────────── */
@@ -271,6 +273,27 @@ h2 {
     background-color 0.5s,
     border-color 0.5s,
     color 0.5s;
+}
+/* Celular: o vidro do shader fica só na barra de baixo. O conteúdo vai solto sobre a seda, com o véu
+   (.scrim) entre os dois para manter o texto legível, e os avisos e formulários ficam em cartão simples,
+   sem desfoque. */
+.scrim {
+  display: none;
+}
+@media (max-width: 860px) {
+  .scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 0; /* depois da seda no DOM: fica na frente dela e atrás do .shell */
+    pointer-events: none;
+    background: var(--scrim);
+  }
+}
+.soft-card {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 20px;
 }
 /* Vidro líquido dos painéis grandes, desenhado pelo shader do fundo (silk.wgsl): refração na
    borda, fosco, brilho e sombra vêm do canvas, e o elemento fica só com a borda e um véu leve.

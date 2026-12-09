@@ -5,6 +5,7 @@ import { musicBackground } from "./background/music";
 import { ControlBar } from "./components/ControlBar";
 import { DockContext } from "./components/Dock";
 import { PlayerBar } from "./components/PlayerBar";
+import { PHONE_QUERY, PhoneContext } from "./components/phone";
 import { Icon } from "./components/Icon";
 import { useScrollFade } from "./components/scrollFade";
 import { UpdateToast } from "./components/UpdateToast";
@@ -19,6 +20,7 @@ import { PlayerProvider } from "./player";
 import { SilkBackground } from "./silk/SilkBackground";
 import { sortedJobs, useJobs } from "./store";
 import { useTheme } from "./theme";
+import { useMedia } from "./useMedia";
 import { bridge } from "./android";
 import { syncWindowTheme } from "./desktop";
 import { ACTIVE_JOB, type Health, type Job, type Settings as SettingsData } from "./types";
@@ -72,6 +74,7 @@ export function App() {
   const review = useReviewData();
   const { jobs, connection } = useJobs({ onReview: review.setList, onReviewProgress: review.progress, onPreview: emitPreview, onRefresh: emitRefresh, onOpen: () => { void review.reload(); emitRefresh(null); } });
   const side = useSideMode();
+  const phone = useMedia(PHONE_QUERY);
   const [view, setView] = useState<View>(viewFromHash);
   const [selected, setSelected] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
@@ -109,12 +112,14 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <PhoneContext.Provider value={phone}>
       <PlayerProvider>
       <DockContext.Provider value={dock}>
       <LibraryProvider finished={finishedCount}>
       <PreviewProvider local={health?.local ?? false}>
       <ReviewProvider data={review} local={health?.local ?? false}>
       <SilkBackground theme={theme} />
+      <div className="scrim" aria-hidden="true" />
       <div className="shell" data-menu={side.mode} data-last={side.last}>
         <Sidebar
           mode={side.mode}
@@ -191,6 +196,7 @@ export function App() {
       </LibraryProvider>
       </DockContext.Provider>
       </PlayerProvider>
+      </PhoneContext.Provider>
     </MotionConfig>
   );
 }

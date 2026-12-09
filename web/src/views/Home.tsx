@@ -9,7 +9,7 @@ import { useScrollFade } from "../components/scrollFade";
 import { plural } from "../format";
 import { CARD, enterWith, staggerNew } from "../motion/presence";
 import type { Job } from "../types";
-import { useMedia } from "../useMedia";
+import { glass, usePhone } from "../components/phone";
 
 const STATUS_TEXT: Record<Job["status"], string> = {
   resolving: "preparando",
@@ -34,13 +34,13 @@ export function Home({ jobs, onCreated, onOpen }: Props) {
   const heroBody = useRef<HTMLDivElement>(null);
   useScrollFade(heroBody);
   // celular: a lista da sessão entra no card, com uma rolagem só na tela
-  const phone = useMedia("(max-width: 860px)");
+  const phone = usePhone();
   const recent = jobs.length > 0 && <Recent jobs={jobs} onOpen={onOpen} />;
   // A tela não rola: o card de cima e a lista da sessão ficam parados e o que não cabe rola dentro de
   // cada um. Card que se move com a rolagem deixa o vidro do fundo um quadro atrás da borda.
   return (
     <div className="home">
-      <section className="hero glass pane">
+      <section className={`hero ${glass(phone)}`}>
         <div className="hero-body" ref={heroBody}>
           <h1>
             Cole um link.

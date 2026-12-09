@@ -273,3 +273,16 @@ describe("chips", () => {
     expect(decl(block(layout, ".chip-count"), "opacity")).toBe(".55");
   });
 });
+
+describe("celular: véu e cartão simples", () => {
+  it(".soft-card não tem desfoque", () => {
+    const body = block(styles, ".soft-card");
+    expect(decl(body, "backdrop-filter")).toBeUndefined();
+    expect(decl(body, "-webkit-backdrop-filter")).toBeUndefined();
+    expect(decl(body, "border-radius")).toBe("20px");
+  });
+  it(".scrim usa --scrim só no celular", () => {
+    expect(medias(styles, "(max-width: 860px)").some((m) => decl(block(m, ".scrim"), "background") === "var(--scrim)")).toBe(true);
+    expect(decl(block(styles, ".scrim"), "display")).toBe("none");
+  });
+});

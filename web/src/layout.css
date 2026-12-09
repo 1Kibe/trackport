@@ -2152,16 +2152,26 @@ body {
   .settings-phone .folder-setting .field-input {
     font-family: var(--font);
   }
-  /* Cores do fundo: o cartão de cada seção */
+  /* Cores do fundo: o cartão de cada seção (soft-card, como os grupos) */
   .settings-phone .music-bg,
   .settings-phone .bg-colors {
     margin-top: 12px;
     padding: 14px;
-    background: var(--glass);
-    border: 1px solid var(--line);
-    border-radius: 20px;
   }
+  /* o mesmo contorno do soft-card (a regra do desktop põe outro fio em cima da Cores) */
   .settings-phone .music-bg + .bg-colors {
+    padding-top: 14px;
     border-top: 1px solid var(--line);
+  }
+  .cover-colors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .cover-dot {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--text) 28%, transparent);
   }
 }

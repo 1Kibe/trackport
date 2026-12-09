@@ -184,13 +184,14 @@ function Warning({ risk }: { risk: ReadingRisk | null }) {
 export function BackgroundColors({ theme }: { theme: Theme }) {
   const prefs = useSyncExternalStore(background.subscribe, background.get, background.get);
   const group = useId();
+  const phone = usePhone();
   const pref = prefs[theme];
   const current = resolve(pref, theme);
   const original = pref.choice === "original";
   const select = (id: ChoiceId) => background.select(theme, id);
 
   return (
-    <section className="settings-section bg-colors" aria-labelledby={`${group}-title`}>
+    <section className={`settings-section bg-colors${phone ? " soft-card" : ""}`} aria-labelledby={`${group}-title`}>
       <div>
         <h2 id={`${group}-title`}>Cores do fundo</h2>
         <p className="faint small">

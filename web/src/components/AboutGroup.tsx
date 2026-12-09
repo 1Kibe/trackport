@@ -11,10 +11,12 @@ export function AboutGroup({ version, children }: { version: string; children?: 
   return (
     <SettingGroup title="Sobre">
       <SettingRow icon="info" label={`TrackPort ${version}`}>
-        <a className="btn-ghost setting-link" href={releaseUrl(version)} target="_blank" rel="noreferrer">
-          Novidades
-          <Icon name="external" size={14} className="muted" />
-        </a>
+        {version && (
+          <a className="btn-ghost setting-link" href={releaseUrl(version)} target="_blank" rel="noreferrer">
+            Novidades
+            <Icon name="external" size={14} className="muted" />
+          </a>
+        )}
       </SettingRow>
       {children}
     </SettingGroup>

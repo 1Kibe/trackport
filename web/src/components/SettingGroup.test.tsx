@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { BackgroundColors } from "../background/BackgroundColors";
 import { AboutGroup } from "./AboutGroup";
+import { CoverColors } from "../background/CoverColors";
+import { PathText } from "./FolderSetting";
 import { releaseUrl } from "../update";
 import { renderPhone } from "./phoneTest";
 import { SettingGroup, SettingRow } from "./SettingGroup";
@@ -53,5 +55,48 @@ describe("amostras de cor", () => {
     const html = renderToStaticMarkup(<BackgroundColors theme="dark" />);
     expect(html).toContain("bg-strip");
     expect(html).not.toContain("bg-dot");
+  });
+});
+
+describe("cores da capa atual", () => {
+  const palette = [
+    [0, 0, 0],
+    [1, 0, 0],
+    [0, 1, 0],
+    [1, 1, 1],
+  ] as const;
+  it("celular: amostras só de exibição, sem botões", () => {
+    const html = renderPhone(<CoverColors palette={palette} />);
+    expect(html).toContain('role="img"');
+    expect(html).toContain('aria-label="Cores da capa atual"');
+    expect(html.match(/cover-dot/g)).toHaveLength(4);
+    expect(html).toContain("#ff0000");
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain("<input");
+  });
+  it("sem cores (nada tocando): nada aparece", () => {
+    expect(renderPhone(<CoverColors palette={null} />)).toBe("");
+  });
+  it("desktop: nada aparece", () => {
+    expect(renderToStaticMarkup(<CoverColors palette={palette} />)).toBe("");
+  });
+});
+
+describe("PathText", () => {
+  it("quebra depois de barra e de barra invertida, sem perder texto", () => {
+    const win = renderToStaticMarkup(<PathText path={"C:\\Users\\x\\Music"} backslash />);
+    expect(win.replace(/<[^>]+>/g, "")).toBe("C:\\Users\\x\\Music");
+    expect(win.match(/<wbr\/>/g)).toHaveLength(3);
+    const nix = renderToStaticMarkup(<PathText path="/home/x/Music" backslash />);
+    expect(nix.replace(/<[^>]+>/g, "")).toBe("/home/x/Music");
+    expect(nix.match(/<wbr\/>/g)).toHaveLength(3);
+  });
+});
+
+describe("Sobre sem versão", () => {
+  it("não mostra o link Novidades", () => {
+    const html = renderPhone(<AboutGroup version="" />);
+    expect(html).not.toContain("Novidades");
+    expect(html).not.toContain("/tag/v");
   });
 });

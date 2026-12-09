@@ -10,7 +10,7 @@ import { Icon } from "./Icon";
 export function PathText({ path, backslash = false }: { path: string; backslash?: boolean }) {
   // `backslash`: caminho do Windows; a barra invertida também é ponto de quebra
   if (backslash) {
-    const pieces = path.split(/(?<=[\\/])/);
+    const pieces = path.match(/[^\\/]+[\\/]?|[\\/]/g) ?? [];
     return (
       <>
         {pieces.map((piece, i) => (

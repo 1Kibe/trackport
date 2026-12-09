@@ -188,6 +188,17 @@ describe("linha de música", () => {
     expect(decl(block(styles, ".track-more"), "width")).toBe("var(--hit)");
     expect(decl(block(styles, ".track.is-current"), "background")).toBe("var(--row-on)");
   });
+  it("a linha tem a altura do token: o espaço interno deixa caber o ⋮ (44 px) e a capa", () => {
+    const px = (v: string | undefined) => parseFloat(v ?? "NaN");
+    const padTop = px(decl(block(styles, ".track"), "padding")?.split(" ")[0]);
+    const desk = block(styles, ":root");
+    const cel = block(media(layout, "(max-width: 860px)"), ":root");
+    for (const root of [desk, cel]) {
+      const room = px(decl(root, "--row-h") ?? decl(desk, "--row-h")) - 2 * padTop;
+      expect(room).toBeGreaterThanOrEqual(px(decl(desk, "--hit")));
+      expect(room).toBeGreaterThanOrEqual(px(decl(root, "--row-cover")));
+    }
+  });
   it("pausada: as barras ficam sem animação (a seda acerta o tempo de toda animação `eq`, ver silk/pace.ts)", () => {
     expect(decl(block(styles, ".is-paused .eq i"), "animation")).toBe("none");
   });

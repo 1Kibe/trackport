@@ -841,7 +841,7 @@ h2 {
   align-items: center;
   gap: 14px;
   min-height: var(--row-h);
-  padding: 8px 12px;
+  padding: 7px 12px; /* 58 - 2 × 7 = 44: o ⋮ cabe sem a linha passar da altura do token */
   border-radius: var(--row-r);
 }
 .track-head {
@@ -858,11 +858,11 @@ h2 {
   padding: 6px 10px 12px;
 }
 /* Listas com milhares de faixas: o navegador só calcula e desenha as linhas à vista. Até
-   aparecer pela primeira vez, uma linha conta com a altura dela menos o espaço interno (8 px em
+   aparecer pela primeira vez, uma linha conta com a altura dela menos o espaço interno (7 px em
    cima e embaixo): a mesma altura de uma linha desenhada, e a rolagem não muda de tamanho. */
 .track-list > .track {
   content-visibility: auto;
-  contain-intrinsic-size: auto calc(var(--row-h) - 16px);
+  contain-intrinsic-size: auto calc(var(--row-h) - 14px);
 }
 .track.is-active {
   background: var(--glass-2);

@@ -2704,9 +2704,12 @@ body {
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     user-select: none;
-    transition: transform 350ms var(--ease-out);
+    transition:
+      transform 350ms var(--ease-out),
+      background-color 0.15s;
   }
-  .track[data-swipe][data-dragging] {
+  .track[data-swipe][data-dragging],
+  .track[data-swipe][data-dragging] > .track-action {
     transition: none;
   }
   /* o fundo da ação fica fora da caixa da linha: a contenção de pintura do content-visibility cortaria ele */
@@ -2714,9 +2717,12 @@ body {
     content-visibility: visible;
   }
   .track-scroll {
-    overflow-x: hidden;
+    overflow-x: clip;
   }
   .track-action {
+    transition:
+      transform 350ms var(--ease-out),
+      clip-path 350ms var(--ease-out);
     position: absolute;
     left: 0;
     top: 4px;
@@ -2775,9 +2781,17 @@ body {
 }
 @media (max-width: 860px) and (prefers-reduced-motion: reduce) {
   .track[data-swipe] {
-    transition: transform 150ms var(--ease-out);
+    transition:
+      transform 150ms var(--ease-out),
+      background-color 0.15s;
   }
-  .track[data-swipe][data-dragging] {
+  .track-action {
+    transition:
+      transform 150ms var(--ease-out),
+      clip-path 150ms var(--ease-out);
+  }
+  .track[data-swipe][data-dragging],
+  .track[data-swipe][data-dragging] > .track-action {
     transition: none;
   }
   .top-notice,

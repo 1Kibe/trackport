@@ -85,6 +85,7 @@ export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, 
   const row = useRef<HTMLLIElement>(null);
   const action = useRef<HTMLSpanElement>(null);
   const back = useRef<number | null>(null);
+  const base = useRef(0);
   const lastMenu = useRef(0);
   const swipe = phone && !!onNext;
   // segurar (480 ms) e `contextmenu` (Android, ~500 ms) abrem o mesmo menu: o segundo, dentro de 700 ms, não conta
@@ -107,14 +108,20 @@ export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, 
     ignore: ".track-more, button",
     hold: (x, y) => openMenu(x, y),
     onStart: () => {
-      if (back.current !== null) clearTimeout(back.current);
-      back.current = null;
+      // pegou a linha no meio da volta: parte de onde ela está, sem pular
+      base.current = 0;
+      if (back.current !== null) {
+        clearTimeout(back.current);
+        back.current = null;
+        const el = row.current;
+        if (el) base.current = Math.max(0, new DOMMatrix(getComputedStyle(el).transform).m41);
+      }
     },
     onMove: (dx, _dy, axis) => {
       const el = row.current;
       if (!el || axis !== "x") return;
-      const r = rubberBand(Math.max(0, dx), ROW_LIMIT);
-      el.dataset.pulling = "";
+      const r = rubberBand(Math.max(0, base.current + dx), ROW_LIMIT);
+      if (!("pulling" in el.dataset)) el.dataset.pulling = "";
       el.style.transform = `translateX(${r}px)`;
       // o fundo fica parado na tela enquanto a linha anda: contra-transform e recorte na parte descoberta
       const a = action.current;
@@ -131,6 +138,11 @@ export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, 
       }
       if (!el) return;
       el.style.transform = ""; // a volta é a transição do CSS (350 ms; 150 ms com menos movimento)
+      // o fundo acompanha na mesma transição e fica parado na tela enquanto a linha passa por cima
+      if (action.current) {
+        action.current.style.transform = "translateX(0)";
+        action.current.style.clipPath = `inset(0 ${ACTION_W}px 0 0 round 16px)`;
+      }
       back.current = window.setTimeout(() => {
         back.current = null;
         delete el.dataset.pulling;

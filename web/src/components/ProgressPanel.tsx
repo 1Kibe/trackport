@@ -1,10 +1,6 @@
-import { motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
-import { bytes, clock, percent, quality, speed } from "../format";
+import { useEffect, useState } from "react";
+import { bytes, clock, quality, speed } from "../format";
 import type { Job, Settings } from "../types";
-import { useScrollFade } from "./scrollFade";
-
-const C = 2 * Math.PI * 54;
 
 function useElapsed(job: Job): number {
   const live = job.status === "running" && job.started_at;
@@ -18,7 +14,7 @@ function useElapsed(job: Job): number {
   return (job.finished_at ?? (live ? now : job.started_at + job.summary.elapsed)) - job.started_at;
 }
 
-/** Os números do download (os mesmos no painel largo e nos detalhes das telas estreitas). */
+/** Os números do download, na seção "Detalhes" do cartão. */
 function jobStats(job: Job, elapsed: number) {
   const s = job.summary;
   const running = job.status === "running";
@@ -65,7 +61,7 @@ function Format({ settings }: { settings: Settings | null }) {
   );
 }
 
-/** Telas estreitas, sem o painel de progresso: números, formato e tags numa seção do card do job. */
+/** Números, formato e tags numa seção que abre dentro do cartão do download. */
 export function JobDetails({ job, settings }: { job: Job; settings: Settings | null }) {
   const elapsed = useElapsed(job);
   return (
@@ -76,48 +72,5 @@ export function JobDetails({ job, settings }: { job: Job; settings: Settings | n
         <Format settings={settings} />
       </div>
     </details>
-  );
-}
-
-export function ProgressPanel({ job, settings }: { job: Job; settings: Settings | null }) {
-  const s = job.summary;
-  const elapsed = useElapsed(job);
-  const ref = useRef<HTMLDivElement>(null);
-  useScrollFade(ref);
-  // Um card só, que fica parado: em janela baixa rola o que está dentro dele. Card que se move com a
-  // rolagem deixa o vidro do fundo um quadro atrás da borda (a rolagem do navegador anda antes do canvas).
-  return (
-    <aside className="side-panels" aria-label="Progresso geral">
-      <section className="panel glass pane progress-card">
-        <div ref={ref} className="progress-body">
-          <h2 className="eyebrow">Progresso</h2>
-          <div className="ring">
-            <svg viewBox="0 0 128 128" role="img" aria-label={`${percent(s.progress)} concluído`}>
-              <circle cx="64" cy="64" r="54" className="ring-track" />
-              <motion.circle
-                cx="64"
-                cy="64"
-                r="54"
-                className="ring-fill"
-                strokeDasharray={C}
-                initial={false}
-                animate={{ strokeDashoffset: C * (1 - s.progress) }}
-                transition={{ type: "spring", stiffness: 60, damping: 20 }}
-              />
-            </svg>
-            <div className="ring-label">
-              <span className="ring-value num">{percent(s.progress)}</span>
-              <span className="small muted">
-                {s.done} de {s.total} faixas
-              </span>
-            </div>
-          </div>
-          <Stats job={job} elapsed={elapsed} />
-          <div className="progress-format">
-            <Format settings={settings} />
-          </div>
-        </div>
-      </section>
-    </aside>
   );
 }

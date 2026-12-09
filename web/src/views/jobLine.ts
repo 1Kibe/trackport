@@ -1,5 +1,15 @@
+import { detectSource } from "../api";
 import { plural, speed } from "../format";
 import type { Job } from "../types";
+
+export const STATE_LABEL: Record<Job["status"], string> = {
+  resolving: "Preparando",
+  running: "Baixando",
+  paused: "Pausado",
+  done: "Concluído",
+  failed: "Falhou",
+  cancelled: "Cancelado",
+};
 
 /** Prontas, falhas (inclui as não encontradas) e o que ainda espera: os três números do cartão do download no celular. */
 export function jobCounts(job: Job): { done: number; failed: number; queued: number } {
@@ -8,14 +18,36 @@ export function jobCounts(job: Job): { done: number; failed: number; queued: num
   return { done: s.done, failed, queued: Math.max(0, s.queued + s.active) };
 }
 
-/** "12 de 40 · 2,4 MB/s · ~3 min": velocidade e tempo só enquanto baixa e quando há valor. */
+/** Velocidade e tempo que falta: só enquanto baixa e quando há valor. */
+function liveParts({ status, summary: s }: Job): string[] {
+  if (status !== "running") return [];
+  return [s.speed > 0 ? speed(s.speed) : "", s.eta && s.eta > 0 ? `~${Math.max(1, Math.round(s.eta / 60))} min` : ""].filter(Boolean);
+}
+
+/** "12 de 40 · 2,4 MB/s · ~3 min": a linha do cartão no celular. */
 export function jobLine(job: Job): string {
-  const s = job.summary;
-  const live = job.status === "running";
+  return [`${job.summary.done} de ${job.summary.total}`, ...liveParts(job)].join(" · ");
+}
+
+/**
+ * A barra do cartão no desktop e os textos embaixo dela: à esquerda quantas de quantas (nada antes de a
+ * lista ser lida), à direita velocidade e tempo ou, sem eles, o estado do download.
+ */
+export function jobProgress(job: Job): { fraction: number; left: string; right: string } {
+  const { summary: s, reading, status } = job;
+  const fraction = reading ? (reading.total ? reading.done / reading.total : 0) : s.progress;
+  const left = reading ? `${reading.done} de ${reading.total}` : s.total ? `${s.done} de ${s.total}` : "";
+  const resolving = status === "resolving" ? (reading ? "Lendo" : "Lendo a lista de faixas") : "";
+  return { fraction, left, right: resolving || liveParts(job).join(" · ") || STATE_LABEL[status] };
+}
+
+/** "Spotify · 40 músicas · começou às 21:12": o que se sabe da origem do download. */
+export function jobOrigin(job: Job): string {
+  const tracks = job.tracks?.length ?? 0;
   return [
-    `${s.done} de ${s.total}`,
-    live && s.speed > 0 ? speed(s.speed) : "",
-    live && s.eta && s.eta > 0 ? `~${Math.max(1, Math.round(s.eta / 60))} min` : "",
+    job.kind === "list" ? "Lista colada" : detectSource(job.link)?.name,
+    tracks ? plural(tracks, "música", "músicas") : "",
+    job.started_at ? `começou às ${new Date(job.started_at * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "",
   ]
     .filter(Boolean)
     .join(" · ");

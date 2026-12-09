@@ -110,20 +110,15 @@
   }
   .view .song-list,
   .view .track-block,
-  .view .downloads-grid,
   .view .hero,
   .view .recent,
   .view .recent-grid {
     flex: none;
     min-height: auto;
   }
-  .view .downloads-grid {
-    align-items: start;
-  }
   .view .hero,
   .view .hero-body,
   .view .recent-grid,
-  .view .progress-body,
   .view .notes,
   .view .job-notes,
   .view .job-details-body,
@@ -145,23 +140,11 @@
   }
   /* janela baixa: layout.css fixa a altura do cartão da lista (e das linhas dentro dele) para ele rolar
      sozinho; no desktop quem rola é a área */
-  .view .list-card.job,
-  .view .list-card.job[data-solo] {
-    overflow: visible;
-  }
   .view .list-card .song-list,
-  .view .list-card.job .track-block,
-  .view .list-card.job .track-scroll {
+  .view .dl-list {
     flex: none;
     min-height: auto;
     overflow: visible;
-  }
-  .view .list-card.job .job-body {
-    display: contents;
-  }
-  /* o `data-solo` (soloScroll.ts) esconde o cabeçalho das colunas quando o cartão não rola sozinho */
-  .view .list-card.job[data-solo] .track-head {
-    display: grid;
   }
 
   /* ───────────── barra lateral ───────────── */
@@ -1428,6 +1411,363 @@
     border-radius: 18px;
     background: var(--tinta);
   }
+
+  /* ───────────── Downloads ───────────── */
+  /* sem cartão em volta da tela: título, campo, chips, o cartão do download e a tabela, soltos no vidro. O
+     `display` vence o layout.css, que até 500 px de altura monta este cabeçalho em grade */
+  .view .downloads {
+    gap: 0;
+  }
+  .view .downloads > .page-head {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .view .downloads .head-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .view .downloads .head-actions .act-btn {
+    width: 38px;
+    height: 38px;
+    border-color: var(--tinta-b);
+    border-radius: 12px;
+    background: var(--tinta);
+  }
+
+  /* o campo em tinta, com o Baixar dentro */
+  .view .downloads .link-form-stack {
+    max-width: 760px;
+    margin-top: 20px;
+  }
+  .view .downloads .link-form.inline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 50px;
+    padding: 0 6px 0 16px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 16px;
+    background: var(--tinta);
+  }
+  .view .downloads .link-form.inline:has(textarea:focus) {
+    border-color: var(--accent);
+  }
+  .view .downloads .link-form.inline:has(.link-field.has-error) {
+    border-color: var(--danger);
+  }
+  .view .downloads .link-form.inline .link-field {
+    flex: 1;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .view .downloads .link-form.inline .link-field textarea {
+    height: 48px;
+    font-size: 15.5px;
+    line-height: 48px;
+  }
+  .view .downloads .link-form.inline .btn-primary {
+    flex: none;
+    justify-content: center;
+    gap: 6px;
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 650;
+  }
+
+  /* chips dos downloads: quebram a linha quando não cabem */
+  .view .downloads .page-head .chips {
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 20px;
+  }
+  .view .downloads .page-head .chip-btn {
+    flex: none;
+    max-width: 220px;
+    border-color: var(--tinta-b);
+    background: var(--tinta);
+  }
+  .view .downloads .page-head .chip-select {
+    margin-left: 0;
+  }
+
+  /* o cartão do download */
+  .view .job-card {
+    container: jobcard / inline-size;
+    margin-top: 16px;
+    padding: 16px 16px 4px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 20px;
+    background: var(--tinta);
+  }
+  .view .dl-top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .view .dl-mosaic {
+    flex: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    width: 64px;
+    height: 64px;
+    overflow: hidden;
+    border-radius: 13px;
+  }
+  .view .dl-mosaic > * {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    object-fit: cover;
+  }
+  .view .dl-meta {
+    flex: 1;
+    min-width: 0;
+  }
+  .view .dl-name {
+    margin: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 19px;
+    font-weight: 680;
+    line-height: 1.25;
+  }
+  .view .dl-origin {
+    display: block;
+    margin-top: 2px;
+    font-size: 13.5px;
+    line-height: 1.3;
+  }
+  .view .job-actions {
+    flex: none;
+    display: flex;
+    gap: 8px;
+  }
+  .view .job-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--tinta-2);
+    color: var(--text);
+    font: 620 14px/1.3 var(--font);
+    cursor: pointer;
+  }
+  .view .job-btn-icon {
+    width: 36px;
+    padding: 0;
+  }
+  .view .job-btn:disabled {
+    opacity: .5;
+    cursor: default;
+  }
+  /* área estreita: os botões descem para a linha de baixo */
+  @container jobcard (max-width: 460px) {
+    .view .dl-top {
+      flex-wrap: wrap;
+    }
+    .view .job-actions {
+      width: 100%;
+    }
+  }
+  .view .dl-bar {
+    height: 6px;
+    margin-top: 14px;
+    border-radius: 3px;
+    background: var(--linha);
+  }
+  .view .dl-bar-text {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 8px 0 0;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  .view .job-card .job-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .view .job-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 14px;
+    background: var(--tinta);
+    font-size: 12.5px;
+    font-weight: 560;
+    white-space: nowrap;
+  }
+  .view .job-count::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--faint);
+  }
+  .view .job-count.ok::before {
+    background: var(--ok);
+  }
+  .view .job-count.bad::before {
+    background: var(--danger);
+  }
+  .view .job-card .job-notes {
+    margin: 12px 0 0;
+    padding: 0;
+  }
+  .view .job-card .job-notes .job-notes {
+    margin: 0;
+  }
+  /* sem nenhum aviso, os blocos vazios não ocupam o espaço */
+  .view .job-card .job-notes:not(:has(:not(:empty))) {
+    display: none;
+  }
+  .view .job-card .job-error {
+    margin: 0;
+  }
+  .view .job-card .job-details {
+    margin-top: 12px;
+    padding: 0;
+    border-top: 1px solid var(--linha);
+  }
+  .view .job-card .job-details-body {
+    padding: 4px 0 12px;
+  }
+  .view .job-card .job-details .stats {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+
+  /* avisos entre o cartão e as músicas: o vão vem do ::before de layout.css, só quando há aviso */
+  .view .downloads > .notes {
+    gap: 16px;
+  }
+
+  /* as músicas em tabela */
+  .view .dl-songs {
+    margin-top: 22px;
+  }
+  .view .dl-songs .sec-head {
+    margin-bottom: 14px;
+  }
+  .view .dl-songs .sec-link {
+    margin-right: -10px;
+    padding: 0 10px;
+  }
+  .view .dl-songs .sec-link[aria-pressed="true"] {
+    background: var(--chip-on-bg);
+    color: var(--chip-on-text);
+  }
+  .view .dl-list .track-list {
+    padding: 0;
+  }
+  .view .dl-list .track {
+    grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.6fr) 150px;
+    gap: 12px;
+    min-height: 58px;
+    padding: 7px 10px;
+    border-radius: 14px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .view .dl-list .track.is-active {
+    background: none;
+  }
+  .view .dl-list .track.is-current {
+    background: var(--tinta);
+  }
+  /* o `grid` garante o cabeçalho das colunas em janela baixa */
+  .view .dl-list .track-head {
+    display: grid;
+    height: 36px;
+    min-height: 0;
+    margin-bottom: 6px;
+    padding: 0 10px;
+    border: 0;
+    border-bottom: 1px solid var(--linha);
+    border-radius: 0;
+    color: var(--faint);
+    font-size: 13px;
+    font-weight: 550;
+  }
+  .dl-list .track-tit {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+  .dl-list .track-tit .track-cover {
+    flex: none;
+  }
+  .dl-list .track-title {
+    color: var(--text);
+  }
+  .dl-list .track-sit {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .dl-list .track-sit > span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .dl-list .track-end {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+  }
+  .view .dl-list .track-choose {
+    align-self: center;
+  }
+  .view .dl-none {
+    margin: 0;
+    padding: 22px;
+    text-align: center;
+  }
+  /* sem download: um cartão pequeno embaixo do campo */
+  .view .dl-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    max-width: 760px;
+    margin-top: 20px;
+    padding: 24px;
+    text-align: center;
+  }
+  .view .dl-empty p {
+    margin: 0;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .view .job-btn:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--text) 18%, transparent);
+    }
+    .view .dl-list .track-list > .track:hover,
+    .view .downloads .head-actions .act-btn:hover:not(:disabled),
+    .view .downloads .page-head .chip-btn:not(.on):hover {
+      background: var(--tinta-2);
+    }
+  }
 }
 
 /* escondendo o menu, o vão fecha junto com a largura dele */
@@ -1436,6 +1776,9 @@
     transition:
       padding-left 0.2s var(--ease-out),
       column-gap 0.2s var(--ease-out);
+  }
+  .view .dl-bar .bar-fill {
+    transition: transform 0.3s var(--ease-out);
   }
 }
 

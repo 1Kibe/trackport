@@ -884,17 +884,13 @@ describe("três vidros no desktop", () => {
     "./components/MobileDock.tsx",
     "./components/NowPlaying.tsx",
   ];
-  const TEMPORARY = [
-    "./components/ControlBar.tsx", // sai na Task 6
-    "./components/ProgressPanel.tsx", // sai na Task 6
-  ];
   // a palavra solta (a classe), não `.pane` citado num comentário, `panel` nem `side-panels`
   const withPane = Object.entries(raw)
     .filter(([f, src]) => !/(\.test|phoneTest)\.tsx$/.test(f) && /(?<![\w.-])pane(?![\w-])/.test(src))
     .map(([f]) => f);
 
   it("só a lateral, a área principal e o painel têm a classe pane", () => {
-    expect(withPane.filter((f) => !PANES.includes(f) && !TEMPORARY.includes(f))).toEqual([]);
+    expect(withPane.filter((f) => !PANES.includes(f))).toEqual([]);
     for (const f of PANES) expect(withPane).toContain(f);
   });
   it("o destaque do item do menu não é um vidro dentro do vidro", () => {
@@ -955,11 +951,10 @@ describe("desktop: casca", () => {
     expect(decl(plain, "border")).toBe("0");
     expect(decl(plain, "box-shadow")).toBe("none");
   });
-  it("janela baixa: nada fixa a altura do cartão da lista", () => {
-    const heights = block(wide(), ".view .list-card .song-list, .view .list-card.job .track-block, .view .list-card.job .track-scroll");
+  it("janela baixa: nada fixa a altura da lista de músicas", () => {
+    const heights = block(wide(), ".view .list-card .song-list, .view .dl-list");
     expect(decl(heights, "flex")).toBe("none");
     expect(decl(heights, "min-height")).toBe("auto");
-    expect(decl(block(wide(), ".view .list-card.job, .view .list-card.job[data-solo]"), "overflow")).toBe("visible");
   });
   it(".soft-card é tinta", () => {
     const card = block(wide(), ".soft-card");
@@ -1181,5 +1176,56 @@ describe("desktop: Início", () => {
   });
   it("Biblioteca: “Playlists” a 30 px dos chips", () => {
     expect(decl(find(".view .library .shelf-section"), "margin-top")).toBe("14px");
+  });
+});
+
+describe("desktop: Downloads", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const find = (selector: string) => {
+    const hit = rules(wide()).find((r) => r.prelude === selector);
+    if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+    return hit.body;
+  };
+
+  it("campo do link em tinta, até 760 px, com o Baixar dentro", () => {
+    expect(decl(find(".view .downloads .link-form-stack"), "max-width")).toBe("760px");
+    const field = find(".view .downloads .link-form.inline");
+    expect(decl(field, "height")).toBe("50px");
+    expect(decl(field, "border-radius")).toBe("16px");
+    expect(decl(field, "background")).toBe("var(--tinta)");
+    expect(decl(find(".view .downloads .link-form.inline .btn-primary"), "height")).toBe("38px");
+  });
+  it("cartão do download: tinta com cantos de 20, mosaico de 64, nome de 19 px numa linha, barra de 6", () => {
+    const card = find(".view .job-card");
+    expect(decl(card, "border-radius")).toBe("20px");
+    expect(decl(card, "background")).toBe("var(--tinta)");
+    expect(decl(find(".view .dl-mosaic"), "width")).toBe("64px");
+    const name = find(".view .dl-name");
+    expect(decl(name, "font-size")).toBe("19px");
+    expect(decl(name, "white-space")).toBe("nowrap");
+    expect(decl(name, "text-overflow")).toBe("ellipsis");
+    expect(decl(find(".view .dl-meta"), "min-width")).toBe("0");
+    expect(decl(find(".view .dl-bar"), "height")).toBe("6px");
+  });
+  it("botões do cartão com pelo menos 34 px", () => {
+    expect(parseFloat(decl(find(".view .job-btn"), "height")!)).toBeGreaterThanOrEqual(34);
+  });
+  it("tabela com as colunas do mockup, linha de 58 px", () => {
+    const columns = find(".view .dl-list .track");
+    expect(decl(columns, "grid-template-columns")).toBe("minmax(0, 2.4fr) minmax(0, 1.6fr) 150px");
+    expect(decl(columns, "min-height")).toBe("58px");
+  });
+  it("o cabeçalho das colunas fica visível em janela baixa", () => {
+    expect(decl(find(".view .dl-list .track-head"), "display")).toBe("grid");
+  });
+  it("situação e áudio numa linha cada, com reticências", () => {
+    const line = find(".dl-list .track-sit > span");
+    expect(decl(line, "white-space")).toBe("nowrap");
+    expect(decl(line, "overflow")).toBe("hidden");
+    expect(decl(line, "text-overflow")).toBe("ellipsis");
+  });
+  it("sem a coluna lateral de progresso, nem o CSS dela", () => {
+    expect(raw["./views/Downloads.tsx"]).not.toContain("ProgressPanel job");
+    for (const css of [styles, layout, scroll]) expect(css).not.toMatch(/\.(progress-(card|body|format)|side-panels|ring-(label|value|track|fill))\b/);
   });
 });

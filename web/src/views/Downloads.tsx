@@ -3,33 +3,28 @@ import { useCallback, useRef, useState } from "react";
 import { ANDROID } from "../android";
 import { api } from "../api";
 import { apiMessage } from "../components/AudioOptions";
-import { Icon } from "../components/Icon";
+import { Icon, type IconName } from "../components/Icon";
+import { JobActions } from "../components/JobActions";
 import { glass, usePhone } from "../components/phone";
 import { LinkForm } from "../components/LinkForm";
 import { ListJobNotes } from "../components/ListJobNotes";
 import { type HeadAction, PageHead } from "../components/PageHead";
 import type { ChipItem } from "../components/pageHeadLogic";
-import { JobDetails, ProgressPanel } from "../components/ProgressPanel";
+import { JobDetails } from "../components/ProgressPanel";
 import { ReviewNotice } from "../components/ReviewNotice";
 import { SwapQueueCard } from "../components/SwapQueueCard";
-import { TrackList } from "../components/TrackList";
-import { clock, percent, plural, speed, totalDuration } from "../format";
+import { failedTracks, TrackList } from "../components/TrackList";
+import { plural, totalDuration } from "../format";
 import { useReview } from "../review/context";
 import { jobReviewIds, noticeDetail, orphanPending } from "../review/logic";
 import { ACTIVE_JOB, type Health, type Job, type Settings } from "../types";
 import { SHORT_SCREEN, useScrollFade } from "../components/scrollFade";
 import { useSoloScroll } from "../components/soloScroll";
 import { useMedia } from "../useMedia";
-import { countLabels, jobCounts, jobLine } from "./jobLine";
+import { countLabels, jobCounts, jobLine, jobOrigin, jobProgress, STATE_LABEL } from "./jobLine";
 
-const STATE_LABEL: Record<Job["status"], string> = {
-  resolving: "Preparando",
-  running: "Baixando",
-  paused: "Pausado",
-  done: "Concluído",
-  failed: "Falhou",
-  cancelled: "Cancelado",
-};
+/** Downloads à vista nos chips do desktop; os demais ficam em "Mais". */
+const DESK_CHIPS = 6;
 
 const isFinished = (j: Job) => !ACTIVE_JOB.includes(j.status);
 const jobName = (j: Job) => j.name || (isFinished(j) ? "Playlist não lida" : "Preparando…");
@@ -57,6 +52,15 @@ function jobChip(j: Job): ChipItem {
   };
 }
 
+/** O ícone do chip no desktop: o terminado leva o ✓; baixando, só o número basta. */
+const DESK_ICON: Partial<Record<Job["status"], IconName>> = { resolving: "loader", paused: "pause", done: "check", failed: "alert", cancelled: "close" };
+
+/** O chip do download no desktop: o nome e, enquanto ele anda, quantas de quantas ("12/40"). */
+function deskChip(j: Job): ChipItem {
+  const counted = j.reading ?? (ACTIVE_JOB.includes(j.status) && j.summary.total ? j.summary : null);
+  return { ...jobChip(j), icon: DESK_ICON[j.status], spin: j.status === "resolving", count: counted ? `${counted.done}/${counted.total}` : undefined };
+}
+
 interface Props {
   job: Job | null;
   jobs: Job[];
@@ -82,10 +86,12 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
     },
     [chooseAudio, jobId],
   );
-  const wide = useMedia("(min-width: 1241px)");
+  // "Só falhas" vale para o download em que foi ligado: trocar de download volta a mostrar tudo
+  const [failedFor, setFailedFor] = useState("");
   // celular deitado: resumo e músicas rolam juntos dentro do card parado, com as bordas esmaecendo
   const body = useRef<HTMLDivElement>(null);
-  useScrollFade(body, "y", job?.id, useMedia(SHORT_SCREEN));
+  const short = useMedia(SHORT_SCREEN);
+  useScrollFade(body, "y", job?.id, phone && short);
   // pendências que nenhum download da lista conhece (ficaram de antes de reiniciar): sempre alcançáveis
   const orphans = orphanPending(rev.waiting, jobs);
 
@@ -95,7 +101,7 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
     ? [running ? `${plural(running, "em andamento", "em andamento")}` : "", done ? plural(done, "concluído", "concluídos") : ""].filter(Boolean).join(" · ")
     : "Nenhum download nesta sessão";
 
-  const items = jobs.map(jobChip);
+  const items = jobs.map(phone ? jobChip : deskChip);
   const actions: HeadAction[] = [];
   // no celular não há explorador de arquivos para abrir a pasta
   if (job && health?.local && !ANDROID && job.outdir) {
@@ -117,11 +123,12 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
   const head = (
     <PageHead
       title="Downloads"
-      info={info}
+      // no desktop os chips já dizem quantos há e como estão
+      info={phone ? info : undefined}
       actions={actions}
       row={
         job && items.length > 1
-          ? { selected: job.id, fixed: items.slice(0, 2), menu: items, label: "Mais", ariaLabel: "Downloads desta sessão", onPick: onSelect }
+          ? { selected: job.id, fixed: items.slice(0, phone ? 2 : DESK_CHIPS), menu: items, label: "Mais", ariaLabel: "Downloads desta sessão", onPick: onSelect }
           : undefined
       }
     >
@@ -144,39 +151,131 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
       <div className="downloads">
         {head}
         {notes}
-        <section className={`panel list-card ${glass(phone, "soft")} empty`}>
-          <Icon name="download" size={28} className="faint" />
-          <p className="muted">{phone ? "Nada baixando agora" : "Nenhum download nesta sessão. Cole um link acima para começar."}</p>
-          {phone && (
+        {phone ? (
+          <section className={`panel list-card ${glass(phone, "soft")} empty`}>
+            <Icon name="download" size={28} className="faint" />
+            <p className="muted">Nada baixando agora</p>
             <a className="empty-link" href="#/inicio">
               Ir para o Início
             </a>
-          )}
-        </section>
+          </section>
+        ) : (
+          <section className={`dl-empty ${glass(phone, "soft")}`}>
+            <Icon name="download" size={24} className="faint" />
+            <p className="muted">Nenhum download nesta sessão. Cole um link acima para começar.</p>
+          </section>
+        )}
       </div>
     );
   }
 
   const tracks = job.tracks ?? [];
-  const minutes = tracks.reduce((sum, t) => sum + (t.duration || 0), 0);
   const finished = isFinished(job);
   const reviewIds = jobReviewIds(job);
   const mine = rev.waiting.filter((i) => reviewIds.includes(i.id));
-  const s = job.summary;
-  const fraction = job.reading ? (job.reading.total ? job.reading.done / job.reading.total : 0) : s.progress;
-  const live = job.status === "running";
-  const parts = [
-    `${s.done} de ${s.total}`,
-    percent(fraction),
-    live ? speed(s.speed) : "",
-    live && s.eta ? `≈ ${clock(s.eta)}` : "",
-    s.not_found ? `${plural(s.not_found, "não encontrada", "não encontradas")}` : "",
-    s.review ? `${s.review} para conferir` : "",
-  ].filter(Boolean);
   const jc = jobCounts(job);
   const counts = countLabels(jc);
   const failedCount = jc.failed;
+  const name = job.name || (finished ? "Playlist não lida" : "Lendo a lista de faixas…");
 
+  const art = [0, 1, 2, 3].map((i) =>
+    tracks[i]?.cover_url ? <img key={i} src={tracks[i].cover_url} alt="" referrerPolicy="no-referrer" /> : <span key={i} className={`art-${i}`} />,
+  );
+  const removeButton = finished && (
+    <motion.button
+      type="button"
+      className={phone ? "act-btn" : "job-btn job-btn-icon"}
+      aria-label="Remover da lista (os arquivos ficam no disco)"
+      title="Remover da lista (os arquivos ficam no disco)"
+      whileTap={{ scale: 0.94 }}
+      onClick={() => api.remove(job.id)}
+    >
+      <Icon name="trash" size={18} />
+    </motion.button>
+  );
+  const countsRow = (
+    <div className="job-counts num" aria-label="Contagem do download">
+      <span className="job-count ok">{counts.done}</span>
+      <span className={`job-count${failedCount > 0 ? " bad" : ""}`}>{counts.failed}</span>
+      <span className="job-count">{counts.queued}</span>
+    </div>
+  );
+  const jobNotes = (
+    <div className="job-notes">
+      {job.status === "failed" && job.error && (
+        <p className="job-error" role="alert">
+          <Icon name="alert" size={16} /> {job.error}
+        </p>
+      )}
+      <ListJobNotes job={job} local={health?.local ?? false} onCreated={onCreated} />
+      <ReviewNotice count={mine.length} detail={noticeDetail(job.summary)} onOpen={(el) => rev.openReview(mine.map((i) => i.id), el)} />
+      {chooseError?.job === job.id && (
+        <p className="job-error" role="alert">
+          <Icon name="alert" size={16} /> {chooseError.text}
+        </p>
+      )}
+    </div>
+  );
+
+  // desktop: o cartão do download com os botões dele e, soltas no vidro, as músicas em tabela
+  if (!phone) {
+    const bar = jobProgress(job);
+    const onlyFailed = failedFor === job.id;
+    const shown = onlyFailed ? failedTracks(tracks) : tracks;
+    return (
+      <div className="downloads">
+        {head}
+        <section className={`job-card ${glass(phone, "soft")}`} aria-labelledby="job-title">
+          <header className="dl-top">
+            <div className="dl-mosaic" aria-hidden="true">
+              {art}
+            </div>
+            <div className="dl-meta">
+              <h2 id="job-title" className="dl-name" title={name}>
+                {name}
+              </h2>
+              <span className="dl-origin muted ellipsis">{jobOrigin(job)}</span>
+            </div>
+            {finished ? (
+              removeButton
+            ) : (
+              <div className="job-actions">
+                <JobActions key={job.id} job={job} labels />
+              </div>
+            )}
+          </header>
+          <span className="bar dl-bar" aria-hidden="true">
+            <span className="bar-fill" style={{ transform: `scaleX(${bar.fraction})` }} />
+          </span>
+          <p className="dl-bar-text num muted">
+            <span>{bar.left}</span>
+            <span className={job.status === "failed" ? "tone-danger" : undefined}>{bar.right}</span>
+          </p>
+          {countsRow}
+          {jobNotes}
+          <JobDetails job={job} settings={settings} />
+        </section>
+        {notes}
+        {tracks.length > 0 && (
+          <section className="dl-songs" aria-labelledby="dl-songs-title">
+            <div className="sec-head">
+              <h2 id="dl-songs-title">Músicas</h2>
+              <button type="button" className="sec-link" aria-pressed={onlyFailed} onClick={() => setFailedFor(onlyFailed ? "" : job.id)}>
+                Só falhas
+              </button>
+            </div>
+            {shown.length > 0 ? (
+              <TrackList tracks={shown} onChoose={choose} />
+            ) : (
+              <p className={`dl-none muted ${glass(phone, "soft")}`}>Nenhuma falha neste download.</p>
+            )}
+          </section>
+        )}
+      </div>
+    );
+  }
+
+  const minutes = tracks.reduce((sum, t) => sum + (t.duration || 0), 0);
   return (
     <div className="downloads">
       {head}
@@ -188,18 +287,12 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
           <div ref={body} className="job-body">
             <header className="job-header">
               <div className="job-art" aria-hidden="true">
-                {[0, 1, 2, 3].map((i) =>
-                  tracks[i]?.cover_url ? (
-                    <img key={i} src={tracks[i].cover_url} alt="" referrerPolicy="no-referrer" />
-                  ) : (
-                    <span key={i} className={`art-${i}`} />
-                  ),
-                )}
+                {art}
               </div>
               <div className="job-meta">
                 <span className="eyebrow">Playlist</span>
                 <h2 id="job-title" className="job-name">
-                  {job.name || (finished ? "Playlist não lida" : "Lendo a lista de faixas…")}
+                  {name}
                 </h2>
                 {tracks.length > 0 && (
                   <span className="small muted ellipsis">
@@ -211,54 +304,22 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
                 <span className={`dot ${job.status === "running" || job.reading ? "pulse" : ""}`} />
                 {job.reading && job.status === "resolving" ? "Lendo" : STATE_LABEL[job.status]}
               </span>
-              {finished && (
-                <motion.button
-                  type="button"
-                  className="act-btn"
-                  aria-label="Remover da lista (os arquivos ficam no disco)"
-                  title="Remover da lista (os arquivos ficam no disco)"
-                  whileTap={{ scale: 0.94 }}
-                  onClick={() => api.remove(job.id)}
-                >
-                  <Icon name="trash" size={18} />
-                </motion.button>
-              )}
+              {removeButton}
             </header>
 
             <div className="job-sum small muted">
               <span className="bar" aria-hidden="true">
-                <span className="bar-fill" style={{ transform: `scaleX(${fraction})` }} />
+                <span className="bar-fill" style={{ transform: `scaleX(${jobProgress(job).fraction})` }} />
               </span>
-              <span className="ellipsis">{phone ? jobLine(job) : parts.join(" · ")}</span>
+              <span className="ellipsis">{jobLine(job)}</span>
             </div>
-            {phone && (
-              <div className="job-counts num" aria-label="Contagem do download">
-                <span className="job-count ok">{counts.done}</span>
-                <span className={`job-count${failedCount > 0 ? " bad" : ""}`}>{counts.failed}</span>
-                <span className="job-count">{counts.queued}</span>
-              </div>
-            )}
+            {countsRow}
 
-            <div className="job-notes">
-              {job.status === "failed" && job.error && (
-                <p className="job-error" role="alert">
-                  <Icon name="alert" size={16} /> {job.error}
-                </p>
-              )}
-              <ListJobNotes job={job} local={health?.local ?? false} onCreated={onCreated} />
-              <ReviewNotice count={mine.length} detail={noticeDetail(job.summary)} onOpen={(el) => rev.openReview(mine.map((i) => i.id), el)} />
-              {chooseError?.job === job.id && (
-                <p className="job-error" role="alert">
-                  <Icon name="alert" size={16} /> {chooseError.text}
-                </p>
-              )}
-            </div>
-            {!wide && <JobDetails job={job} settings={settings} />}
+            {jobNotes}
+            <JobDetails job={job} settings={settings} />
             {tracks.length > 0 && <TrackList tracks={tracks} onChoose={choose} />}
           </div>
         </section>
-
-        {wide && <ProgressPanel job={job} settings={settings} />}
       </div>
     </div>
   );

@@ -50,7 +50,7 @@ interface Props {
 }
 
 /** O nome de um atalho e, se houver, a contagem depois dele ("Todas 8"), mais apagada. */
-function ChipLabel({ label, count }: { label: string; count?: number }) {
+function ChipLabel({ label, count }: { label: string; count?: number | string }) {
   return (
     <>
       {label}

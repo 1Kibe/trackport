@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { clock, percent } from "../format";
+import { bytes, clock, percent } from "../format";
 import { audioLine, canChooseAudio } from "../review/logic";
 import { useLibrary } from "../library";
 import { usePlayer } from "../player";
@@ -24,6 +24,20 @@ const STATUS: Record<TrackStatus, { label: string; icon: IconName; tone: string;
 };
 
 export { COVERS };
+
+/** "Só falhas": as que não vieram, porque a busca não achou ou o download falhou. */
+export const failedTracks = (tracks: TrackState[]) => tracks.filter((t) => t.status === "failed" || t.status === "not_found");
+
+/** A coluna Situação do desktop: o estado em texto, com a porcentagem ou o tamanho do arquivo. */
+function situation(track: TrackState, size?: number): string {
+  if (track.status === "downloading") return `${STATUS.downloading.label} · ${percent(track.progress)}`;
+  const label = track.status === "done" ? "Pronta" : STATUS[track.status].label;
+  const ready = track.status === "done" || track.status === "skipped";
+  return ready && size ? `${label} · ${bytes(size)}` : label;
+}
+
+/** A cor do texto da situação (as outras ficam na cor da linha). */
+const SITUATION_TONE: Partial<Record<TrackStatus, string>> = { not_found: "tone-danger", failed: "tone-danger", review: "tone-warn" };
 
 function Cover({ track }: { track: TrackState }) {
   const [broken, setBroken] = useState(false);
@@ -54,9 +68,11 @@ interface RowProps {
   paused?: boolean;
   /** "Escolher o áudio" de uma faixa não encontrada (pelo número dela no download) */
   onChoose?: (index: number, opener: HTMLElement) => void;
+  /** desktop: bytes do arquivo, se a faixa pronta já está na biblioteca */
+  size?: number;
 }
 
-export const TrackRow = memo(function Row({ track, playAt, onPlay, current, paused, onChoose }: RowProps) {
+export const TrackRow = memo(function Row({ track, playAt, onPlay, current, paused, onChoose, size }: RowProps) {
   const phone = usePhone();
   const s = STATUS[track.status];
   const showBar = track.status === "downloading" || track.status === "converting" || track.status === "tagging";
@@ -67,32 +83,70 @@ export const TrackRow = memo(function Row({ track, playAt, onPlay, current, paus
   const [firstStatus] = useState(track.status);
   const [changed, setChanged] = useState(false);
   if (!changed && track.status !== firstStatus) setChanged(true);
-  return (
-    <li className={`track ${track.status === "downloading" ? "is-active" : ""} ${current ? "is-current" : ""}`}>
-      {/* a capa no lugar do número; pronta, ela é o botão de tocar (o play aparece por cima) */}
-      <span className={`track-cover${current ? " is-current" : ""}${current && paused ? " is-paused" : ""}`}>
-        <Cover track={track} />
-        {current && (
-          <span className="eq" aria-hidden="true">
-            <i />
-            <i />
-            <i />
+  const className = `track ${track.status === "downloading" ? "is-active" : ""} ${current ? "is-current" : ""}`;
+  // a capa no lugar do número; pronta, ela é o botão de tocar (o play aparece por cima)
+  const cover = (
+    <span className={`track-cover${current ? " is-current" : ""}${current && paused ? " is-paused" : ""}`}>
+      <Cover track={track} />
+      {current && (
+        <span className="eq" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
+      )}
+      {playAt !== undefined && (
+        <button type="button" className="track-play cover-play" onClick={() => onPlay(playAt)} aria-label={`Tocar ${track.title}`} title="Tocar">
+          <Icon name="play" size={16} />
+        </button>
+      )}
+    </span>
+  );
+  const audioText = audio && (
+    <span className="track-audio faint" title={audio}>
+      {audio}
+    </span>
+  );
+  if (!phone) {
+    // desktop: título, situação e, no fim, o que há para fazer ou o desenho do estado. A linha do áudio vai
+    // embaixo da situação, para a linha continuar com duas
+    const downloading = track.status === "downloading";
+    return (
+      <li className={className}>
+        <span className="track-tit">
+          {cover}
+          <span className="track-main">
+            <span className="track-title">{track.title}</span>
+            <span className="track-artist muted">{track.artist}</span>
           </span>
-        )}
-        {playAt !== undefined && (
-          <button type="button" className="track-play cover-play" onClick={() => onPlay(playAt)} aria-label={`Tocar ${track.title}`} title="Tocar">
-            <Icon name="play" size={16} />
-          </button>
-        )}
-      </span>
+        </span>
+        <span className="track-sit">
+          <span className={`num ${SITUATION_TONE[track.status] ?? ""}`} title={track.error || undefined}>
+            {situation(track, size)}
+          </span>
+          {audioText}
+        </span>
+        <span className="track-end">
+          {onChoose && canChooseAudio(track) ? (
+            <button type="button" className="job-btn track-choose" aria-label={`Escolher áudio de ${track.title}`} onClick={(e) => onChoose(track.index, e.currentTarget)}>
+              Escolher áudio
+            </button>
+          ) : (
+            <span key={track.status} className={`status-icon tone-${s.tone} ${changed ? "is-new" : ""}`}>
+              <Icon name={downloading ? "loader" : s.icon} size={19} className={downloading || s.spin ? "spin" : s.pulse ? "pulse" : ""} />
+            </span>
+          )}
+        </span>
+      </li>
+    );
+  }
+  return (
+    <li className={className}>
+      {cover}
       <span className="track-main">
         <span className={`track-title ${track.status === "not_found" ? "muted" : ""}`}>{track.title}</span>
         <span className="track-artist muted">{track.artist}</span>
-        {audio && (
-          <span className="track-audio faint" title={audio}>
-            {audio}
-          </span>
-        )}
+        {audioText}
       </span>
       <span className="track-album muted">{track.album}</span>
       <span className="track-dur num faint">{track.duration ? clock(track.duration) : ""}</span>
@@ -107,7 +161,7 @@ export const TrackRow = memo(function Row({ track, playAt, onPlay, current, paus
         {onChoose && canChooseAudio(track) && (
           <button
             type="button"
-            className={`link-btn small track-choose${phone ? " phone-btn" : ""}`}
+            className="link-btn small track-choose phone-btn"
             aria-label={`Escolher o áudio de ${track.title}`}
             onClick={(e) => onChoose(track.index, e.currentTarget)}
           >
@@ -130,6 +184,7 @@ export const TrackRow = memo(function Row({ track, playAt, onPlay, current, paus
 });
 
 export function TrackList({ tracks, onChoose }: { tracks: TrackState[]; onChoose?: RowProps["onChoose"] }) {
+  const phone = usePhone();
   const lib = useLibrary();
   const player = usePlayer();
   // faixas prontas que já estão na biblioteca, na ordem do download
@@ -150,13 +205,23 @@ export function TrackList({ tracks, onChoose }: { tracks: TrackState[]; onChoose
   const { playList } = player;
   const play = useCallback((i: number) => playList(latest.current, i, "Downloads"), [playList]);
   return (
-    <div className="track-block">
+    <div className={phone ? "track-block" : "track-block dl-list"}>
       <div className="track track-head small faint" aria-hidden="true">
-        <span />
-        <span>Título</span>
-        <span className="track-album">Álbum</span>
-        <span className="track-dur">Tempo</span>
-        <span>Estado</span>
+        {phone ? (
+          <>
+            <span />
+            <span>Título</span>
+            <span className="track-album">Álbum</span>
+            <span className="track-dur">Tempo</span>
+            <span>Estado</span>
+          </>
+        ) : (
+          <>
+            <span>Título</span>
+            <span>Situação</span>
+            <span />
+          </>
+        )}
       </div>
       <div className="track-scroll">
       <ol className="track-list" aria-label="Faixas">
@@ -169,6 +234,7 @@ export function TrackList({ tracks, onChoose }: { tracks: TrackState[]; onChoose
               current={i !== undefined && player.current?.id === songs[i].id}
               paused={i !== undefined && player.current?.id === songs[i].id && !player.playing}
               playAt={i}
+              size={i === undefined ? undefined : songs[i].size}
               onPlay={play}
               onChoose={onChoose}
             />

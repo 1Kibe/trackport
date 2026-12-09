@@ -167,3 +167,106 @@ def test_a_missing_fragment_stops_the_download(tmp_path, monkeypatch):
         {},
     )
     assert seen["skip_unavailable_fragments"] is False and seen["fragment_retries"] >= 3
+
+
+class _RecordingYDL:
+    """YoutubeDL falso que anota as opções de cada tentativa e faz o que `plan` manda, na ordem: "mp3" grava
+    o MP3 pronto, "erro" levanta DownloadError depois de deixar um pedaço na pasta, "cancela" chama o gancho
+    de progresso (que cancela)."""
+
+    def __init__(self, attempts: list[dict], plan: list[str]):
+        self.attempts, self.plan = attempts, plan
+
+    def __call__(self, opts):
+        self.opts = opts
+        self.attempts.append(opts)
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def download(self, urls):
+        from yt_dlp.utils import DownloadError
+
+        work = Path(self.opts["outtmpl"]).parent
+        step = self.plan[len(self.attempts) - 1]
+        if step == "erro":
+            (work / "audio.webm.part").write_bytes(b"meio")
+            raise DownloadError("ERROR: [youtube] x: Requested format is not available")
+        if step == "cancela":
+            for hook in self.opts["progress_hooks"]:
+                hook({"status": "downloading", "downloaded_bytes": 10, "total_bytes": 100})
+        (work / "audio.mp3").write_bytes(b"mp3")
+        return 0
+
+
+def _clients(opts: dict) -> list[str] | None:
+    return opts.get("extractor_args", {}).get("youtube", {}).get("player_client")
+
+
+def test_youtube_audio_first_tries_the_client_without_javascript(tmp_path, monkeypatch):
+    """O áudio do YouTube vem primeiro pelo cliente que não pede o desafio JavaScript (no celular, o QuickJS
+    levava 16 a 19 s por música), e só no formato que o padrão escolheria (251, opus)."""
+    attempts: list[dict] = []
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", _RecordingYDL(attempts, ["mp3"]))
+    mp3, _ = downloader.fetch_audio(
+        Track("T", ["A"]), "dQw4w9WgXcQ", tmp_path, "0", lambda *a: None, lambda: False
+    )
+    assert mp3 == tmp_path / "audio.mp3"
+    assert len(attempts) == 1
+    assert _clients(attempts[0]) == list(ytdlp.NO_JS_CLIENTS) and attempts[0]["format"] == ytdlp.NO_JS_FORMAT
+
+
+def test_youtube_audio_falls_back_to_the_default_clients(tmp_path, monkeypatch):
+    """Se o cliente sem JavaScript não serve (formato faltando, vídeo recusado), vale o caminho de sempre,
+    numa pasta sem as sobras da primeira tentativa."""
+    attempts: list[dict] = []
+    seen_parts: list[list[str]] = []
+    ydl = _RecordingYDL(attempts, ["erro", "mp3"])
+    original = ydl.download
+
+    def download(urls):
+        seen_parts.append(sorted(p.name for p in tmp_path.iterdir()))
+        return original(urls)
+
+    ydl.download = download
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", ydl)
+    mp3, _ = downloader.fetch_audio(
+        Track("T", ["A"]), "dQw4w9WgXcQ", tmp_path, "0", lambda *a: None, lambda: False
+    )
+    assert mp3 == tmp_path / "audio.mp3"
+    assert len(attempts) == 2
+    assert _clients(attempts[1]) is None and attempts[1]["format"] == "bestaudio/best"
+    assert seen_parts[1] == []  # o pedaço da primeira tentativa saiu antes da segunda
+
+
+def test_youtube_audio_fallback_failure_still_raises(tmp_path, monkeypatch):
+    from yt_dlp.utils import DownloadError
+
+    attempts: list[dict] = []
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", _RecordingYDL(attempts, ["erro", "erro"]))
+    with pytest.raises(DownloadError):
+        downloader.fetch_audio(
+            Track("T", ["A"]), "dQw4w9WgXcQ", tmp_path, "0", lambda *a: None, lambda: False
+        )
+    assert len(attempts) == 2
+
+
+def test_cancel_in_the_first_attempt_does_not_try_again(tmp_path, monkeypatch):
+    attempts: list[dict] = []
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", _RecordingYDL(attempts, ["cancela", "mp3"]))
+    with pytest.raises(downloader.Cancelled):
+        downloader.fetch_audio(Track("T", ["A"]), "dQw4w9WgXcQ", tmp_path, "0", lambda *a: None, lambda: True)
+    assert len(attempts) == 1
+
+
+def test_error_after_cancel_does_not_try_again(tmp_path, monkeypatch):
+    """Cancelado enquanto a primeira tentativa falhava: nada de segunda tentativa."""
+    attempts: list[dict] = []
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", _RecordingYDL(attempts, ["erro", "mp3"]))
+    with pytest.raises(downloader.Cancelled):
+        downloader.fetch_audio(Track("T", ["A"]), "dQw4w9WgXcQ", tmp_path, "0", lambda *a: None, lambda: True)
+    assert len(attempts) == 1

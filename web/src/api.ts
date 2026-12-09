@@ -8,6 +8,7 @@ import type {
   LibraryStats,
   LoudnessStatus,
   Lyrics,
+  LyricsSource,
   PlaylistCheck,
   ReviewItem,
   ReviewOption,
@@ -88,6 +89,8 @@ export const api = {
   favorite: (id: string, on: boolean) =>
     request<{ favorites: string[] }>(`/api/library/favorites/${id}`, { method: on ? "PUT" : "DELETE" }),
   lyrics: (id: string) => request<Lyrics>(`/api/library/lyrics/${id}`),
+  switchLyrics: (id: string, source: LyricsSource, replace = false) =>
+    request<Lyrics>(`/api/library/lyrics/${id}/source`, { method: "POST", body: JSON.stringify({ source, replace }) }),
   loudness: () => request<LoudnessStatus>("/api/library/loudness"),
   analyzeLoudness: () => request<LoudnessStatus>("/api/library/loudness", { method: "POST" }),
   openLibrary: (playlist?: string) =>

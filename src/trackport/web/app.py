@@ -32,7 +32,6 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
 
-import requests
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -66,7 +65,7 @@ from trackport import folders as fold
 from trackport.errors import LIST_EMPTY, LIST_PAGE_TEXT, LIST_TOO_LONG, PLAYLIST_BUSY, CodedError
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
-from trackport.lyrics import LyricsStore
+from trackport.lyrics import LyricsStore, SourceError, saved_unknown
 from trackport.models import Collection
 from trackport.refresh import Refresh, RefreshError
 from trackport.sources import check_saved_source, resolve, spotify_list
@@ -215,6 +214,11 @@ class RefreshDownloadIn(BaseModel):
 
 class PlayedIn(BaseModel):
     id: str = Field(min_length=1, max_length=64)
+
+
+class LyricsSourceIn(BaseModel):
+    source: Literal["lrclib", "youtube_music"]
+    replace: bool = False  # confirma a troca de um .lrc sem a fonte gravada (antigo ou feito à mão)
 
 
 def sse(event: str, data: dict) -> str:
@@ -663,25 +667,53 @@ def create_app(
         with analysis_lock:
             return dict(analysis)
 
-    @app.get("/api/library/lyrics/{song_id}")
-    def library_lyrics(song_id: str) -> dict:
+    def lyrics_target(song_id: str) -> tuple[library.Song, Path, str | None]:
+        """(música, o .lrc dela em "Todas as músicas", o vídeo do YouTube Music de onde o áudio veio).
+        O vídeo vem das tags, já conferido; None se o áudio é de outro serviço ou se as tags não dizem."""
         path = known_song(song_id)
         song = index.song(song_id)
         if not song:
             raise HTTPException(404, "música não encontrada")
         lrc = library.all_songs_dir(Path(manager.out_root)) / f"{path.stem}.lrc"
-        try:
-            found = lyrics.get(song, lrc)
-        except requests.RequestException:
-            raise HTTPException(502, "não consegui falar com o serviço de letras") from None
-        if not found:
-            raise HTTPException(404, "Letra não encontrada")
+        audio = origin.read(path)[1]
+        video = audio["video_id"] if audio and audio["service"] == origin.YOUTUBE_MUSIC else None
+        return song, lrc, video
+
+    def lyrics_reply(song_id: str, found, video: str | None) -> dict:
         return {
             "synced": found.synced,
             "instrumental": found.instrumental,
             "source": found.source,
+            "origin": found.origin,
+            "other": lyrics.other(song_id, found, video),
             "lines": found.lines,
         }
+
+    @app.get("/api/library/lyrics/{song_id}")
+    def library_lyrics(song_id: str) -> dict:
+        song, lrc, video = lyrics_target(song_id)
+        try:
+            found = lyrics.get(song, lrc, video)
+        except SourceError:
+            raise HTTPException(502, "não consegui falar com o serviço de letras") from None
+        if not found:
+            raise HTTPException(404, "Letra não encontrada")
+        return lyrics_reply(song_id, found, video)
+
+    @app.post("/api/library/lyrics/{song_id}/source")
+    def library_lyrics_source(song_id: str, body: LyricsSourceIn) -> dict:
+        """Busca a letra só na fonte pedida e, se achar, troca o .lrc. Vale de outro aparelho da rede, como
+        o GET (que também grava o .lrc): nada do pedido vira caminho ou endereço."""
+        song, lrc, video = lyrics_target(song_id)
+        if not body.replace and saved_unknown(lrc):
+            raise HTTPException(409, "A letra salva será substituída.")
+        try:
+            found = lyrics.switch(song, lrc, body.source, video)
+        except SourceError:
+            raise HTTPException(502, "não consegui falar com o serviço de letras") from None
+        if not found:
+            raise HTTPException(404, "Esta fonte não tem a letra.")
+        return lyrics_reply(song_id, found, video)
 
     @app.post("/api/library/played")
     def library_played(body: PlayedIn) -> dict:

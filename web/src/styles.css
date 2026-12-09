@@ -2971,6 +2971,12 @@ button.lyrics-line:focus-visible {
   align-items: center;
   gap: 8px;
 }
+.lyrics-source {
+  margin: 6px 0 0;
+}
+.lyrics-source-error {
+  color: var(--danger);
+}
 
 /* ───────────── mini player ───────────── */
 :root[data-mini] .shell,

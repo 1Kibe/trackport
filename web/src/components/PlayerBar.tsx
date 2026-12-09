@@ -7,6 +7,7 @@ import { usePlayer, usePlayerTime } from "../player";
 import { DeskMini } from "./DeskMini";
 import { deskPlayerView } from "./deskMode";
 import { dockMotion, useDock } from "./Dock";
+import { useLyrics } from "./LyricsView";
 import { MiniRow } from "./MiniRow";
 import { useMiniPlayer } from "./MiniPlayer";
 import { usePhone } from "./phone";
@@ -106,6 +107,12 @@ function MiniDock({ onOpen }: { onOpen: () => void }) {
   );
 }
 
+/** No celular não há painel, mas a letra é buscada a cada música: o Tocando agora já abre com ela pronta. */
+function LyricsPrefetch({ id }: { id: string }) {
+  useLyrics(id);
+  return null;
+}
+
 /**
  * O player fora das telas: o painel da direita ou, sem ele, o mini na base da área principal (no celular, a
  * linha da barra de baixo), mais o Tocando agora, a fila e o mini player flutuante. `hideBar` esconde a linha
@@ -164,6 +171,7 @@ export function PlayerBar({ hideBar = false, narrow = false }: { hideBar?: boole
       <AnimatePresence onExitComplete={sideExited}>
         {sideOn && <NowSide key="side" onOpen={open} onClose={() => showSide(false)} onQueue={() => setQueueOpen(true)} onMini={mini.supported ? openMini : undefined} />}
       </AnimatePresence>
+      {phone && song && <LyricsPrefetch id={song.id} />}
       {mini.element}
       <QueuePanel open={queueOpen} onClose={() => setQueueOpen(false)} />
       {dock &&

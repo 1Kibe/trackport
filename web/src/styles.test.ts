@@ -1028,6 +1028,9 @@ describe("desktop: player no painel e mini na base", () => {
     expect(decl(block(wide(), ".now-side .ns-cover"), "border-radius")).toBe("18px");
     expect(decl(block(wide(), ".ns-title"), "font-size")).toBe("23px");
   });
+  it("anterior e próxima do mini afundam como na barra antiga", () => {
+    expect(decl(block(wide(), ".desk-mini .desk-mini-skip"), "--press-scale")).toBe("0.9");
+  });
   it("em janela baixa a capa encolhe e, se faltar, o painel rola sem espremer o resto", () => {
     expect(decl(block(wide(), ".now-side .ns-cover"), "width")).toContain("100dvh");
     const panel = media(desk, "(min-width: 861px) and (min-width: 1200px)");

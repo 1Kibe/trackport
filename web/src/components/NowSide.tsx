@@ -14,7 +14,7 @@ import { SleepMenu, popoverMotion } from "./QueuePanel";
 import { usePopover } from "./usePopover";
 
 /**
- * Cartão da letra: a linha que está tocando e a próxima (ou o começo, sem sincronia). A caixa tem altura
+ * Cartão da letra: a linha que está tocando e a próxima (ou o começo, sem sincronia ou antes dela). A caixa tem altura
  * fixa de duas linhas e elas trocam com crossfade. Na troca de música, enquanto a letra nova carrega, a
  * caixa fica onde está (sem sumir e voltar); só some, encolhendo, se a música nova não tiver letra, e só
  * aparece quando a letra chega.
@@ -29,8 +29,8 @@ function LyricsCard({ id, onOpen }: { id: string; onOpen: () => void }) {
   const [visible, setVisible] = useState(has);
   if (state.status !== "loading" && visible !== has) setVisible(has);
   const start = Math.max(0, at);
-  const now = has ? lines[start]?.text ?? "" : "";
-  const after = has ? lines[start + 1]?.text ?? "" : "";
+  const first = has ? lines[start]?.text ?? "" : "";
+  const second = has ? lines[start + 1]?.text ?? "" : "";
   return (
     <AnimatePresence initial={false}>
       {visible && (
@@ -49,14 +49,15 @@ function LyricsCard({ id, onOpen }: { id: string; onOpen: () => void }) {
           <span className="ns-lyrics-lines">
             <AnimatePresence initial={false}>
               <motion.span
-                key={`${now}\n${after}`}
+                key={`${first}\n${second}`}
                 className="ns-lyrics-set"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0, transition: { duration: 0.22, ease: EASE_OUT } }}
                 exit={{ opacity: 0, y: -8, transition: { duration: 0.14, ease: EASE_IN } }}
               >
-                <b className="ns-lyrics-now">{now}</b>
-                {after && <span className="ns-lyrics-after">{after}</span>}
+                {/* sem sincronia, ou antes da primeira linha, nenhuma é a atual */}
+                {at >= 0 ? <b className="ns-lyrics-now">{first}</b> : <span className="ns-lyrics-after">{first}</span>}
+                {second && <span className="ns-lyrics-after">{second}</span>}
               </motion.span>
             </AnimatePresence>
           </span>
@@ -246,8 +247,9 @@ export function NowSide({ onOpen, onClose, onQueue, onMini }: Props) {
               <Icon name="pip" size={19} />
             </button>
           )}
+          {/* o X é só do painel: parar a música tem desenho próprio, para um não ser clicado pelo outro */}
           <button type="button" className="player-btn" aria-label="Fechar o player" title="Fechar o player" onClick={p.close}>
-            <Icon name="close" size={19} />
+            <Icon name="eject" size={19} />
           </button>
         </div>
       </div>

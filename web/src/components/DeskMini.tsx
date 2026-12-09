@@ -70,7 +70,7 @@ export function DeskMini({ narrow, onOpen, onShowPanel }: { narrow: boolean; onO
         >
           <IconSwap off="heart" on="heartFill" active={fav} size={20} />
         </button>
-        <button type="button" className="player-btn" aria-label="Anterior" title="Anterior (Shift+←)" onClick={p.prev}>
+        <button type="button" className="player-btn desk-mini-skip" aria-label="Anterior" title="Anterior (Shift+←)" onClick={p.prev}>
           <Icon name="skipBack" size={20} />
         </button>
         <button
@@ -84,7 +84,7 @@ export function DeskMini({ narrow, onOpen, onShowPanel }: { narrow: boolean; onO
         </button>
         <button
           type="button"
-          className="player-btn"
+          className="player-btn desk-mini-skip"
           aria-label="Próxima"
           title="Próxima (Shift+→)"
           onClick={p.next}

@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LibrarySong } from "../types";
 import { deskPlayerView } from "./deskMode";
+import { renderPhone } from "./phoneTest";
 
 // O player do desktop: inteiro no painel da direita ou, sem painel, o mini na base da área principal.
 
@@ -10,6 +11,10 @@ const fake = vi.hoisted(() => ({
   time: { time: 18, duration: 199 },
   favorites: new Set<string>(),
   lyrics: { status: "none", message: "" } as unknown,
+  /** a linha que `activeLine` aponta (-1: antes da primeira) */
+  at: 0,
+  /** as letras pedidas por `useLyrics` */
+  asked: [] as string[],
 }));
 
 vi.mock("../player", () => ({
@@ -19,7 +24,13 @@ vi.mock("../player", () => ({
 }));
 vi.mock("../library", () => ({ useLibrary: () => ({ favorites: fake.favorites, toggleFavorite: async () => {} }) }));
 vi.mock("./NowPlaying", () => ({ NowPlaying: () => null, colorsOf: () => ["#111111", "#222222"], useCoverColor: () => "#111111" }));
-vi.mock("./LyricsView", () => ({ useLyrics: () => fake.lyrics, activeLine: () => 0 }));
+vi.mock("./LyricsView", () => ({
+  useLyrics: (id: string) => {
+    fake.asked.push(id);
+    return fake.lyrics;
+  },
+  activeLine: () => fake.at,
+}));
 vi.mock("./QueuePanel", () => ({ QueuePanel: () => null, SleepMenu: () => null, popoverMotion: {} }));
 vi.mock("./MiniPlayer", () => ({ useMiniPlayer: () => ({ supported: true, active: false, element: null, open: async () => {}, close: async () => {} }) }));
 vi.mock("./MiniRow", () => ({ MiniRow: () => null }));
@@ -66,6 +77,8 @@ beforeEach(() => {
   fake.time = { time: 18, duration: 199 };
   fake.favorites = new Set();
   fake.lyrics = { status: "none", message: "" };
+  fake.at = 0;
+  fake.asked = [];
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -100,6 +113,19 @@ describe("onde o player aparece no desktop", () => {
   it("com o painel fechado pela pessoa, a janela larga não o mostra", () => {
     vi.stubGlobal("localStorage", { getItem: () => "0", setItem: () => {} });
     expect(renderToStaticMarkup(<PlayerBar narrow={false} />)).not.toContain("now-side");
+  });
+});
+
+describe("letra no celular", () => {
+  it("sem painel, a letra da música atual continua sendo buscada: o Tocando agora abre com ela pronta", () => {
+    const html = renderPhone(<PlayerBar />);
+    expect(fake.asked).toEqual(["aaaa1111"]);
+    expect(html).not.toContain("now-side");
+  });
+  it("sem música, não busca nada", () => {
+    player({ current: null, queue: [], index: -1 });
+    renderPhone(<PlayerBar />);
+    expect(fake.asked).toEqual([]);
   });
 });
 
@@ -155,6 +181,14 @@ describe("player inteiro no painel", () => {
     expect(renderToStaticMarkup(<NowSide onOpen={() => {}} onClose={() => {}} onQueue={() => {}} />)).not.toContain(label("Mini player"));
   });
 
+  it("fechar o painel e fechar o player (que para a música) não têm o mesmo desenho", () => {
+    const html = render();
+    const drawing = (name: string) => html.match(new RegExp(`aria-label="${name}"[^]*?<path [^>]*d="([^"]+)"`))?.[1];
+    expect(drawing("Fechar o painel")).toBeTruthy();
+    expect(drawing("Fechar o player")).toBeTruthy();
+    expect(drawing("Fechar o player")).not.toBe(drawing("Fechar o painel"));
+  });
+
   it("erro do player no lugar do artista", () => {
     player({ error: "Não foi possível tocar este arquivo." });
     const html = render();
@@ -182,6 +216,18 @@ describe("player inteiro no painel", () => {
     expect(html).not.toContain("Linha distante");
     expect(html).toContain(">Letra<");
   });
+
+  it("sem sincronia, ou antes da primeira linha, nenhuma linha aparece como a atual", () => {
+    const lines = [{ time: 10, text: "Primeira linha" }, { time: 30, text: "Segunda linha" }];
+    for (const synced of [false, true]) {
+      fake.lyrics = { status: "ok", lyrics: { synced, instrumental: false, lines } };
+      fake.at = -1;
+      const html = render();
+      expect(html).toContain("Primeira linha");
+      expect(html).toContain("Segunda linha");
+      expect(html).not.toContain("ns-lyrics-now");
+    }
+  });
 });
 
 describe("mini player na base da área principal", () => {
@@ -193,6 +239,10 @@ describe("mini player na base da área principal", () => {
     expect(html).toContain("Atual");
     expect(html).toContain("Artista de Atual");
     expect(html).toContain("desk-mini-progress");
+  });
+
+  it("anterior e próxima levam a classe que as faz afundar mais no clique", () => {
+    expect(count(render(false), "desk-mini-skip")).toBe(2);
   });
 
   it("\"Mostrar o painel\" só na janela larga", () => {

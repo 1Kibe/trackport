@@ -65,6 +65,16 @@ describe("menuKeyAction (teclado do menu do seletor)", () => {
   });
 });
 
+describe("contagem no chip", () => {
+  it("o seletor leva a contagem do item escolhido que mora no menu", () => {
+    const r: ChipRow = { selected: "playlists", fixed: [{ id: "todas", label: "Todas", count: 84 }], menu: [{ id: "todas", label: "Todas", count: 84 }, { id: "playlists", label: "Playlists", count: 3 }], label: "Filtrar" };
+    expect(selectorView(r)).toMatchObject({ text: "Playlists", on: true, count: 3 });
+  });
+  it("o nome acessível do seletor diz a contagem", () => {
+    expect(selectorAria("Filtrar a biblioteca", { text: "Playlists", on: true, count: 3 })).toBe("Filtrar a biblioteca: Playlists 3");
+  });
+});
+
 describe("selectorAria", () => {
   it("só o rótulo quando nada do menu está escolhido", () => {
     expect(selectorAria("Filtrar a biblioteca", { text: "Filtrar", on: false })).toBe("Filtrar a biblioteca");

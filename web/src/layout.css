@@ -261,28 +261,33 @@ body {
   position: relative;
   flex: 0 1 auto;
   min-width: 72px;
-  height: 40px;
-  padding: 0 12px;
+  height: var(--chip-h);
+  padding: 0 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-radius: 999px;
+  border-radius: calc(var(--chip-h) / 2);
   border: 1px solid var(--line-2);
   background: var(--glass-2);
   color: var(--text);
-  font-size: 14px;
+  font: 560 14px/1 var(--font);
 }
 /* área de toque de 44 px sem engordar o desenho */
 .chip-btn::after {
   content: "";
   position: absolute;
-  inset: -2px 0;
+  inset: calc((var(--chip-h) - var(--hit)) / 2) 0;
 }
+/* o escolhido: claro sobre escuro (no tema claro, o inverso) */
 .chip-btn.on {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
+  background: var(--chip-on-bg);
+  border-color: transparent;
+  color: var(--chip-on-text);
+}
+/* a contagem ao lado do nome ("Todas 8"), mais apagada */
+.chip-count {
+  opacity: .55;
 }
 .chip-btn.chip-fix {
   flex: none;
@@ -1223,7 +1228,7 @@ body {
   transition: color 0.15s;
 }
 .tab-btn[aria-selected="true"] {
-  color: var(--text);
+  color: var(--chip-on-text);
 }
 .tab-btn > :not(.nav-active) {
   position: relative;
@@ -1231,8 +1236,10 @@ body {
 .tab-btn:focus-visible {
   outline-offset: -2px;
 }
+/* a aba escolhida: o destaque que desliza é claro sobre escuro, como o chip */
 .tabs .nav-active {
-  border: 1px solid var(--line-2);
+  border: 1px solid transparent;
+  background: var(--chip-on-bg);
 }
 /* telas estreitas (celular): abas mais juntas para caberem mais; o resto rola, com o esmaecido da borda */
 @media (max-width: 420px) {

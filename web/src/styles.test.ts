@@ -195,3 +195,29 @@ describe("linha de música", () => {
     expect(block(media(styles, "(prefers-reduced-motion: reduce)"), ".eq i")).toContain("animation: none");
   });
 });
+
+describe("chips", () => {
+  it("chip: 34 px e selecionado claro sobre escuro", () => {
+    const on = block(layout, ".chip-btn.on");
+    expect(decl(block(layout, ".chip-btn"), "height")).toBe("var(--chip-h)");
+    expect(decl(on, "background")).toBe("var(--chip-on-bg)");
+    expect(decl(on, "color")).toBe("var(--chip-on-text)");
+    // no cabeçalho, o fundo do escolhido é o destaque que desliza de um chip ao outro (ActiveMark):
+    // ele leva a cor clara, e o chip em si fica com o fundo dos outros para o deslize aparecer
+    expect(decl(block(styles, ".chip-active"), "background")).toBe("var(--chip-on-bg)");
+    expect(decl(block(styles, ".chips .chip-btn.on"), "color")).toBe("var(--chip-on-text)");
+  });
+  it("área de toque do chip continua com 44 px", () => {
+    expect(decl(block(layout, ".chip-btn::after"), "inset")).toBe("calc((var(--chip-h) - var(--hit)) / 2) 0");
+  });
+  it("abas de Ajustes e da importação: a escolhida também é clara sobre escuro, sem amarelo", () => {
+    const job = block(styles, '.job-tab[aria-selected="true"]');
+    expect(decl(job, "background")).toBe("var(--chip-on-bg)");
+    expect(decl(job, "color")).toBe("var(--chip-on-text)");
+    expect(decl(block(layout, ".tabs .nav-active"), "background")).toBe("var(--chip-on-bg)");
+    expect(decl(block(layout, '.tab-btn[aria-selected="true"]'), "color")).toBe("var(--chip-on-text)");
+  });
+  it("contagem no chip: mais apagada", () => {
+    expect(decl(block(layout, ".chip-count"), "opacity")).toBe(".55");
+  });
+});

@@ -703,8 +703,8 @@ h2 {
   white-space: nowrap;
 }
 .job-tab[aria-selected="true"] {
-  color: var(--on-accent);
-  background: var(--accent);
+  color: var(--chip-on-text);
+  background: var(--chip-on-bg);
   border-color: transparent;
 }
 .downloads-grid {
@@ -2037,12 +2037,13 @@ h2 {
 .chips .chip-btn.on {
   background: var(--glass-2);
   border-color: var(--line-2);
+  color: var(--chip-on-text);
 }
 .chip-active {
   position: absolute;
   inset: -1px;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--chip-on-bg);
 }
 .chip-btn > :not(.chip-active, .sr-only) {
   position: relative;

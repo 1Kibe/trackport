@@ -518,13 +518,13 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
 
   // atalhos: "Todas" e a última playlist; o resto fica no menu "Filtrar"
   const lastPlaylist = data.playlists.find((p) => p.name === lastOpened) ?? [...data.playlists].sort((a, b) => (b.updated_at ?? 0) - (a.updated_at ?? 0))[0];
-  const todas: ChipItem = { id: "todas", label: `Todas · ${total}`, icon: "list" };
+  const todas: ChipItem = { id: "todas", label: "Todas", count: total, icon: "list" };
   const todasChip: ChipItem = { ...todas, icon: undefined, fixedWidth: true };
   const lastChip: ChipItem | null = lastPlaylist ? { id: `playlist:${lastPlaylist.name}`, label: lastPlaylist.name, icon: "play", shrink: true } : null;
   const filterMenu: MenuEntry[] = [
     todas,
     null,
-    { id: "playlists", label: `Playlists · ${data.playlists.length}`, icon: "queue" },
+    { id: "playlists", label: "Playlists", count: data.playlists.length, icon: "queue" },
     { id: "favoritas", label: "Favoritas", icon: "heart" },
     { id: "recentes", label: "Recentes", icon: "history" },
     { id: "mais", label: "Mais tocadas", icon: "chart" },

@@ -51,11 +51,13 @@ interface RowProps {
   /** a mesma função para todas as linhas: uma linha só redesenha quando a faixa dela muda */
   onPlay: (i: number) => void;
   current?: boolean;
+  /** a faixa atual está pausada: as barras sobre a capa ficam paradas */
+  paused?: boolean;
   /** "Escolher o áudio" de uma faixa não encontrada (pelo número dela no download) */
   onChoose?: (index: number, opener: HTMLElement) => void;
 }
 
-export const TrackRow = memo(function Row({ track, playAt, onPlay, current, onChoose }: RowProps) {
+export const TrackRow = memo(function Row({ track, playAt, onPlay, current, paused, onChoose }: RowProps) {
   const s = STATUS[track.status];
   const showBar = track.status === "downloading" || track.status === "converting" || track.status === "tagging";
   const fraction = track.status === "downloading" ? track.progress : 1;
@@ -67,15 +69,22 @@ export const TrackRow = memo(function Row({ track, playAt, onPlay, current, onCh
   if (!changed && track.status !== firstStatus) setChanged(true);
   return (
     <li className={`track ${track.status === "downloading" ? "is-active" : ""} ${current ? "is-current" : ""}`}>
-      {playAt !== undefined ? (
-        <button type="button" className="track-n track-play num faint" onClick={() => onPlay(playAt)} aria-label={`Tocar ${track.title}`} title="Tocar">
-          <span className="n-num">{track.index + 1}</span>
-          <Icon name="play" size={13} className="n-play" />
-        </button>
-      ) : (
-        <span className="track-n num faint">{track.index + 1}</span>
-      )}
-      <Cover track={track} />
+      {/* a capa no lugar do número; pronta, ela é o botão de tocar (o play aparece por cima) */}
+      <span className={`track-cover${current ? " is-current" : ""}${current && paused ? " is-paused" : ""}`}>
+        <Cover track={track} />
+        {current && (
+          <span className="eq" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+        )}
+        {playAt !== undefined && (
+          <button type="button" className="track-play cover-play" onClick={() => onPlay(playAt)} aria-label={`Tocar ${track.title}`} title="Tocar">
+            <Icon name="play" size={16} />
+          </button>
+        )}
+      </span>
       <span className="track-main">
         <span className={`track-title ${track.status === "not_found" ? "muted" : ""}`}>{track.title}</span>
         <span className="track-artist muted">{track.artist}</span>
@@ -143,7 +152,6 @@ export function TrackList({ tracks, onChoose }: { tracks: TrackState[]; onChoose
   return (
     <div className="track-block">
       <div className="track track-head small faint" aria-hidden="true">
-        <span>#</span>
         <span />
         <span>Título</span>
         <span className="track-album">Álbum</span>
@@ -159,6 +167,7 @@ export function TrackList({ tracks, onChoose }: { tracks: TrackState[]; onChoose
               key={t.index}
               track={t}
               current={i !== undefined && player.current?.id === songs[i].id}
+              paused={i !== undefined && player.current?.id === songs[i].id && !player.playing}
               playAt={i}
               onPlay={play}
               onChoose={onChoose}

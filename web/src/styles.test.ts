@@ -175,3 +175,23 @@ describe("títulos", () => {
     expect(decl(block(styles, ".settings-section h2"), "font-size")).toBe("var(--fs-section)");
   });
 });
+
+describe("linha de música", () => {
+  it("linha: altura, capa, texto e ⋮ pelos tokens", () => {
+    const t = block(styles, ".track");
+    expect(decl(t, "min-height")).toBe("var(--row-h)");
+    expect(decl(block(styles, ".track-title"), "font-size")).toBe("var(--fs-row)");
+    expect(decl(block(styles, ".track-title"), "text-overflow")).toBe("ellipsis");
+    expect(decl(block(styles, ".track-title"), "white-space")).toBe("nowrap");
+    expect(decl(block(styles, ".track-main"), "min-width")).toBe("0");
+    expect(decl(block(styles, ".track-artist"), "font-size")).toBe("var(--fs-row-sub)");
+    expect(decl(block(styles, ".track-more"), "width")).toBe("var(--hit)");
+    expect(decl(block(styles, ".track.is-current"), "background")).toBe("var(--row-on)");
+  });
+  it("pausada: as barras ficam sem animação (a seda acerta o tempo de toda animação `eq`, ver silk/pace.ts)", () => {
+    expect(decl(block(styles, ".is-paused .eq i"), "animation")).toBe("none");
+  });
+  it("barras paradas com reduced-motion", () => {
+    expect(block(media(styles, "(prefers-reduced-motion: reduce)"), ".eq i")).toContain("animation: none");
+  });
+});

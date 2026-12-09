@@ -740,7 +740,7 @@ h2 {
 }
 @container job (max-width: 720px) {
   .panel.job .track {
-    grid-template-columns: 24px 40px minmax(0, 1fr) 44px 136px;
+    grid-template-columns: var(--row-cover) minmax(0, 1fr) 44px 136px;
     gap: 10px;
   }
   .track-album {
@@ -749,7 +749,7 @@ h2 {
 }
 @container job (max-width: 480px) {
   .panel.job .track {
-    grid-template-columns: 22px 40px minmax(0, 1fr) 112px;
+    grid-template-columns: var(--row-cover) minmax(0, 1fr) 112px;
   }
   .track-dur {
     display: none;
@@ -834,15 +834,18 @@ h2 {
   align-items: center;
   color: var(--danger);
 }
+/* linha de música: altura, capa e cantos pelos tokens (o celular aumenta em layout.css) */
 .track {
   display: grid;
-  grid-template-columns: 28px 44px minmax(0, 1.4fr) minmax(0, 1fr) 52px 170px;
+  grid-template-columns: var(--row-cover) minmax(0, 1.4fr) minmax(0, 1fr) 52px 170px;
   align-items: center;
   gap: 14px;
+  min-height: var(--row-h);
   padding: 8px 12px;
-  border-radius: 14px;
+  border-radius: var(--row-r);
 }
 .track-head {
+  min-height: 0;
   padding: 10px 22px;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
@@ -855,18 +858,18 @@ h2 {
   padding: 6px 10px 12px;
 }
 /* Listas com milhares de faixas: o navegador só calcula e desenha as linhas à vista. Até
-   aparecer pela primeira vez, uma linha conta com 44px de conteúdo (a capa), mais o espaço
-   interno: os mesmos 60px de uma linha desenhada, e a rolagem não muda de tamanho. */
+   aparecer pela primeira vez, uma linha conta com a altura dela menos o espaço interno (8 px em
+   cima e embaixo): a mesma altura de uma linha desenhada, e a rolagem não muda de tamanho. */
 .track-list > .track {
   content-visibility: auto;
-  contain-intrinsic-size: auto 44px;
+  contain-intrinsic-size: auto calc(var(--row-h) - 16px);
 }
 .track.is-active {
   background: var(--glass-2);
 }
-.track-n {
-  text-align: center;
-  font-size: 13px;
+/* a música atual: fundo suave e título na cor de destaque */
+.track.is-current {
+  background: var(--row-on);
 }
 .cover {
   width: 44px;
@@ -876,24 +879,79 @@ h2 {
   display: block;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
+/* a capa da linha: na atual, escurecida e com as barras; nas outras, o play aparece por cima */
+.track-cover {
+  position: relative;
+  width: var(--row-cover);
+  height: var(--row-cover);
+  border-radius: 9px;
+}
+.track-cover > .cover {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.track-cover.is-current::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(8, 6, 14, .5);
+}
+.track-cover .eq {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: fit-content;
+  margin: auto;
+}
+.track-cover .eq i {
+  background: var(--accent); /* sobre a capa escurecida, nos dois temas */
+}
+.cover-play {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: rgba(8, 6, 14, .5);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.track.playable:focus-visible .cover-play,
+.cover-play:focus-visible {
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .track:hover .cover-play {
+    opacity: 1;
+  }
+}
 .track-main {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-.track-title,
 .track-artist,
 .track-album {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* uma linha só, com reticências: título longo (ou em dois idiomas) não empurra o ⋮ */
 .track-title {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--fs-row);
+  font-weight: 560;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.track-artist,
+.track-artist {
+  font-size: var(--fs-row-sub);
+}
 .track-album,
 .track-dur {
   font-size: 13px;
@@ -934,9 +992,57 @@ h2 {
     opacity: 0;
   }
 }
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+.eq i {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent-text);
+  animation: eq 0.9s ease-in-out infinite;
+  transform-origin: bottom;
+}
+.eq i:nth-child(2) {
+  animation-delay: -0.3s;
+}
+.eq i:nth-child(3) {
+  animation-delay: -0.6s;
+}
+/* com a seda animando, o ícone anda no compasso dela (silk/pace.ts, syncEq): sem quadros da tela só para ele */
+:root[data-eq="silk"] .eq i {
+  animation-play-state: paused;
+}
+@keyframes eq {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+/* pausada: as barras param. Sem animação (e não só pausada), porque a seda leva toda animação `eq` ao seu tempo */
+.is-paused .eq i {
+  animation: none;
+  transform: scaleY(0.45);
+}
+.is-paused .eq i:nth-child(2) {
+  transform: scaleY(0.8);
+}
+.is-paused .eq i:nth-child(3) {
+  transform: scaleY(0.6);
+}
 @media (prefers-reduced-motion: reduce) {
   .status-icon.is-new {
     animation-name: status-fade;
+  }
+  .eq i {
+    animation: none;
+    transform: scaleY(0.7);
   }
 }
 .bar {
@@ -1666,61 +1772,8 @@ h2 {
     background: var(--glass-2);
   }
 }
-.track.playable .n-play {
-  display: none;
-  color: var(--text);
-}
-.track.playable:focus-visible .n-num {
-  display: none;
-}
-@media (hover: hover) and (pointer: fine) {
-  .track.playable:hover .n-num {
-    display: none;
-  }
-}
-.track.playable:focus-visible .n-play {
-  display: inline-block;
-}
-@media (hover: hover) and (pointer: fine) {
-  .track.playable:hover .n-play {
-    display: inline-block;
-  }
-}
 .track.is-current .track-title {
   color: var(--accent-text);
-}
-.eq {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 14px;
-}
-.eq i {
-  width: 3px;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--accent-text);
-  animation: eq 0.9s ease-in-out infinite;
-  transform-origin: bottom;
-}
-.eq i:nth-child(2) {
-  animation-delay: -0.3s;
-}
-.eq i:nth-child(3) {
-  animation-delay: -0.6s;
-}
-/* com a seda animando, o ícone anda no compasso dela (silk/pace.ts, syncEq): sem quadros da tela só para ele */
-:root[data-eq="silk"] .eq i {
-  animation-play-state: paused;
-}
-@keyframes eq {
-  0%,
-  100% {
-    transform: scaleY(0.35);
-  }
-  50% {
-    transform: scaleY(1);
-  }
 }
 .player-bar {
   flex: none;
@@ -1891,12 +1944,6 @@ h2 {
   }
   .player-volume {
     display: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .eq i {
-    animation: none;
-    transform: scaleY(0.7);
   }
 }
 
@@ -2476,24 +2523,24 @@ h2 {
 
 /* ───────────── biblioteca: menu da música, favoritas e barra lateral ───────────── */
 .library-list .track {
-  grid-template-columns: 28px 44px minmax(0, 1.4fr) minmax(0, 1fr) 52px 84px 34px;
+  grid-template-columns: var(--row-cover) minmax(0, 1.4fr) minmax(0, 1fr) 52px 84px var(--hit);
 }
 @container job (max-width: 720px) {
   .panel.job.library-list .track {
-    grid-template-columns: 24px 40px minmax(0, 1fr) 44px 76px 34px;
+    grid-template-columns: var(--row-cover) minmax(0, 1fr) 44px 76px var(--hit);
   }
 }
 @container job (max-width: 480px) {
   .panel.job.library-list .track {
-    grid-template-columns: 22px 40px minmax(0, 1fr) 34px;
+    grid-template-columns: var(--row-cover) minmax(0, 1fr) var(--hit);
   }
   .library-list .track-status {
     display: none;
   }
 }
 .track-more {
-  width: 32px;
-  height: 32px;
+  width: var(--hit);
+  height: var(--hit);
   opacity: 0;
   transition: opacity 0.15s;
 }
@@ -2637,46 +2684,15 @@ h2 {
   text-overflow: ellipsis;
 }
 
-/* Downloads: faixa pronta toca pelo número */
+/* Downloads: faixa pronta toca pela capa (o botão cobre a capa; o play aparece por cima) */
 .track-play {
   border: 0;
-  background: none;
   padding: 0;
   font: inherit;
   cursor: pointer;
-  border-radius: 8px;
-  height: 28px;
-}
-.track-play .n-play {
-  display: none;
-  color: var(--text);
-}
-.track-play:focus-visible .n-num {
-  display: none;
-}
-@media (hover: hover) and (pointer: fine) {
-  .track:hover .track-play .n-num {
-    display: none;
-  }
-}
-.track-play:focus-visible .n-play {
-  display: inline-block;
-}
-@media (hover: hover) and (pointer: fine) {
-  .track:hover .track-play .n-play {
-    display: inline-block;
-  }
 }
 .track-play:focus-visible {
   outline: 2px solid var(--accent);
-}
-@media (hover: none) {
-  .track-play .n-num {
-    display: none;
-  }
-  .track-play .n-play {
-    display: inline-block;
-  }
 }
 
 /* ───────────── configurações do player ───────────── */
@@ -3414,7 +3430,7 @@ button.lyrics-line:focus-visible {
   display: none;
 }
 .library-list .no-album .track {
-  grid-template-columns: 28px 44px minmax(0, 1fr) 52px 84px 34px;
+  grid-template-columns: var(--row-cover) minmax(0, 1fr) 52px 84px var(--hit);
 }
 
 /* ───────────── Tocando agora em tela cheia: sem cartão, botões juntos ───────────── */
@@ -4365,7 +4381,6 @@ html {
 .mini-time,
 .track-dur,
 .track-status,
-.track-n,
 .state-chip,
 .badge,
 .tab-count,
@@ -4391,8 +4406,7 @@ html {
   .queue-remove,
   .btn-ghost.small-btn,
   .fav-btn,
-  .menu-chip,
-  .track-play {
+  .menu-chip {
     position: relative;
   }
   .player-btn::before,

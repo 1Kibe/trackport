@@ -726,6 +726,9 @@ body {
   min-width: 0;
 }
 @media (max-width: 860px) {
+  .track-cover {
+    border-radius: 10px;
+  }
   .player-bar .dock-inner {
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr) auto;

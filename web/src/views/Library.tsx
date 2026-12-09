@@ -58,7 +58,7 @@ export function SongCover({ song, className = "cover" }: { song: LibrarySong | u
   return <span className={className} style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} aria-hidden="true" />;
 }
 
-interface RowProps {
+export interface RowProps {
   song: LibrarySong;
   n: number;
   /** 0: parada, 1: é a música atual, pausada, 2: tocando */
@@ -69,7 +69,7 @@ interface RowProps {
   onMenu: (song: LibrarySong, x: number, y: number) => void;
 }
 
-const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay, onMenu }: RowProps) {
+export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay, onMenu }: RowProps) {
   return (
     <li
       className={`track playable ${state ? "is-current" : ""}`}
@@ -93,21 +93,21 @@ const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay,
         }
       }}
     >
-      <span className="track-n num faint">
-        {state === 2 ? (
+      {/* a atual: capa escurecida com as barras (paradas quando pausa); as outras: play por cima ao passar o mouse */}
+      <span className={`track-cover${state ? " is-current" : ""}${state === 1 ? " is-paused" : ""}`}>
+        <SongCover song={song} />
+        {state ? (
           <span className="eq" aria-hidden="true">
             <i />
             <i />
             <i />
           </span>
         ) : (
-          <>
-            <span className="n-num">{n}</span>
-            <Icon name="play" size={13} className="n-play" />
-          </>
+          <span className="cover-play" aria-hidden="true">
+            <Icon name="play" size={16} />
+          </span>
         )}
       </span>
-      <SongCover song={song} />
       <span className="track-main">
         <span className="track-title">
           {favorite && <Icon name="heartFill" size={12} className="track-fav" />}
@@ -149,7 +149,6 @@ function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s:
   return (
     <div className={`song-list ${hasAlbum ? "" : "no-album"}`}>
       <div className="track track-head small faint" aria-hidden="true">
-        <span>#</span>
         <span />
         <span>Título</span>
         <span className="track-album">Álbum</span>

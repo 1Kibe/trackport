@@ -70,6 +70,7 @@ from trackport.models import Collection
 from trackport.refresh import Refresh, RefreshError
 from trackport.sources import check_saved_source, resolve, spotify_list
 from trackport.uiprefs import MAX_KEYS as MAX_UI_PREFS
+from trackport.uiprefs import MAX_TOTAL as UI_PREFS_TOTAL
 from trackport.uiprefs import UiPrefs
 
 FORWARDED_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip")
@@ -121,6 +122,9 @@ class TokenMiddleware:
 LIST_NAME_MAX = 120  # caracteres do nome de uma playlist de lista colada
 # corpo do pedido da lista colada: o texto (até 1 MB) dentro de um JSON, com folga para os escapes
 LIST_BODY_MAX = 2 * spotify_list.MAX_BYTES + 4096
+# o JSON pode escrever um caractere com até 6 bytes (um caractere de controle vira \u e 4 dígitos):
+# cabe qualquer conjunto que UiPrefs aceita
+UI_PREFS_BODY_MAX = 6 * UI_PREFS_TOTAL + 4096
 BAD_REQUEST = "Pedido inválido"
 # excluir playlist: o que impede agora (a tela mostra o texto e escolhe pelo código)
 BUSY_DOWNLOADS, BUSY_REVIEW, BUSY_LOUDNESS = "busy_downloads", "busy_review", "busy_loudness"
@@ -552,12 +556,25 @@ def create_app(
         return {"prefs": ui_prefs.load()}
 
     @app.put("/api/ui-prefs", status_code=204)
-    def put_ui_prefs(body: UiPrefsIn, request: Request) -> None:
+    async def put_ui_prefs(request: Request) -> None:
+        """O corpo é lido aqui (read_body, da lista colada), e não pelo FastAPI, para recusar o tamanho
+        antes de carregar tudo."""
         require_local(request)
         if ui_prefs is None:
             raise HTTPException(404, "sem preferências guardadas no servidor")
+        raw = await read_body(request, UI_PREFS_BODY_MAX)
+        if raw is None:
+            raise HTTPException(413, "preferências grandes demais")
         try:
-            ui_prefs.update(body.changes)
+            data = json.loads(raw.decode("utf-8"))
+            # o pydantic 1 (Android) faria de uma lista um dicionário: o formato é conferido antes
+            if not isinstance(data, dict) or not isinstance(data.get("changes"), dict):
+                raise ValueError
+            body = UiPrefsIn(**data)  # o ValidationError do pydantic 1 e do 2 é um ValueError
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            raise HTTPException(422, "preferências inválidas") from None
+        try:
+            await asyncio.to_thread(ui_prefs.update, body.changes)
         except ValueError as e:
             raise HTTPException(422, str(e)) from None
         except OSError as e:

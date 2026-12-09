@@ -79,6 +79,22 @@ def test_too_many_keys_in_one_request(tmp_path):
     assert put(c, many).status_code == 422
 
 
+def test_body_size_is_refused_before_reading_it_all(tmp_path):
+    c, store = client(tmp_path)
+    huge = json.dumps({"changes": {"trackport-theme": "x" * web.UI_PREFS_BODY_MAX}})
+    r = c.put("/api/ui-prefs", content=huge, headers={**SAME_ORIGIN, "content-type": "application/json"})
+    assert r.status_code == 413
+    assert store.load() == {}
+
+
+@pytest.mark.parametrize("raw", [b"{quebrado", b"[]", b'{"changes": []}', b'{"outra": {}}', b"\xff"])
+def test_malformed_body(tmp_path, raw):
+    c, store = client(tmp_path)
+    r = c.put("/api/ui-prefs", content=raw, headers=SAME_ORIGIN)
+    assert r.status_code == 422
+    assert store.load() == {}
+
+
 def test_only_from_this_computer(tmp_path):
     c, _ = client(tmp_path, local=False)
     assert c.get("/api/ui-prefs").status_code == 403

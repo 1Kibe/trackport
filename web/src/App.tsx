@@ -28,6 +28,7 @@ import { useMedia } from "./useMedia";
 import { bridge } from "./android";
 import { syncWindowTheme } from "./desktop";
 import { ACTIVE_JOB, type Health, type Job, type Settings as SettingsData } from "./types";
+import { TopNotice } from "./components/NoticePill";
 import { Downloads } from "./views/Downloads";
 import { Home } from "./views/Home";
 import { Library } from "./views/Library";
@@ -229,6 +230,7 @@ export function App() {
       {phone && <div className="top-slot" ref={setTopSlot} />}
       {phone && <PhoneDock view={view} onNavigate={navigate} activeCount={activeCount} setDock={setDock} />}
       <UpdateToast downloads={activeCount} local={health?.local ?? false} />
+      <TopNotice />
       </ReviewProvider>
       </PreviewProvider>
       </LibraryProvider>

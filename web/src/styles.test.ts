@@ -813,3 +813,20 @@ describe("celular: arraste do mini player", () => {
     expect(decl(phoneBlock(".mini-dock .mini-open"), "transition")).toContain("170ms");
   });
 });
+
+describe("celular: linha da lista e aviso do topo", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("a linha com deslize tem touch-action: pan-y", () => {
+    expect(decl(phoneBlock(".track[data-swipe]"), "touch-action")).toBe("pan-y");
+  });
+  it("a linha segue o dedo sem transição", () => {
+    expect(decl(phoneBlock(".track[data-swipe][data-dragging]"), "transition")).toBe("none");
+  });
+  it("o aviso do topo fica acima do aviso de versão (z-index 30)", () => {
+    expect(decl(phoneBlock(".top-notice"), "z-index")).toBe("30");
+  });
+});

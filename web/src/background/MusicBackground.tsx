@@ -13,7 +13,7 @@ const OPTIONS: readonly { id: MusicMode; name: string; hint: string }[] = [
 ];
 
 export function MusicBackground() {
-  const prefs = useSyncExternalStore(musicBackground.subscribe, musicBackground.get);
+  const prefs = useSyncExternalStore(musicBackground.subscribe, musicBackground.get, musicBackground.get);
   const group = useId();
   const slider = useId();
   const percent = Math.round(prefs.intensity * 100);

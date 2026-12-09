@@ -483,3 +483,37 @@ describe("celular: estante da Biblioteca", () => {
     expect(decl(body, "scroll-snap-type")).toBe("x proximity");
   });
 });
+
+describe("celular: Ajustes", () => {
+  const phoneIn = (css: string) => medias(css, "(max-width: 860px)");
+  const find = (css: string, selector: string) => {
+    const hit = phoneIn(css).find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(hit, selector);
+  };
+  it("linha do grupo: 56 px de altura mínima e ícone de 32 px", () => {
+    expect(decl(find(layout, ".setting-row-ph"), "min-height")).toBe("56px");
+    const ico = find(layout, ".setting-ico");
+    expect(decl(ico, "width")).toBe("32px");
+    expect(decl(ico, "height")).toBe("32px");
+  });
+  it("grupo: raio de 20 px", () => {
+    expect(decl(find(layout, ".setting-card"), "border-radius")).toBe("20px");
+  });
+  it("abas viram chips que rolam para o lado", () => {
+    expect(decl(find(layout, ".settings-phone .tabs-scroll"), "overflow-x")).toBe("auto");
+  });
+  it("amostra: 36 px redonda, com área de toque de 44 px e anel na escolhida", () => {
+    const dot = find(background, ".bg-dot");
+    expect(decl(dot, "width")).toBe("36px");
+    expect(decl(dot, "height")).toBe("36px");
+    expect(decl(dot, "border-radius")).toBe("50%");
+    expect(decl(find(background, ".bg-option.bg-swatch-opt"), "min-height")).toBe("var(--hit)");
+    expect(find(background, ".bg-radio:checked + .bg-dot")).toContain("box-shadow");
+  });
+  it("caminho da pasta: fonte normal e quebra em qualquer ponto se preciso", () => {
+    const body = find(layout, ".settings-phone .folder-setting .num");
+    expect(decl(body, "font-family")).toBe("var(--font)");
+    expect(decl(body, "overflow-wrap")).toBe("anywhere");
+  });
+});

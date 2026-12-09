@@ -2044,3 +2044,124 @@ body {
     font-weight: 600;
   }
 }
+
+/* ───────────── celular: Ajustes em grupos ───────────── */
+@media (max-width: 860px) {
+  /* o cartão de fora some: cada grupo é o cartão (soft-card, sem vidro do shader) */
+  .settings-phone .settings-card {
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+  .settings-phone .settings-body {
+    padding: 8px 16px 18px;
+    gap: 0;
+  }
+  .settings-phone .settings-body > * {
+    max-width: none;
+  }
+  /* abas como os chips da parte 1: uma linha que rola para o lado */
+  .settings-phone .tabs-scroll {
+    overflow-x: auto;
+    padding: 4px 0;
+  }
+  .settings-phone .tabs.chips {
+    width: max-content;
+    min-width: 100%;
+    gap: 6px;
+  }
+  .settings-phone .tab-chip {
+    flex: none;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .setting-group {
+    display: flex;
+    flex-direction: column;
+    margin-top: 12px;
+  }
+  .setting-cap {
+    margin: 12px 14px 8px;
+    font: 620 12.5px/1 var(--font);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  .setting-card {
+    border-radius: 20px;
+    overflow: hidden;
+  }
+  .setting-card > * + * {
+    border-top: 1px solid var(--line);
+  }
+  /* as linhas antigas (Atualização, aviso de versão) ganham o jeito das novas */
+  .setting-card > :is(.kv, .setting-row) {
+    min-height: 56px;
+    padding: 11px 14px;
+    font-size: var(--fs-row);
+  }
+  .setting-row-ph {
+    min-height: 56px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 11px 14px;
+  }
+  .setting-ico {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    flex: none;
+    background: var(--glass-2);
+  }
+  .setting-name {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: var(--fs-row);
+  }
+  .setting-val {
+    flex: none;
+    max-width: 62%;
+    text-align: right;
+    font-size: var(--fs-row-sub);
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .setting-link {
+    height: 44px;
+    text-decoration: none;
+    color: var(--text);
+  }
+  .setting-pad {
+    padding: 12px 14px 14px;
+  }
+  .setting-foot {
+    margin: 10px 14px 0;
+    line-height: 1.45;
+  }
+  /* o caminho da pasta: fonte normal, quebrando nas barras (e em qualquer ponto se uma parte só não couber) */
+  .settings-phone .folder-setting .num {
+    font-family: var(--font);
+    overflow-wrap: anywhere;
+  }
+  .settings-phone .folder-setting .field-input {
+    font-family: var(--font);
+  }
+  /* Cores do fundo: o cartão de cada seção */
+  .settings-phone .music-bg,
+  .settings-phone .bg-colors {
+    margin-top: 12px;
+    padding: 14px;
+    background: var(--glass);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+  }
+  .settings-phone .music-bg + .bg-colors {
+    border-top: 1px solid var(--line);
+  }
+}

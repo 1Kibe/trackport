@@ -4,10 +4,12 @@ import { ANDROID, deviceWord } from "../android";
 import { BackgroundColors } from "../background/BackgroundColors";
 import { MusicBackground } from "../background/MusicBackground";
 import { FolderSetting } from "../components/FolderSetting";
+import { AboutGroup } from "../components/AboutGroup";
 import { Icon } from "../components/Icon";
 import { glass, usePhone } from "../components/phone";
 import { PageHead } from "../components/PageHead";
 import { PlayerSettings } from "../components/PlayerSettings";
+import { SettingGroup, SettingRow } from "../components/SettingGroup";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { useScrollFade } from "../components/scrollFade";
 import { readStoredTab, SETTINGS_TAB_KEY, tabIndexFor, tabKeyAction } from "../components/tabsLogic";
@@ -178,33 +180,33 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
   };
 
   return (
-    <div className="settings">
+    <div className={phone ? "settings settings-phone" : "settings"}>
       <PageHead title="Ajustes">
         <div className="tabs-scroll" ref={row}>
-          <div className="tabs" role="tablist" aria-label="Seções dos ajustes" ref={list} onKeyDown={onKey}>
+          <div className={phone ? "tabs chips" : "tabs"} role="tablist" aria-label="Seções dos ajustes" ref={list} onKeyDown={onKey}>
             {TABS.map((t) => (
               <button
                 key={t.id}
                 id={`${base}-tab-${t.id}`}
                 type="button"
                 role="tab"
-                className="tab-btn"
+                className={phone ? `chip-btn tab-chip${tab === t.id ? " on" : ""}` : "tab-btn"}
                 aria-selected={tab === t.id}
                 aria-controls={`${base}-panel-${t.id}`}
                 tabIndex={tabIndexFor(t.id, tab)}
                 onClick={() => pick(t.id)}
               >
-                {tab === t.id && (
+                {!phone && tab === t.id && (
                   <motion.span layoutId="settings-tab-active" className="nav-active" transition={{ type: "spring", stiffness: 500, damping: 40 }} />
                 )}
-                <span className="tab-text">{t.label}</span>
+                <span className={phone ? "chip-text" : "tab-text"}>{t.label}</span>
               </button>
             ))}
           </div>
         </div>
       </PageHead>
 
-      <section className={`list-card ${glass(phone, "soft")} settings-card`}>
+      <section className={phone ? "list-card settings-card" : `list-card ${glass(phone, "soft")} settings-card`}>
         <div
           key={tab}
           ref={body}
@@ -214,7 +216,40 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
           aria-labelledby={`${base}-tab-${tab}`}
           tabIndex={0}
         >
-          {tab === "geral" && (
+          {tab === "geral" && phone && (
+            <>
+              <SettingGroup title="Aparência">
+                <SettingRow icon={theme === "dark" ? "moon" : "sun"} label="Tema">
+                  <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+                </SettingRow>
+              </SettingGroup>
+              {settings && (
+                <>
+                  <SettingGroup title="Músicas">
+                    <div className="setting-pad">
+                      <FolderSetting settings={settings} onChange={onSettingsChange} />
+                    </div>
+                  </SettingGroup>
+                  <SettingGroup title="Download">
+                    <SettingRow icon="headphones" label="Formato">
+                      <span className="num">{quality(settings.bitrate)}</span>
+                    </SettingRow>
+                    {!ANDROID && (
+                      <SettingRow icon="download" label="Downloads em paralelo">
+                        <span className="num">{settings.workers}</span>
+                      </SettingRow>
+                    )}
+                  </SettingGroup>
+                  {!ANDROID && (
+                    <p className="setting-foot faint small">
+                      Formato e downloads em paralelo vêm do comando que iniciou o TrackPort (<code>--bitrate</code> e <code>-j</code>).
+                    </p>
+                  )}
+                </>
+              )}
+            </>
+          )}
+          {tab === "geral" && !phone && (
             <section className="settings-section">
               <h2>Geral</h2>
               <div className="kv theme-row">
@@ -247,7 +282,39 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
             </>
           )}
           {tab === "player" && <PlayerSettings local={health?.local ?? true} />}
-          {tab === "sistema" && (
+          {tab === "sistema" && phone && (
+            <>
+              {health && (
+                <>
+                  <SettingGroup title="Sistema">
+                    {!ANDROID && (
+                      <>
+                        <SettingRow icon="check" label="ffmpeg">
+                          <Ok ok={health.dependencies.ffmpeg} yes="instalado" no="não encontrado" />
+                        </SettingRow>
+                        <SettingRow icon="alert" label="Runtime JS">
+                          <Ok ok={!!health.dependencies.js_runtime} yes={health.dependencies.js_runtime ?? ""} no="instale Deno ou Node.js 20+" />
+                        </SettingRow>
+                        <SettingRow icon="link" label="Endereço">
+                          <span className="num">{location.host}</span>
+                        </SettingRow>
+                      </>
+                    )}
+                    <SettingRow icon="headphones" label="Acesso">
+                      {health.local ? `neste ${deviceWord()}` : "pela rede"}
+                    </SettingRow>
+                  </SettingGroup>
+                  <AboutGroup version={health.version}>{(ANDROID || DESKTOP) && <UpdateRow />}</AboutGroup>
+                </>
+              )}
+              {(ANDROID || DESKTOP) && (
+                <SettingGroup title="Avisos">
+                  <NoticeSetting />
+                </SettingGroup>
+              )}
+            </>
+          )}
+          {tab === "sistema" && !phone && (
             <section className="settings-section">
               <h2>Sistema</h2>
               {health && (

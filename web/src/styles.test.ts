@@ -577,3 +577,38 @@ describe("celular: conferir e trocar áudio", () => {
     expect(find(layout, ".ac-opt.is-rejected")).toContain("var(--danger)");
   });
 });
+
+describe("celular: avisos de troca", () => {
+  const phoneBlocks = medias(styles, "(max-width: 860px)");
+  const shared = phoneBlocks.flatMap((m) => rules(m)).find((r) => r.depth === 0 && /\.swap-notice/.test(r.prelude) && r.prelude.includes(".update-toast"));
+  it("saem do mesmo bloco do aviso de versão: mesmo vidro e raio", () => {
+    expect(shared).toBeDefined();
+    expect(decl(shared!.body, "background")).toBe("var(--glass)");
+    expect(decl(shared!.body, "backdrop-filter")).toBe("blur(30px) saturate(160%)");
+    expect(decl(shared!.body, "-webkit-backdrop-filter")).toBe("blur(30px) saturate(160%)");
+    expect(decl(shared!.body, "border-radius")).toBe("var(--card-r)");
+  });
+  it("ficam logo acima da barra de baixo e sobem a altura do aviso de versão mais 8 px", () => {
+    const body = phoneBlocks.map((m) => rules(m).find((r) => r.depth === 0 && r.prelude === ".swap-notices")).find(Boolean)!.body;
+    expect(decl(body, "bottom")).toContain("var(--dock-h");
+    expect(decl(body, "bottom")).toContain("var(--update-h, -8px) + 8px");
+    expect(decl(body, "top")).toBe("auto");
+  });
+  it("somem atrás do Tocando agora", () => {
+    const hit = phoneBlocks.flatMap((m) => rules(m)).find((r) => r.prelude.includes(":root[data-nowplaying] .swap-notices"));
+    expect(hit).toBeDefined();
+    expect(decl(hit!.body, "display")).toMatch(/^none/);
+  });
+  it("progresso de 3 px e alvos de 44 px no resultado", () => {
+    const find = (sel: string) => phoneBlocks.map((m) => rules(m).find((r) => r.depth === 0 && r.prelude === sel)).find(Boolean)!.body;
+    expect(decl(find(".swap-notice-bar"), "height")).toBe("3px");
+    expect(decl(find(".swap-notice-actions .link-btn, .swap-notice-actions .swap-notice-x"), "min-height")).toBe("var(--hit)");
+    expect(decl(find(".swap-notice-actions .link-btn, .swap-notice-actions .swap-notice-x"), "min-width")).toBe("var(--hit)");
+  });
+  it("o aviso de versão mede --update-h como o dock mede --dock-h", () => {
+    const src = raw["./components/UpdateToast.tsx"];
+    expect(src).toContain("--update-h");
+    expect(src).toContain("ResizeObserver");
+    expect(src).toContain('removeProperty("--update-h")');
+  });
+});

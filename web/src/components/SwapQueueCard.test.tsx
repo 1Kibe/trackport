@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ReviewContext, type ReviewCtx } from "../review/context";
 import type { ReviewItem } from "../types";
+import { renderPhone } from "./phoneTest";
 import { SwapQueueCard } from "./SwapQueueCard";
 
 const item = (id: string, over: Partial<ReviewItem>): ReviewItem => ({
@@ -69,5 +70,34 @@ describe("cartão Escolhas e trocas de áudio", () => {
     const html = render([item("a", { state: "done" })], { totals: { queued: 0, downloading: 0, done: 501, cancelled: 0, error: 0 }, trimmed: 1 });
     expect(html).toContain("501 concluídas");
     expect(html).toContain("1 concluída mais antiga saiu");
+  });
+});
+
+describe("cartão de trocas no celular", () => {
+  const value = (items: ReviewItem[]) =>
+    ({ items, totals: null, trimmed: 0, local: true }) as unknown as ReviewCtx;
+  const phone = (items: ReviewItem[]) =>
+    renderPhone(
+      <ReviewContext.Provider value={value(items)}>
+        <SwapQueueCard />
+      </ReviewContext.Provider>,
+    );
+  const items = [item("a", { state: "queued" }), item("b", { state: "error", error: "x" }), item("c", { state: "cancelled" })];
+  it("é soft-card, sem pane nem glass", () => {
+    const html = phone(items);
+    expect(html).toContain("soft-card");
+    expect(html).not.toMatch(/\bpane\b/);
+    expect(html).not.toMatch(/\bglass\b/);
+  });
+  it("mostra a linha de totais (sem as canceladas) e as ações como chips", () => {
+    const html = phone(items);
+    expect(html).toContain("1 na fila · 1 com erro");
+    expect(html).not.toContain("1 cancelada ·");
+    expect(html).toMatch(/class="chip-btn[^"]*"[^>]*>Cancelar as da fila/);
+    expect(html).toMatch(/class="chip-btn[^"]*"[^>]*>Limpar concluídas/);
+    expect(html).toContain("Tentar de novo");
+  });
+  it("o desktop continua com o vidro do shader", () => {
+    expect(render(items)).toContain("panel glass compact");
   });
 });

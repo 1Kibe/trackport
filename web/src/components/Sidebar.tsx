@@ -215,35 +215,31 @@ export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggle
 /** As abas da barra de baixo do celular (dentro do `MobileDock`): só o ícone, e a ativa com o nome. */
 export function MobileTabs({ view, onNavigate, activeCount, waiting = 0 }: Pick<Props, "view" | "onNavigate" | "activeCount"> & { waiting?: number }) {
   return (
-    <div className="dock-tabs">
+    <nav className="dock-tabs" aria-label="Navegação">
       {NAV.map((item) => {
         const name = item.view === "config" ? "Ajustes" : item.label;
         const active = view === item.view;
+        const dot = item.view === "downloads" && downloadsDot(view, activeCount);
+        const notice = item.view === "downloads" && waiting > 0;
+        // o nome acessível leva o que o ponto e o número mostram (o aria-label apaga o conteúdo da aba)
+        const label = [name, dot ? plural(activeCount, "download ativo", "downloads ativos") : "", notice ? noticeHeadline(waiting) : ""].filter(Boolean).join(", ");
         return (
-          <button key={item.view} type="button" className="tab" aria-label={name} aria-current={active ? "page" : undefined} onClick={() => onNavigate(item.view)}>
+          <button key={item.view} type="button" className="tab" aria-label={label} aria-current={active ? "page" : undefined} onClick={() => onNavigate(item.view)}>
             {/* como no menu lateral: o fundo da aba escolhida desliza até a nova */}
             <ActiveMark on={active} layoutId="tab-active" className="tab-active" />
             <span className="tab-icon">
               <Icon name={item.icon} />
-              {item.view === "downloads" && downloadsDot(view, activeCount) && (
-                <>
-                  <span className="dock-dot" aria-hidden="true" />
-                  <span className="sr-only">{plural(activeCount, "download ativo", "downloads ativos")}. </span>
-                </>
-              )}
-              {item.view === "downloads" && waiting > 0 && (
-                <>
-                  <span className="tab-count num" aria-hidden="true">
-                    {waiting}
-                  </span>
-                  <span className="sr-only">{noticeHeadline(waiting)}. </span>
-                </>
+              {dot && <span className="dock-dot" aria-hidden="true" />}
+              {notice && (
+                <span className="tab-count num" aria-hidden="true">
+                  {waiting}
+                </span>
               )}
             </span>
             {active && <span className="tab-name">{name}</span>}
           </button>
         );
       })}
-    </div>
+    </nav>
   );
 }

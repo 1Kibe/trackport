@@ -2316,6 +2316,18 @@ h2 {
     opacity 0.2s,
     visibility 0s linear 0.2s;
 }
+/* a barra fina e o véu ficam fora do .shell: sem isto apareceriam por cima do Tocando agora (e do mini player) */
+:root[data-nowplaying] .top-slot,
+:root[data-nowplaying] .scrim,
+:root[data-mini] .top-slot,
+:root[data-mini] .scrim {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity 0.2s,
+    visibility 0s linear 0.2s;
+}
 .np-overlay {
   position: fixed;
   inset: 0;
@@ -4783,8 +4795,11 @@ html {
     max-width: none;
     bottom: calc(14px + var(--safe-b) + var(--dock-h, var(--tab-h)) + var(--gap));
   }
-  /* o vidro vem do shader (.pane), como na barra de baixo: sem fundo nem desfoque próprios */
+  /* o vidro vem do shader (.pane); este desfoque é o de reserva sem shader, o mesmo do .glass da barra
+     (com data-glass="gpu" o .pane já zera o desfoque) */
   .update-toast {
+    -webkit-backdrop-filter: blur(30px) saturate(160%);
+    backdrop-filter: blur(30px) saturate(160%);
     border-radius: var(--card-r);
     padding: 14px 44px 14px 16px;
   }

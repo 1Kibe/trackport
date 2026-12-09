@@ -309,15 +309,29 @@ describe("celular: barra de baixo e mini player", () => {
   });
 });
 
+describe("celular: com o Tocando agora ou o mini player abertos", () => {
+  it("a barra fina e o véu somem (opacity 0, visibility hidden) com a mesma transição da barra de baixo", () => {
+    const dock = block(styles, ":root[data-nowplaying] .mobile-dock");
+    const body = block(
+      styles,
+      ":root[data-nowplaying] .top-slot, :root[data-nowplaying] .scrim, :root[data-mini] .top-slot, :root[data-mini] .scrim",
+    );
+    expect(decl(body, "opacity")).toBe("0");
+    expect(decl(body, "visibility")).toBe("hidden");
+    expect(decl(body, "transition")).toBe(decl(dock, "transition"));
+  });
+});
+
 describe("celular: aviso de versão nova", () => {
   const phoneRule = (selector: string) => {
     const hit = medias(styles, "(max-width: 860px)").find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
     if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
     return block(hit, selector);
   };
-  it("no celular: sem desfoque próprio, raio da barra de baixo", () => {
+  it("no celular: desfoque de reserva igual ao .glass da barra, raio da barra de baixo", () => {
     const body = phoneRule(".update-toast");
-    expect(decl(body, "backdrop-filter")).toBeUndefined();
+    expect(decl(body, "backdrop-filter")).toBe("blur(30px) saturate(160%)");
+    expect(decl(body, "-webkit-backdrop-filter")).toBe("blur(30px) saturate(160%)");
     expect(decl(body, "background")).toBeUndefined();
     expect(decl(body, "border-radius")).toBe("var(--card-r)");
   });

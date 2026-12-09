@@ -8,6 +8,14 @@ export function titleCollapsed(scrollTop: number, threshold = COLLAPSE_AT): bool
   return scrollTop >= threshold;
 }
 
+/** A barra fina só existe no celular em pé: deitado (altura até 500 px) o título grande fica e não há barra. */
+export const TOP_BAR_QUERY = "(max-width: 860px) and (min-height: 501px)";
+
+/** O título da tela está encolhido? Sem barra fina (celular deitado) nunca, para o título grande não sumir sem ter para onde ir. */
+export function collapsedFor(scrollTop: number, topBar: boolean): boolean {
+  return topBar && titleCollapsed(scrollTop);
+}
+
 /** A rolagem da tela, dada pelo `ViewFrame`: se o título já encolheu e como voltar ao topo. */
 export const ScrollContext = createContext<{ collapsed: boolean; toTop: () => void }>({ collapsed: false, toTop: () => {} });
 

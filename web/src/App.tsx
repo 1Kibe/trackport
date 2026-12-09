@@ -2,7 +2,7 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { api } from "./api";
 import { musicBackground } from "./background/music";
-import { ScrollContext, TopSlotContext, titleCollapsed } from "./components/collapseTitle";
+import { ScrollContext, TOP_BAR_QUERY, TopSlotContext, collapsedFor } from "./components/collapseTitle";
 import { ControlBar } from "./components/ControlBar";
 import { dockRow } from "./components/dockLogic";
 import { DockContext } from "./components/Dock";
@@ -65,17 +65,19 @@ function bannerMotion() {
  */
 function ViewFrame(props: ComponentProps<typeof motion.div>) {
   const ref = useRef<HTMLDivElement>(null);
-  const [collapsed, setCollapsed] = useState(false);
+  // a barra fina só existe com o celular em pé; ao girar, o `collapsed` é recalculado com a rolagem atual
+  const topBar = useMedia(TOP_BAR_QUERY);
+  const [collapsed, setCollapsed] = useState(() => collapsedFor(0, topBar));
   useScrollFade(ref);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     // só grava o estado quando o título muda de lado, não a cada pixel rolado
-    const update = () => setCollapsed(titleCollapsed(el.scrollTop));
+    const update = () => setCollapsed(collapsedFor(el.scrollTop, topBar));
     update();
     el.addEventListener("scroll", update, { passive: true });
     return () => el.removeEventListener("scroll", update);
-  }, []);
+  }, [topBar]);
   const toTop = useCallback(() => ref.current?.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }), []);
   const scroll = useMemo(() => ({ collapsed, toTop }), [collapsed, toTop]);
   return (

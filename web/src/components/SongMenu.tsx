@@ -97,7 +97,8 @@ export function useSongMenu() {
     // no celular o Esc é da folha (useDialog)
     const onKey = (e: KeyboardEvent) => !phone && e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
-    window.addEventListener("resize", close);
+    // no celular a barra de endereço dispara resize ao rolar: a folha não fecha por isso
+    if (!phone) window.addEventListener("resize", close);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", close);

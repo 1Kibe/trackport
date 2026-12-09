@@ -17,7 +17,7 @@ interface Props {
  * que a coluna e o aviso de versão usam para não ficar por baixo dela.
  */
 export function MobileDock({ view, onNavigate, activeCount, waiting = 0, setDock }: Props) {
-  const ref = useRef<HTMLElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -34,9 +34,9 @@ export function MobileDock({ view, onNavigate, activeCount, waiting = 0, setDock
   }, []);
 
   return (
-    <nav ref={ref} className="mobile-dock glass pane" aria-label="Navegação">
+    <div ref={ref} className="mobile-dock glass pane">
       <div className="dock" ref={setDock} />
       <MobileTabs view={view} onNavigate={onNavigate} activeCount={activeCount} waiting={waiting} />
-    </nav>
+    </div>
   );
 }

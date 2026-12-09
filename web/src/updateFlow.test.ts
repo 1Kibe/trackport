@@ -96,6 +96,15 @@ describe("quando o aviso aparece", () => {
     expect(toastView(ok.get())).toEqual({ mode: "found", version: "0.4.0", url: PAGE });
   });
 
+  it("pelo terminal: a linha que atualiza, e Depois esconde", async () => {
+    const command = "curl -fsSL https://1kibe.github.io/trackport/instalar.sh | sh";
+    const flow = createUpdateFlow(() => fake({ checkJson: JSON.stringify({ latest: "0.4.0", url: PAGE, install: false, command }) }));
+    await flow.check();
+    expect(toastView(flow.get())).toEqual({ mode: "command", version: "0.4.0", url: PAGE, command });
+    flow.dismiss();
+    expect(toastView(flow.get())).toBeNull();
+  });
+
   it("Depois esconde a versão até a próxima partida, mesmo achando de novo", async () => {
     const flow = createUpdateFlow(() => fake());
     await flow.check();

@@ -4731,6 +4731,26 @@ html {
   gap: 8px;
   padding-left: 46px;
 }
+/* Configurações, pelo terminal: a linha quebra onde precisar e seleciona inteira */
+.update-row-command code {
+  word-break: break-all; /* como num terminal: enche a linha e segue na próxima */
+  user-select: all;
+}
+/* pelo terminal: a linha que atualiza, inteira e fácil de selecionar */
+.update-command {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding-left: 46px;
+}
+.update-command code {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: break-all; /* como num terminal: enche a linha e segue na próxima */
+  user-select: all;
+}
 .update-btn {
   height: 34px;
   padding: 0 14px;

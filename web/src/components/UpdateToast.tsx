@@ -61,11 +61,12 @@ function useUpdateHeight(phone: boolean, shown: boolean): [React.RefObject<HTMLD
 }
 
 /**
- * Aviso de versão nova do app instalado. No desktop usa o vidro leve do CSS; no celular é um painel do shader, como a barra de baixo. Esconde com o Tocando agora e o mini player abertos (ver styles.css). `downloads`: quantos
- * downloads seguram a instalação, para a frase de espera.
+ * Aviso de versão nova do app instalado (pelo terminal, com a linha que atualiza). No desktop usa o vidro leve do CSS; no celular é um painel do shader, como a barra de baixo. Esconde com o Tocando agora e o mini player abertos (ver styles.css). `downloads`: quantos
+ * downloads seguram a instalação, para a frase de espera. `local`: interface aberta neste computador (pelo
+ * terminal, só assim procura versão nova).
  */
-export function UpdateToast({ downloads = 0 }: { downloads?: number }) {
-  useAutoCheck();
+export function UpdateToast({ downloads = 0, local = false }: { downloads?: number; local?: boolean }) {
+  useAutoCheck(local);
   const { snap, install, dismiss } = useUpdate();
   const phone = usePhone();
   const lift = useLift(phone);

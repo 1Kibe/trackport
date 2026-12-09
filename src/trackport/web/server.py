@@ -129,6 +129,20 @@ def prepare(
     return Prepared(app, manager, host, port, f"http://{shown}:{port}", local, hosts)
 
 
+def announce_update() -> None:
+    """Versão nova? Avisa no terminal, sem atrasar a abertura: a consulta ao GitHub corre por fora."""
+    import trackport
+    from trackport import notice
+    from trackport.uiprefs import UiPrefs
+
+    if not notice.wanted(UiPrefs().load()):
+        return
+    version = trackport.__version__
+    threading.Thread(
+        target=notice.announce, args=(notice.Checker(version), version), name="update-notice", daemon=True
+    ).start()
+
+
 def serve(*, open_browser: bool = True, **options) -> int:
     import uvicorn
 
@@ -144,6 +158,7 @@ def serve(*, open_browser: bool = True, **options) -> int:
         print(f"  Endereços aceitos: {', '.join(p.hosts)}")
         print("  Assim, as configurações pela interface ficam desligadas.")
     print("  Ctrl+C para sair.\n")
+    announce_update()
     if open_browser:
         threading.Timer(0.8, webbrowser.open, args=(p.url,)).start()
     uvicorn.run(p.app, host=p.host.strip("[]"), port=p.port, log_level="warning")

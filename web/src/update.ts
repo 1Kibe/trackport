@@ -1,16 +1,26 @@
 /**
  * Atualização do app instalado: no Android pela ponte da casca (window.TrackPortAndroid), no app do
- * Windows pela ponte da janela (window.pywebview.api). As duas respondem a busca no mesmo formato.
- * No navegador não há atualização por aqui.
+ * Windows pela ponte da janela (window.pywebview.api). Pelo terminal (interface no navegador), o
+ * servidor só procura (GET /api/update) e diz a linha que atualiza: o navegador não instala nada. As
+ * três respondem a busca no mesmo formato.
  */
 import { bridge as androidBridge } from "./android";
 
-/** Resposta da busca: versão mais nova (ou null se já está em dia), a página dela e se dá para instalar. */
+/** Resposta da busca: versão mais nova (ou null se já está em dia), a página dela, se dá para instalar e,
+ * pelo terminal, a linha que atualiza. */
 export interface UpdateFound {
   latest: string | null;
   url: string | null;
   install: boolean;
+  command: string | null;
 }
+
+/** As linhas da instalação de uma linha (README e site). Só estas aparecem para copiar: o que a pessoa
+ * cola no terminal nunca é um texto qualquer vindo de uma resposta. */
+export const INSTALL_COMMANDS: readonly string[] = [
+  "irm https://1kibe.github.io/trackport/instalar.ps1 | iex",
+  "curl -fsSL https://1kibe.github.io/trackport/instalar.sh | sh",
+];
 
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 // só a página de uma release do próprio TrackPort vira link
@@ -18,12 +28,13 @@ const PAGE = /^https:\/\/github\.com\/1Kibe\/trackport\/releases\/tag\/v\d{1,4}\
 
 export function parseUpdate(json: string): UpdateFound | null {
   try {
-    const data = JSON.parse(json) as { latest?: unknown; url?: unknown; install?: unknown };
-    if (data.latest === null) return { latest: null, url: null, install: false };
+    const data = JSON.parse(json) as { latest?: unknown; url?: unknown; install?: unknown; command?: unknown };
+    if (data.latest === null) return { latest: null, url: null, install: false, command: null };
     if (typeof data.latest !== "string" || !VERSION.test(data.latest)) return null;
     const url = typeof data.url === "string" && PAGE.test(data.url) ? data.url : null;
+    const command = typeof data.command === "string" && INSTALL_COMMANDS.includes(data.command) ? data.command : null;
     // o APK não manda "install": lá sempre dá para instalar
-    return { latest: data.latest, url, install: data.install !== false };
+    return { latest: data.latest, url, install: data.install !== false, command };
   } catch {
     return null;
   }
@@ -78,6 +89,17 @@ interface DesktopUpdateApi {
   update_status?: () => Promise<unknown>;
 }
 
+/** Pelo terminal: o servidor procura no GitHub e devolve o mesmo formato das pontes. Não instala. */
+const terminalUpdater: Updater = {
+  check: async () => {
+    const res = await fetch("/api/update", { cache: "no-store" });
+    if (!res.ok) throw new Error(`busca de versão: ${res.status}`);
+    return res.text();
+  },
+  install: async () => false,
+  status: null,
+};
+
 export function updater(android: boolean, desktop: boolean): Updater | null {
   if (android) {
     const b = androidBridge();
@@ -91,7 +113,8 @@ export function updater(android: boolean, desktop: boolean): Updater | null {
       status: null,
     };
   }
-  if (!desktop || typeof window === "undefined") return null;
+  if (typeof window === "undefined") return null;
+  if (!desktop) return terminalUpdater;
   // a ponte do pywebview chega depois do carregamento: lida na hora do clique
   const api = (window as { pywebview?: { api?: DesktopUpdateApi } }).pywebview?.api;
   if (!api?.check_update || !api.install_update || !api.update_status) return null;

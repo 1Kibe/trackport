@@ -228,7 +228,7 @@ export function App() {
       <PlayerBar hideSide={view === "downloads"} hideBar={showControls} />
       {phone && <div className="top-slot" ref={setTopSlot} />}
       {phone && <PhoneDock view={view} onNavigate={navigate} activeCount={activeCount} setDock={setDock} />}
-      <UpdateToast downloads={activeCount} />
+      <UpdateToast downloads={activeCount} local={health?.local ?? false} />
       </ReviewProvider>
       </PreviewProvider>
       </LibraryProvider>

@@ -62,7 +62,7 @@ A linha instala o que faltar (uv e ffmpeg), baixa o TrackPort da última versão
 
 ### Atualizar
 
-O app avisa quando sai versão nova. No Windows e no Android, **Configurações > Sistema > Procurar atualização** baixa, confere e instala por cima, sem perder nada. Pela linha, cole a mesma linha de novo.
+O app avisa quando sai versão nova. No Windows e no Android, **Configurações > Sistema > Procurar atualização** baixa, confere e instala por cima, sem perder nada. Pela linha, o TrackPort avisa no terminal e na interface, com a linha para copiar: cole a mesma linha de novo.
 
 ---
 

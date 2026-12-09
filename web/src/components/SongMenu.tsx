@@ -93,14 +93,19 @@ export function useSongMenu() {
   const close = useCallback(() => setMenu(null), []);
 
   useEffect(() => {
-    if (!menu) return;
-    // no celular o Esc é da folha (useDialog)
-    const onKey = (e: KeyboardEvent) => !phone && e.key === "Escape" && close();
-    window.addEventListener("keydown", onKey);
-    // no celular a barra de endereço dispara resize ao rolar: a folha não fecha por isso
-    if (!phone) window.addEventListener("resize", close);
+    // no celular o Esc é da folha (useDialog), e a barra de endereço dispara resize ao rolar: a folha não fecha por isso
+    if (!menu || phone) return;
+    // ouvido na captura e consumido: o que está por baixo (Tocando agora) não fecha junto
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      close();
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", close);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("resize", close);
     };
   }, [menu, close, phone]);

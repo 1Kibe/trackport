@@ -214,7 +214,7 @@ export function PlayerBar({ hideSide = false, hideBar = false }: { hideSide?: bo
                   >
                     <Icon name="shuffle" size={16} />
                   </button>
-                  <button type="button" className="player-btn" aria-label="Anterior" title="Anterior (Shift+←)" onClick={p.prev}>
+                  <button type="button" className="player-btn" aria-label="Anterior" title="Anterior (←)" onClick={p.prev}>
                     <Icon name="skipBack" size={16} />
                   </button>
                   <button
@@ -230,7 +230,7 @@ export function PlayerBar({ hideSide = false, hideBar = false }: { hideSide?: bo
                     type="button"
                     className="player-btn"
                     aria-label="Próxima"
-                    title="Próxima (Shift+→)"
+                    title="Próxima (→)"
                     onClick={p.next}
                     disabled={p.index >= p.queue.length - 1 && p.repeat !== "all"}
                   >

@@ -9,6 +9,7 @@ import { discSwipe, dragOffset, formatBadge, npCloseRule, npEscape } from "../no
 import { useNpShort } from "../nowplaying/useNpShort";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { useReview } from "../review/context";
+import { CLOSE_FULLSCREEN, keyAction, keyPress } from "../shortcuts";
 import type { LibrarySong } from "../types";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { releaseDecision } from "./gesture";
@@ -578,12 +579,17 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
       fadeChrome(1);
     };
   }, [show, enter]);
-  // Esc: com uma folha aberta ela cuida do Esc (o useDialog dela ouve na captura e o consome); sem folha, fecha a tela
+  // Esc: com uma folha aberta ela cuida do Esc (o useDialog dela ouve na captura e o consome); sem folha, fecha a tela.
+  // Quem navega por cima da tela a fecha pelo evento CLOSE_FULLSCREEN.
   useEffect(() => {
     if (!show) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && npEscape(topSheet()) === "close" && onClose();
+    const onKey = (e: KeyboardEvent) => keyAction(keyPress(e)) === "close" && npEscape(topSheet()) === "close" && onClose();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener(CLOSE_FULLSCREEN, onClose);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(CLOSE_FULLSCREEN, onClose);
+    };
   }, [show, onClose]);
 
   return createPortal(

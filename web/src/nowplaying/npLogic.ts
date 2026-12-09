@@ -19,3 +19,8 @@ export function npEscape(top: string | null): "sheet" | "close" {
 export function npCloseRule(height: number): Rule {
   return { axis: "y", distance: 0.28 * height, velocity: 0.6 };
 }
+
+/** Posição da tela durante o arraste: de onde ela estava quando o dedo a pegou, nunca acima do topo. */
+export function dragOffset(base: number, dy: number): number {
+  return Math.max(0, base + dy);
+}

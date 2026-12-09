@@ -5,7 +5,7 @@ import { useLibrary } from "../library";
 import { fadeChrome } from "../motion/chromeFade";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import { canDrawDisc, type HoloDisc, mountDisc } from "../nowplaying/disc";
-import { formatBadge, npCloseRule, npEscape } from "../nowplaying/npLogic";
+import { dragOffset, formatBadge, npCloseRule, npEscape } from "../nowplaying/npLogic";
 import { useNpShort } from "../nowplaying/useNpShort";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { useReview } from "../review/context";
@@ -499,13 +499,27 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
   useLayoutEffect(() => {
     if (show && !slide) y.set(0);
   }, [show, slide, y]);
+  // Entrando (y em "%"), não se pega a tela; `base` é onde ela estava quando o dedo a agarrou (mola em voo).
+  const entering = useRef(true);
+  const closing = useRef(false);
+  const base = useRef(0);
+  closing.current = !show;
+  useLayoutEffect(() => {
+    if (show) entering.current = true;
+  }, [show]);
   useDrag(overlay, {
     enabled: phone && show,
     axes: "y",
     ignore: NP_DRAG_IGNORE,
-    canStart: (_dx, dy, target) => dy > 0 && !topSheet() && !!overlay.current && target instanceof Element && startsAtTop(target, overlay.current),
-    onMove: (_dx, dy) => y.set(Math.max(0, dy)),
+    canStart: (_dx, dy, target) => !entering.current && dy > 0 && !topSheet() && !!overlay.current && target instanceof Element && startsAtTop(target, overlay.current),
+    onStart: () => {
+      y.stop();
+      const v = y.get();
+      base.current = typeof v === "number" ? v : 0;
+    },
+    onMove: (_dx, dy) => y.set(dragOffset(base.current, dy)),
     onEnd: (r) => {
+      if (closing.current) return; // fechou no meio do arraste: a saída manda em `y`
       const el = overlay.current;
       if (el && releaseDecision(r, npCloseRule(el.clientHeight)) === "commit") {
         // `y` fica onde o dedo largou: a saída parte dali.
@@ -540,7 +554,7 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
   return createPortal(
     <AnimatePresence>
       {show && song && (
-        <motion.div ref={overlay} style={phone ? { y } : undefined} className={`np-overlay${phone ? " is-phone" : ""}`} role="dialog" aria-modal="true" aria-label="Tocando agora" {...motionProps}>
+        <motion.div ref={overlay} onAnimationComplete={() => (entering.current = false)} style={phone ? { y } : undefined} className={`np-overlay${phone ? " is-phone" : ""}`} role="dialog" aria-modal="true" aria-label="Tocando agora" {...motionProps}>
           <NowPlayingBody song={song} context={p.context} short={short} onClose={onClose} onMini={onMini} lyricsFirst={lyricsFirst} />
         </motion.div>
       )}

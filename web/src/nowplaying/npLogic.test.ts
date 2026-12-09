@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBadge, npCloseRule, npEscape, npShort } from "./npLogic";
+import { dragOffset, formatBadge, npCloseRule, npEscape, npShort } from "./npLogic";
 
 describe("lógica do Tocando agora no celular", () => {
   it("selo estimado", () => expect(formatBadge(6_094_375, 199)).toBe("MP3 · 245 kbps"));
@@ -20,5 +20,10 @@ describe("lógica do Tocando agora no celular", () => {
     expect(r.axis).toBe("y");
     expect(r.distance).toBeCloseTo(224, 6);
     expect(r.velocity).toBe(0.6);
+  });
+  it("o arraste parte de onde a tela estava e não passa do topo", () => {
+    expect(dragOffset(120, 30)).toBe(150);
+    expect(dragOffset(0, -20)).toBe(0);
+    expect(dragOffset(120, -200)).toBe(0);
   });
 });

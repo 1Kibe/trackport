@@ -177,9 +177,9 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
 
   return (
     <div className="settings">
-      <PageHead eyebrow="Ajustes" title="Configurações">
+      <PageHead title="Ajustes">
         <div className="tabs-scroll" ref={row}>
-          <div className="tabs" role="tablist" aria-label="Seções das configurações" ref={list} onKeyDown={onKey}>
+          <div className="tabs" role="tablist" aria-label="Seções dos ajustes" ref={list} onKeyDown={onKey}>
             {TABS.map((t) => (
               <button
                 key={t.id}

@@ -19,7 +19,7 @@ const NAV: { view: View; label: string; icon: IconName }[] = [
   { view: "inicio", label: "Início", icon: "home" },
   { view: "downloads", label: "Downloads", icon: "download" },
   { view: "biblioteca", label: "Biblioteca", icon: "music" },
-  { view: "config", label: "Configurações", icon: "settings" },
+  { view: "config", label: "Ajustes", icon: "settings" },
 ];
 
 export const HELP_URL = "https://github.com/1Kibe/trackport#readme";

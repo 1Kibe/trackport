@@ -166,3 +166,12 @@ describe("sem fonte mono", () => {
     expect(comMono).toEqual([]);
   });
 });
+
+describe("títulos", () => {
+  it("título de tela usa o token", () => {
+    const h1 = block(layout, ".page-head h1");
+    expect(decl(h1, "font-size")).toBe("var(--fs-title)");
+    expect(decl(h1, "letter-spacing")).toBe("-0.03em");
+    expect(decl(block(styles, ".settings-section h2"), "font-size")).toBe("var(--fs-section)");
+  });
+});

@@ -27,7 +27,8 @@ export interface HeadSearch {
 interface Props {
   /** voltar: seta de 44 px acima do título */
   back?: { label: string; onClick: () => void };
-  eyebrow: string;
+  /** sobrelinha acima do título (ex.: "Playlist"); as telas principais não têm */
+  eyebrow?: string;
   title: string;
   /** uma linha de informação (reticências se não couber) */
   info?: ReactNode;
@@ -186,7 +187,7 @@ export function PageHead({ back, eyebrow, title, info, actions, extraActions, ch
       )}
       <div className="head-main">
         <div className="head-text">
-          <span className="eyebrow head-eyebrow">{eyebrow}</span>
+          {eyebrow && <span className="eyebrow head-eyebrow">{eyebrow}</span>}
           <h1 className="head-title" id={titleId} title={title}>
             {title}
           </h1>

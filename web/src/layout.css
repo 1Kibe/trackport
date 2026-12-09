@@ -222,14 +222,19 @@ body {
 }
 .head-title {
   margin: 0;
-  font-size: 22px;
-  line-height: 1.2;
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow-wrap: anywhere;
+}
+/* título de tela: o tamanho vem do token (38 px no desktop, 33 px no celular) */
+.page-head h1 {
+  font-weight: 720;
+  font-size: var(--fs-title);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
 }
 .head-info {
   margin: 2px 0 0;
@@ -849,8 +854,10 @@ body {
   .head-eyebrow {
     display: none;
   }
-  .head-title {
+  .page-head h1 {
     font-size: 18px;
+  }
+  .head-title {
     -webkit-line-clamp: 1;
     line-clamp: 1;
   }
@@ -862,17 +869,11 @@ body {
   }
 }
 @media (max-width: 340px) {
-  .head-title {
-    font-size: 19px;
-  }
   .head-main {
     gap: 8px;
   }
 }
 @media (max-width: 380px) {
-  .head-title {
-    font-size: 20px;
-  }
   .page-head {
     padding-inline: 12px;
   }

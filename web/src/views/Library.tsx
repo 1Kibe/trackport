@@ -475,8 +475,8 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
         ? "Toque algumas músicas e elas aparecem aqui."
         : "Nada encontrado.";
 
-  // cabeçalho: o título e a informação seguem a aba (ou a playlist aberta)
-  const title = open ? (isFav ? "Favoritas" : (playlist?.name ?? open)) : tab === "todas" ? "Suas músicas" : (TABS.find((t) => t.id === tab)?.label ?? "Biblioteca");
+  // cabeçalho: o título é "Biblioteca" (a aba aparece no chip) ou o nome da playlist aberta; a informação segue a aba
+  const title = open ? (isFav ? "Favoritas" : (playlist?.name ?? open)) : "Biblioteca";
   const info = open
     ? [plural(songs.length, "música", "músicas"), songs.length ? folderSize(songsSize(songs.map((s) => s.id), lib.byId)) : ""].filter(Boolean).join(" · ")
     : tab === "playlists"
@@ -541,7 +541,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
     <div className="library">
       <PageHead
         back={open ? { label: "Biblioteca", onClick: () => setOpen(null) } : undefined}
-        eyebrow={open && !isFav ? "Playlist" : "Biblioteca"}
+        eyebrow={open ? (isFav ? "Biblioteca" : "Playlist") : undefined}
         title={title}
         info={info}
         actions={actions}

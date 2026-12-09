@@ -1031,7 +1031,8 @@ h2 {
   gap: 12px;
 }
 .settings-section h2 {
-  font-size: 18px;
+  font-size: var(--fs-section);
+  font-weight: 680;
 }
 .settings-section p {
   margin: 0;

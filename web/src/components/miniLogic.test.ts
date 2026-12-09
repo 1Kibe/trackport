@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CSS_EASE_IN, CSS_EASE_OUT } from "../motion/tokens";
-import { MINI_IN_MS, MINI_OUT_MS, miniFrames, progressScale } from "./miniLogic";
+import { MINI_IN_MS, MINI_OUT_MS, miniFrames, miniSwipe, progressScale } from "./miniLogic";
 
 describe("miniFrames", () => {
   it("entra com fade e escala, curva de entrada e tempo de janela", () => {
@@ -58,5 +58,36 @@ describe("progressScale", () => {
     expect(progressScale(10, NaN)).toBe(0);
     expect(progressScale(NaN, 120)).toBe(0);
     expect(progressScale(10, Infinity)).toBe(0);
+  });
+});
+
+describe("miniSwipe", () => {
+  const r = (o: Partial<{ axis: "x" | "y" | null; dx: number; dy: number; vx: number; vy: number }>) => ({ axis: "x" as const, dx: 0, dy: 0, vx: 0, vy: 0, ...o });
+  it("para a esquerda troca para a próxima", () => {
+    expect(miniSwipe(r({ dx: -80 }))).toBe("next");
+  });
+  it("para a direita volta", () => {
+    expect(miniSwipe(r({ dx: 80 }))).toBe("prev");
+  });
+  it("um arremesso rápido para o lado vale sem distância", () => {
+    expect(miniSwipe(r({ dx: -20, vx: -0.6 }))).toBe("next");
+    expect(miniSwipe(r({ dx: 20, vx: 0.6 }))).toBe("prev");
+  });
+  it("um arremesso contrário ao arraste curto vale pelo arremesso", () => {
+    expect(miniSwipe(r({ dx: -20, vx: 0.6 }))).toBe("prev");
+  });
+  it("passou da distância: vale o sentido do arraste, mesmo com arremesso contrário", () => {
+    expect(miniSwipe(r({ dx: -90, vx: 0.6 }))).toBe("next");
+  });
+  it("para cima abre o Tocando agora", () => {
+    expect(miniSwipe(r({ axis: "y", dy: -40 }))).toBe("open");
+    expect(miniSwipe(r({ axis: "y", dy: -10, vy: -0.5 }))).toBe("open");
+  });
+  it("pouco movimento não faz nada", () => {
+    expect(miniSwipe(r({ dx: 30, vx: 0.1 }))).toBeNull();
+    expect(miniSwipe(r({ axis: "y", dy: -20 }))).toBeNull();
+  });
+  it("para baixo não faz nada", () => {
+    expect(miniSwipe(r({ axis: "y", dy: 40 }))).toBeNull();
   });
 });

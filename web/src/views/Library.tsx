@@ -16,6 +16,10 @@ import { ReviewNotice } from "../components/ReviewNotice";
 import { SHORT_SCREEN, useScrollFade } from "../components/scrollFade";
 import { Shelf, type ShelfItem } from "../components/Shelf";
 import { useSongMenu } from "../components/SongMenu";
+import { releaseDecision, rubberBand } from "../components/gesture";
+import { showTopNotice } from "../components/topNotice";
+import { useDrag } from "../components/useDrag";
+import { reducedMotion } from "../motion/tokens";
 import { coverBackground } from "../components/covers";
 import { doneText, trashNoticeText } from "../deletePlaylist";
 import { bytes, clock, folderSize, plural, songsSize } from "../format";
@@ -56,6 +60,13 @@ export function SongCover({ song, className = "cover" }: { song: LibrarySong | u
   return <span className={className} style={{ background: coverBackground(song ? song.id : "0000", false) }} aria-hidden="true" />;
 }
 
+/** Deslizar a linha para a direita: toca a seguir. */
+export const ROW_NEXT = { axis: "x", distance: 100, velocity: 0.5 } as const;
+const ROW_LIMIT = 156; // daqui o elástico aperta
+const ACTION_W = 200; // largura do fundo da ação (o resto fica cortado)
+const ROW_RETURN_MS = 350;
+const MENU_GAP_MS = 700; // `contextmenu` do Android chega ~500 ms depois do segurar: um menu só
+
 export interface RowProps {
   song: LibrarySong;
   n: number;
@@ -65,11 +76,87 @@ export interface RowProps {
   extra?: string;
   onPlay: (n: number) => void;
   onMenu: (song: LibrarySong, x: number, y: number) => void;
+  /** celular: deslizar para a direita toca a seguir */
+  onNext?: (song: LibrarySong) => void;
 }
 
-export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay, onMenu }: RowProps) {
+export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay, onMenu, onNext }: RowProps) {
+  const phone = usePhone();
+  const row = useRef<HTMLLIElement>(null);
+  const action = useRef<HTMLSpanElement>(null);
+  const back = useRef<number | null>(null);
+  const base = useRef(0);
+  const lastMenu = useRef(0);
+  const swipe = phone && !!onNext;
+  // segurar (480 ms) e `contextmenu` (Android, ~500 ms) abrem o mesmo menu: o segundo, dentro de 700 ms, não conta
+  const openMenu = (x: number, y: number) => {
+    const now = Date.now();
+    if (now - lastMenu.current < MENU_GAP_MS) return;
+    lastMenu.current = now;
+    onMenu(song, x, y);
+  };
+  useEffect(
+    () => () => {
+      if (back.current !== null) clearTimeout(back.current);
+    },
+    [],
+  );
+  useDrag(row, {
+    enabled: swipe,
+    axes: "x",
+    edge: true,
+    ignore: ".track-more, button",
+    hold: (x, y) => openMenu(x, y),
+    onStart: () => {
+      // pegou a linha no meio da volta: parte de onde ela está, sem pular
+      base.current = 0;
+      if (back.current !== null) {
+        clearTimeout(back.current);
+        back.current = null;
+        const el = row.current;
+        if (el) base.current = Math.max(0, new DOMMatrix(getComputedStyle(el).transform).m41);
+      }
+    },
+    onMove: (dx, _dy, axis) => {
+      const el = row.current;
+      if (!el || axis !== "x") return;
+      const r = rubberBand(Math.max(0, base.current + dx), ROW_LIMIT);
+      if (!("pulling" in el.dataset)) el.dataset.pulling = "";
+      el.style.transform = `translateX(${r}px)`;
+      // o fundo fica parado na tela enquanto a linha anda: contra-transform e recorte na parte descoberta
+      const a = action.current;
+      if (a) {
+        a.style.transform = `translateX(${-r}px)`;
+        a.style.clipPath = `inset(0 ${Math.max(0, ACTION_W - r)}px 0 0 round 16px)`;
+      }
+    },
+    onEnd: (r) => {
+      const el = row.current;
+      if (releaseDecision(r, ROW_NEXT) === "commit" && onNext) {
+        onNext(song);
+        showTopNotice(`A seguir: ${song.title}`);
+      }
+      if (!el) return;
+      el.style.transform = ""; // a volta é a transição do CSS (350 ms; 150 ms com menos movimento)
+      // o fundo acompanha na mesma transição e fica parado na tela enquanto a linha passa por cima
+      if (action.current) {
+        action.current.style.transform = "translateX(0)";
+        action.current.style.clipPath = `inset(0 ${ACTION_W}px 0 0 round 16px)`;
+      }
+      back.current = window.setTimeout(() => {
+        back.current = null;
+        delete el.dataset.pulling;
+        if (action.current) {
+          action.current.style.transform = "";
+          action.current.style.clipPath = "";
+        }
+      }, reducedMotion() ? 150 : ROW_RETURN_MS);
+    },
+  });
   return (
     <li
+      ref={row}
+      data-swipe={swipe ? "" : undefined}
       className={`track playable ${state ? "is-current" : ""}`}
       role="button"
       tabIndex={0}
@@ -78,7 +165,7 @@ export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, 
       onClick={() => onPlay(n - 1)}
       onContextMenu={(e) => {
         e.preventDefault();
-        onMenu(song, e.clientX, e.clientY);
+        openMenu(e.clientX, e.clientY);
       }}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -91,6 +178,11 @@ export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, 
         }
       }}
     >
+      {swipe && (
+        <span className="track-action" ref={action} aria-hidden="true">
+          <Icon name="queue" size={20} /> Tocar a seguir
+        </span>
+      )}
       {/* a atual: capa escurecida com as barras (paradas quando pausa); as outras: play por cima ao passar o mouse */}
       <span className={`track-cover${state ? " is-current" : ""}${state === 1 ? " is-paused" : ""}`}>
         <SongCover song={song} />
@@ -137,6 +229,10 @@ function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s:
   const player = usePlayer();
   const lib = useLibrary();
   const menu = useSongMenu();
+  // `playNext` muda a cada música; a linha (memo) recebe um callback estável
+  const playNextRef = useRef(player.playNext);
+  playNextRef.current = player.playNext;
+  const onNext = useCallback((s: LibrarySong) => playNextRef.current(s), []);
   // celular deitado: o card fica parado e só esta área rola, com as bordas esmaecendo
   const scroll = useRef<HTMLDivElement>(null);
   useScrollFade(scroll, "y", undefined, useMedia(SHORT_SCREEN));
@@ -166,6 +262,7 @@ function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s:
             extra={extra?.(s)}
             onPlay={playAt}
             onMenu={menu.openAt}
+            onNext={onNext}
           />
         ))}
       </ol>

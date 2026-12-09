@@ -105,6 +105,8 @@ function MiniDock({ onOpen }: { onOpen: () => void }) {
       favorite={lib.favorites.has(song.id)}
       progress={duration ? Math.min(time / duration, 1) : 0}
       onOpen={onOpen}
+      onNext={p.next}
+      onPrev={p.prev}
       onToggle={p.toggle}
       onFavorite={() => void lib.toggleFavorite(song.id)}
     />

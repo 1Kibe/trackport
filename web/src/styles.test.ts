@@ -771,3 +771,94 @@ describe("ajustes finais do celular (CSS)", () => {
     expect(background).not.toContain("np-extras");
   });
 });
+
+describe("celular: arraste da folha", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("folha e véu arrastados ficam sem transição (seguem o dedo)", () => {
+    expect(decl(phoneBlock(".sheet[data-dragging], .sheet-veil[data-dragging]"), "transition")).toBe("none");
+  });
+  it("só a alça e o cabeçalho têm touch-action: none (o corpo rola)", () => {
+    expect(decl(phoneBlock(".sheet-handle, .sheet-head"), "touch-action")).toBe("none");
+    expect(layout).not.toMatch(/\.sheet-body\s*\{[^}]*touch-action:\s*none/);
+  });
+  it("a alça tem área de toque de pelo menos 24 px de altura", () => {
+    const hit = phoneBlock(".sheet-handle::before");
+    const [top] = (decl(hit, "inset") ?? "").split(/\s+/);
+    expect(decl(hit, "position")).toBe("absolute");
+    expect(5 + 2 * Math.abs(parseFloat(top))).toBeGreaterThanOrEqual(24);
+  });
+  it("o véu e a folha mantêm as transições de CSS da entrada e da saída", () => {
+    expect(decl(block(layout, ".sheet"), "transition")).toContain("var(--sheet-out, 200ms)");
+    expect(decl(block(layout, ".sheet.is-on"), "transition")).toContain("320ms");
+  });
+});
+
+describe("celular: arraste do mini player", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("a linha do mini player tem touch-action: none", () => {
+    expect(decl(phoneBlock(".mini-dock .mini-row"), "touch-action")).toBe("none");
+  });
+  it("a capa e o texto seguem o dedo sem transição", () => {
+    expect(decl(phoneBlock(".mini-row[data-dragging] .mini-open"), "transition")).toBe("none");
+  });
+  it("fora do arraste, a troca de música tem transição de 170 ms", () => {
+    expect(decl(phoneBlock(".mini-dock .mini-open"), "transition")).toContain("170ms");
+  });
+});
+
+describe("celular: arraste do CD", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("o host do CD é uma caixa com touch-action: none", () => {
+    expect(decl(phoneBlock(".holo-disc-host"), "display")).toBe("block");
+    expect(decl(phoneBlock(".holo-disc-host"), "touch-action")).toBe("none");
+  });
+  it("o CD segue o dedo sem transição e volta em 170 ms", () => {
+    expect(decl(phoneBlock(".holo-disc-host[data-dragging]"), "transition")).toBe("none");
+    expect(decl(phoneBlock(".holo-disc-host"), "transition")).toContain("170ms");
+  });
+});
+
+describe("celular: movimento reduzido nas voltas do mini player e do CD", () => {
+  it("a transição de soltar dura no máximo 150 ms", () => {
+    const m = medias(layout, "(max-width: 860px) and (prefers-reduced-motion: reduce)").find((x) => x.includes(".holo-disc-host"));
+    if (!m) throw new Error("bloco de movimento reduzido do celular não encontrado");
+    expect(decl(block(m, ".mini-dock .mini-open, .holo-disc-host"), "transition-duration")).toBe("150ms");
+  });
+});
+
+describe("celular: linha da lista e aviso do topo", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("a linha com deslize tem touch-action: pan-y", () => {
+    expect(decl(phoneBlock(".track[data-swipe]"), "touch-action")).toBe("pan-y");
+  });
+  it("a linha segue o dedo sem transição", () => {
+    expect(decl(phoneBlock(".track[data-swipe][data-dragging], .track[data-swipe][data-dragging] > .track-action"), "transition")).toBe("none");
+  });
+  it("a linha mantém o fundo no transition e o recorte não cria rolagem", () => {
+    expect(decl(phoneBlock(".track[data-swipe]"), "transition")).toContain("background-color");
+    expect(layout).toMatch(/\.track-scroll \{\s*overflow-x: clip;/);
+  });
+  it("o fundo da ação volta com a mesma curva e para de animar no arraste", () => {
+    expect(decl(phoneBlock(".track-action"), "transition")).toContain("clip-path 350ms");
+    expect(decl(phoneBlock(".track[data-swipe][data-dragging], .track[data-swipe][data-dragging] > .track-action"), "transition")).toBe("none");
+  });
+  it("o aviso do topo fica acima do aviso de versão (z-index 30)", () => {
+    expect(decl(phoneBlock(".top-notice"), "z-index")).toBe("30");
+  });
+});

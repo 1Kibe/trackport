@@ -1,16 +1,17 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLibrary } from "../library";
 import { fadeChrome } from "../motion/chromeFade";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import { canDrawDisc, type HoloDisc, mountDisc } from "../nowplaying/disc";
-import { formatBadge, npEscape } from "../nowplaying/npLogic";
+import { discSwipe, dragOffset, formatBadge, npCloseRule, npEscape } from "../nowplaying/npLogic";
 import { useNpShort } from "../nowplaying/useNpShort";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { useReview } from "../review/context";
 import type { LibrarySong } from "../types";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { releaseDecision } from "./gesture";
 import { Icon } from "./Icon";
 import { IconSwap } from "./IconSwap";
 import { activeLine, LyricsView, useLyrics } from "./LyricsView";
@@ -21,6 +22,11 @@ import { Sheet } from "./Sheet";
 import { topSheet } from "./sheetStore";
 import { useSongMenu } from "./SongMenu";
 import { coverColors } from "./covers";
+import { startsAtTop } from "./drag";
+import { useDrag } from "./useDrag";
+import { useMedia } from "../useMedia";
+import { useSlideSwap } from "./useSlideSwap";
+import { useBackLayer } from "./useBackLayer";
 
 export const colorsOf = coverColors;
 
@@ -29,6 +35,10 @@ const ENTER = 0.3;
 /** No celular a tela sobe de baixo (translateY) em 420 ms, com a curva da folha. */
 const PHONE_ENTER = 0.42;
 const SHEET_EASE = [0.32, 0.72, 0, 1] as const;
+/** O arraste para baixo não começa em botões, links, campos, sliders nem no CD (que tem o gesto dele). */
+const NP_DRAG_IGNORE = "button, a, input, select, textarea, [role=slider]";
+/** Quanto o CD espera, escondido, a capa da música nova antes de voltar da troca, em ms. */
+const COVER_HOLD_MS = 200;
 const glowCache = new Map<string, string>();
 
 /** Cor média da capa (para o brilho atrás dela). Sem capa, a primeira cor do gradiente. */
@@ -148,6 +158,33 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
   }, [made, song]);
   useEffect(() => ctl.current?.setPlaying(playing), [made, playing]);
   useEffect(() => ctl.current?.setProgress(duration ? time / duration : 0), [made, time, duration]);
+
+  // Celular: o CD segue o dedo para o lado; ao soltar com decisão, sai, troca a música e volta do lado oposto.
+  // O clique que viraria o disco depois do arraste é engolido pelo `useDrag` (captura), e a inclinação
+  // para enquanto `data-dragging` está no host (ver `bindPointer`).
+  const phone = usePhone();
+  const { next, prev } = usePlayer();
+  // a capa nova chega de forma assíncrona: o CD espera escondido até 200 ms antes de voltar
+  const { settle, swap } = useSlideSwap(host, { out: 120, inFrom: 120, unit: "%", songId: song.id, hold: COVER_HOLD_MS });
+  useDrag(host, {
+    enabled: phone,
+    axes: "x",
+    onStart: settle,
+    onMove: (dx) => {
+      if (host.current) host.current.style.transform = `translateX(${dx}px)`;
+    },
+    onEnd: (r) => {
+      const el = host.current;
+      if (!el) return;
+      const act = discSwipe(r, el.clientWidth);
+      if (act !== "next" && act !== "prev") {
+        el.style.transform = "";
+        return;
+      }
+      el.style.transform = ""; // com movimento reduzido a troca é no lugar; senão a saída parte daqui
+      swap(act, act === "next" ? next : prev);
+    },
+  });
 
   return <span ref={host} className="holo-disc-host" />;
 }
@@ -467,10 +504,13 @@ function DesktopBody({ song, onClose, onMini, lyricsFirst = false }: BodyProps) 
 function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayingProps) {
   const p = usePlayer();
   const phone = usePhone();
+  // deitado o overlay é `pan-y` (a tela rola): o navegador tomaria o gesto e mandaria `pointercancel`, então sem arraste
+  const landscape = useMedia("(max-height: 500px)");
   const reduced = useReducedMotion() ?? false;
   const song = p.current;
   const show = open && !!song;
   const short = useNpShort(show);
+  useBackLayer("nowplaying", show, onClose);
   // celular: sobe de baixo (translateY, no compositor) em 420 ms com a curva da folha; com movimento
   // reduzido, só a troca de opacidade
   const slide = phone && !reduced;
@@ -486,6 +526,44 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
         animate: { opacity: 1, transition: { duration: ENTER, ease: EASE_OUT } },
         exit: { opacity: 0, transition: { duration: 0.22, ease: EASE_IN } },
       };
+
+  // Arraste para baixo (celular): a tela segue o dedo por `y` (valor de movimento, sem estado do React).
+  const overlay = useRef<HTMLDivElement>(null);
+  const y = useMotionValue(0);
+  // Sem a subida pelo `initial` (movimento reduzido), um resto de arraste não pode ficar para a próxima abertura.
+  useLayoutEffect(() => {
+    if (show && !slide) y.set(0);
+  }, [show, slide, y]);
+  // Entrando (y em "%"), não se pega a tela; `base` é onde ela estava quando o dedo a agarrou (mola em voo).
+  const entering = useRef(true);
+  const closing = useRef(false);
+  const base = useRef(0);
+  closing.current = !show;
+  useLayoutEffect(() => {
+    if (show) entering.current = true;
+  }, [show]);
+  useDrag(overlay, {
+    enabled: phone && show && !landscape,
+    axes: "y",
+    ignore: NP_DRAG_IGNORE,
+    canStart: (_dx, dy, target) => !entering.current && dy > 0 && !topSheet() && !!overlay.current && target instanceof Element && startsAtTop(target, overlay.current),
+    onStart: () => {
+      y.stop();
+      const v = y.get();
+      base.current = typeof v === "number" ? v : 0;
+    },
+    onMove: (_dx, dy) => y.set(dragOffset(base.current, dy)),
+    onEnd: (r) => {
+      if (closing.current) return; // fechou no meio do arraste: a saída manda em `y`
+      const el = overlay.current;
+      if (el && releaseDecision(r, npCloseRule(el.clientHeight)) === "commit") {
+        // `y` fica onde o dedo largou: a saída parte dali.
+        onClose();
+      } else {
+        animate(y, 0, reduced ? { duration: 0.15, ease: "easeOut" } : { type: "spring", duration: 0.5, bounce: 0.2, velocity: r.vy * 1000 });
+      }
+    },
+  });
 
   // o resto da interface esmaece enquanto a tela entra e só some de vez (fora do vidro do fundo) quando
   // ela termina de entrar; ao fechar, volta junto com a saída da tela
@@ -511,7 +589,7 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
   return createPortal(
     <AnimatePresence>
       {show && song && (
-        <motion.div className={`np-overlay${phone ? " is-phone" : ""}`} role="dialog" aria-modal="true" aria-label="Tocando agora" {...motionProps}>
+        <motion.div ref={overlay} onAnimationComplete={() => (entering.current = false)} style={phone ? { y } : undefined} className={`np-overlay${phone ? " is-phone" : ""}`} role="dialog" aria-modal="true" aria-label="Tocando agora" {...motionProps}>
           <NowPlayingBody song={song} context={p.context} short={short} onClose={onClose} onMini={onMini} lyricsFirst={lyricsFirst} />
         </motion.div>
       )}

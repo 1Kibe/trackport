@@ -1,9 +1,20 @@
-import { type CSSProperties, type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, type Ref, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { claimSheet, releaseSheet } from "./sheetStore";
 import { closeMs, createSheetLife } from "./sheetLife";
 import { Icon } from "./Icon";
 import { useDialog } from "./useDialog";
+import { usePhone } from "./phone";
+import { releaseDecision } from "./gesture";
+import { useDrag } from "./useDrag";
+import { useBackLayer } from "./useBackLayer";
+
+/** Fecha a folha arrastando para baixo: 90 px, ou 0,5 px/ms. */
+export const SHEET_CLOSE = { axis: "y", distance: 90, velocity: 0.5 } as const;
+/** O véu fica com opacidade `1 - dy / SHEET_VEIL_RANGE`. */
+const SHEET_VEIL_RANGE = 320;
+/** O arraste só começa na alça e no cabeçalho; o corpo rola, e botões e campos seguem seus toques. */
+const SHEET_DRAG_IGNORE = ".sheet-body, button, a, input, select, textarea, [role=slider]";
 
 interface PanelProps {
   title?: string;
@@ -79,8 +90,8 @@ interface Props {
 }
 
 /** O véu: um toque nele fecha a folha. */
-export function SheetVeil({ on, onClose }: { on: boolean; onClose: () => void }) {
-  return <div className={`sheet-veil${on ? " is-on" : ""}`} onClick={onClose} aria-hidden="true" />;
+export function SheetVeil({ on, onClose, veilRef }: { on: boolean; onClose: () => void; veilRef?: Ref<HTMLDivElement> }) {
+  return <div ref={veilRef} className={`sheet-veil${on ? " is-on" : ""}`} onClick={onClose} aria-hidden="true" />;
 }
 
 /**
@@ -108,14 +119,14 @@ export function Sheet({ id, open, onClose, title, sub, art, tall, opener, panelP
 
   if (!mounted) return null;
   return createPortal(
-    <SheetLayer open={open} onClose={onClose} title={title} sub={sub} art={art} tall={tall} opener={opener} panelProps={panelProps}>
+    <SheetLayer id={id} open={open} onClose={onClose} title={title} sub={sub} art={art} tall={tall} opener={opener} panelProps={panelProps}>
       {children}
     </SheetLayer>,
     document.body,
   );
 }
 
-function SheetLayer({ open, onClose, title, sub, art, tall, opener: given, panelProps, children }: Omit<Props, "id">) {
+function SheetLayer({ id, open, onClose, title, sub, art, tall, opener: given, panelProps, children }: Props) {
   const panel = useRef<HTMLElement>(null);
   // quem abriu: o foco volta para ele quando a folha sai
   const [opener] = useState(() => given ?? (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null));
@@ -128,9 +139,59 @@ function SheetLayer({ open, onClose, title, sub, art, tall, opener: given, panel
     return () => cancelAnimationFrame(r);
   }, []);
   const on = open && ready;
+  const veil = useRef<HTMLDivElement>(null);
+  const live = useRef(on);
+  live.current = on;
+  const phone = usePhone();
+  useBackLayer(id, open, onClose);
+
+  // Arrasto 1:1 por transform e opacity escritos direto (sem estado do React a cada movimento).
+  useDrag(panel, {
+    enabled: phone,
+    axes: "y",
+    ignore: SHEET_DRAG_IGNORE,
+    canStart: (_dx, dy) => dy > 0,
+    onStart: () => {
+      if (veil.current) veil.current.dataset.dragging = "";
+    },
+    onMove: (_dx, dy) => {
+      const down = Math.max(0, dy);
+      if (panel.current) panel.current.style.transform = `translateY(${down}px)`;
+      if (veil.current) veil.current.style.opacity = String(Math.max(0, 1 - down / SHEET_VEIL_RANGE));
+    },
+    onEnd: (r) => {
+      if (veil.current) {
+        delete veil.current.dataset.dragging;
+        veil.current.style.opacity = "";
+      }
+      if (releaseDecision(r, SHEET_CLOSE) === "commit") {
+        // O transform inline fica: a saída parte de onde o dedo largou (o efeito abaixo o solta ao perder `is-on`).
+        onClose();
+        // Se quem usa não fechou a folha, ela volta ao lugar.
+        requestAnimationFrame(() => {
+          if (live.current && panel.current) panel.current.style.transform = "";
+        });
+      } else if (panel.current) {
+        panel.current.style.transform = "";
+      }
+    },
+  });
+  // Sem `is-on`, o transform de CSS (fora da tela) volta a valer e a transição de saída parte do valor inline.
+  useLayoutEffect(() => {
+    if (on) return;
+    // Fechou no meio de um arraste (Esc, outra folha): solta o arraste para a saída ter transição.
+    if (panel.current) {
+      panel.current.style.transform = "";
+      delete panel.current.dataset.dragging;
+    }
+    if (veil.current) {
+      veil.current.style.opacity = "";
+      delete veil.current.dataset.dragging;
+    }
+  }, [on]);
   return (
     <div className="sheet-root" style={{ "--sheet-out": `${out}ms` } as CSSProperties}>
-      <SheetVeil on={on} onClose={onClose} />
+      <SheetVeil on={on} onClose={onClose} veilRef={veil} />
       <SheetPanel panelRef={panel} title={title} sub={sub} art={art} tall={tall} onClose={tall ? onClose : undefined} on={on} panelProps={panelProps}>
         {children}
       </SheetPanel>

@@ -1,3 +1,4 @@
+import { backStack } from "./components/backStack";
 import { AnimatePresence, MotionConfig, motion, useIsPresent } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { api } from "./api";
@@ -28,6 +29,7 @@ import { useMedia } from "./useMedia";
 import { bridge } from "./android";
 import { syncWindowTheme } from "./desktop";
 import { ACTIVE_JOB, type Health, type Job, type Settings as SettingsData } from "./types";
+import { TopNotice } from "./components/NoticePill";
 import { Downloads } from "./views/Downloads";
 import { Home } from "./views/Home";
 import { Library } from "./views/Library";
@@ -107,6 +109,10 @@ export function App() {
   const { jobs, connection } = useJobs({ onReview: review.setList, onReviewProgress: review.progress, onPreview: emitPreview, onRefresh: emitRefresh, onOpen: () => { void review.reload(); emitRefresh(null); } });
   const side = useSideMode();
   const phone = useMedia(PHONE_QUERY);
+  // a pilha do voltar nasce com o app: pula entrada de camada que sobrou de antes de recarregar
+  useEffect(() => {
+    if (phone) backStack();
+  }, [phone]);
   const [view, setView] = useState<View>(viewFromHash);
   const [selected, setSelected] = useState<string | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
@@ -229,6 +235,7 @@ export function App() {
       {phone && <div className="top-slot" ref={setTopSlot} />}
       {phone && <PhoneDock view={view} onNavigate={navigate} activeCount={activeCount} setDock={setDock} />}
       <UpdateToast downloads={activeCount} local={health?.local ?? false} />
+      {phone && <TopNotice />}
       </ReviewProvider>
       </PreviewProvider>
       </LibraryProvider>

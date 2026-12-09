@@ -1,9 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { coverUrl } from "../player";
 import type { LibrarySong } from "../types";
 import { Icon } from "./Icon";
 import { IconSwap } from "./IconSwap";
 import { COVERS } from "./TrackList";
+import { usePhone } from "./phone";
+import { useDrag } from "./useDrag";
+import { MINI_SLIDE_IN, MINI_SLIDE_OUT, miniSwipe } from "./miniLogic";
+import { useSlideSwap } from "./useSlideSwap";
 
 function MiniCover({ song }: { song: LibrarySong }) {
   const [broken, setBroken] = useState(false);
@@ -19,15 +23,48 @@ interface Props {
   /** 0 a 1 */
   progress: number;
   onOpen: () => void;
+  /** arrastar para a esquerda / direita */
+  onNext?: () => void;
+  onPrev?: () => void;
   onToggle: () => void;
   onFavorite: () => void;
 }
 
 /** A linha do mini player na barra de baixo do celular: sem estado próprio, a `PlayerBar` entrega os dados. */
-export function MiniRow({ song, playing, favorite, progress, onOpen, onToggle, onFavorite }: Props) {
+export function MiniRow({ song, playing, favorite, progress, onOpen, onNext, onPrev, onToggle, onFavorite }: Props) {
+  const phone = usePhone();
+  const row = useRef<HTMLDivElement>(null);
+  const open = useRef<HTMLButtonElement>(null);
+  const { settle, swap } = useSlideSwap(open, { out: MINI_SLIDE_OUT, inFrom: MINI_SLIDE_IN, unit: "px", songId: song.id });
+
+  // Arraste 1:1 por transform e opacity escritos direto (sem estado do React a cada movimento).
+  useDrag(row, {
+    enabled: phone && !!song,
+    axes: "xy",
+    edge: true, // a faixa da esquerda fica com o gesto voltar do Android; o toque ali ainda abre pelo clique
+    ignore: ".mini-btn",
+    onStart: settle,
+    onMove: (dx, _dy, axis) => {
+      const el = open.current;
+      if (!el || axis !== "x") return;
+      el.style.transform = `translateX(${dx}px)`;
+      el.style.opacity = String(1 - Math.min(0.7, Math.abs(dx) / 260));
+    },
+    onEnd: (r) => {
+      const el = open.current;
+      const act = miniSwipe(r);
+      if (el) {
+        el.style.transform = "";
+        el.style.opacity = "";
+      }
+      if (act === "open") return onOpen();
+      if (act === "next") swap("next", onNext);
+      else if (act === "prev") swap("prev", onPrev);
+    },
+  });
   return (
-    <div className="mini-row">
-      <button type="button" className="mini-open player-open" onClick={onOpen} aria-label="Abrir Tocando agora" title="Tocando agora">
+    <div className="mini-row" ref={row}>
+      <button type="button" ref={open} className="mini-open player-open" onClick={onOpen} aria-label="Abrir Tocando agora" title="Tocando agora">
         <MiniCover song={song} />
         <span className="mini-text">
           <span className="mini-title">{song.title}</span>

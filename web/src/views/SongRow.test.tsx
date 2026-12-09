@@ -25,3 +25,17 @@ it("teclado e acessibilidade continuam", () => {
   expect(html).toContain('tabindex="0"');
   expect(html).toContain(`aria-label="Tocar ${SONG.title}, de ${SONG.artist}"`);
 });
+
+import { renderPhone } from "../components/phoneTest";
+
+it("celular com onNext: a linha leva data-swipe e o fundo da ação", () => {
+  const html = renderPhone(<SongRow {...props} onNext={() => {}} />);
+  expect(html).toContain("data-swipe");
+  expect(html).toContain("track-action");
+  expect(html).toContain("Tocar a seguir");
+});
+it("desktop: nenhuma marcação a mais", () => {
+  const html = renderToStaticMarkup(<SongRow {...props} onNext={() => {}} />);
+  expect(html).not.toContain("data-swipe");
+  expect(html).not.toContain("track-action");
+});

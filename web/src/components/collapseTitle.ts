@@ -16,8 +16,15 @@ export function collapsedFor(scrollTop: number, topBar: boolean): boolean {
   return topBar && titleCollapsed(scrollTop);
 }
 
-/** A rolagem da tela, dada pelo `ViewFrame`: se o título já encolheu e como voltar ao topo. */
-export const ScrollContext = createContext<{ collapsed: boolean; toTop: () => void }>({ collapsed: false, toTop: () => {} });
+/**
+ * A rolagem da tela, dada pelo `ViewFrame`: se o título já encolheu, como voltar ao topo e se a tela está
+ * presente (a que sai na troca de aba não põe a barra fina dela, para nunca haver duas empilhadas).
+ */
+export const ScrollContext = createContext<{ collapsed: boolean; toTop: () => void; present: boolean }>({
+  collapsed: false,
+  toTop: () => {},
+  present: true,
+});
 
 /** O encaixe fixo no topo da tela, onde a barra fina entra por portal (mesmo padrão do `DockContext`). */
 export const TopSlotContext = createContext<HTMLElement | null>(null);

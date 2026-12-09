@@ -329,6 +329,16 @@ describe("celular: título do cabeçalho não quebra a palavra", () => {
     expect(decl(b, "text-overflow")).toBe("ellipsis");
     expect(decl(b, "overflow")).toBe("hidden");
   });
+  it(".head-title: o clamp de 1 linha das telas baixas não vale no celular", () => {
+    const phoneLow = medias(layout, "(max-height: 700px)");
+    expect(phoneLow.some((m) => selectorsUsing(m, "line-clamp").includes(".head-title"))).toBe(false);
+    expect(selectorsUsing(media(layout, "(max-height: 700px) and (min-width: 861px)"), "line-clamp")).toContain(".head-title");
+  });
+  it("Downloads deitado: a coluna do título tem min-width: 0 (a reticência não aperta o campo do link)", () => {
+    const hit = medias(layout, "(max-height: 500px)").find((m) => rules(m).some((r) => r.prelude === ".downloads > .page-head .head-text"));
+    expect(hit).toBeDefined();
+    expect(decl(block(hit!, ".downloads > .page-head .head-text"), "min-width")).toBe("0");
+  });
   it(".head-main quebra linha: os botões descem, à direita", () => {
     expect(decl(phoneBlock(".head-main"), "flex-wrap")).toBe("wrap");
     expect(decl(phoneBlock(".head-actions"), "margin-left")).toBe("auto");

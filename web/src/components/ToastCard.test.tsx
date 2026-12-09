@@ -12,6 +12,17 @@ describe("aviso de versão nova", () => {
     expect(html).toContain("update-toast");
     expect(html).not.toMatch(/\bpane\b/);
   });
+  it("modo installing: gira o ícone e avisa que o app reabre sozinho", () => {
+    const html = renderToStaticMarkup(<ToastCard view={{ mode: "installing", version: "1.2.3" }} onUpdate={() => {}} onLater={() => {}} onRetry={() => {}} closable={false} onClose={() => {}} />);
+    expect(html).toContain("Instalando 1.2.3");
+    expect(html).toContain("spin");
+  });
+  it("closable: só com ele há o botão Fechar", () => {
+    const on = renderToStaticMarkup(card);
+    const off = renderToStaticMarkup(<ToastCard view={found} onUpdate={() => {}} onLater={() => {}} onRetry={() => {}} closable={false} onClose={() => {}} />);
+    expect(on).toContain('aria-label="Fechar"');
+    expect(off).not.toContain('aria-label="Fechar"');
+  });
   it("desktop: sem painel (vidro do CSS, como hoje)", () => {
     const html = renderToStaticMarkup(card);
     expect(html).toContain("update-toast");

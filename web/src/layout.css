@@ -805,12 +805,15 @@ body {
   .head-eyebrow {
     display: none;
   }
+  .head-back {
+    margin-top: -4px;
+  }
+}
+/* o clamp de 1 linha do título é só do desktop baixo: no celular o título já é uma linha com reticências */
+@media (max-height: 700px) and (min-width: 861px) {
   .head-title {
     -webkit-line-clamp: 1;
     line-clamp: 1;
-  }
-  .head-back {
-    margin-top: -4px;
   }
 }
 @media (max-width: 340px) {
@@ -930,6 +933,9 @@ body {
     display: flex;
     justify-content: flex-end;
   }
+  .top-bar-left {
+    justify-content: flex-start;
+  }
   .top-bar-btn {
     pointer-events: auto;
     width: 44px;
@@ -1040,6 +1046,7 @@ body {
   }
   .downloads > .page-head .head-text {
     grid-area: text;
+    min-width: 0;
   }
   .downloads > .page-head .head-actions {
     grid-area: actions;

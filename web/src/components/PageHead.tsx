@@ -203,7 +203,7 @@ function ChipsRow({ row }: { row: NonNullable<Props["row"]> }) {
 export function PageHead({ back, eyebrow, title, info, actions, extraActions, children, row, search, id }: Props) {
   const titleId = useId();
   const phone = usePhone();
-  const { collapsed, toTop } = useContext(ScrollContext);
+  const { collapsed, toTop, present } = useContext(ScrollContext);
   const topSlot = useContext(TopSlotContext);
   // celular: a busca é uma lupa que abre o campo; com texto digitado o campo não se esconde
   const [searchOpen, setSearchOpen] = useState(false);
@@ -218,7 +218,7 @@ export function PageHead({ back, eyebrow, title, info, actions, extraActions, ch
   };
   return (
     <header className={`page-head ${glass(phone)}`} aria-labelledby={titleId} id={id}>
-      {phone && collapsed && topSlot && createPortal(<TopBar title={title} onSearch={search ? () => { toTop(); openSearch(); } : undefined} />, topSlot)}
+      {phone && collapsed && present && topSlot && createPortal(<TopBar title={title} back={back} onSearch={search ? () => { toTop(); openSearch(); } : undefined} />, topSlot)}
       {back && (
         <button type="button" className="head-back" onClick={back.onClick} aria-label={`Voltar para ${back.label}`}>
           <Icon name="back" size={18} />
@@ -251,7 +251,7 @@ export function PageHead({ back, eyebrow, title, info, actions, extraActions, ch
             ))}
             {extraActions}
             {phone && search && !showField && (
-              <motion.button type="button" className="act-btn" aria-label="Buscar" title="Buscar" onClick={openSearch} whileTap={{ scale: 0.94 }}>
+              <motion.button type="button" className="act-btn" aria-label="Buscar" title="Buscar" aria-hidden={collapsed || undefined} tabIndex={collapsed ? -1 : undefined} onClick={openSearch} whileTap={{ scale: 0.94 }}>
                 <Icon name="search" size={19} />
               </motion.button>
             )}

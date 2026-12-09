@@ -1,12 +1,8 @@
 import type { View } from "./Sidebar";
 
-/**
- * O que ocupa a linha de cima da barra de baixo. `controls`: há um download ativo; `playing`: há uma
- * música carregada no player. Na aba Downloads o controle do download toma o lugar do mini player.
- */
-export function dockRow({ view, controls, playing }: { view: View; controls: boolean; playing: boolean }): "control" | "mini" | "none" {
-  if (controls && view === "downloads") return "control";
-  return playing ? "mini" : "none";
+/** A linha de cima da barra de baixo mostra o controle do download (no lugar do mini player) só na aba Downloads, com download ativo. */
+export function showControlRow(view: View, hasJob: boolean): boolean {
+  return hasJob && view === "downloads";
 }
 
 /** O ponto na aba Downloads: há download ativo e a pessoa não está nela. */

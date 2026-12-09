@@ -31,7 +31,7 @@ export function SheetPanel({ title, art, children, on = true, panelRef }: PanelP
         <header className="sheet-head">
           {art && <span className="sheet-art">{art}</span>}
           {title && (
-            <h2 id={titleId} className="sheet-title">
+            <h2 id={titleId} className="sheet-title" title={title}>
               {title}
             </h2>
           )}

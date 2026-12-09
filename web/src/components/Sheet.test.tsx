@@ -22,6 +22,11 @@ describe("Sheet", () => {
     expect(html).toContain("Manhã Vermelha");
   });
 
+  it("o título da folha leva o nome inteiro no title (a linha corta com reticências)", () => {
+    const html = renderToStaticMarkup(<SheetPanel title="Manhã Vermelha (Versão Estendida)">x</SheetPanel>);
+    expect(html).toContain('class="sheet-title" title="Manhã Vermelha (Versão Estendida)"');
+  });
+
   it("toque no véu chama onClose", () => {
     const onClose = vi.fn();
     const veil = SheetVeil({ on: true, onClose });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CLOSE_MS, createSheetLife } from "./sheetLife";
+import { CLOSE_MS, CLOSE_MS_REDUCED, closeMs, createSheetLife } from "./sheetLife";
 
 const make = () => {
   const calls: string[] = [];
@@ -12,6 +12,19 @@ const make = () => {
   });
   return { calls, life };
 };
+
+describe("closeMs", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("movimento reduzido: 120 ms", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    expect(closeMs()).toBe(CLOSE_MS_REDUCED);
+    expect(closeMs()).toBe(120);
+  });
+  it("movimento normal: CLOSE_MS", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    expect(closeMs()).toBe(CLOSE_MS);
+  });
+});
 
 describe("createSheetLife", () => {
   beforeEach(() => vi.useFakeTimers());

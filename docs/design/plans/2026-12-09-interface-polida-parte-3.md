@@ -38,7 +38,7 @@ O "voltar" usa o histórico do navegador. No Android, o voltar já chama `WebVie
 - Nenhuma dependência nova.
 - Testes em node com vitest, `renderToStaticMarkup` e `renderPhone` (`web/src/components/phoneTest.tsx`).
 - Textos da interface em português. Identificadores em inglês.
-- Commits em português, sem menção ao Claude nem à Anthropic: sem `Co-Authored-By`, sem `Claude-Session` e sem rodapé "Generated with".
+- Commits em português, sem coautor e sem rodapé de ferramenta (`Co-Authored-By`, `Generated with`).
 - No Redmi, a mídia da página sai forçada em mudo, e uma vigia acompanha o app de música de quem usa o celular (`medir-app.mjs` com `CEL=1`).
 
 ## Review Focus
@@ -341,4 +341,4 @@ it("createVelocity: px/ms dos últimos ~100 ms, ignora amostras velhas", () => {
   - `adb shell input keyevent 4` closes the sheet, then Tocando agora, then goes back a tab.
 - [ ] **Measurements:** `LINHA=1 CEL=1 node medir-app.mjs main=…,novo=…` with the watcher. Frames while scrolling the Biblioteca must be the same as `main`: the drag on the rows must not get in the way of the scroll.
 - [ ] **APK:** if there is an APK build in this PR, test with gesture navigation and with 3 buttons. Otherwise, write this down for part 4.
-- [ ] **PR:** "Interface polida 3/6: gestos", with the measurements and the decisions, and without a Claude footer.
+- [ ] **PR:** "Interface polida 3/6: gestos", with the measurements and the decisions, and without a tool footer.

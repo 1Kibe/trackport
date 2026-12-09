@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLibrary } from "../library";
 import { fadeChrome } from "../motion/chromeFade";
-import { EASE_IN, EASE_OUT, reducedMotion } from "../motion/tokens";
+import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import { canDrawDisc, type HoloDisc, mountDisc } from "../nowplaying/disc";
 import { discSwipe, dragOffset, formatBadge, npCloseRule, npEscape } from "../nowplaying/npLogic";
 import { useNpShort } from "../nowplaying/useNpShort";
@@ -25,7 +25,7 @@ import { coverColors } from "./covers";
 import { startsAtTop } from "./drag";
 import { useDrag } from "./useDrag";
 import { useMedia } from "../useMedia";
-import { MINI_SLIDE_MS } from "./miniLogic";
+import { useSlideSwap } from "./useSlideSwap";
 import { useBackLayer } from "./useBackLayer";
 
 export const colorsOf = coverColors;
@@ -36,7 +36,9 @@ const ENTER = 0.3;
 const PHONE_ENTER = 0.42;
 const SHEET_EASE = [0.32, 0.72, 0, 1] as const;
 /** O arraste para baixo não começa em botões, links, campos, sliders nem no CD (que tem o gesto dele). */
-const NP_DRAG_IGNORE = "button, a, input, select, textarea, [role=slider], .holo-disc";
+const NP_DRAG_IGNORE = "button, a, input, select, textarea, [role=slider]";
+/** Quanto o CD espera, escondido, a capa da música nova antes de voltar da troca, em ms. */
+const COVER_HOLD_MS = 200;
 const glowCache = new Map<string, string>();
 
 /** Cor média da capa (para o brilho atrás dela). Sem capa, a primeira cor do gradiente. */
@@ -162,21 +164,8 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
   // para enquanto `data-dragging` está no host (ver `bindPointer`).
   const phone = usePhone();
   const { next, prev } = usePlayer();
-  const songId = useRef(song.id);
-  songId.current = song.id;
-  const slide = useRef<{ timers: number[]; finish: () => void; cancel: () => void } | null>(null);
-  const settle = () => {
-    slide.current?.finish();
-    slide.current = null;
-  };
-  // desmontou no meio da troca: solta os temporizadores e os estilos, sem trocar de música
-  useEffect(
-    () => () => {
-      slide.current?.cancel();
-      slide.current = null;
-    },
-    [],
-  );
+  // a capa nova chega de forma assíncrona: o CD espera escondido até 200 ms antes de voltar
+  const { settle, swap } = useSlideSwap(host, { out: 120, inFrom: 120, unit: "%", songId: song.id, hold: COVER_HOLD_MS });
   useDrag(host, {
     enabled: phone,
     axes: "x",
@@ -188,57 +177,12 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
       const el = host.current;
       if (!el) return;
       const act = discSwipe(r, el.clientWidth);
-      const go = act === "next" ? next : act === "prev" ? prev : null;
-      if (!go) {
+      if (act !== "next" && act !== "prev") {
         el.style.transform = "";
         return;
       }
-      if (reducedMotion()) {
-        el.style.transform = "";
-        return go();
-      }
-      // sai para o lado do gesto; troca a música; volta do lado oposto
-      const sign = act === "next" ? -1 : 1;
-      let fired = false;
-      const shownId = song.id;
-      const fire = () => {
-        if (fired) return;
-        fired = true;
-        // a música já mudou por fora (acabou, outro controle): não pula mais uma
-        if (songId.current === shownId) go();
-      };
-      const clear = () => {
-        el.style.transition = "";
-        el.style.transform = "";
-        el.style.opacity = "";
-      };
-      const timers: number[] = [];
-      el.style.transform = `translateX(${sign * 120}%)`;
-      el.style.opacity = "0";
-      timers.push(
-        window.setTimeout(() => {
-          fire();
-          el.style.transition = "none";
-          el.style.transform = `translateX(${-sign * 120}%)`;
-          void el.offsetWidth; // fixa o ponto de partida antes de religar a transição
-          el.style.transition = "";
-          el.style.transform = "";
-          el.style.opacity = "";
-          timers.push(window.setTimeout(() => (slide.current = null), MINI_SLIDE_MS));
-        }, MINI_SLIDE_MS),
-      );
-      slide.current = {
-        timers,
-        finish: () => {
-          timers.forEach(window.clearTimeout);
-          fire();
-          clear();
-        },
-        cancel: () => {
-          timers.forEach(window.clearTimeout);
-          clear();
-        },
-      };
+      el.style.transform = ""; // com movimento reduzido a troca é no lugar; senão a saída parte daqui
+      swap(act, act === "next" ? next : prev);
     },
   });
 

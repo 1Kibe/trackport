@@ -20,6 +20,8 @@ function fakeCanvas(doc: unknown = {}) {
   const listeners = new Map<string, Listener>();
   const offscreen = { width: 300, height: 150 } as unknown as OffscreenCanvas;
   const view = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
+  // `dragging`: um ancestral (host do CD ou tela do Tocando agora) está sendo arrastado
+  const state = { dragging: false };
   const canvas = {
     clientWidth: 200,
     clientHeight: 200,
@@ -29,9 +31,10 @@ function fakeCanvas(doc: unknown = {}) {
     removeEventListener: (type: string) => listeners.delete(type),
     transferControlToOffscreen: vi.fn(() => offscreen),
     remove: vi.fn(),
+    closest: () => (state.dragging ? {} : null),
   };
   const fire = (type: string, e: object) => listeners.get(type)?.(e as never);
-  return { canvas: canvas as unknown as HTMLCanvasElement, raw: canvas, offscreen, listeners, fire };
+  return { canvas: canvas as unknown as HTMLCanvasElement, raw: canvas, offscreen, listeners, fire, state };
 }
 
 /** A porta do CD no worker de desenho, de mentira: guarda o que a página manda e deixa o teste responder. */
@@ -104,6 +107,20 @@ describe("ponteiro e tamanho do CD vindos da página", () => {
     expect(target.leave).toHaveBeenCalledTimes(1);
     unbind();
     expect(listeners.size).toBe(0);
+  });
+
+  it("arrastando o CD ou a tela do Tocando agora, não inclina: avisa a saída uma vez e volta depois", () => {
+    const { canvas, fire, state } = fakeCanvas();
+    const target = { pointer: vi.fn(), leave: vi.fn(), click: vi.fn() };
+    bindPointer(canvas, target);
+    state.dragging = true;
+    fire("pointermove", { isPrimary: true, clientX: 110, clientY: 120 });
+    fire("pointermove", { isPrimary: true, clientX: 120, clientY: 120 });
+    expect(target.pointer).not.toHaveBeenCalled();
+    expect(target.leave).toHaveBeenCalledTimes(1);
+    state.dragging = false;
+    fire("pointermove", { isPrimary: true, clientX: 110, clientY: 120 });
+    expect(target.pointer).toHaveBeenCalledTimes(1);
   });
 
   it("o tamanho mandado pela página avisa quem ouve", () => {

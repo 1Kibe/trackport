@@ -70,11 +70,11 @@ export function discPoint(e: { clientX: number; clientY: number }, r: { left: nu
 
 /** Liga os eventos de ponteiro do canvas a `target`. Devolve a função que desliga. */
 export function bindPointer(canvas: HTMLCanvasElement, target: DiscPointer): () => void {
-  // arrastando o CD para o lado (celular, `data-dragging` no pai): avisa "saiu" uma vez e para de inclinar
+  // arrastando o CD para o lado (celular, `data-dragging` no host do CD ou na tela do Tocando agora): avisa "saiu" uma vez e para de inclinar
   let held = false;
   const move = (e: PointerEvent) => {
     if (!e.isPrimary) return;
-    if (canvas.parentElement?.hasAttribute("data-dragging")) {
+    if (canvas.closest("[data-dragging]")) {
       if (!held) target.leave();
       held = true;
       return;

@@ -1119,3 +1119,67 @@ describe("desktop: Biblioteca", () => {
     expect(decl(find(".view > .list-card.empty, .view .library .list-card.empty"), "background")).toBe("var(--tinta)");
   });
 });
+
+describe("desktop: Início", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const find = (selector: string) => {
+    const hit = rules(wide()).find((r) => r.prelude === selector);
+    if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+    return hit.body;
+  };
+
+  it("sem cartão: título de 62 px à esquerda e subtítulo de 17 px com até 520 px", () => {
+    expect(decl(find(".view .hero"), "text-align")).toBe("left");
+    expect(decl(find(".view .hero"), "max-width")).toBe("none");
+    expect(decl(find(".view .hero-body"), "padding")).toBe("0");
+    const title = find(".view .hero h1");
+    expect(decl(title, "font-size")).toBe("62px");
+    expect(decl(title, "letter-spacing")).toBe("-.045em");
+    const lead = find(".view .hero .lead");
+    expect(decl(lead, "font-size")).toBe("17px");
+    expect(decl(lead, "max-width")).toBe("520px");
+  });
+  it("campo de 58 px em tinta, cantos 18, e o Continuar ao lado, até 760 px", () => {
+    expect(decl(find(".view .hero .paste-form"), "max-width")).toBe("760px");
+    const field = find(".view .paste-form .link-field");
+    expect(decl(field, "min-height")).toBe("58px");
+    expect(decl(field, "border-radius")).toBe("18px");
+    expect(decl(field, "background")).toBe("var(--tinta)");
+    // só o botão de enviar: os avisos do Spotify dentro do formulário têm os botões deles
+    const submit = find(".view .paste-form > .btn-primary");
+    expect(decl(submit, "height")).toBe("58px");
+    expect(decl(submit, "border-radius")).toBe("18px");
+    // o erro continua marcando o campo, mesmo com o foco nele
+    expect(decl(find(".view .paste-form .link-field.has-error"), "border-color")).toBe("var(--danger)");
+  });
+  it("área estreita: o Colar vira só o ícone e, mais estreita, o Continuar desce", () => {
+    expect(decl(find(".view .hero-body"), "container")).toBe("home / inline-size");
+    const tight = find("@container home (max-width: 640px)");
+    expect(decl(block(tight, ".view .paste-btn > span, .view .paste-btn .kbd"), "display")).toBe("none");
+    const stacked = find("@container home (max-width: 560px)");
+    expect(decl(block(stacked, ".view .hero .paste-form"), "grid-template-columns")).toBe("minmax(0, 1fr)");
+  });
+  it("opções sem link: lista de tinta com divisórias, até 760 px, com o foco por dentro", () => {
+    const list = find(".view .choices.choices-list");
+    expect(decl(list, "max-width")).toBe("760px");
+    expect(decl(list, "background")).toBe("var(--tinta)");
+    expect(decl(list, "border-radius")).toBe("18px");
+    expect(decl(find(".view .choices-list .choice + .choice"), "border-top")).toBe("1px solid var(--linha)");
+    expect(decl(find(".view .choices-list .choice:focus-visible"), "outline-offset")).toBe("-2px");
+  });
+  it("estante: artista longo em uma linha, com reticências", () => {
+    const sub = find(".view .home .shelf-sub");
+    expect(decl(sub, "white-space")).toBe("nowrap");
+    expect(decl(sub, "text-overflow")).toBe("ellipsis");
+  });
+  it("“Nesta sessão” em tinta, sem desfocar de novo dentro do vidro", () => {
+    const card = find(".view .recent .pill, .view .recent-card");
+    expect(decl(card, "background")).toBe("var(--tinta)");
+    expect(decl(card, "backdrop-filter")).toBe("none");
+    expect(decl(card, "-webkit-backdrop-filter")).toBe("none");
+    expect(decl(card, "box-shadow")).toBe("none");
+  });
+  it("Biblioteca: “Playlists” a 30 px dos chips", () => {
+    expect(decl(find(".view .library .shelf-section"), "margin-top")).toBe("14px");
+  });
+});

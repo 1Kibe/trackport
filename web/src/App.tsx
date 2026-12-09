@@ -223,6 +223,7 @@ export function App() {
                     setSelected(job.id);
                     navigate("downloads");
                   }}
+                  onLibrary={() => navigate("biblioteca")}
                 />
               )}
               {view === "downloads" && (

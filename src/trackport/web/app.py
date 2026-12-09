@@ -35,7 +35,7 @@ from urllib.parse import urlparse
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictStr
 
 try:
     from pydantic import field_validator as validates
@@ -69,6 +69,9 @@ from trackport.lyrics import LyricsStore, SourceError, saved_unknown
 from trackport.models import Collection
 from trackport.refresh import Refresh, RefreshError
 from trackport.sources import check_saved_source, resolve, spotify_list
+from trackport.uiprefs import MAX_KEYS as MAX_UI_PREFS
+from trackport.uiprefs import MAX_TOTAL as UI_PREFS_TOTAL
+from trackport.uiprefs import UiPrefs
 
 FORWARDED_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip")
 
@@ -119,6 +122,9 @@ class TokenMiddleware:
 LIST_NAME_MAX = 120  # caracteres do nome de uma playlist de lista colada
 # corpo do pedido da lista colada: o texto (até 1 MB) dentro de um JSON, com folga para os escapes
 LIST_BODY_MAX = 2 * spotify_list.MAX_BYTES + 4096
+# o JSON pode escrever um caractere com até 6 bytes (um caractere de controle vira \u e 4 dígitos):
+# cabe qualquer conjunto que UiPrefs aceita
+UI_PREFS_BODY_MAX = 6 * UI_PREFS_TOTAL + 4096
 BAD_REQUEST = "Pedido inválido"
 # excluir playlist: o que impede agora (a tela mostra o texto e escolhe pelo código)
 BUSY_DOWNLOADS, BUSY_REVIEW, BUSY_LOUDNESS = "busy_downloads", "busy_review", "busy_loudness"
@@ -131,6 +137,19 @@ MSG_INVALID_AUDIO = "áudio inválido"
 ANDROID_UNSUPPORTED = "android_unsupported"
 MSG_ANDROID_SWAP = "Trocar o áudio de uma música ainda não está disponível no Android."
 MSG_ANDROID_LOUDNESS = "Analisar o volume ainda não está disponível no Android."
+
+
+class UiPrefsIn(BaseModel):
+    # None apaga a chave; o tamanho de cada valor e o total são conferidos em UiPrefs. O limite de
+    # chaves fica no validador, e não em Field(max_length), que o pydantic 1 (Android) não aceita
+    changes: dict[str, StrictStr | None]  # Strict: o pydantic 1 faria de 3 o texto "3"
+
+    @validates("changes")
+    @classmethod
+    def _few_changes(cls, changes: dict[str, str | None]) -> dict[str, str | None]:
+        if len(changes) > MAX_UI_PREFS:
+            raise ValueError("preferências demais")
+        return changes
 
 
 class LinkIn(BaseModel):
@@ -344,6 +363,7 @@ def create_app(
     token: str | None = None,
     android: bool = False,
     previews: preview.Previews | None = None,
+    ui_prefs: UiPrefs | None = None,
     trash_bin: Callable[[Path], trash.Trash] | None = None,
 ) -> FastAPI:
     """token: exigido em todo pedido (cookie ou cabeçalho). android: modo do app no celular, sem
@@ -525,6 +545,40 @@ def create_app(
     @app.get("/api/settings")
     def get_settings(request: Request) -> dict:
         return settings(session=from_here(request))
+
+    # preferências da interface: a cópia que sobrevive à troca de porta (ver uiprefs.py). Só deste
+    # computador: quem abre de outro aparelho tem o próprio endereço, que não muda.
+    @app.get("/api/ui-prefs")
+    def get_ui_prefs(request: Request) -> dict:
+        require_local(request)
+        if ui_prefs is None:
+            raise HTTPException(404, "sem preferências guardadas no servidor")
+        return {"prefs": ui_prefs.load()}
+
+    @app.put("/api/ui-prefs", status_code=204)
+    async def put_ui_prefs(request: Request) -> None:
+        """O corpo é lido aqui (read_body, da lista colada), e não pelo FastAPI, para recusar o tamanho
+        antes de carregar tudo."""
+        require_local(request)
+        if ui_prefs is None:
+            raise HTTPException(404, "sem preferências guardadas no servidor")
+        raw = await read_body(request, UI_PREFS_BODY_MAX)
+        if raw is None:
+            raise HTTPException(413, "preferências grandes demais")
+        try:
+            data = json.loads(raw.decode("utf-8"))
+            # o pydantic 1 (Android) faria de uma lista um dicionário: o formato é conferido antes
+            if not isinstance(data, dict) or not isinstance(data.get("changes"), dict):
+                raise ValueError
+            body = UiPrefsIn(**data)  # o ValidationError do pydantic 1 e do 2 é um ValueError
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            raise HTTPException(422, "preferências inválidas") from None
+        try:
+            await asyncio.to_thread(ui_prefs.update, body.changes)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+        except OSError as e:
+            raise HTTPException(500, f"não consegui gravar as preferências: {e}") from None
 
     def sync_library(path: Path) -> None:
         swap.recover_now(path)  # desfaz uma troca de áudio interrompida antes de mexer na biblioteca

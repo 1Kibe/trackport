@@ -21,6 +21,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - App do Windows e do Android: depois de atualizar, a janela podia abrir só com o fundo, sem a interface, até ser fechada e aberta de novo. Ela reaproveitava a página da versão anterior, guardada pelo navegador da janela. Agora a página é conferida a cada abertura e cada versão abre um endereço próprio.
 - App do Windows: baixar músicas não abre mais janelas de terminal. A medição do volume de cada faixa chamava o ffmpeg sem esconder a janela.
+- Tema, fundo, volume, player e menu não voltam mais ao padrão quando o app abre em outra porta. Isso acontecia no Android a cada abertura do app (inclusive depois de atualizar) e no computador quando a porta 8765 estava ocupada. As preferências da interface agora também ficam guardadas na pasta de dados do TrackPort.
 
 ## [0.3.3] - 2026-12-08
 

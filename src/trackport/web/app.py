@@ -316,6 +316,22 @@ class ClosingStreamingResponse(StreamingResponse):
             self._close()
 
 
+# Os arquivos de assets/ têm o hash do conteúdo no nome: o mesmo nome nunca muda de conteúdo.
+IMMUTABLE = "public, max-age=31536000, immutable"
+
+
+class AppFiles(StaticFiles):
+    """A interface compilada. O index.html e os arquivos sem hash no nome são conferidos a cada abertura:
+    sem isso, depois de uma atualização a janela podia reaproveitar o index.html da versão anterior, que
+    aponta para arquivos que já não existem, e a tela ficava só com o fundo."""
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        hashed = scope["path"].startswith("/assets/")
+        response.headers["Cache-Control"] = IMMUTABLE if hashed else "no-cache"
+        return response
+
+
 def create_app(
     manager: JobManager,
     *,
@@ -1550,7 +1566,7 @@ def create_app(
         return StreamingResponse(stream(), media_type="text/event-stream", headers=headers)
 
     if static_dir and (static_dir / "index.html").is_file():
-        app.mount("/", StaticFiles(directory=static_dir, html=True), name="app")
+        app.mount("/", AppFiles(directory=static_dir, html=True), name="app")
     else:
 
         @app.get("/", response_class=HTMLResponse)

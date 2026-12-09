@@ -39,7 +39,7 @@ function Slider({ label, value, min, max, step, unit, disabled, onChange }: { la
         style={{ "--fill": `${pct}%` } as React.CSSProperties}
         onChange={(e) => onChange(Number(e.target.value))}
       />
-      <span className="mono small faint">
+      <span className="num small faint">
         {value > 0 && unit === "dB" ? "+" : ""}
         {value}
         {unit}

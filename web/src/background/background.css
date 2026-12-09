@@ -299,7 +299,7 @@
 :root[data-music-veil] .np-info > .np-artist,
 :root[data-music-veil] .np-info > p.faint,
 :root[data-music-veil] .np-info > .np-next,
-:root[data-music-veil] .np-info .player-progress > .mono,
+:root[data-music-veil] .np-info .player-progress > .num,
 :root[data-music-veil] .np-info .lyrics-line,
 :root[data-music-veil] .np-info .lyrics-empty {
   color: color-mix(in srgb, var(--text) 88%, var(--faint)); /* o cinza apagado perde para a capa clara: sobe para quase o branco */

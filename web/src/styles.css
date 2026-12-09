@@ -138,8 +138,8 @@ h2 {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.mono {
-  font-family: var(--mono);
+/* números (tempos, tamanhos, contagens): algarismos de mesma largura na fonte normal */
+.num {
   font-variant-numeric: tabular-nums;
 }
 .muted {
@@ -1353,7 +1353,7 @@ h2 {
   border: 1px solid var(--line-2);
   background: var(--glass-2);
   color: var(--text);
-  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   line-height: 20px;
 }
@@ -1841,7 +1841,7 @@ h2 {
   align-items: center;
   gap: 10px;
 }
-.player-progress .mono {
+.player-progress .num {
   min-width: 38px;
   text-align: center;
 }
@@ -2707,7 +2707,7 @@ h2 {
   align-items: center;
   gap: 12px;
 }
-.setting-slider .mono {
+.setting-slider .num {
   text-align: right;
 }
 .eq-presets {
@@ -2746,7 +2746,7 @@ h2 {
 /* rótulos sobre o vidro e a seda clara: cor do texto secundário e peso médio para não sumirem */
 .eq-graph .eq-axis {
   fill: var(--muted);
-  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
   font-weight: 500;
 }
@@ -2759,7 +2759,7 @@ h2 {
 }
 .eq-graph .eq-value {
   fill: var(--text);
-  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   font-weight: 600;
   pointer-events: none;

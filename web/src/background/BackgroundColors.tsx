@@ -101,7 +101,7 @@ function ColorRow({ theme, index, code }: { theme: Theme; index: number; code: s
       <input
         id={id}
         type="text"
-        className="field-input mono bg-code"
+        className="field-input num bg-code"
         value={draft}
         spellCheck={false}
         autoComplete="off"

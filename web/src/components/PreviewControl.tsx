@@ -16,7 +16,7 @@ function Seek({ pv, label }: { pv: PreviewCtx; label: string }) {
   const now = Math.min(pv.clock.time, max);
   return (
     <div className="player-progress ac-seek">
-      <span className="mono faint small">{fmt(now)}</span>
+      <span className="num faint small">{fmt(now)}</span>
       <input
         type="range"
         className="player-range"
@@ -29,7 +29,7 @@ function Seek({ pv, label }: { pv: PreviewCtx; label: string }) {
         aria-valuetext={`${fmt(now)} de ${fmt(max)}`}
         onChange={(e) => pv.seek(Number(e.target.value))}
       />
-      <span className="mono faint small">{fmt(max)}</span>
+      <span className="num faint small">{fmt(max)}</span>
     </div>
   );
 }

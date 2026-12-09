@@ -93,7 +93,7 @@ const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay,
         }
       }}
     >
-      <span className="track-n mono faint">
+      <span className="track-n num faint">
         {state === 2 ? (
           <span className="eq" aria-hidden="true">
             <i />
@@ -116,8 +116,8 @@ const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay,
         <span className="track-artist muted">{song.artist || "Artista desconhecido"}</span>
       </span>
       <span className="track-album muted">{song.album}</span>
-      <span className="track-dur mono faint">{song.duration ? clock(song.duration) : ""}</span>
-      <span className="track-status small faint mono">{extra ?? bytes(song.size)}</span>
+      <span className="track-dur num faint">{song.duration ? clock(song.duration) : ""}</span>
+      <span className="track-status small faint num">{extra ?? bytes(song.size)}</span>
       <button
         type="button"
         className="player-btn track-more"

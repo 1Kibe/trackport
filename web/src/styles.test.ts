@@ -9,6 +9,10 @@ const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const styles = read("./styles.css");
 const layout = read("./layout.css");
+const background = read("./background/background.css");
+const scroll = read("./scroll.css");
+// o código-fonte dos componentes (tsx é lido normalmente pelo `?raw`)
+const raw = import.meta.glob("./**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 // ───────────── leitor de CSS bem simples, por chaves ─────────────
 
@@ -142,5 +146,23 @@ describe("tokens", () => {
     const dark = block(styles, ':root, :root[data-theme="dark"]');
     expect(decl(dark, "--chip-on-bg")).toBe("rgba(255, 255, 255, .93)");
     expect(decl(dark, "--chip-on-text")).toBe("#14111c");
+  });
+});
+
+describe("sem fonte mono", () => {
+  it("só `code` usa var(--mono)", () => {
+    const all = [styles, layout, background, scroll].join("\n");
+    expect(selectorsUsing(all, "var(--mono)")).toEqual(["code"]);
+  });
+  it(".num é tabular na fonte normal", () => {
+    const num = block(styles, ".num");
+    expect(decl(num, "font-variant-numeric")).toBe("tabular-nums");
+    expect(decl(num, "font-family")).toBeUndefined();
+  });
+  it("nenhum componente usa a classe mono", () => {
+    const comMono = Object.entries(raw)
+      .filter(([, src]) => /className=[^>]*\bmono\b/.test(src))
+      .map(([f]) => f);
+    expect(comMono).toEqual([]);
   });
 });

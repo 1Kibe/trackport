@@ -769,7 +769,7 @@ body {
     gap: 8px;
     padding: 0 2px;
   }
-  .player-bar .player-progress .mono {
+  .player-bar .player-progress .num {
     min-width: 0;
   }
   .player-bar .player-range {

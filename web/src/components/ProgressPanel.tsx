@@ -43,7 +43,7 @@ function Stats({ job, elapsed }: { job: Job; elapsed: number }) {
       {jobStats(job, elapsed).map((st) => (
         <div key={st.label}>
           <dt className="small faint">{st.label}</dt>
-          <dd className={`mono ${st.tone ? `tone-${st.tone}` : ""}`}>{st.value}</dd>
+          <dd className={`num ${st.tone ? `tone-${st.tone}` : ""}`}>{st.value}</dd>
         </div>
       ))}
     </dl>
@@ -55,7 +55,7 @@ function Format({ settings }: { settings: Settings | null }) {
     <>
       <div className="kv">
         <span className="muted">Formato</span>
-        <span className="mono">{settings ? quality(settings.bitrate) : "—"}</span>
+        <span className="num">{settings ? quality(settings.bitrate) : "—"}</span>
       </div>
       <div className="kv">
         <span className="muted">Tags e capa</span>
@@ -106,7 +106,7 @@ export function ProgressPanel({ job, settings }: { job: Job; settings: Settings 
               />
             </svg>
             <div className="ring-label">
-              <span className="ring-value mono">{percent(s.progress)}</span>
+              <span className="ring-value num">{percent(s.progress)}</span>
               <span className="small muted">
                 {s.done} de {s.total} faixas
               </span>

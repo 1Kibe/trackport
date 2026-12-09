@@ -68,12 +68,12 @@ export const TrackRow = memo(function Row({ track, playAt, onPlay, current, onCh
   return (
     <li className={`track ${track.status === "downloading" ? "is-active" : ""} ${current ? "is-current" : ""}`}>
       {playAt !== undefined ? (
-        <button type="button" className="track-n track-play mono faint" onClick={() => onPlay(playAt)} aria-label={`Tocar ${track.title}`} title="Tocar">
+        <button type="button" className="track-n track-play num faint" onClick={() => onPlay(playAt)} aria-label={`Tocar ${track.title}`} title="Tocar">
           <span className="n-num">{track.index + 1}</span>
           <Icon name="play" size={13} className="n-play" />
         </button>
       ) : (
-        <span className="track-n mono faint">{track.index + 1}</span>
+        <span className="track-n num faint">{track.index + 1}</span>
       )}
       <Cover track={track} />
       <span className="track-main">
@@ -86,7 +86,7 @@ export const TrackRow = memo(function Row({ track, playAt, onPlay, current, onCh
         )}
       </span>
       <span className="track-album muted">{track.album}</span>
-      <span className="track-dur mono faint">{track.duration ? clock(track.duration) : ""}</span>
+      <span className="track-dur num faint">{track.duration ? clock(track.duration) : ""}</span>
       <span className="track-status">
         <span className={`status tone-${s.tone}`} title={track.error || undefined}>
           {/* animação em CSS: com milhares de linhas, um componente animado por linha pesa */}

@@ -229,11 +229,12 @@ body {
   line-clamp: 2;
   overflow-wrap: anywhere;
 }
-/* título de tela: o tamanho vem do token (38 px no desktop, 33 px no celular) */
+/* título de tela: o tamanho vem do token (38 px no desktop, 33 px no celular). A linha de 1.2 deixa
+   a ponta da cedilha e os acentos dentro da caixa (o título corta o que sobra, com overflow: hidden) */
 .page-head h1 {
   font-weight: 720;
   font-size: var(--fs-title);
-  line-height: 1.06;
+  line-height: 1.2;
   letter-spacing: -0.03em;
 }
 .head-info {
@@ -271,7 +272,7 @@ body {
   border: 1px solid var(--line-2);
   background: var(--glass-2);
   color: var(--text);
-  font: 560 14px/1 var(--font);
+  font: 560 14px/1.2 var(--font); /* 1.2: a cedilha e os acentos não são cortados (o texto tem overflow: hidden) */
 }
 /* área de toque de 44 px sem engordar o desenho */
 .chip-btn::after {
@@ -862,9 +863,6 @@ body {
   .head-eyebrow {
     display: none;
   }
-  .page-head h1 {
-    font-size: 18px;
-  }
   .head-title {
     -webkit-line-clamp: 1;
     line-clamp: 1;
@@ -912,6 +910,10 @@ body {
     align-items: center;
     gap: 8px 10px;
     padding: 6px 6px 6px 14px;
+  }
+  /* só aqui o título sai do token: com a tela deitada, a lista precisa do espaço */
+  .page-head h1 {
+    font-size: 18px;
   }
   .library > .page-head:has(> .search-field) {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -1236,6 +1238,10 @@ body {
 .tab-btn:focus-visible {
   outline-offset: -2px;
 }
+/* o anel de foco fica por dentro: sobre o fundo claro da escolhida, ele usa a cor do texto dela */
+.tab-btn[aria-selected="true"]:focus-visible {
+  outline-color: var(--chip-on-text);
+}
 /* a aba escolhida: o destaque que desliza é claro sobre escuro, como o chip */
 .tabs .nav-active {
   border: 1px solid transparent;
@@ -1252,7 +1258,7 @@ body {
   }
 }
 @media (hover: hover) and (pointer: fine) {
-  .tab-btn:hover {
+  .tab-btn:not([aria-selected="true"]):hover {
     color: var(--text);
   }
 }

@@ -51,12 +51,19 @@ function block(css: string, selector: string): string {
   return hit.body;
 }
 
+/** Conteúdo de todos os `@media <condition>` do texto, em ordem. */
+function medias(css: string, condition: string): string[] {
+  const want = squash(`@media ${condition}`);
+  return rules(css)
+    .filter((r) => r.prelude === want)
+    .map((r) => r.body);
+}
+
 /** Conteúdo do primeiro `@media <condition>`, com as chaves balanceadas. */
 function media(css: string, condition: string): string {
-  const want = squash(`@media ${condition}`);
-  const hit = rules(css).find((r) => r.prelude === want);
-  if (!hit) throw new Error(`@media não encontrado: ${condition}`);
-  return hit.body;
+  const [first] = medias(css, condition);
+  if (first === undefined) throw new Error(`@media não encontrado: ${condition}`);
+  return first;
 }
 
 /** Valor da declaração `prop` no nível de cima do corpo (a última, como na cascata). */
@@ -167,7 +174,18 @@ describe("sem fonte mono", () => {
   });
 });
 
+// Geist: a área do texto tem 1,30 em (1,005 acima da base, 0,295 abaixo); Á sobe até 0,919 em e ç
+// desce até 0,233 em. Com overflow: hidden, uma linha mais baixa que isto corta a ponta da cedilha.
+const NO_CLIP = 1.3 - 2 * (0.295 - 0.233);
+
 describe("títulos", () => {
+  it("título de tela não corta acento nem cedilha (Canções, Água)", () => {
+    expect(parseFloat(decl(block(layout, ".page-head h1"), "line-height") ?? "NaN")).toBeGreaterThanOrEqual(NO_CLIP);
+  });
+  it("telas baixas: o título fica no token até 500 px de altura e só encolhe abaixo disso", () => {
+    for (const m of medias(layout, "(max-height: 700px)")) expect(selectorsUsing(m, "font-size")).not.toContain(".page-head h1");
+    expect(medias(layout, "(max-height: 500px)").some((m) => selectorsUsing(m, "font-size: 18px").includes(".page-head h1"))).toBe(true);
+  });
   it("título de tela usa o token", () => {
     const h1 = block(layout, ".page-head h1");
     expect(decl(h1, "font-size")).toBe("var(--fs-title)");
@@ -199,6 +217,10 @@ describe("linha de música", () => {
       expect(room).toBeGreaterThanOrEqual(px(decl(root, "--row-cover")));
     }
   });
+  it("no toque (sem hover), a faixa pronta de Downloads mostra o play sobre a capa, menos a que toca", () => {
+    const touch = medias(styles, "(hover: none)").flatMap((m) => selectorsUsing(m, "opacity: 1"));
+    expect(touch).toContain(".track-cover:not(.is-current) > .track-play");
+  });
   it("pausada: as barras ficam sem animação (a seda acerta o tempo de toda animação `eq`, ver silk/pace.ts)", () => {
     expect(decl(block(styles, ".is-paused .eq i"), "animation")).toBe("none");
   });
@@ -217,6 +239,16 @@ describe("chips", () => {
     // ele leva a cor clara, e o chip em si fica com o fundo dos outros para o deslize aparecer
     expect(decl(block(styles, ".chip-active"), "background")).toBe("var(--chip-on-bg)");
     expect(decl(block(styles, ".chips .chip-btn.on"), "color")).toBe("var(--chip-on-text)");
+  });
+  it("chip não corta acento nem cedilha (o texto tem overflow: hidden)", () => {
+    const font = decl(block(layout, ".chip-btn"), "font") ?? "";
+    expect(parseFloat(font.split("/")[1] ?? "NaN")).toBeGreaterThanOrEqual(NO_CLIP);
+  });
+  it("aba escolhida de Ajustes: o hover não clareia o texto e o foco aparece sobre o fundo claro", () => {
+    const textColor = selectorsUsing(layout, "color: var(--text)");
+    expect(textColor).not.toContain(".tab-btn:hover");
+    expect(textColor).toContain('.tab-btn:not([aria-selected="true"]):hover');
+    expect(decl(block(layout, '.tab-btn[aria-selected="true"]:focus-visible'), "outline-color")).toBe("var(--chip-on-text)");
   });
   it("área de toque do chip continua com 44 px", () => {
     expect(decl(block(layout, ".chip-btn::after"), "inset")).toBe("calc((var(--chip-h) - var(--hit)) / 2) 0");

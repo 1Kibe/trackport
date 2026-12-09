@@ -7,7 +7,9 @@ import { usePreview } from "../preview/context";
 import { usePlayer } from "../player";
 import { audioServiceName, durationLine, errorText, optionSource, reasonLabels, videoUrl, visibleOptions } from "../review/logic";
 import type { ReviewOption } from "../types";
+import { TOLERANCE_S } from "../review/durationLook";
 import { Icon } from "./Icon";
+import { usePhone } from "./phone";
 import { ListenInline } from "./PreviewControl";
 
 /** De quem é a prévia: a pendência ("review") ou a música em troca ("swap"). */
@@ -30,11 +32,15 @@ export function apiMessage(e: unknown): string {
 function Listen({ option, scope }: { option: ReviewOption; scope?: ListenScope }) {
   const player = usePlayer();
   const preview = usePreview();
+  const phone = usePhone();
   const url = videoUrl(option.video_id);
   const mode = scope ? listenMode(preview.local, option.video_id) : url ? "link" : "none";
   if (mode === "none" || !url) return null; // id fora do formato: nunca monta o endereço
   if (mode === "inline" && scope) {
-    return <ListenInline label={option.title || "a opção"} videoId={option.video_id} target={{ ...scope, videoId: option.video_id }} />;
+    // no celular o botão é só "Ouvir": o nome da fonte vai no rótulo para quem usa leitor de tela
+    const name = option.title || "a opção";
+    const label = phone ? `${name} no ${audioServiceName(option.video_id, option.service)}` : name;
+    return <ListenInline label={label} videoId={option.video_id} target={{ ...scope, videoId: option.video_id }} />;
   }
   return (
     <a
@@ -72,6 +78,7 @@ interface OptionListProps {
  * depois (Mostrar mais, busca, link colado) abrem espaço e aparecem, em vez de empurrar tudo de uma vez.
  */
 export function OptionList({ options, manual, selected, onSelect, expanded, onExpand, name, labelledBy, listen }: OptionListProps) {
+  const phone = usePhone();
   const { shown, canExpand } = visibleOptions(options, expanded, manual);
   // invólucro sem padding nem borda: a altura vai a zero sem a opção mudar de desenho
   const reveal = collapseMotion({ gap: 8 });
@@ -99,7 +106,10 @@ export function OptionList({ options, manual, selected, onSelect, expanded, onEx
                   <span className="ac-opt-text">
                     <span className="ac-opt-title">{o.title || "Sem título"}</span>
                     <span className="small muted ac-opt-channel">{optionSource(o)}</span>
-                    <span className="small muted" id={`${id}-info`}>
+                    <span
+                      className={phone ? `small muted ac-dur${!o.current && o.diff !== null && Math.abs(o.diff) > TOLERANCE_S ? " is-off" : ""}` : "small muted"}
+                      id={`${id}-info`}
+                    >
                       {durationLine(o.duration, o.diff, !!o.current)}
                     </span>
                     <span className="ac-chips">

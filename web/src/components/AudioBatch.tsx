@@ -3,6 +3,7 @@
 // envia as trocas (cada uma pela rota de troca de uma música, com todas as proteções dela).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "../api";
+import { coverUrl } from "../player";
 import { clock } from "../format";
 import { usePreviewScope } from "../preview/context";
 import {
@@ -24,12 +25,14 @@ import {
   withoutSongs,
 } from "../review/batch";
 import { type BatchOptions, useReview } from "../review/context";
+import { durationOff, originFileLine } from "../review/durationLook";
 import { composeOptions, durationLine, optionSource } from "../review/logic";
 import { stateLabel } from "../review/swapCard";
 import type { ReviewOption, SwapOptions } from "../types";
 import { DialogShell } from "./AudioChoice";
 import { ManualFinder, OptionList, apiMessage } from "./AudioOptions";
 import { Icon } from "./Icon";
+import { usePhone } from "./phone";
 import { ListenCurrent } from "./PreviewControl";
 import { useRefocus } from "./useDialog";
 
@@ -70,6 +73,13 @@ interface PanelProps {
   say: (t: string) => void;
 }
 
+/** A capa de 48 px no topo da folha; sem capa (ou se ela falhar), um quadrado liso. */
+function SongCover({ id }: { id: string }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return <span className="ac-cover" aria-hidden="true" />;
+  return <img className="ac-cover" src={coverUrl(id)} alt="" loading="lazy" onError={() => setBroken(true)} />;
+}
+
 /** A música aberta: duração na origem e no arquivo, áudio atual (com Ouvir) e as opções. */
 export function SongPanel({ song, load, extra, selected, onSelect, onExtra, onRetry, say }: PanelProps) {
   const rev = useReview();
@@ -81,22 +91,59 @@ export function SongPanel({ song, load, extra, selected, onSelect, onExtra, onRe
   );
   const noOptions = options.length === 0;
   const nothingNew = !options.some((o) => !o.current);
+  const phone = usePhone();
+  const loading = !load || load.state === "loading";
+  const [origin, file] = originFileLine(song.sourceDuration, song.fileDuration).split(" · ");
   return (
     <div className="ab-song">
-      <section className="ac-song" aria-label="Na sua playlist" tabIndex={-1} data-autofocus="">
-        <span className="eyebrow">Na sua playlist</span>
-        <strong className="ac-song-title">{song.title}</strong>
-        <span className="small muted">{song.artist || "Artista desconhecido"}</span>
-        <span className="small muted">
-          Na origem: {durationOf(song.sourceDuration)} · No arquivo: {durationOf(song.fileDuration)}
-        </span>
-        {/* o arquivo já existe: dá para ouvir antes mesmo das opções chegarem (ou se elas falharem) */}
-        {rev.local && <ListenCurrent songId={song.id} label={song.title} />}
-      </section>
-      {(!load || load.state === "loading") && (
+      {phone ? (
+        <section className="ac-song ac-song-phone" aria-label="Na sua playlist" tabIndex={-1} data-autofocus="">
+          <SongCover id={song.id} />
+          <div className="ac-song-text">
+            <strong className="ac-song-title">{song.title}</strong>
+            <span className="small muted ac-song-artist">{song.artist || "Artista desconhecido"}</span>
+            <span className="small muted ac-song-meta">
+              {origin}
+              {file && (
+                <>
+                  {" · "}
+                  <span className={`ac-dur${durationOff(song.sourceDuration, song.fileDuration) ? " is-off" : ""}`}>{file}</span>
+                </>
+              )}
+            </span>
+          </div>
+          {/* o arquivo já existe: dá para ouvir antes mesmo das opções chegarem (ou se elas falharem) */}
+          {rev.local && <ListenCurrent songId={song.id} label={song.title} />}
+        </section>
+      ) : (
+        <section className="ac-song" aria-label="Na sua playlist" tabIndex={-1} data-autofocus="">
+          <span className="eyebrow">Na sua playlist</span>
+          <strong className="ac-song-title">{song.title}</strong>
+          <span className="small muted">{song.artist || "Artista desconhecido"}</span>
+          <span className="small muted">
+            Na origem: {durationOf(song.sourceDuration)} · No arquivo: {durationOf(song.fileDuration)}
+          </span>
+          {/* o arquivo já existe: dá para ouvir antes mesmo das opções chegarem (ou se elas falharem) */}
+          {rev.local && <ListenCurrent songId={song.id} label={song.title} />}
+        </section>
+      )}
+      {loading && (
         <p className="ac-done" role="status">
           <Icon name="loader" size={18} className="spin" /> Procurando opções de áudio…
         </p>
+      )}
+      {loading && phone && (
+        <div className="ac-skels" aria-hidden="true">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="ac-skel">
+              <i />
+              <div>
+                <b />
+                <b />
+              </div>
+            </div>
+          ))}
+        </div>
       )}
       {load?.state === "error" && (
         <div className="ab-error">
@@ -171,6 +218,7 @@ interface Props {
 
 export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
   const rev = useReview();
+  const phone = usePhone();
   const [announce, setAnnounce] = useState("");
   const say = useCallback((t: string) => setAnnounce(t), []);
   const [gone, setGone] = useState<Set<string>>(() => new Set()); // "Está certa": saíram da lista
@@ -330,8 +378,9 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
   const counter = counterLabel(picked, remaining.length);
 
   // ── fechar com escolhas: pergunta antes de descartar ──
-  if (asking) {
-    return (
+  // No celular a pergunta é um diálogo por cima da folha (que continua aberta por baixo); no desktop, ela
+  // ocupa o lugar da janela, como sempre.
+  const confirm = asking ? (
       <DialogShell title={title} sub={sub} opener={opener} onClose={requestClose} announce={announce}>
         <div className="ac-body">
           <p className="ac-done" role="alert">
@@ -348,14 +397,24 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
           </div>
         </div>
       </DialogShell>
-    );
-  }
+  ) : null;
+  if (confirm && !phone) return confirm;
+  // a janela de verdade: folha no celular, modal no desktop
+  const shell = (heading: string, shellSub: string, kids: React.ReactNode, className?: string) => (
+    <>
+      <DialogShell title={heading} sub={shellSub} opener={opener} onClose={requestClose} announce={announce} className={className} sheet="audio">
+        {kids}
+      </DialogShell>
+      {confirm}
+    </>
+  );
 
   // ── resumo antes de confirmar ──
   if (phase === "summary") {
     const rows = reviewList(remaining, picks);
-    return (
-      <DialogShell title="Revisar trocas" sub={sub} opener={opener} onClose={requestClose} announce={announce}>
+    return shell(
+      "Revisar trocas",
+      sub,
         <div className="ac-body">
           <p className="ac-sub" data-autofocus="" tabIndex={-1}>
             {rows.length === 1 ? "1 áudio será trocado" : `${rows.length} áudios serão trocados`}
@@ -384,8 +443,7 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
               <Icon name="repeat" size={15} /> {rows.length === 1 ? "Trocar 1 áudio" : `Trocar ${rows.length} áudios`}
             </button>
           </div>
-        </div>
-      </DialogShell>
+        </div>,
     );
   }
 
@@ -394,8 +452,9 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
     const rows = songs.filter((s) => sent[s.id]);
     const failed = rows.filter((s) => sent[s.id].state === "error");
     const queued = rows.length - failed.length;
-    return (
-      <DialogShell title="Trocando os áudios" sub={sub} opener={opener} onClose={requestClose} announce={announce}>
+    return shell(
+      "Trocando os áudios",
+      sub,
         <div className="ac-body">
           <p className="ac-done" data-autofocus="" tabIndex={-1} role="status">
             {sending ? (
@@ -448,15 +507,15 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
               Fechar
             </button>
           </div>
-        </div>
-      </DialogShell>
+        </div>,
     );
   }
 
   // ── escolher ──
   const done = remaining.length === 0;
-  return (
-    <DialogShell title={title} sub={sub} opener={opener} onClose={requestClose} announce={announce} className="ab-modal">
+  return shell(
+    title,
+    phone && active ? active.title : sub,
       <div className="ac-body">
         {moreMayExist(songs.length) && (
           <p className="small muted ab-more" role="note">
@@ -548,7 +607,7 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
             </div>
           </>
         )}
-      </div>
-    </DialogShell>
+      </div>,
+    "ab-modal",
   );
 }

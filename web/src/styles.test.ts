@@ -547,3 +547,33 @@ describe("celular: Tocando agora", () => {
     expect(decl(block(land ?? "", ".np-phone"), "display")).toBe("grid");
   });
 });
+
+describe("celular: conferir e trocar áudio", () => {
+  const phoneIn = (css: string) => medias(css, "(max-width: 860px)");
+  const find = (css: string, selector: string) => {
+    const hit = phoneIn(css).find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(hit, selector);
+  };
+  it("a opção é uma linha de 64 px", () => {
+    expect(decl(find(layout, ".ac-opt"), "min-height")).toBe("64px");
+  });
+  it("o Ouvir tem 44x44 px", () => {
+    expect(decl(find(layout, ".ac-opt .ac-listen"), "width")).toBe("44px");
+    expect(decl(find(layout, ".ac-opt .ac-listen"), "height")).toBe("44px");
+  });
+  it("a escolhida usa --row-on", () => {
+    expect(decl(find(layout, ".ac-opt.is-selected"), "background")).toBe("var(--row-on)");
+  });
+  it("a duração que foge usa --warn", () => {
+    expect(decl(find(layout, ".ac-dur.is-off"), "color")).toBe("var(--warn)");
+  });
+  it("as janelas de áudio abrem como folha, e o Descartar fica acima da folha (camada 39)", () => {
+    expect(raw["./components/AudioBatch.tsx"].match(/sheet="audio"/g)?.length).toBe(1);
+    expect(raw["./components/AudioChoice.tsx"].match(/sheet="audio"/g)?.length).toBe(2);
+    expect(Number(decl(block(styles, ".ac-backdrop"), "z-index"))).toBeGreaterThan(Number(decl(block(layout, ".sheet"), "z-index")));
+  });
+  it("a rejeitada usa --danger", () => {
+    expect(find(layout, ".ac-opt.is-rejected")).toContain("var(--danger)");
+  });
+});

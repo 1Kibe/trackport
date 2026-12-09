@@ -728,13 +728,13 @@ export function AudioChoice(props: Props) {
 
   if (props.mode === "queue") {
     return (
-      <DialogShell title="Qual é o áudio certo?" opener={props.opener} onClose={close} announce={announce}>
+      <DialogShell title="Qual é o áudio certo?" opener={props.opener} onClose={close} announce={announce} sheet="audio">
         <QueueBody scope={props.scope} onClose={close} say={say} />
       </DialogShell>
     );
   }
   return (
-    <DialogShell title="Trocar áudio" sub={props.song.title} opener={props.opener} onClose={close} announce={announce}>
+    <DialogShell title="Trocar áudio" sub={props.song.title} opener={props.opener} onClose={close} announce={announce} sheet="audio">
       <SwapBody
         song={props.song}
         onClose={close}

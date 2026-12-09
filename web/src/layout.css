@@ -2341,3 +2341,195 @@ body {
     box-shadow: 0 0 0 1px color-mix(in oklab, var(--text) 28%, transparent);
   }
 }
+
+/* ───────────── celular: conferir e trocar áudio na folha (components/AudioChoice.tsx, AudioBatch.tsx) ─────────────
+   O vidro é o da folha (CSS). As opções são linhas de 64 px sobre o fundo da folha, sem cartão; a escolhida ganha
+   o fundo --row-on e o rádio nativo vira um círculo que mostra um check. O "Descartar N escolhas?" é um modal
+   (camada do .ac-backdrop, acima do véu 38 e da folha 39). */
+@media (max-width: 860px) {
+  .sheet .ac-body {
+    gap: 12px;
+  }
+  /* topo: capa de 48 px, título e artista numa linha só, origem e arquivo */
+  .ac-song-phone {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .ac-cover {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    object-fit: cover;
+    background: var(--row-on);
+  }
+  .ac-song-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .ac-song-phone .ac-song-title,
+  .ac-song-phone .ac-song-artist {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .ac-dur.is-off {
+    color: var(--warn);
+    font-weight: 640;
+  }
+  /* uma linha de 64 px por opção: texto, Ouvir e o círculo à direita */
+  .ac-options {
+    gap: 2px;
+  }
+  .ac-opt {
+    min-height: 64px;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 8px 10px 12px;
+    border: 0;
+    border-radius: 16px;
+    background: transparent;
+  }
+  .ac-opt-main {
+    display: contents;
+  }
+  .ac-opt-text {
+    order: 1;
+    flex: 1;
+    min-width: 0;
+  }
+  .ac-opt .ac-listen {
+    order: 2;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    margin: 0;
+    padding: 0;
+    align-self: center;
+    border-radius: 22px;
+    justify-content: center;
+    overflow: hidden;
+    white-space: nowrap;
+    /* só o ícone na linha; o texto "Ouvir" fica no aria-label */
+    font-size: 0;
+    gap: 0;
+  }
+  .ac-opt .ac-listen .icon {
+    font-size: 13px;
+  }
+  .ac-opt-main input {
+    order: 3;
+    flex: none;
+    appearance: none;
+    -webkit-appearance: none;
+    width: 24px;
+    height: 24px;
+    margin: 0 8px 0 0;
+    border-radius: 50%;
+    border: 1.6px solid var(--faint, var(--muted));
+    background: transparent center / 14px no-repeat;
+  }
+  .ac-opt-main input:checked {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  }
+  .ac-opt-main input:disabled {
+    border-color: transparent;
+    background-color: var(--row-on);
+  }
+  .ac-opt.is-selected {
+    background: var(--row-on);
+    border: 0;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .ac-opt.is-rejected {
+    border: 0;
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--danger) 55%, transparent);
+  }
+  .ac-opt.is-rejected .ac-opt-title {
+    color: var(--muted);
+  }
+  .ac-opt.is-rejected .ac-reject-note,
+  .ac-opt.is-rejected .ac-chip.tone-danger {
+    color: var(--danger);
+  }
+  .ac-opt-title {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  /* o prévia que abre sob a opção ocupa a largura toda */
+  .ac-preview {
+    width: 100%;
+  }
+  /* carregando: três linhas-esqueleto */
+  .ac-skels {
+    display: flex;
+    flex-direction: column;
+  }
+  .ac-skel {
+    display: flex;
+    gap: 12px;
+    padding: 12px;
+  }
+  .ac-skel > i {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--row-on);
+  }
+  .ac-skel > div {
+    flex: 1;
+    display: grid;
+    gap: 8px;
+  }
+  .ac-skel b {
+    display: block;
+    height: 12px;
+    border-radius: 6px;
+    background: var(--row-on);
+  }
+  .ac-skel b + b {
+    width: 60%;
+  }
+  /* Conferir: "Anterior / Próxima" no topo do corpo, e a Lista no lugar das opções */
+  .ab-nav .small-btn {
+    min-width: 44px;
+    height: 44px;
+  }
+  .ab-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ab-list {
+    display: none;
+  }
+  .ab-list.is-open {
+    display: block;
+  }
+  .ab-list.is-open ~ .ab-song {
+    display: none;
+  }
+  .ab-list-toggle {
+    display: inline-flex;
+  }
+  .ab-item {
+    min-height: 56px;
+  }
+  /* o aviso de descartar fica na camada de modal, sobre a folha */
+  .ac-backdrop {
+    z-index: 60;
+  }
+}
+@media (max-width: 860px) and (prefers-reduced-motion: reduce) {
+  .ac-opt {
+    transition: none;
+  }
+}

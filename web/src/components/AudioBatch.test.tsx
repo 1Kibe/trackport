@@ -1,10 +1,19 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { type PreviewCtx, PreviewContext } from "../preview/context";
 import { IDLE, type PreviewState } from "../preview/controller";
 import { ReviewContext, type ReviewCtx } from "../review/context";
-import { SongPanel } from "./AudioBatch";
+import type { ReviewOption } from "../types";
+import { renderPhone } from "./phoneTest";
 import { ListenCurrent } from "./PreviewControl";
+
+const { SongPanel } = await import("./AudioBatch");
+
+// "Ouvir" de uma opção lê o player (para pausar a música); aqui ele só precisa existir
+vi.mock("../player", async (orig) => ({
+  ...(await orig<typeof import("../player")>()),
+  usePlayer: () => ({ playing: false, toggle: () => undefined }),
+}));
 
 const SONG_ID = "0123456789abcdef";
 const song = { id: SONG_ID, title: "Música Falsa", artist: "Artista Falso", sourceDuration: 262, fileDuration: 250 };
@@ -93,5 +102,61 @@ describe("áudio atual que não toca", () => {
       url: "/api/library/audio/fedcba9876543210?v=5",
     };
     expect(wrap(<ListenCurrent songId={SONG_ID} label="Música Falsa" />, true, state)).not.toContain('role="alert"');
+  });
+});
+
+// ───────────── celular: o painel da música na folha ─────────────
+
+const OPTS: ReviewOption[] = [
+  { video_id: "aaaaaaaaaaa", title: "Opção A", channel: "Canal A", duration: 258, diff: 15, official: true, verdict: "sure", reasons: [] },
+  { video_id: "bbbbbbbbbbb", title: "Opção B", channel: "Canal B", duration: 243, diff: 0, official: false, verdict: "rejected", reasons: ["artist"] },
+];
+const okLoad = { state: "ok" as const, data: { song: { id: SONG_ID, title: "Música Falsa", artist: "Artista Falso", album: "", duration: 250, source_duration: 262 }, current: null, options: OPTS } };
+
+function phonePanel(load: Parameters<typeof SongPanel>[0]["load"], selected = "") {
+  const noop = () => undefined;
+  const review = { items: [], totals: null, trimmed: 0, local: true } as unknown as ReviewCtx;
+  return renderPhone(
+    <ReviewContext.Provider value={review}>
+      <PreviewContext.Provider value={preview()}>
+        <SongPanel song={song as never} load={load as never} extra={{ searched: [], linked: [], expanded: false }} selected={selected} onSelect={noop} onExtra={noop} onRetry={noop} say={noop} />
+      </PreviewContext.Provider>
+    </ReviewContext.Provider>,
+  );
+}
+
+describe("celular: opções de áudio na folha", () => {
+  it("a escolhida tem o rádio marcado e a classe is-selected; nada vem marcado sozinho", () => {
+    const html = phonePanel(okLoad, "aaaaaaaaaaa");
+    expect(html).toContain("is-selected");
+    expect(html.match(/checked/g)?.length).toBe(1);
+    expect(phonePanel(okLoad)).not.toContain("is-selected");
+    expect(phonePanel(okLoad)).not.toContain("checked");
+  });
+  it("cada opção tem um Ouvir com a fonte no aria-label", () => {
+    const html = phonePanel(okLoad);
+    const labels = [...html.matchAll(/aria-label="(Ouvir [^"]*)"/g)].map((m) => m[1]).filter((l) => l.includes("Opção"));
+    expect(labels).toHaveLength(2);
+    for (const l of labels) expect(l).toContain("YouTube Music");
+  });
+  it("sem vidro de shader dentro do painel", () => {
+    const html = phonePanel(okLoad);
+    expect(html).not.toMatch(/class="[^"]*(pane|glass)/);
+  });
+  it("carregando: três linhas-esqueleto e o texto de hoje", () => {
+    const html = phonePanel({ state: "loading" });
+    expect(html.match(/ac-skel"/g)?.length).toBe(3);
+    expect(html).toContain("Procurando opções de áudio…");
+  });
+  it("o topo mostra origem e arquivo, e o arquivo que foge fica em is-off", () => {
+    const html = phonePanel(undefined);
+    expect(html).toContain("Origem 4:22");
+    expect(html).toContain("Arquivo 4:10");
+    expect(html).toContain("ac-dur is-off");
+  });
+  it("no desktop não tem esqueleto nem linha de origem do celular", () => {
+    const html = panel({ state: "loading" });
+    expect(html).not.toContain("ac-skel");
+    expect(html).toContain("Na origem: 4:22 · No arquivo: 4:10");
   });
 });

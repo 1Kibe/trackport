@@ -9,11 +9,12 @@ const EASE = [0.16, 1, 0.3, 1] as const;
 /**
  * Entrada e saída do card do player: ele cresce de altura zero, e os cards de cima ocupam o
  * espaço que sobra (ou devolvem) junto. O espaço entre cards entra na conta (o `gap` do CSS não
- * cobre um item que vai a zero). Com movimento reduzido, só o fade; a altura troca de uma vez.
+ * cobre um item que vai a zero; no celular a linha mora dentro da barra de baixo e não tem espaço em cima:
+ * `gapOverride` 0). Com movimento reduzido, só o fade; a altura troca de uma vez.
  */
-export function dockMotion() {
+export function dockMotion(gapOverride?: number) {
   const wide = typeof matchMedia === "function" && !matchMedia("(max-width: 860px)").matches;
-  const gap = wide ? 16 : 12;
+  const gap = gapOverride ?? (wide ? 16 : 12);
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (reduced) {
     return {

@@ -273,3 +273,155 @@ describe("chips", () => {
     expect(decl(block(layout, ".chip-count"), "opacity")).toBe(".55");
   });
 });
+
+describe("celular: véu e cartão simples", () => {
+  it(".soft-card não tem desfoque", () => {
+    const body = block(styles, ".soft-card");
+    expect(decl(body, "backdrop-filter")).toBeUndefined();
+    expect(decl(body, "-webkit-backdrop-filter")).toBeUndefined();
+    expect(decl(body, "border-radius")).toBe("20px");
+  });
+  it(".scrim usa --scrim só no celular", () => {
+    expect(medias(styles, "(max-width: 860px)").some((m) => decl(block(m, ".scrim"), "background") === "var(--scrim)")).toBe(true);
+    expect(decl(block(styles, ".scrim"), "display")).toBe("none");
+  });
+});
+
+describe("celular: véu termina na barra de baixo", () => {
+  const body = () => {
+    const m = medias(styles, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === ".scrim"));
+    if (!m) throw new Error("sem .scrim no celular");
+    return block(m, ".scrim");
+  };
+  it("para no topo da barra de baixo (sem --dock-h vai até o fim)", () => {
+    expect(decl(body(), "bottom")).toBe("calc(14px + var(--safe-b) + var(--dock-h, 0px))");
+  });
+  it("esmaece nos últimos 32 px com máscara, sem borda dura", () => {
+    const mask = "linear-gradient(to bottom, #000 calc(100% - 32px), transparent)";
+    expect(decl(body(), "mask-image")).toBe(mask);
+    expect(decl(body(), "-webkit-mask-image")).toBe(mask);
+  });
+});
+
+describe("celular: folha com vidro de CSS", () => {
+  it(".sheet usa --glass e desfoque de 30 px (nenhuma regra do shader o zera)", () => {
+    const body = block(layout, ".sheet");
+    expect(decl(body, "background")).toBe("var(--glass)");
+    expect(decl(body, "backdrop-filter")).toBe("blur(30px) saturate(160%)");
+    expect(decl(body, "-webkit-backdrop-filter")).toBe("blur(30px) saturate(160%)");
+    expect(decl(body, "border")).toBe("1px solid var(--line)");
+    expect(selectorsUsing(styles, "backdrop-filter: none")).not.toContain(".sheet");
+  });
+});
+
+describe("celular: título do cabeçalho não quebra a palavra", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it(".head-title: uma linha, sem quebra no meio, reticências", () => {
+    const b = phoneBlock(".head-title");
+    expect(decl(b, "overflow-wrap")).toBe("normal");
+    expect(decl(b, "word-break")).toBe("normal");
+    expect(decl(b, "hyphens")).toBeUndefined();
+    expect(decl(b, "white-space")).toBe("nowrap");
+    expect(decl(b, "text-overflow")).toBe("ellipsis");
+    expect(decl(b, "overflow")).toBe("hidden");
+  });
+  it(".head-main quebra linha: os botões descem, à direita", () => {
+    expect(decl(phoneBlock(".head-main"), "flex-wrap")).toBe("wrap");
+    expect(decl(phoneBlock(".head-actions"), "margin-left")).toBe("auto");
+    expect(decl(phoneBlock(".head-text"), "max-width")).toBe("100%");
+  });
+});
+
+describe("celular: barra de baixo e mini player", () => {
+  const phoneRule = (selector: string) => {
+    const hit = medias(styles, "(max-width: 860px)").find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(hit, selector);
+  };
+  it(".mini-title numa linha só, com reticências", () => {
+    const body = phoneRule(".mini-title, .mini-artist");
+    expect(decl(body, "white-space")).toBe("nowrap");
+    expect(decl(body, "text-overflow")).toBe("ellipsis");
+  });
+  it(".mini-cover: 44 px", () => {
+    expect(decl(phoneRule(".mini-cover"), "width")).toBe("var(--mini-cover)");
+    expect(decl(phoneRule(".mini-row"), "--mini-cover")).toBe("44px");
+  });
+  it("Tocando agora aberto: a barra de baixo some com opacity 0", () => {
+    const body = block(styles, ":root[data-nowplaying] .mobile-dock");
+    expect(decl(body, "opacity")).toBe("0");
+    expect(decl(body, "pointer-events")).toBe("none");
+  });
+});
+
+describe("celular: com o Tocando agora ou o mini player abertos", () => {
+  it("a barra fina e o véu somem (opacity 0, visibility hidden) com a mesma transição da barra de baixo", () => {
+    const dock = block(styles, ":root[data-nowplaying] .mobile-dock");
+    const body = block(
+      styles,
+      ":root[data-nowplaying] .top-slot, :root[data-nowplaying] .scrim, :root[data-mini] .top-slot, :root[data-mini] .scrim",
+    );
+    expect(decl(body, "opacity")).toBe("0");
+    expect(decl(body, "visibility")).toBe("hidden");
+    expect(decl(body, "transition")).toBe(decl(dock, "transition"));
+  });
+});
+
+describe("celular: aviso de versão nova", () => {
+  const phoneRule = (selector: string) => {
+    const hit = medias(styles, "(max-width: 860px)").find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(hit, selector);
+  };
+  it("no celular: desfoque de reserva igual ao .glass da barra, raio da barra de baixo", () => {
+    const body = phoneRule(".update-toast");
+    expect(decl(body, "backdrop-filter")).toBe("blur(30px) saturate(160%)");
+    expect(decl(body, "-webkit-backdrop-filter")).toBe("blur(30px) saturate(160%)");
+    expect(decl(body, "background")).toBe("var(--glass)");
+    expect(decl(body, "border-radius")).toBe("var(--card-r)");
+  });
+  it("no celular o aviso usa o vidro de CSS (--glass e 30 px)", () => {
+    const body = phoneRule(".update-toast");
+    expect(decl(body, "background")).toBe("var(--glass)");
+    expect(decl(body, "backdrop-filter")).toBe("blur(30px) saturate(160%)");
+  });
+  it("no celular: botões de 44 px e área de toque do fechar", () => {
+    expect(decl(phoneRule(".update-btn"), "height")).toBe("var(--hit)");
+    expect(decl(phoneRule(".update-btn"), "border-radius")).toBe("999px");
+    expect(decl(phoneRule(".update-close::before"), "width")).toBe("44px");
+    expect(decl(phoneRule(".update-close::before"), "height")).toBe("44px");
+  });
+  it("desktop igual: vidro próprio e raio 16 px", () => {
+    const body = block(styles, ".update-toast");
+    expect(decl(body, "backdrop-filter")).toBe("blur(24px) saturate(160%)");
+    expect(decl(body, "border-radius")).toBe("16px");
+  });
+  it("Tocando agora aberto: a barra de baixo sai da ordem de foco (visibility)", () => {
+    const body = block(styles, ":root[data-nowplaying] .mobile-dock");
+    expect(decl(body, "visibility")).toBe("hidden");
+    expect(decl(body, "transition")).toMatch(/visibility 0s linear/);
+  });
+});
+
+describe("celular: barra fina", () => {
+  const phoneBlocks = medias(layout, "(max-width: 860px)");
+  const find = (selector: string) => {
+    const hit = phoneBlocks.find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(hit, selector);
+  };
+  it(".top-bar-title fica numa linha, com reticências", () => {
+    const body = find(".top-bar-title");
+    expect(decl(body, "white-space")).toBe("nowrap");
+    expect(decl(body, "overflow")).toBe("hidden");
+    expect(decl(body, "text-overflow")).toBe("ellipsis");
+  });
+  it(".top-bar entra com a animação top-bar-in (transform e opacity)", () => {
+    expect(decl(find(".top-bar"), "animation")).toContain("top-bar-in");
+    expect(styles + layout).toContain("@keyframes top-bar-in");
+  });
+});

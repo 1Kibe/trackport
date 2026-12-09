@@ -25,6 +25,7 @@
 }
 :root,
 :root[data-theme="dark"] {
+  --modal-veil: rgba(3, 4, 20, 0.45);
   --bg: #05061a;
   --fallback: linear-gradient(160deg, #03041a 0%, #10145a 45%, #4a2380 72%, #ebb338 100%);
   --glass: rgba(10, 12, 34, 0.66);
@@ -45,6 +46,7 @@
   --chip-on-bg: rgba(255, 255, 255, .93);
   --chip-on-text: #14111c;
   --row-on: rgba(255, 255, 255, .07);
+  --scrim: linear-gradient(180deg, rgba(7, 6, 14, 0.5) 0%, rgba(7, 6, 14, 0.64) 24%, rgba(7, 6, 14, 0.77) 50%, rgba(7, 6, 14, 0.84) 100%);
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -68,6 +70,7 @@
   --chip-on-bg: #17131f;
   --chip-on-text: #fff;
   --row-on: rgba(255, 255, 255, .55);
+  --scrim: linear-gradient(180deg, rgba(246, 243, 250, 0.42) 0%, rgba(246, 243, 250, 0.62) 24%, rgba(246, 243, 250, 0.76) 50%, rgba(246, 243, 250, 0.84) 100%);
 }
 
 /* ───────────── base ───────────── */
@@ -271,6 +274,32 @@ h2 {
     background-color 0.5s,
     border-color 0.5s,
     color 0.5s;
+}
+/* Celular: o vidro do shader fica só na barra de baixo. O conteúdo vai solto sobre a seda, com o véu
+   (.scrim) entre os dois para manter o texto legível, e os avisos e formulários ficam em cartão simples,
+   sem desfoque. */
+.scrim {
+  display: none;
+}
+@media (max-width: 860px) {
+  .scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    /* termina no topo da barra de baixo: o vidro do shader é desenhado atrás do DOM, e um véu por cima
+       dele o apagaria. Sem --dock-h (sem barra) vai até o fim. Esmaece nos últimos 32 px, sem borda dura. */
+    bottom: calc(14px + var(--safe-b) + var(--dock-h, 0px));
+    z-index: 0; /* depois da seda no DOM: fica na frente dela e atrás do .shell */
+    pointer-events: none;
+    background: var(--scrim);
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+  }
+}
+.soft-card {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 20px;
 }
 /* Vidro líquido dos painéis grandes, desenhado pelo shader do fundo (silk.wgsl): refração na
    borda, fosco, brilho e sombra vêm do canvas, e o elemento fica só com a borda e um véu leve.
@@ -1629,7 +1658,7 @@ h2 {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(3, 4, 20, 0.45);
+  background: var(--modal-veil);
 }
 .modal {
   width: min(480px, 100%);
@@ -2061,8 +2090,8 @@ h2 {
   position: relative;
 }
 
-/* abas do celular */
-.tabbar {
+/* barra de baixo do celular (components/MobileDock.tsx) */
+.mobile-dock {
   display: none;
 }
 
@@ -2100,41 +2129,130 @@ h2 {
   .btn-primary {
     justify-content: center;
   }
-  .tabbar {
+  .mobile-dock {
     position: fixed;
     z-index: 20;
     left: calc(14px + var(--safe-l));
     right: calc(14px + var(--safe-r));
     bottom: calc(14px + var(--safe-b));
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--card-r);
+    overflow: hidden;
+    transition:
+      opacity 0.2s,
+      visibility 0s,
+      background-color 0.5s,
+      border-color 0.5s,
+      color 0.5s;
+  }
+  .mobile-dock .dock-card {
+    border-radius: 0;
+  }
+  .dock-tabs {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    gap: 4px;
     padding: 6px;
-    border-radius: 26px;
   }
   .tab {
     position: relative;
-    height: 56px;
+    height: 48px;
+    min-width: var(--hit);
+    padding: 0 12px;
     border: 0;
-    border-radius: 20px;
+    border-radius: 24px;
     background: transparent;
     color: var(--muted);
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    font-size: 11px;
+    gap: 8px;
+    font-size: 13px;
     font-weight: 500;
   }
   .tab[aria-current="page"] {
     color: var(--text);
+    padding: 0 18px;
   }
   /* o fundo da aba escolhida é um elemento só, que desliza até a nova (ActiveMark) */
   .tab-active {
     position: absolute;
     inset: 0;
-    border-radius: 20px;
+    border-radius: 24px;
     background: var(--glass-2);
+  }
+  /* o mini player: 64 px, capa, título e artista, coração e play; o progresso de 2 px na base */
+  .mini-row {
+    --mini-cover: 44px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 64px;
+    padding: 0 4px 0 10px;
+    background: color-mix(in srgb, var(--bar-dark, transparent) 14%, transparent);
+  }
+  .mini-open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .mini-cover {
+    flex: none;
+    display: block;
+    width: var(--mini-cover);
+    height: var(--mini-cover);
+    border-radius: 10px;
+    object-fit: cover;
+  }
+  .mini-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .mini-title,
+  .mini-artist {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mini-title {
+    font-weight: 600;
+  }
+  .mini-btn {
+    flex: none;
+    width: var(--hit);
+    height: var(--hit);
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text);
+  }
+  .mini-btn.is-on {
+    color: var(--accent);
+  }
+  .mini-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: var(--track);
+  }
+  .mini-progress-fill {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    transform-origin: left center;
   }
   .tab > :not(.tab-active, .sr-only) {
     position: relative;
@@ -2143,7 +2261,7 @@ h2 {
     position: relative;
     display: grid;
   }
-  .badge-dot {
+  .dock-dot {
     position: absolute;
     top: -2px;
     right: -4px;
@@ -2190,9 +2308,30 @@ h2 {
 }
 :root[data-nowplaying] .shell,
 :root[data-nowplaying] .player-bar,
-:root[data-nowplaying] .tabbar,
 :root[data-nowplaying] .control-bar {
   display: none !important;
+}
+/* a barra de baixo do celular fica no lugar (sem o salto de layout) e some: opacidade 0 o vidro do fundo já ignora */
+:root[data-nowplaying] .mobile-dock {
+  opacity: 0;
+  pointer-events: none;
+  /* sai da ordem de foco e do leitor de tela no fim do fade (e volta no começo dele) */
+  visibility: hidden;
+  transition:
+    opacity 0.2s,
+    visibility 0s linear 0.2s;
+}
+/* a barra fina e o véu ficam fora do .shell: sem isto apareceriam por cima do Tocando agora (e do mini player) */
+:root[data-nowplaying] .top-slot,
+:root[data-nowplaying] .scrim,
+:root[data-mini] .top-slot,
+:root[data-mini] .scrim {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    opacity 0.2s,
+    visibility 0s linear 0.2s;
 }
 .np-overlay {
   position: fixed;
@@ -2986,7 +3125,7 @@ button.lyrics-line:focus-visible {
 /* ───────────── mini player ───────────── */
 :root[data-mini] .shell,
 :root[data-mini] .player-bar,
-:root[data-mini] .tabbar,
+:root[data-mini] .mobile-dock,
 :root[data-mini] .np-overlay,
 :root[data-mini] .control-bar {
   display: none !important;
@@ -4659,7 +4798,42 @@ html {
     right: calc(14px + var(--safe-r));
     width: auto;
     max-width: none;
-    bottom: calc(14px + var(--safe-b) + var(--tab-h) + var(--gap) + var(--update-lift, 0px));
+    bottom: calc(14px + var(--safe-b) + var(--dock-h, var(--tab-h)) + var(--gap));
+  }
+  /* vidro de CSS (o mesmo do .glass): o aviso fica por cima da lista, e o vidro do shader (atrás do DOM)
+     deixaria o texto da lista aparecer nítido através dele */
+  .update-toast {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(30px) saturate(160%);
+    backdrop-filter: blur(30px) saturate(160%);
+    border-radius: var(--card-r);
+    padding: 14px 44px 14px 16px;
+  }
+  .update-text strong {
+    font-size: var(--fs-row);
+    font-weight: 600;
+  }
+  .update-text .small {
+    font-size: var(--fs-row-sub);
+    color: var(--muted);
+  }
+  .update-btn {
+    height: var(--hit);
+    padding: 0 18px;
+    border-radius: 999px;
+  }
+  /* o desenho do fechar continua com 28 px; a área de toque de 44 px é invisível e não cresce o layout */
+  .update-close::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+  .update-bar {
+    height: 3px;
   }
 }
 /* fora da vista com o Tocando agora (tela cheia) ou o mini player abertos */

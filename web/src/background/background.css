@@ -15,7 +15,7 @@
    sempre o azul da Original por cima da seda. Aqui a tinta sai da cor Onda da combinação
    (store.ts grava --bar-dark), na mesma claridade e opacidade de sempre. No claro o vidro é
    branco e já acompanha o fundo; na Original o <html> não ganha atributo e nada daqui vale. */
-:root[data-theme="dark"][data-bg-dark] .tabbar {
+:root[data-theme="dark"][data-bg-dark] .mobile-dock {
   background: color-mix(in srgb, var(--bar-dark, #0a0c22) 66%, transparent);
 }
 

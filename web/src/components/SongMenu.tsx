@@ -1,11 +1,14 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLibrary } from "../library";
-import { usePlayer } from "../player";
+import { coverUrl, usePlayer } from "../player";
 import { useReview } from "../review/context";
 import type { LibrarySong } from "../types";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
+import { usePhone } from "./phone";
+import { Sheet } from "./Sheet";
+import { COVERS } from "./TrackList";
 
 interface MenuState {
   song: LibrarySong;
@@ -13,6 +16,59 @@ interface MenuState {
   y: number;
   /** o botão que abriu o menu: o foco volta a ele quando a janela de Trocar áudio ou Detalhes fecha */
   opener: HTMLElement | null;
+}
+
+export interface SongMenuItem {
+  icon: IconName;
+  label: string;
+  run: () => void;
+}
+
+interface ItemDeps {
+  song: LibrarySong;
+  fav: boolean;
+  canSwap: boolean;
+  playNext: (song: LibrarySong) => void;
+  addToQueue: (song: LibrarySong) => void;
+  toggleFavorite: (id: string) => void;
+  openSwap: (song: { id: string; title: string; artist: string }) => void;
+  openDetails: (id: string) => void;
+}
+
+/** As ações do menu de uma música (as mesmas no menu flutuante do desktop e na folha do celular). */
+export function songMenuItems(d: ItemDeps): SongMenuItem[] {
+  const { song } = d;
+  return [
+    { icon: "play", label: "Tocar a seguir", run: () => d.playNext(song) },
+    { icon: "queue", label: "Adicionar à fila", run: () => d.addToQueue(song) },
+    {
+      icon: d.fav ? "heartFill" : "heart",
+      label: d.fav ? "Tirar das favoritas" : "Adicionar às favoritas",
+      run: () => d.toggleFavorite(song.id),
+    },
+    ...(d.canSwap ? [{ icon: "repeat" as const, label: "Trocar áudio", run: () => d.openSwap({ id: song.id, title: song.title, artist: song.artist }) }] : []),
+    { icon: "info", label: "Detalhes", run: () => d.openDetails(song.id) },
+  ];
+}
+
+/** As ações em linhas de 52 px, dentro da folha. */
+export function SongMenuList({ items, onPick }: { items: SongMenuItem[]; onPick: (it: SongMenuItem) => void }) {
+  return (
+    <div role="menu">
+      {items.map((it, i) => (
+        <button key={it.label} type="button" role="menuitem" className="sheet-op" data-autofocus={i === 0 ? "" : undefined} onClick={() => onPick(it)}>
+          <Icon name={it.icon} size={22} /> {it.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function SheetCover({ song }: { song: LibrarySong }) {
+  const [broken, setBroken] = useState(false);
+  if (song.has_cover && !broken) return <img className="sheet-cover" src={coverUrl(song.id)} alt="" onError={() => setBroken(true)} />;
+  const [a, b] = COVERS[parseInt(song.id.slice(0, 4), 16) % COVERS.length];
+  return <span className="sheet-cover" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} aria-hidden="true" />;
 }
 
 /**
@@ -24,6 +80,10 @@ export function useSongMenu() {
   const p = usePlayer();
   const lib = useLibrary();
   const review = useReview();
+  const phone = usePhone();
+  // a música do último menu: a folha ainda a mostra enquanto desce
+  const last = useRef<MenuState | null>(null);
+  if (menu) last.current = menu;
 
   const openAt = useCallback(
     (song: LibrarySong, x: number, y: number) =>
@@ -34,43 +94,47 @@ export function useSongMenu() {
 
   useEffect(() => {
     if (!menu) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    // no celular o Esc é da folha (useDialog)
+    const onKey = (e: KeyboardEvent) => !phone && e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
-    window.addEventListener("resize", close);
+    // no celular a barra de endereço dispara resize ao rolar: a folha não fecha por isso
+    if (!phone) window.addEventListener("resize", close);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("resize", close);
     };
-  }, [menu, close]);
+  }, [menu, close, phone]);
 
-  const fav = menu ? lib.favorites.has(menu.song.id) : false;
-  const items = menu
-    ? [
-        { icon: "play" as const, label: "Tocar a seguir", run: () => p.playNext(menu.song) },
-        { icon: "queue" as const, label: "Adicionar à fila", run: () => p.addToQueue(menu.song) },
-        {
-          icon: fav ? ("heartFill" as const) : ("heart" as const),
-          label: fav ? "Tirar das favoritas" : "Adicionar às favoritas",
-          run: () => void lib.toggleFavorite(menu.song.id),
-        },
-        ...(review.canSwap
-          ? [
-              {
-                icon: "repeat" as const,
-                label: "Trocar áudio",
-                run: () => review.openSwap({ id: menu.song.id, title: menu.song.title, artist: menu.song.artist }, menu.opener),
-              },
-            ]
-          : []),
-        { icon: "info" as const, label: "Detalhes", run: () => review.openDetails(menu.song.id, menu.opener) },
-      ]
+  const shown = menu ?? last.current;
+  const items = shown
+    ? songMenuItems({
+        song: shown.song,
+        fav: lib.favorites.has(shown.song.id),
+        canSwap: review.canSwap,
+        playNext: p.playNext,
+        addToQueue: p.addToQueue,
+        toggleFavorite: (id) => void lib.toggleFavorite(id),
+        openSwap: (song) => review.openSwap(song, shown.opener),
+        openDetails: (id) => review.openDetails(id, shown.opener),
+      })
     : [];
 
   // fica dentro da tela
   const left = menu ? Math.min(menu.x, window.innerWidth - 236) : 0;
   const top = menu ? Math.min(menu.y, window.innerHeight - 250) : 0;
 
-  const element = createPortal(
+  const sheet = (
+    <Sheet id="song-menu" open={!!menu} onClose={close} title={shown?.song.title} opener={shown?.opener} art={shown && <SheetCover song={shown.song} />}>
+      <SongMenuList
+        items={items}
+        onPick={(it) => {
+          it.run();
+          close();
+        }}
+      />
+    </Sheet>
+  );
+  const element = phone ? sheet : createPortal(
     <AnimatePresence>
       {menu && (
         <motion.div className="song-menu-backdrop" onClick={close} onContextMenu={(e) => (e.preventDefault(), close())} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>

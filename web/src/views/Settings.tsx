@@ -5,6 +5,7 @@ import { BackgroundColors } from "../background/BackgroundColors";
 import { MusicBackground } from "../background/MusicBackground";
 import { FolderSetting } from "../components/FolderSetting";
 import { Icon } from "../components/Icon";
+import { glass, usePhone } from "../components/phone";
 import { PageHead } from "../components/PageHead";
 import { PlayerSettings } from "../components/PlayerSettings";
 import { ThemeToggle } from "../components/ThemeToggle";
@@ -148,6 +149,7 @@ function UpdateRow() {
 }
 
 export function Settings({ health, settings, onSettingsChange, theme, onToggleTheme }: Props) {
+  const phone = usePhone();
   const [tab, setTab] = useState<TabId>(loadTab);
   const base = useId();
   const list = useRef<HTMLDivElement>(null);
@@ -202,7 +204,7 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
         </div>
       </PageHead>
 
-      <section className="list-card glass pane settings-card">
+      <section className={`list-card ${glass(phone, "soft")} settings-card`}>
         <div
           key={tab}
           ref={body}

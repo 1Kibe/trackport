@@ -6,6 +6,7 @@ import { clock, speed } from "../format";
 import type { Job } from "../types";
 import { dockMotion, useDock } from "./Dock";
 import { Icon } from "./Icon";
+import { glass, usePhone } from "./phone";
 
 /**
  * Barra de controle do download em andamento. Em Downloads ela ocupa o lugar do player, no fim da
@@ -23,6 +24,7 @@ function Bar({ job }: { job: Job }) {
   const s = job.summary;
   const paused = job.status === "paused";
   const [busy, setBusy] = useState(false);
+  const phone = usePhone();
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -56,7 +58,7 @@ function Bar({ job }: { job: Job }) {
   const fraction = reading ? (reading.total ? reading.done / reading.total : 0) : s.progress;
 
   return (
-    <motion.section className="control-bar dock-card glass pane" aria-label="Controles do download" {...dockMotion()}>
+    <motion.section className={`control-bar dock-card ${glass(phone)}`} aria-label="Controles do download" {...dockMotion(phone ? 0 : undefined)}>
       <div className="dock-inner">
         <div className="control-text">
           <div className="control-line">

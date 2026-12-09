@@ -4,6 +4,7 @@ import { ANDROID } from "../android";
 import { api } from "../api";
 import { apiMessage } from "../components/AudioOptions";
 import { Icon } from "../components/Icon";
+import { glass, usePhone } from "../components/phone";
 import { LinkForm } from "../components/LinkForm";
 import { ListJobNotes } from "../components/ListJobNotes";
 import { type HeadAction, PageHead } from "../components/PageHead";
@@ -65,6 +66,7 @@ interface Props {
 }
 
 export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: Props) {
+  const phone = usePhone();
   const soloRef = useSoloScroll();
   const rev = useReview();
   const [opening, setOpening] = useState(false);
@@ -141,7 +143,7 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
       <div className="downloads">
         {head}
         {notes}
-        <section className="panel list-card glass pane empty">
+        <section className={`panel list-card ${glass(phone, "soft")} empty`}>
           <Icon name="download" size={28} className="faint" />
           <p className="muted">Nenhum download nesta sessão. Cole um link acima para começar.</p>
         </section>
@@ -172,7 +174,7 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
       {notes}
 
       <div className="downloads-grid">
-        <section ref={soloRef} className="panel list-card glass pane job" aria-labelledby="job-title">
+        <section ref={soloRef} className={`panel list-card ${glass(phone, "soft")} job`} aria-labelledby="job-title">
           {/* só tem caixa no celular deitado: o card fica parado e isto rola (ver .job-body em layout.css) */}
           <div ref={body} className="job-body">
             <header className="job-header">

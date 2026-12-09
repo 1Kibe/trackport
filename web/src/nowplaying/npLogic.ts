@@ -1,4 +1,4 @@
-import type { Rule } from "../components/gesture";
+import { releaseDecision, type Release, type Rule } from "../components/gesture";
 
 /** Selo do formato no Tocando agora do celular: o bitrate é estimado pelo tamanho e pela duração. */
 export function formatBadge(size: number, duration: number): string {
@@ -23,4 +23,18 @@ export function npCloseRule(height: number): Rule {
 /** Posição da tela durante o arraste: de onde ela estava quando o dedo a pegou, nunca acima do topo. */
 export function dragOffset(base: number, dy: number): number {
   return Math.max(0, base + dy);
+}
+
+/** Troca de música arrastando o CD para o lado: 30% da largura dele, ou 0,5 px/ms, nos dois sentidos. */
+export function discRule(width: number): Rule {
+  return { axis: "x", distance: 0.3 * width, velocity: 0.5, both: true };
+}
+
+/** O que o arraste do CD faz ao soltar: esquerda = próxima, direita = anterior. */
+export function discSwipe(r: Release, width: number): "next" | "prev" | null {
+  const rule = discRule(width);
+  if (releaseDecision(r, rule) !== "commit") return null;
+  // passou da distância: vale o sentido do arraste; senão, o do arremesso
+  const dir = Math.abs(r.dx) >= rule.distance ? r.dx : r.vx;
+  return dir < 0 ? "next" : "prev";
 }

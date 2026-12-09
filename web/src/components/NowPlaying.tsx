@@ -3,9 +3,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLibrary } from "../library";
 import { fadeChrome } from "../motion/chromeFade";
-import { EASE_IN, EASE_OUT } from "../motion/tokens";
+import { EASE_IN, EASE_OUT, reducedMotion } from "../motion/tokens";
 import { canDrawDisc, type HoloDisc, mountDisc } from "../nowplaying/disc";
-import { dragOffset, formatBadge, npCloseRule, npEscape } from "../nowplaying/npLogic";
+import { discSwipe, dragOffset, formatBadge, npCloseRule, npEscape } from "../nowplaying/npLogic";
 import { useNpShort } from "../nowplaying/useNpShort";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { useReview } from "../review/context";
@@ -24,6 +24,7 @@ import { useSongMenu } from "./SongMenu";
 import { coverColors } from "./covers";
 import { startsAtTop } from "./drag";
 import { useDrag } from "./useDrag";
+import { MINI_SLIDE_MS } from "./miniLogic";
 import { useBackLayer } from "./useBackLayer";
 
 export const colorsOf = coverColors;
@@ -154,6 +155,91 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
   }, [made, song]);
   useEffect(() => ctl.current?.setPlaying(playing), [made, playing]);
   useEffect(() => ctl.current?.setProgress(duration ? time / duration : 0), [made, time, duration]);
+
+  // Celular: o CD segue o dedo para o lado; ao soltar com decisão, sai, troca a música e volta do lado oposto.
+  // O clique que viraria o disco depois do arraste é engolido pelo `useDrag` (captura), e a inclinação
+  // para enquanto `data-dragging` está no host (ver `bindPointer`).
+  const phone = usePhone();
+  const { next, prev } = usePlayer();
+  const songId = useRef(song.id);
+  songId.current = song.id;
+  const slide = useRef<{ timers: number[]; finish: () => void; cancel: () => void } | null>(null);
+  const settle = () => {
+    slide.current?.finish();
+    slide.current = null;
+  };
+  // desmontou no meio da troca: solta os temporizadores e os estilos, sem trocar de música
+  useEffect(
+    () => () => {
+      slide.current?.cancel();
+      slide.current = null;
+    },
+    [],
+  );
+  useDrag(host, {
+    enabled: phone,
+    axes: "x",
+    onStart: settle,
+    onMove: (dx) => {
+      if (host.current) host.current.style.transform = `translateX(${dx}px)`;
+    },
+    onEnd: (r) => {
+      const el = host.current;
+      if (!el) return;
+      const act = discSwipe(r, el.clientWidth);
+      const go = act === "next" ? next : act === "prev" ? prev : null;
+      if (!go) {
+        el.style.transform = "";
+        return;
+      }
+      if (reducedMotion()) {
+        el.style.transform = "";
+        return go();
+      }
+      // sai para o lado do gesto; troca a música; volta do lado oposto
+      const sign = act === "next" ? -1 : 1;
+      let fired = false;
+      const shownId = song.id;
+      const fire = () => {
+        if (fired) return;
+        fired = true;
+        // a música já mudou por fora (acabou, outro controle): não pula mais uma
+        if (songId.current === shownId) go();
+      };
+      const clear = () => {
+        el.style.transition = "";
+        el.style.transform = "";
+        el.style.opacity = "";
+      };
+      const timers: number[] = [];
+      el.style.transform = `translateX(${sign * 120}%)`;
+      el.style.opacity = "0";
+      timers.push(
+        window.setTimeout(() => {
+          fire();
+          el.style.transition = "none";
+          el.style.transform = `translateX(${-sign * 120}%)`;
+          void el.offsetWidth; // fixa o ponto de partida antes de religar a transição
+          el.style.transition = "";
+          el.style.transform = "";
+          el.style.opacity = "";
+          timers.push(window.setTimeout(() => (slide.current = null), MINI_SLIDE_MS));
+        }, MINI_SLIDE_MS),
+      );
+      slide.current = {
+        timers,
+        finish: () => {
+          timers.forEach(window.clearTimeout);
+          fire();
+          clear();
+        },
+        cancel: () => {
+          timers.forEach(window.clearTimeout);
+          clear();
+        },
+      };
+    },
+  });
 
   return <span ref={host} className="holo-disc-host" />;
 }

@@ -814,6 +814,22 @@ describe("celular: arraste do mini player", () => {
   });
 });
 
+describe("celular: arraste do CD", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("o host do CD é uma caixa com touch-action: none", () => {
+    expect(decl(phoneBlock(".holo-disc-host"), "display")).toBe("block");
+    expect(decl(phoneBlock(".holo-disc-host"), "touch-action")).toBe("none");
+  });
+  it("o CD segue o dedo sem transição e volta em 170 ms", () => {
+    expect(decl(phoneBlock(".holo-disc-host[data-dragging]"), "transition")).toBe("none");
+    expect(decl(phoneBlock(".holo-disc-host"), "transition")).toContain("170ms");
+  });
+});
+
 describe("celular: linha da lista e aviso do topo", () => {
   const phoneBlock = (selector: string) => {
     const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));

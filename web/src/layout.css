@@ -1981,3 +1981,66 @@ body {
     flex: none;
   }
 }
+
+/* Downloads no celular: contagens do job, "Escolher o áudio" como botão e estado vazio pequeno */
+@media (max-width: 860px) {
+  .job-counts {
+    display: flex;
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .job-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 14px;
+    background: var(--glass-2);
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 560;
+    white-space: nowrap;
+  }
+  .job-count::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--faint);
+  }
+  .job-count.ok::before {
+    background: var(--ok);
+  }
+  .job-count.bad {
+    color: var(--danger);
+  }
+  .job-count.bad::before {
+    background: var(--danger);
+  }
+  .track-choose.phone-btn {
+    align-self: center;
+    min-height: 36px;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 12px;
+    background: var(--glass-2);
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 620;
+  }
+  .downloads .list-card.empty {
+    align-items: center;
+    gap: 8px;
+    padding: 28px 16px;
+    text-align: center;
+  }
+  .downloads .empty-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--hit, 44px);
+    padding: 0 8px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+}

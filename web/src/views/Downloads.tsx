@@ -20,6 +20,7 @@ import { ACTIVE_JOB, type Health, type Job, type Settings } from "../types";
 import { SHORT_SCREEN, useScrollFade } from "../components/scrollFade";
 import { useSoloScroll } from "../components/soloScroll";
 import { useMedia } from "../useMedia";
+import { countLabels, jobCounts, jobLine } from "./jobLine";
 
 const STATE_LABEL: Record<Job["status"], string> = {
   resolving: "Preparando",
@@ -145,7 +146,12 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
         {notes}
         <section className={`panel list-card ${glass(phone, "soft")} empty`}>
           <Icon name="download" size={28} className="faint" />
-          <p className="muted">Nenhum download nesta sessão. Cole um link acima para começar.</p>
+          <p className="muted">{phone ? "Nada baixando agora" : "Nenhum download nesta sessão. Cole um link acima para começar."}</p>
+          {phone && (
+            <a className="empty-link" href="#/inicio">
+              Ir para o Início
+            </a>
+          )}
         </section>
       </div>
     );
@@ -167,6 +173,8 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
     s.not_found ? `${plural(s.not_found, "não encontrada", "não encontradas")}` : "",
     s.review ? `${s.review} para conferir` : "",
   ].filter(Boolean);
+  const counts = countLabels(jobCounts(job));
+  const failedCount = jobCounts(job).failed;
 
   return (
     <div className="downloads">
@@ -220,8 +228,15 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
               <span className="bar" aria-hidden="true">
                 <span className="bar-fill" style={{ transform: `scaleX(${fraction})` }} />
               </span>
-              <span className="ellipsis">{parts.join(" · ")}</span>
+              <span className="ellipsis">{phone ? jobLine(job) : parts.join(" · ")}</span>
             </div>
+            {phone && (
+              <div className="job-counts num" aria-label="Contagem do download">
+                <span className="job-count ok">{counts.done}</span>
+                <span className={`job-count${failedCount > 0 ? " bad" : ""}`}>{counts.failed}</span>
+                <span className="job-count">{counts.queued}</span>
+              </div>
+            )}
 
             <div className="job-notes">
               {job.status === "failed" && job.error && (

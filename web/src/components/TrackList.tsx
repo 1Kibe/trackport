@@ -6,6 +6,7 @@ import { useLibrary } from "../library";
 import { usePlayer } from "../player";
 import type { LibrarySong, TrackState, TrackStatus } from "../types";
 import { Icon, type IconName } from "./Icon";
+import { usePhone } from "./phone";
 
 const STATUS: Record<TrackStatus, { label: string; icon: IconName; tone: string; spin?: boolean; pulse?: boolean }> = {
   queued: { label: "Na fila", icon: "clock", tone: "faint" },
@@ -58,6 +59,7 @@ interface RowProps {
 }
 
 export const TrackRow = memo(function Row({ track, playAt, onPlay, current, paused, onChoose }: RowProps) {
+  const phone = usePhone();
   const s = STATUS[track.status];
   const showBar = track.status === "downloading" || track.status === "converting" || track.status === "tagging";
   const fraction = track.status === "downloading" ? track.progress : 1;
@@ -107,7 +109,7 @@ export const TrackRow = memo(function Row({ track, playAt, onPlay, current, paus
         {onChoose && canChooseAudio(track) && (
           <button
             type="button"
-            className="link-btn small track-choose"
+            className={`link-btn small track-choose${phone ? " phone-btn" : ""}`}
             aria-label={`Escolher o áudio de ${track.title}`}
             onClick={(e) => onChoose(track.index, e.currentTarget)}
           >

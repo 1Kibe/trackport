@@ -975,3 +975,21 @@ describe("desktop: casca", () => {
     expect(wide()).not.toContain("margin-right: 354px");
   });
 });
+
+describe("desktop: barra lateral", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  it("nome e linha de baixo da playlist em uma linha, com reticências", () => {
+    const text = block(wide(), ".sidebar .side-name, .sidebar .side-sub");
+    expect(decl(text, "white-space")).toBe("nowrap");
+    expect(decl(text, "overflow")).toBe("hidden");
+    expect(decl(text, "text-overflow")).toBe("ellipsis");
+    expect(decl(block(wide(), ".sidebar .side-text"), "min-width")).toBe("0");
+  });
+  it("medidas do mockup: busca de 40, item do menu de 42, playlist de 52 com arte de 36", () => {
+    expect(decl(block(wide(), ".side-search"), "height")).toBe("40px");
+    expect(decl(block(wide(), ".sidebar .nav-item"), "height")).toBe("42px");
+    expect(decl(block(wide(), ".sidebar .nav-active"), "background")).toBe("var(--tinta-2)");
+    expect(decl(block(wide(), ".sidebar .side-playlist"), "height")).toBe("52px");
+    expect(decl(block(wide(), ".side-art"), "width")).toBe("36px");
+  });
+});

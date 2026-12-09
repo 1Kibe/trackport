@@ -10,6 +10,9 @@
     --tinta-2: rgba(255, 255, 255, .13);
     --linha: rgba(255, 255, 255, .08);
     --sombra: rgba(0, 0, 0, .34);
+    --aviso-bg: rgba(255, 180, 60, .11);
+    --aviso-b: rgba(255, 190, 80, .26);
+    --aviso-t: #ffd27a;
   }
   :root[data-theme="light"] {
     --tinta: rgba(255, 255, 255, .5);
@@ -17,6 +20,9 @@
     --tinta-2: rgba(255, 255, 255, .8);
     --linha: rgba(40, 20, 70, .09);
     --sombra: rgba(70, 40, 110, .14);
+    --aviso-bg: rgba(255, 190, 60, .2);
+    --aviso-b: rgba(190, 120, 0, .25);
+    --aviso-t: #7a4a00;
   }
 
   /* ───────────── casca ───────────── */
@@ -156,6 +162,274 @@
   /* o `data-solo` (soloScroll.ts) esconde o cabeçalho das colunas quando o cartão não rola sozinho */
   .view .list-card.job[data-solo] .track-head {
     display: grid;
+  }
+
+  /* ───────────── barra lateral ───────────── */
+  /* os espaços são os de cada bloco, não um vão só */
+  .sidebar .side-inner {
+    gap: 0;
+  }
+  .sidebar .brand {
+    gap: 10px;
+    padding: 0 4px 0 6px;
+  }
+  .sidebar .brand-name {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+  }
+  .sidebar .side-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .side-search {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    margin: 18px 0 12px;
+    padding: 0 8px 0 12px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 12px;
+    background: var(--tinta);
+    color: var(--faint);
+    font: inherit;
+    font-size: 14.5px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .side-search .kbd {
+    margin-left: auto;
+    padding: 4px 6px;
+    border-radius: 6px;
+    background: var(--tinta-2);
+    color: var(--muted);
+    font: 600 11.5px/1 var(--font);
+    letter-spacing: .02em;
+  }
+
+  .sidebar .nav {
+    flex: none;
+    gap: 0;
+  }
+  .sidebar .nav-item {
+    flex: none;
+    height: 42px;
+    padding: 0 12px;
+    font-size: 15px;
+    font-weight: 560;
+    line-height: 1;
+  }
+  .sidebar .nav-active {
+    background: var(--tinta-2);
+  }
+  /* o texto só para leitores de tela não ocupa vaga entre o rótulo e o anel */
+  .sidebar .nav-item > .sr-only {
+    position: absolute;
+  }
+  .nav-progress {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--accent-text);
+    font-size: 12.5px;
+    font-weight: 620;
+  }
+  .nav-progress b {
+    font-weight: inherit;
+  }
+  /* o anel: a parte já baixada (--p) em amarelo, furado no meio */
+  .nav-ring {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: conic-gradient(var(--accent) 0 var(--p), var(--linha) 0);
+    -webkit-mask: radial-gradient(circle, transparent 4.5px, #000 5px);
+    mask: radial-gradient(circle, transparent 4.5px, #000 5px);
+  }
+
+  .sidebar .side-playlists {
+    gap: 0;
+    margin: 0;
+  }
+  .side-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 22px 12px 6px;
+  }
+  .sidebar .side-title {
+    padding: 0;
+    color: var(--faint);
+    font-size: 12px;
+    font-weight: 620;
+    line-height: 1;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+  /* alvo de 34 px sem engordar o cabeçalho; o desenho fica alinhado à borda dele */
+  .side-add {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    margin: -11px -9px -11px 0;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--faint);
+    cursor: pointer;
+  }
+  .sidebar .side-playlists ul {
+    gap: 0;
+    padding: 0;
+  }
+  .sidebar .side-playlist {
+    flex: none;
+    gap: 12px;
+    height: 52px;
+    padding: 0 10px;
+  }
+  .sidebar .side-playlist[aria-current="true"] {
+    background: var(--tinta-2);
+  }
+  .side-art {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+  .side-art-one,
+  .side-art-fav {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr;
+  }
+  .side-art-fav {
+    place-items: center;
+    color: #fff;
+    background: linear-gradient(145deg, #ffcf5a, #ff7a59 55%, #c2417d);
+  }
+  .sidebar .side-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .sidebar .side-name,
+  .sidebar .side-sub {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .sidebar .side-name {
+    font-size: 14.5px;
+    font-weight: 560;
+  }
+  .sidebar .side-sub {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  .sidebar .sidebar-foot {
+    flex: none;
+    gap: 8px;
+    padding-top: 8px;
+  }
+  .side-warn {
+    display: flex;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--aviso-b);
+    border-radius: 14px;
+    background: var(--aviso-bg);
+    color: var(--aviso-t);
+    font-size: 13.5px;
+    font-weight: 560;
+    line-height: 1.35;
+    text-decoration: none;
+  }
+  .side-warn .icon {
+    flex: none;
+  }
+  .side-warn u {
+    display: block;
+    font-weight: 450;
+    opacity: .8;
+  }
+  .side-foot-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px 0 12px;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 540;
+  }
+  .side-help {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
+    border-radius: 10px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .sidebar .sidebar-theme {
+    padding: 0;
+  }
+  .sidebar .theme-toggle {
+    width: 38px;
+    height: 38px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .side-search:hover,
+    .side-add:hover,
+    .side-help:hover {
+      color: var(--text);
+    }
+    .sidebar .side-playlist:hover,
+    .sidebar .theme-toggle:hover {
+      background: var(--tinta-2);
+    }
+  }
+
+  /* só ícones (recolhida, ou janela estreita) */
+  .shell[data-menu="compact"] .side-search {
+    align-self: center;
+    justify-content: center;
+    width: 46px;
+    padding: 0;
+  }
+  .shell[data-menu="compact"] :is(.side-search-label, .side-search .kbd, .side-help-label, .nav-progress b) {
+    display: none;
+  }
+  .shell[data-menu="compact"] .nav-item {
+    align-self: center;
+    width: 46px;
+    padding: 0;
+  }
+  .shell[data-menu="compact"] .nav-progress {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+  }
+  .shell[data-menu="compact"] .side-foot-row {
+    flex-direction: column;
+    gap: 8px;
+    padding: 0;
+  }
+  .shell[data-menu="compact"] .side-help {
+    justify-content: center;
+    width: 46px;
   }
 
   /* ───────────── tinta ───────────── */

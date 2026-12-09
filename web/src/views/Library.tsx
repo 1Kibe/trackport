@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
@@ -6,6 +6,7 @@ import { ANDROID } from "../android";
 import { apiMessage } from "../components/AudioOptions";
 import { DeletePlaylistDialog } from "../components/DeletePlaylistDialog";
 import { Icon } from "../components/Icon";
+import { subscribeLibraryTab, takeLibraryTab } from "../components/libraryFilter";
 import { glass, usePhone } from "../components/phone";
 import { ChipsRow, PageHead, type HeadAction } from "../components/PageHead";
 import type { ChipItem, MenuEntry } from "../components/pageHeadLogic";
@@ -478,9 +479,24 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
   }, [open]);
 
   useEffect(() => {
-    // celular: a estante mostra Recentes e Mais tocadas, então as estatísticas vêm sempre
-    if (phone || tab === "recentes" || tab === "mais") void lib.reloadStats();
-  }, [phone, tab, lib.reloadStats]);
+    // a estante do celular e a barra lateral do desktop mostram Recentes e Mais tocadas: as estatísticas
+    // vêm sempre, e de novo a cada troca de aba
+    void lib.reloadStats();
+  }, [tab, lib.reloadStats]);
+
+  // o filtro pedido de fora (a barra lateral); a tela que está saindo não fica com o pedido da que vai entrar
+  const present = useIsPresent();
+  useEffect(() => {
+    if (!present) return;
+    const apply = () => {
+      const asked = takeLibraryTab();
+      if (!asked) return;
+      setTab(asked);
+      setQuery("");
+    };
+    apply();
+    return subscribeLibraryTab(apply);
+  }, [present]);
 
   // celular: o cartão da estante leva até a seção "Músicas"
   const songsSection = useRef<HTMLDivElement>(null);

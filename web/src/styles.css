@@ -430,24 +430,6 @@ h2 {
   flex-direction: column;
   gap: 10px;
 }
-.card-mini {
-  padding: 12px 14px;
-  border-radius: 16px;
-  border: 1px solid var(--line);
-  background: var(--glass-2);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.card-mini p {
-  margin: 0;
-  line-height: 1.5;
-}
-.card-mini.warn {
-  flex-direction: row;
-  align-items: center;
-  color: var(--warn);
-}
 /* tema. O ícone que sai é tirado do fluxo (popLayout) e posicionado dentro do botão. */
 .theme-toggle {
   position: relative;
@@ -2819,19 +2801,6 @@ h2 {
 .side-playlist:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-}
-.side-cover {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  flex: none;
-  object-fit: cover;
-}
-.side-fav {
-  display: grid;
-  place-items: center;
-  color: var(--on-accent);
-  background: linear-gradient(135deg, #ffd95e, #f2602a);
 }
 .side-text {
   min-width: 0;

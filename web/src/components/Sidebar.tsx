@@ -1,17 +1,19 @@
 import { motion } from "motion/react";
-import { useMemo } from "react";
+import { useEffect, useMemo, type CSSProperties } from "react";
 import { folderSize, plural, songsSize } from "../format";
 import { FAVORITES, useLibrary } from "../library";
 import { useReview } from "../review/context";
 import { noticeHeadline } from "../review/logic";
 import type { Theme } from "../theme";
 import type { Health } from "../types";
-import { SongCover } from "../views/Library";
 import { ActiveMark } from "./ActiveMark";
-import { downloadsDot } from "./dockLogic";
+import { coverBackground } from "./covers";
+import { downloadsDot, type DownloadProgress } from "./dockLogic";
 import { Icon, type IconName } from "./Icon";
+import { requestLibraryTab, type LibraryTab } from "./libraryFilter";
 import { Logo } from "./Logo";
 import type { SideMode } from "./menuState";
+import { Mosaic } from "./Shelf";
 import { ThemeToggle } from "./ThemeToggle";
 
 export type View = "inicio" | "downloads" | "biblioteca" | "config";
@@ -25,10 +27,17 @@ const NAV: { view: View; label: string; icon: IconName }[] = [
 
 export const HELP_URL = "https://github.com/1Kibe/trackport#readme";
 
+/** O botão de busca só avisa; quem abre a paleta escuta este evento. */
+export const openPalette = () => void window.dispatchEvent(new CustomEvent("tp:open-palette"));
+
 interface Props {
   view: View;
   onNavigate: (v: View) => void;
   activeCount: number;
+  /** o progresso somado dos downloads ativos; null: nada para mostrar */
+  download: DownloadProgress | null;
+  /** janela estreita: só os ícones, sem os botões de recolher e esconder */
+  narrow: boolean;
   health: Health | null;
   theme: Theme;
   onToggleTheme: (origin: HTMLElement | null) => void;
@@ -38,57 +47,84 @@ interface Props {
   toggleRef: React.RefObject<HTMLButtonElement | null>;
 }
 
-/** Playlists na barra lateral: as Favoritas primeiro, depois as pastas da biblioteca. */
+/** O que o clique num item faz: abrir uma playlist (ou as Favoritas) ou pedir um filtro da Biblioteca. */
+export type SideTarget = { open: string } | { tab: LibraryTab };
+
+interface SideItem {
+  key: string;
+  label: string;
+  sub: string;
+  /** as capas do mosaico; sem elas é o item das Favoritas (coração) */
+  covers?: string[];
+  target: SideTarget;
+}
+
+export function openSideItem(target: SideTarget, setOpen: (name: string | null) => void, onNavigate: (v: View) => void) {
+  if ("open" in target) setOpen(target.open);
+  else {
+    setOpen(null);
+    requestLibraryTab(target.tab);
+  }
+  onNavigate("biblioteca");
+}
+
+/** Playlists na barra lateral: as Favoritas primeiro, as pastas da biblioteca, Recentes e Mais tocadas. */
 function SidebarPlaylists({ view, onNavigate }: { view: View; onNavigate: (v: View) => void }) {
   const lib = useLibrary();
-  const { data, byId } = lib;
-  const items = useMemo(() => {
+  const { data, byId, stats, reloadStats } = lib;
+  // Recentes e Mais tocadas aparecem em qualquer tela, não só depois de abrir a Biblioteca
+  useEffect(() => {
+    void reloadStats();
+  }, [reloadStats]);
+  const items = useMemo<SideItem[]>(() => {
     if (!data) return [];
-    return [
-      {
-        name: FAVORITES,
-        label: "Favoritas",
-        count: data.favorites.length,
-        size: songsSize(data.favorites, byId),
-        first: byId.get(data.favorites[0]),
-      },
-      ...data.playlists.map((p) => ({
-        name: p.name,
-        label: p.name,
-        count: p.songs.length,
-        size: songsSize(p.songs, byId),
-        first: p.songs.map((id) => byId.get(id)).find((s) => s?.has_cover) ?? byId.get(p.songs[0]),
-      })),
+    const cover = (id: string | undefined) => {
+      const song = id ? byId.get(id) : undefined;
+      return coverBackground(song ? song.id : "0000", !!song?.has_cover);
+    };
+    // pasta sem músicas: um quadrinho de degradê, nunca um mosaico vazio
+    const covers = (ids: string[]) => (ids.length ? ids.slice(0, 4) : [undefined]).map(cover);
+    const count = (ids: string[]) => {
+      const size = songsSize(ids, byId);
+      return `${plural(ids.length, "música", "músicas")}${size > 0 ? ` · ${folderSize(size)}` : ""}`;
+    };
+    const list: SideItem[] = [
+      { key: "fav", label: "Favoritas", sub: count(data.favorites), target: { open: FAVORITES } },
+      ...data.playlists.map((p) => ({ key: `playlist:${p.name}`, label: p.name, sub: count(p.songs), covers: covers(p.songs), target: { open: p.name } })),
     ];
-  }, [data, byId]);
-  if (!data || (data.playlists.length === 0 && data.favorites.length === 0)) return null;
-  const go = (name: string) => {
-    lib.setOpen(name);
-    onNavigate("biblioteca");
-  };
+    const recent = (stats?.recent ?? []).filter((id) => byId.has(id));
+    if (recent.length) list.push({ key: "recent", label: "Recentes", sub: "Tocadas há pouco", covers: covers(recent), target: { tab: "recentes" } });
+    const top = (stats?.top ?? []).map((t) => t.id).filter((id) => byId.has(id));
+    if (top.length) list.push({ key: "top", label: "Mais tocadas", sub: "Mais ouvidas", covers: covers(top), target: { tab: "mais" } });
+    return list;
+  }, [data, byId, stats]);
   return (
     <section className="side-playlists" aria-label="Playlists">
-      <span className="eyebrow side-title">Playlists</span>
+      <div className="side-head">
+        <span className="side-title">Playlists</span>
+        {/* uma playlist nasce de um link baixado: o + leva ao Início */}
+        <button type="button" className="side-add" aria-label="Baixar uma playlist" title="Baixar uma playlist" onClick={() => onNavigate("inicio")}>
+          <Icon name="plus" size={16} />
+        </button>
+      </div>
       <ul>
         {items.map((it) => {
-          const active = view === "biblioteca" && lib.open === it.name;
+          const active = view === "biblioteca" && "open" in it.target && lib.open === it.target.open;
           return (
-            <li key={it.name}>
-              <button type="button" className="side-playlist" aria-current={active ? "true" : undefined} onClick={() => go(it.name)}>
-                {it.name === FAVORITES ? (
-                  <span className="side-cover side-fav">
-                    <Icon name="heartFill" size={14} />
-                  </span>
+            <li key={it.key}>
+              <button type="button" className="side-playlist" aria-current={active ? "true" : undefined} onClick={() => openSideItem(it.target, lib.setOpen, onNavigate)}>
+                {it.covers ? (
+                  <Mosaic covers={it.covers} className="side-art" oneClass="side-art-one" />
                 ) : (
-                  <SongCover song={it.first} className="side-cover" />
+                  <span className="side-art side-art-fav" aria-hidden="true">
+                    <Icon name="heartFill" size={18} />
+                  </span>
                 )}
                 <span className="side-text">
-                  <span className="side-name">{it.label}</span>
-                  <span className="faint small">
-                    {it.count}
-                    <span className="sr-only">{it.count === 1 ? " música" : " músicas"}</span>
-                    {it.size > 0 && ` · ${folderSize(it.size)}`}
+                  <span className="side-name" title={it.label}>
+                    {it.label}
                   </span>
+                  <span className="side-sub num">{it.sub}</span>
                 </span>
               </button>
             </li>
@@ -99,11 +135,24 @@ function SidebarPlaylists({ view, onNavigate }: { view: View; onNavigate: (v: Vi
   );
 }
 
-/** Nome do item quando o rótulo some (menu compacto): inclui o que o selo mostraria. */
-function navName(item: { view: View; label: string }, active: number, waiting: number): string {
+/** Nome do item quando o rótulo some (menu compacto): inclui o que o anel e o selo mostrariam. */
+function navName(item: { view: View; label: string }, active: number, waiting: number, download: DownloadProgress | null): string {
   if (item.view !== "downloads") return item.label;
-  const extra = [active > 0 ? plural(active, "download ativo", "downloads ativos") : "", waiting > 0 ? noticeHeadline(waiting) : ""].filter(Boolean);
-  return extra.length ? `${item.label}, ${extra.join(", ")}` : item.label;
+  const running = download ? `${download.done} de ${download.total} baixadas` : active > 0 ? plural(active, "download ativo", "downloads ativos") : "";
+  return [item.label, running, waiting > 0 ? noticeHeadline(waiting) : ""].filter(Boolean).join(", ");
+}
+
+/** O anel e o "12/40" no item Downloads, durante um download. */
+function NavProgress({ done, total }: DownloadProgress) {
+  return (
+    <>
+      <span className="nav-progress num" aria-hidden="true">
+        <i className="nav-ring" style={{ "--p": `${total ? Math.round((done / total) * 100) : 0}%` } as CSSProperties} />
+        <b>{`${done}/${total}`}</b>
+      </span>
+      <span className="sr-only">{`, ${done} de ${total} baixadas`}</span>
+    </>
+  );
 }
 
 /** O botão discreto que traz o menu de volta (só no computador, com o menu escondido). */
@@ -115,7 +164,7 @@ export function SideReveal({ onShow, revealRef }: { onShow: () => void; revealRe
   );
 }
 
-export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggleTheme, mode, onToggleCompact, onHide, toggleRef }: Props) {
+export function Sidebar({ view, onNavigate, activeCount, download, narrow, health, theme, onToggleTheme, mode, onToggleCompact, onHide, toggleRef }: Props) {
   const compact = mode === "compact";
   const hidden = mode === "hidden";
   const missing = health && (!health.dependencies.ffmpeg || !health.dependencies.js_runtime);
@@ -126,22 +175,39 @@ export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggle
       <div className="brand">
         <Logo />
         <span className="brand-name">TrackPort</span>
-        <div className="side-ctrl">
-          <button
-            ref={toggleRef}
-            type="button"
-            className="side-btn"
-            aria-label={compact ? "Expandir o menu" : "Recolher o menu para só ícones"}
-            title={compact ? "Expandir o menu" : "Recolher o menu"}
-            onClick={onToggleCompact}
-          >
-            <Icon name={compact ? "chevronRight" : "chevronLeft"} size={18} />
-          </button>
-          <button type="button" className="side-btn" aria-label="Esconder o menu" title="Esconder o menu" onClick={onHide}>
-            <Icon name="panelLeft" size={18} />
-          </button>
-        </div>
+        {/* na janela estreita o menu já é só de ícones: não há o que recolher nem esconder */}
+        {!narrow && (
+          <div className="side-ctrl">
+            <button
+              ref={toggleRef}
+              type="button"
+              className="side-btn"
+              aria-label={compact ? "Expandir o menu" : "Recolher o menu para só ícones"}
+              title={compact ? "Expandir o menu" : "Recolher o menu"}
+              onClick={onToggleCompact}
+            >
+              <Icon name={compact ? "chevronRight" : "chevronLeft"} size={18} />
+            </button>
+            <button type="button" className="side-btn" aria-label="Esconder o menu" title="Esconder o menu" onClick={onHide}>
+              <Icon name="panelLeft" size={18} />
+            </button>
+          </div>
+        )}
       </div>
+
+      {/* sem o botão de recolher, é para cá que o foco volta quando o menu escondido reaparece */}
+      <button
+        ref={narrow ? toggleRef : undefined}
+        type="button"
+        className="side-search"
+        aria-label={compact ? "Buscar" : undefined}
+        title={compact ? "Buscar" : undefined}
+        onClick={openPalette}
+      >
+        <Icon name="search" size={18} />
+        <span className="side-search-label">Buscar</span>
+        <kbd className="kbd">Ctrl K</kbd>
+      </button>
 
       <nav className="nav">
         {NAV.map((item) => (
@@ -150,7 +216,7 @@ export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggle
             type="button"
             className="nav-item"
             aria-current={view === item.view ? "page" : undefined}
-            aria-label={compact ? navName(item, activeCount, waiting) : undefined}
+            aria-label={compact ? navName(item, activeCount, waiting, download) : undefined}
             title={compact ? item.label : undefined}
             onClick={() => onNavigate(item.view)}
             whileTap={{ scale: 0.97 }}
@@ -160,7 +226,8 @@ export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggle
             )}
             <Icon name={item.icon} />
             <span className="nav-label">{item.label}</span>
-            {item.view === "downloads" && activeCount > 0 && (
+            {item.view === "downloads" && download && <NavProgress {...download} />}
+            {item.view === "downloads" && !download && activeCount > 0 && (
               <>
                 <span className="badge num" aria-hidden="true">
                   {activeCount}
@@ -178,33 +245,37 @@ export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggle
             )}
           </motion.button>
         ))}
-        <a
-          className="nav-item"
-          href={HELP_URL}
-          target="_blank"
-          rel="noreferrer"
-          aria-label={compact ? "Ajuda (abre em outra aba)" : undefined}
-          title={compact ? "Ajuda" : undefined}
-        >
-          <Icon name="help" />
-          <span className="nav-label">Ajuda</span>
-          <Icon name="external" size={14} className="muted" />
-        </a>
       </nav>
 
       <SidebarPlaylists view={view} onNavigate={onNavigate} />
 
       <div className="sidebar-foot">
-        {missing && (
-          <div className="card-mini warn" role="status" title={compact ? "Dependência faltando" : undefined}>
-            <Icon name="alert" size={16} />
-            <span className="small">
-              {!health.dependencies.ffmpeg ? "ffmpeg não encontrado" : "Instale Deno ou Node.js 20+"}
-            </span>
+        {missing && !compact && (
+          <div role="status">
+            <a className="side-warn" href={HELP_URL} target="_blank" rel="noreferrer">
+              <Icon name="alert" size={18} />
+              <span>
+                {!health.dependencies.ffmpeg ? "ffmpeg não encontrado" : "Instale Deno ou Node.js 20+"}
+                <u>Ver como instalar</u>
+              </span>
+            </a>
           </div>
         )}
-        <div className="sidebar-theme">
-          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+        <div className="side-foot-row">
+          <a
+            className="side-help"
+            href={HELP_URL}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={compact ? "Ajuda (abre em outra aba)" : undefined}
+            title={compact ? "Ajuda" : undefined}
+          >
+            <Icon name="help" size={19} />
+            <span className="side-help-label">Ajuda</span>
+          </a>
+          <div className="sidebar-theme">
+            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+          </div>
         </div>
       </div>
       </div>

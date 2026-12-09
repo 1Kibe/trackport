@@ -49,6 +49,19 @@ function setup(o: Partial<DragOptions> = {}) {
 }
 
 describe("createDrag", () => {
+  it("cancel() com o arraste vivo (pointerup perdido) encerra uma vez, como cancelado, e o próximo down começa limpo", () => {
+    const { drag, cb } = setup();
+    drag.down(pt(0, 0, 0));
+    drag.move(pt(20, 0, 10));
+    drag.cancel();
+    expect(cb.onEnd).toHaveBeenCalledTimes(1);
+    expect(cb.onEnd.mock.calls[0][0]).toMatchObject({ axis: null, vx: 0, vy: 0 });
+    drag.down(pt(50, 50, 20));
+    drag.up(pt(50, 50, 30));
+    expect(cb.onTap).toHaveBeenCalledTimes(1);
+    expect(cb.onEnd).toHaveBeenCalledTimes(1);
+  });
+
   it("tremida abaixo de 8 px é toque", () => {
     const { drag, cb } = setup();
     drag.down(pt(100, 100));

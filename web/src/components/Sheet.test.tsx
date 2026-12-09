@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { SheetPanel, SheetVeil } from "./Sheet";
+import { SHEET_CLOSE, SheetPanel, SheetVeil } from "./Sheet";
+import { releaseDecision } from "./gesture";
 import { renderPhone } from "./phoneTest";
 import { SongMenuList, songMenuItems } from "./SongMenu";
 import type { LibrarySong } from "../types";
@@ -88,5 +89,18 @@ describe("Sheet: atributos repassados", () => {
   });
   it("sem panelProps, nada a mais", () => {
     expect(renderPhone(<SheetPanel title="Menu">x</SheetPanel>)).not.toContain("data-audio-dialog");
+  });
+});
+
+describe("arraste da folha", () => {
+  it("SHEET_CLOSE: 90 px ou 0,5 px/ms para baixo", () => {
+    expect(SHEET_CLOSE).toEqual({ axis: "y", distance: 90, velocity: 0.5 });
+  });
+  it("passa de 90 px fecha; 90 px ou menos, devagar, volta", () => {
+    const r = (dy: number, vy = 0) => ({ axis: "y" as const, dx: 0, dy, vx: 0, vy });
+    expect(releaseDecision(r(91), SHEET_CLOSE)).toBe("commit");
+    expect(releaseDecision(r(90), SHEET_CLOSE)).toBe("cancel");
+    expect(releaseDecision(r(30, 0.6), SHEET_CLOSE)).toBe("commit");
+    expect(releaseDecision(r(-120), SHEET_CLOSE)).toBe("cancel");
   });
 });

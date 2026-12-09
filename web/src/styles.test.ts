@@ -771,3 +771,28 @@ describe("ajustes finais do celular (CSS)", () => {
     expect(background).not.toContain("np-extras");
   });
 });
+
+describe("celular: arraste da folha", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("folha e véu arrastados ficam sem transição (seguem o dedo)", () => {
+    expect(decl(phoneBlock(".sheet[data-dragging], .sheet-veil[data-dragging]"), "transition")).toBe("none");
+  });
+  it("só a alça e o cabeçalho têm touch-action: none (o corpo rola)", () => {
+    expect(decl(phoneBlock(".sheet-handle, .sheet-head"), "touch-action")).toBe("none");
+    expect(layout).not.toMatch(/\.sheet-body\s*\{[^}]*touch-action:\s*none/);
+  });
+  it("a alça tem área de toque de pelo menos 24 px de altura", () => {
+    const hit = phoneBlock(".sheet-handle::before");
+    const [top] = (decl(hit, "inset") ?? "").split(/\s+/);
+    expect(decl(hit, "position")).toBe("absolute");
+    expect(5 + 2 * Math.abs(parseFloat(top))).toBeGreaterThanOrEqual(24);
+  });
+  it("o véu e a folha mantêm as transições de CSS da entrada e da saída", () => {
+    expect(decl(block(layout, ".sheet"), "transition")).toContain("var(--sheet-out, 200ms)");
+    expect(decl(block(layout, ".sheet.is-on"), "transition")).toContain("320ms");
+  });
+});

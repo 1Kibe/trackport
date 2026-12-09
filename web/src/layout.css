@@ -1772,6 +1772,25 @@ body {
   border-radius: 3px;
   background: var(--line-2);
 }
+/* Arraste da folha (celular): segue o dedo sem transição; só a alça e o cabeçalho arrastam, o corpo rola. */
+@media (max-width: 860px) {
+  .sheet[data-dragging],
+  .sheet-veil[data-dragging] {
+    transition: none;
+  }
+  .sheet-handle,
+  .sheet-head {
+    touch-action: none;
+  }
+  .sheet-handle {
+    position: relative;
+  }
+  .sheet-handle::before {
+    content: "";
+    position: absolute;
+    inset: -10px -40px;
+  }
+}
 .sheet-head {
   flex: none;
   display: flex;

@@ -42,6 +42,8 @@ interface Props {
   extraActions?: ReactNode;
   /** conteúdo entre o título e os atalhos (o campo do link em Downloads) */
   children?: ReactNode;
+  /** celular: linha abaixo do título (resumo e botões grandes, como a Biblioteca) */
+  below?: ReactNode;
   row?: ChipRow & { ariaLabel: string; onPick: (id: string) => void };
   search?: HeadSearch;
   id?: string;
@@ -79,7 +81,7 @@ function Chip({ item, on, mark, onClick }: { item: ChipItem; on: boolean; mark: 
  * Atalhos numa linha só e o seletor com o menu do resto ("Filtrar ▾", "Mais ▾"). Quando o item
  * escolhido só existe no menu, o seletor mostra o nome dele em destaque.
  */
-function ChipsRow({ row }: { row: NonNullable<Props["row"]> }) {
+export function ChipsRow({ row }: { row: NonNullable<Props["row"]> }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -200,7 +202,7 @@ function ChipsRow({ row }: { row: NonNullable<Props["row"]> }) {
  * Cabeçalho único das telas, dentro do card de cima: voltar, rótulo e título, uma linha de
  * informação, ações à direita, atalhos com o seletor e a busca.
  */
-export function PageHead({ back, eyebrow, title, info, actions, extraActions, children, row, search, id }: Props) {
+export function PageHead({ back, eyebrow, title, info, actions, extraActions, children, below, row, search, id }: Props) {
   const titleId = useId();
   const phone = usePhone();
   const { collapsed, toTop, present } = useContext(ScrollContext);
@@ -249,15 +251,16 @@ export function PageHead({ back, eyebrow, title, info, actions, extraActions, ch
                 <Icon name={a.icon} size={a.primary ? 18 : 19} className={a.busy ? "pulse" : ""} />
               </motion.button>
             ))}
-            {extraActions}
             {phone && search && !showField && (
               <motion.button type="button" className="act-btn" aria-label="Buscar" title="Buscar" aria-hidden={collapsed || undefined} tabIndex={collapsed ? -1 : undefined} onClick={openSearch} whileTap={{ scale: 0.94 }}>
                 <Icon name="search" size={19} />
               </motion.button>
             )}
+            {extraActions}
           </div>
         )}
       </div>
+      {phone && below}
       {children}
       {row && <ChipsRow row={row} />}
       {search && showField && (

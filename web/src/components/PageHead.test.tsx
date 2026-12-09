@@ -54,3 +54,14 @@ it("barra fina: título numa linha e a lupa só quando há busca", () => {
   expect(withSearch).toContain('aria-label="Buscar"');
   expect(renderPhone(<TopBar title="Downloads" />)).not.toContain("<button");
 });
+
+it("celular: a linha de baixo (below) aparece depois do título; no desktop não", () => {
+  const below = <div className="head-sub">8 músicas</div>;
+  expect(renderPhone(<PageHead title="Biblioteca" below={below} />)).toContain("head-sub");
+  expect(renderToStaticMarkup(<PageHead title="Biblioteca" below={below} />)).not.toContain("head-sub");
+});
+
+it("celular: a lupa vem antes do menu ⋯", () => {
+  const html = renderPhone(<PageHead title="Biblioteca" search={search("")} extraActions={<i className="mais" />} />);
+  expect(html.indexOf('aria-label="Buscar"')).toBeLessThan(html.indexOf('class="mais"'));
+});

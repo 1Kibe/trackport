@@ -458,3 +458,28 @@ describe("celular: barra fina", () => {
     expect(styles + layout).toContain("@keyframes top-bar-in");
   });
 });
+
+describe("celular: estante da Biblioteca", () => {
+  const phoneBlocks = medias(layout, "(max-width: 860px)");
+  const find = (selector: string) => {
+    const hit = phoneBlocks.find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(hit, selector);
+  };
+  it(".shelf-title fica numa linha, com reticências", () => {
+    const body = find(".shelf-title");
+    expect(decl(body, "white-space")).toBe("nowrap");
+    expect(decl(body, "overflow")).toBe("hidden");
+    expect(decl(body, "text-overflow")).toBe("ellipsis");
+  });
+  it(".shelf-card tem 136 px de largura e não encolhe", () => {
+    const body = find(".shelf-card");
+    expect(decl(body, "width")).toBe("136px");
+    expect(decl(body, "flex")).toBe("none");
+  });
+  it(".shelf rola na horizontal com scroll-snap", () => {
+    const body = find(".shelf");
+    expect(decl(body, "overflow-x")).toBe("auto");
+    expect(decl(body, "scroll-snap-type")).toBe("x proximity");
+  });
+});

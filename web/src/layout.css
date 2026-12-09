@@ -1720,3 +1720,141 @@ body {
     transition-duration: var(--sheet-out, 120ms);
   }
 }
+
+/* ───────────── celular: Biblioteca (resumo e botões no cabeçalho, estante, seção Músicas, rodapé) ───────────── */
+@media (max-width: 860px) {
+  .head-sub {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .head-line {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 14.5px;
+    color: var(--muted);
+  }
+  .act-btn.head-play {
+    width: 52px;
+    height: 52px;
+    box-shadow: 0 8px 22px rgba(255, 201, 77, 0.28);
+  }
+  .sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: var(--hit, 44px);
+    padding: 18px 16px 6px;
+  }
+  .sec-head h2 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 680;
+    line-height: 1.2;
+    letter-spacing: -0.018em;
+  }
+  .sec-link {
+    min-height: var(--hit, 44px);
+    padding: 0 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 550;
+  }
+  .songs-head .chips {
+    flex: none;
+  }
+  .songs-head .chip-select {
+    min-width: 0;
+    background: none;
+    border-color: transparent;
+    color: var(--muted);
+  }
+  .songs-head .chip-select.on {
+    min-width: 0;
+    background: none;
+    color: var(--muted);
+  }
+  .shelf {
+    margin: 0;
+    padding: 0 16px;
+    list-style: none;
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 16px;
+    scrollbar-width: none;
+  }
+  .shelf::-webkit-scrollbar {
+    display: none;
+  }
+  .shelf > li {
+    flex: none;
+    scroll-snap-align: start;
+  }
+  .shelf-card {
+    width: 136px;
+    flex: none;
+    padding: 0;
+    display: block;
+    border: 0;
+    background: none;
+    color: var(--text);
+    text-align: left;
+  }
+  .shelf-art {
+    width: 136px;
+    height: 136px;
+    border-radius: 18px;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+  }
+  .shelf-art.shelf-one {
+    grid-template-columns: 1fr;
+  }
+  .shelf-cover-tile {
+    display: block;
+    background-size: cover;
+  }
+  .shelf-art.shelf-fav {
+    grid-template-columns: 1fr;
+    place-items: center;
+    background: linear-gradient(145deg, #ffcf5a, #ff7a59 55%, #c2417d);
+    color: #fff;
+  }
+  .shelf-title {
+    display: block;
+    margin-top: 9px;
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .shelf-sub {
+    display: block;
+    margin-top: 2px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .library-foot {
+    margin: 10px 30px 0;
+    text-align: center;
+    line-height: 1.45;
+  }
+}

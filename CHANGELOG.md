@@ -5,6 +5,14 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Adicionado
+
+- Letras: a tela da letra mostra de onde ela veio e ganhou o botão **Buscar na outra fonte**, que troca pela letra da outra fonte. Serve, por exemplo, quando a letra é de outra gravação e o tempo não bate. Um `.lrc` antigo ou feito à mão só é trocado depois de confirmar.
+
+### Mudado
+
+- Letras: a busca agora começa pelo YouTube Music, pelo vídeo de onde o áudio veio, e só o id desse vídeo é enviado. Assim a letra vem com o tempo da própria gravação baixada. O LRCLIB, que recebe o artista, o título, o álbum e a duração, só é consultado quando o YouTube Music não tem a letra com tempo ou quando a música não tem esse id (arquivos antigos e áudios do SoundCloud). As letras já salvas não mudam.
+
 ## [0.3.3] - 2026-12-08
 
 ### Corrigido

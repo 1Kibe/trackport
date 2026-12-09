@@ -827,6 +827,116 @@ body {
   }
 }
 
+/* ───────────── celular em pé: a tela inteira rola e o título grande vira barra fina ─────────────
+   A .view é a área que rola (o ViewFrame mede a rolagem): cabeçalho e lista sobem juntos, e as listas
+   perdem a rolagem própria. Deitado vale o bloco de baixo (cabeçalho parado, só a lista rola). */
+@media (max-width: 860px) and (min-height: 501px) {
+  .view {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .library,
+  .downloads,
+  .list-card,
+  .list-card.job,
+  .list-card.job[data-solo],
+  .settings-card,
+  .downloads-grid {
+    flex: 1 0 auto;
+    min-height: auto;
+    overflow: visible;
+  }
+  .song-list,
+  .track-block,
+  .list-card.job[data-solo] .track-block,
+  .list-card.job .track-block,
+  .downloads .list-card.job .track-block,
+  .settings-body {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+  }
+  .track-scroll,
+  .list-card.job[data-solo] .track-scroll,
+  .list-card.job .track-scroll,
+  .downloads .list-card.job .track-scroll {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+  }
+  /* a barra fina não tem fundo: com ela à mostra, o conteúdo só começa a aparecer abaixo do título
+     (a barra ocupa até 30 px da área que rola; o título cabe nos primeiros 24 px) */
+  .view[data-collapsed][data-fade-start] {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 24px, #000 calc(24px + var(--scroll-fade)), #000 calc(100% - var(--fade-e)), var(--fade-c1));
+    mask-image: linear-gradient(to bottom, transparent 24px, #000 calc(24px + var(--scroll-fade)), #000 calc(100% - var(--fade-e)), var(--fade-c1));
+  }
+}
+
+/* ───────────── celular: a barra fina (entra por portal no encaixe fixo do topo) ───────────── */
+@media (max-width: 860px) {
+  .top-slot {
+    position: fixed;
+    z-index: 19;
+    top: 0;
+    left: 0;
+    right: 0;
+    padding: var(--safe-t) calc(14px + var(--safe-r)) 0 calc(14px + var(--safe-l));
+    pointer-events: none;
+  }
+  .top-bar {
+    height: 44px;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    animation: top-bar-in 180ms var(--ease-out) both;
+  }
+  .top-bar-title {
+    text-align: center;
+    font-size: var(--fs-row);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .top-bar-side {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .top-bar-btn {
+    pointer-events: auto;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--text);
+  }
+  @keyframes top-bar-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+@media (max-width: 860px) and (prefers-reduced-motion: reduce) {
+  @keyframes top-bar-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
 /* ───────────── celular deitado (e janela baixa): nenhum card anda com a rolagem ─────────────
    Biblioteca e Downloads ficam na altura da área, como no computador: o cabeçalho cabe em até duas
    linhas, o card de baixo fica parado e só a lista rola por dentro dele, com as bordas esmaecendo

@@ -2,6 +2,7 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { api } from "./api";
 import { musicBackground } from "./background/music";
+import { ScrollContext, TopSlotContext, titleCollapsed } from "./components/collapseTitle";
 import { ControlBar } from "./components/ControlBar";
 import { dockRow } from "./components/dockLogic";
 import { DockContext } from "./components/Dock";
@@ -58,11 +59,30 @@ function bannerMotion() {
   };
 }
 
-/** A área de uma tela: esmaece o conteúdo na borda em que ainda há o que rolar (só vale onde ela rola). */
+/**
+ * A área de uma tela: esmaece o conteúdo na borda em que ainda há o que rolar (só vale onde ela rola) e
+ * diz às telas se o título grande já encolheu (`ScrollContext`). Cada tela tem a sua (a chave é a tela).
+ */
 function ViewFrame(props: ComponentProps<typeof motion.div>) {
   const ref = useRef<HTMLDivElement>(null);
+  const [collapsed, setCollapsed] = useState(false);
   useScrollFade(ref);
-  return <motion.div ref={ref} {...props} />;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // só grava o estado quando o título muda de lado, não a cada pixel rolado
+    const update = () => setCollapsed(titleCollapsed(el.scrollTop));
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    return () => el.removeEventListener("scroll", update);
+  }, []);
+  const toTop = useCallback(() => ref.current?.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }), []);
+  const scroll = useMemo(() => ({ collapsed, toTop }), [collapsed, toTop]);
+  return (
+    <ScrollContext.Provider value={scroll}>
+      <motion.div ref={ref} data-collapsed={collapsed ? "" : undefined} {...props} />
+    </ScrollContext.Provider>
+  );
 }
 
 /** A barra de baixo do celular, com a contagem de pendências (que mora no ReviewProvider). */
@@ -90,6 +110,8 @@ export function App() {
   const [settings, setSettings] = useState<SettingsData | null>(null);
   // o espaço do player no fim da coluna principal (ver components/Dock.tsx)
   const [dock, setDock] = useState<HTMLElement | null>(null);
+  // o encaixe fixo no topo do celular, onde entra a barra fina (ver components/TopBar.tsx)
+  const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     const onHash = () => setView(viewFromHash());
@@ -126,6 +148,7 @@ export function App() {
       <PhoneContext.Provider value={phone}>
       <PlayerProvider>
       <DockContext.Provider value={dock}>
+      <TopSlotContext.Provider value={topSlot}>
       <LibraryProvider finished={finishedCount}>
       <PreviewProvider local={health?.local ?? false}>
       <ReviewProvider data={review} local={health?.local ?? false}>
@@ -200,11 +223,13 @@ export function App() {
       </div>
       <ControlBar job={showControls ? current : null} />
       <PlayerBar hideSide={view === "downloads"} hideBar={showControls} />
+      {phone && <div className="top-slot" ref={setTopSlot} />}
       {phone && <PhoneDock view={view} onNavigate={navigate} activeCount={activeCount} setDock={setDock} />}
       <UpdateToast downloads={activeCount} />
       </ReviewProvider>
       </PreviewProvider>
       </LibraryProvider>
+      </TopSlotContext.Provider>
       </DockContext.Provider>
       </PlayerProvider>
       </PhoneContext.Provider>

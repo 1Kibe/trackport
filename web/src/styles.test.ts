@@ -338,3 +338,22 @@ describe("celular: aviso de versão nova", () => {
     expect(decl(body, "transition")).toMatch(/visibility 0s linear/);
   });
 });
+
+describe("celular: barra fina", () => {
+  const phoneBlocks = medias(layout, "(max-width: 860px)");
+  const find = (selector: string) => {
+    const hit = phoneBlocks.find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(hit, selector);
+  };
+  it(".top-bar-title fica numa linha, com reticências", () => {
+    const body = find(".top-bar-title");
+    expect(decl(body, "white-space")).toBe("nowrap");
+    expect(decl(body, "overflow")).toBe("hidden");
+    expect(decl(body, "text-overflow")).toBe("ellipsis");
+  });
+  it(".top-bar entra com a animação top-bar-in (transform e opacity)", () => {
+    expect(decl(find(".top-bar"), "animation")).toContain("top-bar-in");
+    expect(styles + layout).toContain("@keyframes top-bar-in");
+  });
+});

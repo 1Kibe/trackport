@@ -1,5 +1,5 @@
 import { AnimatePresence } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toastView } from "../updateFlow";
 import { useAutoCheck, useUpdate } from "../useUpdate";
 import { usePhone } from "./phone";
@@ -26,6 +26,41 @@ function useLift(phone: boolean): number {
 }
 
 /**
+ * No celular, a altura do aviso vai para `--update-h` no `<html>` (como a barra de baixo faz com `--dock-h`):
+ * os avisos de troca sobem essa altura para não ficar por baixo dele. Sem aviso, a propriedade some.
+ */
+function useUpdateHeight(phone: boolean, shown: boolean): [React.RefObject<HTMLDivElement | null>, () => void] {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const root = document.documentElement;
+    if (!phone) {
+      root.style.removeProperty("--update-h");
+      return;
+    }
+    if (!el || !shown) return;
+    const measure = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 0) root.style.setProperty("--update-h", `${h}px`);
+      else root.style.removeProperty("--update-h");
+    };
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const obs = new ResizeObserver(measure);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [phone, shown]);
+  // a propriedade só sai quando o aviso termina de sair da tela (onExitComplete), não ao sumir da vista
+  useEffect(
+    () => () => {
+      document.documentElement.style.removeProperty("--update-h");
+    },
+    [],
+  );
+  return [ref, () => document.documentElement.style.removeProperty("--update-h")];
+}
+
+/**
  * Aviso de versão nova do app instalado. No desktop usa o vidro leve do CSS; no celular é um painel do shader, como a barra de baixo. Esconde com o Tocando agora e o mini player abertos (ver styles.css). `downloads`: quantos
  * downloads seguram a instalação, para a frase de espera.
  */
@@ -35,11 +70,12 @@ export function UpdateToast({ downloads = 0 }: { downloads?: number }) {
   const phone = usePhone();
   const lift = useLift(phone);
   const view = toastView(snap, downloads);
+  const [wrap, releaseHeight] = useUpdateHeight(phone, view !== null);
   const closable = view !== null && view.mode !== "installing";
 
   return (
-    <div className="update-toast-wrap" style={{ "--update-lift": `${lift}px` } as React.CSSProperties}>
-      <AnimatePresence>
+    <div ref={wrap} className="update-toast-wrap" style={{ "--update-lift": `${lift}px` } as React.CSSProperties}>
+      <AnimatePresence onExitComplete={releaseHeight}>
         {view && (
           <ToastCard key="toast" view={view} onUpdate={() => void install()} onLater={dismiss} onRetry={() => void install()} closable={closable} onClose={dismiss} />
         )}

@@ -12,8 +12,8 @@ O TrackPort já tem identidade própria: a seda animada no fundo, o vidro por ci
 
 Os mockups são a fonte da verdade visual. Cada imagem põe o app de hoje ao lado da proposta.
 
-- Celular: `docs/superpowers/mockups/interface-polida/celular.html`, que é clicável e tem gestos, e as fotos em `fotos-celular/`.
-- Desktop: `docs/superpowers/mockups/interface-polida/desktop.html`, que é clicável, e as fotos em `fotos-desktop/`.
+- Celular: `docs/design/mockups/interface-polida/celular.html`, que é clicável e tem gestos, e as fotos em `fotos-celular/`.
+- Desktop: `docs/design/mockups/interface-polida/desktop.html`, que é clicável, e as fotos em `fotos-desktop/`.
 - Os mockups abrem direto no navegador; `?tela=` e `?tema=claro` escolhem a tela e o tema. As capturas do app de hoje ficam em `hoje/`.
 - Conferir e trocar áudio (aprovado em 09/12): as mesmas duas páginas, com o painel "Áudio:", e as fotos `conferir`, `audio-certo`, `trocas` e `audio-andamento` (celular) e `conferir`, `audio-certo`, `audio-estados` e `trocas` (desktop).
 - Pesquisa de referências (Mochy, Metrolist, Auxio, Gramophone, Apple Music iOS 26 e outros): `plans/referencias-interface.md`, que fica fora do git, no computador de quem desenhou.

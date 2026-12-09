@@ -46,6 +46,9 @@ export function totalsText(t: ReviewTotals): string {
     .join(" · ");
 }
 
+/** Os totais do celular numa linha: o mesmo de `totalsText`, sem as canceladas (que não aparecem no cartão). */
+export const totalsLine = (t: ReviewTotals): string => totalsText({ ...t, cancelled: 0 });
+
 /** O aviso de que a lista passou do limite e as concluídas mais antigas saíram dela. */
 export function trimmedNotice(trimmed: number): string {
   if (trimmed <= 0) return "";

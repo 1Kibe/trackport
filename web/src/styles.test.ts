@@ -314,6 +314,91 @@ describe("celular: folha com vidro de CSS", () => {
   });
 });
 
+describe("celular: folha alta com ações fixas", () => {
+  it(".sheet-tall limita a altura pela área segura de cima", () => {
+    expect(decl(block(layout, ".sheet-tall"), "max-height")).toBe("calc(100dvh - var(--safe-t) - 24px)");
+  });
+  it(".sheet-tall .sheet-body rola por dentro", () => {
+    const body = block(layout, ".sheet-tall .sheet-body");
+    expect(decl(body, "overflow-y")).toBe("auto");
+    expect(decl(body, "overscroll-behavior")).toBe("contain");
+    expect(decl(body, "min-height")).toBe("0");
+  });
+  it(".sheet-tall .modal-actions gruda embaixo, sem desfoque próprio", () => {
+    const body = block(layout, ".sheet-tall .modal-actions");
+    expect(decl(body, "position")).toBe("sticky");
+    expect(decl(body, "bottom")).toBe("0");
+    expect(body).not.toContain("backdrop-filter");
+  });
+  it("o rodapé usa a superfície opaca da folha, com recuo, fio em cima e canto concêntrico", () => {
+    const body = block(layout, ".sheet-tall .modal-actions");
+    expect(decl(body, "background")).toBe("var(--sheet-solid)");
+    expect(decl(body, "padding")).toBe("12px 10px");
+    expect(decl(body, "border-top")).toBe("1px solid var(--line-2)");
+    expect(decl(body, "border-radius")).toBe("0 0 22px 22px");
+    expect(decl(block(layout, ".sheet-tall"), "padding-bottom")).toBe("8px");
+    // nada de cor solta de outra época: sem rgba(…, .92) nem regra própria do tema claro
+    expect(body).not.toMatch(/rgba/);
+    expect(layout).not.toContain('[data-theme="light"] .sheet-tall .modal-actions');
+  });
+  it("--sheet-solid existe nos dois temas e é opaca", () => {
+    const dark = block(styles, ":root, :root[data-theme=\"dark\"]");
+    const light = block(styles, ':root[data-theme="light"]');
+    for (const t of [dark, light]) expect(decl(t, "--sheet-solid")).toMatch(/^#[0-9a-f]{6}/i);
+  });
+  it("listas de dentro do corpo não rolam sozinhas", () => {
+    const body = block(layout, ".sheet-tall .ab-list, .sheet-tall .swap-card-list");
+    expect(decl(body, "overflow")).toBe("visible");
+    expect(decl(body, "max-height")).toBe("none");
+  });
+});
+
+describe("celular: topo da música nas folhas de áudio", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("capa de 48 px, título, artista e origem numa linha só cada, com reticências", () => {
+    expect(decl(phoneBlock(".ac-cover"), "width")).toBe("48px");
+    const b = phoneBlock(".ac-song-phone .ac-song-title, .ac-song-phone .ac-song-artist, .ac-song-phone .ac-song-meta");
+    expect(decl(b, "white-space")).toBe("nowrap");
+    expect(decl(b, "text-overflow")).toBe("ellipsis");
+    expect(decl(phoneBlock(".ac-song-text"), "min-width")).toBe("0");
+  });
+  it("Ouvir o áudio atual é um botão de ícone de 44×44 e a prévia desce para a linha de baixo", () => {
+    const b = phoneBlock(".ac-song-phone .ac-current-audio > .btn-ghost");
+    expect(decl(b, "width")).toBe("44px");
+    expect(decl(b, "height")).toBe("44px");
+    expect(decl(b, "font-size")).toBe("0");
+    expect(decl(phoneBlock(".ac-song-phone .ac-current-audio"), "display")).toBe("contents");
+    expect(decl(phoneBlock(".ac-song-phone"), "flex-wrap")).toBe("wrap");
+  });
+  it("o botão continua com o nome completo no aria-label", () => {
+    expect(raw["./components/PreviewControl.tsx"]).toContain("o áudio atual de ${label}");
+  });
+});
+
+describe("celular: Conferir, navegação e rodapé como no mockup", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("os chevrons são redondos de 44 px", () => {
+    const b = phoneBlock(".ab-step");
+    expect(decl(b, "width")).toBe("44px");
+    expect(decl(b, "height")).toBe("44px");
+    expect(decl(b, "border-radius")).toBe("50%");
+  });
+  it("o rodapé: contador na linha de cima, dois botões lado a lado e o principal na largura toda", () => {
+    expect(decl(phoneBlock(".ab-actions > .ab-counter"), "flex")).toBe("1 0 100%");
+    expect(decl(phoneBlock(".ab-actions > .ab-counter"), "text-align")).toBe("center");
+    expect(decl(phoneBlock(".ab-actions > .btn-ghost"), "flex")).toBe("1 1 calc(50% - 4px)");
+    expect(decl(phoneBlock(".ab-actions > .btn-primary"), "flex")).toBe("1 0 100%");
+  });
+});
+
 describe("celular: título do cabeçalho não quebra a palavra", () => {
   const phoneBlock = (selector: string) => {
     const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
@@ -328,6 +413,16 @@ describe("celular: título do cabeçalho não quebra a palavra", () => {
     expect(decl(b, "white-space")).toBe("nowrap");
     expect(decl(b, "text-overflow")).toBe("ellipsis");
     expect(decl(b, "overflow")).toBe("hidden");
+  });
+  it(".head-title: o clamp de 1 linha das telas baixas não vale no celular", () => {
+    const phoneLow = medias(layout, "(max-height: 700px)");
+    expect(phoneLow.some((m) => selectorsUsing(m, "line-clamp").includes(".head-title"))).toBe(false);
+    expect(selectorsUsing(media(layout, "(max-height: 700px) and (min-width: 861px)"), "line-clamp")).toContain(".head-title");
+  });
+  it("Downloads deitado: a coluna do título tem min-width: 0 (a reticência não aperta o campo do link)", () => {
+    const hit = medias(layout, "(max-height: 500px)").find((m) => rules(m).some((r) => r.prelude === ".downloads > .page-head .head-text"));
+    expect(hit).toBeDefined();
+    expect(decl(block(hit!, ".downloads > .page-head .head-text"), "min-width")).toBe("0");
   });
   it(".head-main quebra linha: os botões descem, à direita", () => {
     expect(decl(phoneBlock(".head-main"), "flex-wrap")).toBe("wrap");
@@ -373,9 +468,11 @@ describe("celular: com o Tocando agora ou o mini player abertos", () => {
 
 describe("celular: aviso de versão nova", () => {
   const phoneRule = (selector: string) => {
-    const hit = medias(styles, "(max-width: 860px)").find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
-    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
-    return block(hit, selector);
+    // a regra pode ser uma lista de seletores que inclui o pedido (o vidro é comum ao aviso de versão e aos de troca)
+    const has = (r: Rule) => r.depth === 0 && r.prelude.split(",").some((p) => p.trim() === selector);
+    const hits = medias(styles, "(max-width: 860px)").flatMap((m) => rules(m).filter(has));
+    if (hits.length === 0) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return hits.map((r) => r.body).join(";");
   };
   it("no celular: desfoque de reserva igual ao .glass da barra, raio da barra de baixo", () => {
     const body = phoneRule(".update-toast");
@@ -407,6 +504,60 @@ describe("celular: aviso de versão nova", () => {
   });
 });
 
+describe("celular: Início, opções de 'Não tem um link?'", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("linhas de 56 px, sem marcadores e com o título do tamanho dos outros títulos de seção", () => {
+    expect(decl(phoneBlock(".choices-list .choice"), "min-height")).toBe("56px");
+    expect(decl(phoneBlock(".choices-list"), "list-style")).toBe("none");
+    expect(decl(phoneBlock(".favorites > .small"), "font-size")).toBe(decl(phoneBlock(".sec-head h2"), "font-size"));
+  });
+  it("o ícone da opção fica num quadrado à esquerda", () => {
+    const b = phoneBlock(".choice-icon");
+    expect(decl(b, "width")).toBe("36px");
+    expect(decl(b, "color")).toBe("var(--choice-color)");
+  });
+});
+
+describe("celular: selo do número na barra de baixo", () => {
+  it("o número fica no canto de cima e à direita do ícone, sem avançar sobre o nome (gap de 8 px)", () => {
+    const m = medias(styles, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === ".tab-icon > .tab-count"));
+    if (!m) throw new Error(".tab-count do celular não encontrada");
+    const b = block(m, ".tab-icon > .tab-count");
+    expect(decl(b, "top")).toBe("-9px");
+    expect(decl(b, "right")).toBe("-8px");
+    // 16 px de selo, 8 px para fora do ícone (o gap até o nome) e 9 acima dele
+    expect(decl(block(styles, ".tab-count"), "right")).toBe("-12px");
+  });
+});
+
+describe("celular: Ajustes, abas e título recolhido", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("a linha das abas deixa folga no fim para a última aba aparecer inteira", () => {
+    expect(decl(phoneBlock(".settings-phone .tabs.chips"), "padding-inline-end")).toBe("32px");
+  });
+  it("a aba escolhida tem o fundo claro dos chips (contraste da parte 1), sem depender do ActiveMark", () => {
+    const b = phoneBlock(".settings-phone .tabs.chips .tab-chip.on");
+    expect(decl(b, "background")).toBe("var(--chip-on-bg)");
+    expect(decl(b, "color")).toBe("var(--chip-on-text)");
+    expect(decl(b, "border-color")).toBe("transparent");
+  });
+  it("recolhido, a zona transparente do topo cobre o título e a linha de abas (56 px)", () => {
+    const m = medias(layout, "(max-width: 860px) and (min-height: 501px)").find((x) => rules(x).some((r) => r.prelude === ".view[data-collapsed][data-fade-start]:has(.settings-phone)"));
+    if (!m) throw new Error("regra de Ajustes não encontrada");
+    const b = block(m, ".view[data-collapsed][data-fade-start]:has(.settings-phone)");
+    expect(decl(b, "mask-image")).toMatch(/^linear-gradient\(to bottom, transparent 56px, #000 calc\(56px \+ var\(--scroll-fade\)\)/);
+    expect(decl(b, "-webkit-mask-image")).toBe(decl(b, "mask-image"));
+  });
+});
+
 describe("celular: barra fina", () => {
   const phoneBlocks = medias(layout, "(max-width: 860px)");
   const find = (selector: string) => {
@@ -423,5 +574,200 @@ describe("celular: barra fina", () => {
   it(".top-bar entra com a animação top-bar-in (transform e opacity)", () => {
     expect(decl(find(".top-bar"), "animation")).toContain("top-bar-in");
     expect(styles + layout).toContain("@keyframes top-bar-in");
+  });
+});
+
+describe("celular: estante da Biblioteca", () => {
+  const phoneBlocks = medias(layout, "(max-width: 860px)");
+  const find = (selector: string) => {
+    const hit = phoneBlocks.find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(hit, selector);
+  };
+  it(".shelf-title fica numa linha, com reticências", () => {
+    const body = find(".shelf-title");
+    expect(decl(body, "white-space")).toBe("nowrap");
+    expect(decl(body, "overflow")).toBe("hidden");
+    expect(decl(body, "text-overflow")).toBe("ellipsis");
+  });
+  it(".shelf-card tem 136 px de largura e não encolhe", () => {
+    const body = find(".shelf-card");
+    expect(decl(body, "width")).toBe("136px");
+    expect(decl(body, "flex")).toBe("none");
+  });
+  it(".shelf rola na horizontal com scroll-snap", () => {
+    const body = find(".shelf");
+    expect(decl(body, "overflow-x")).toBe("auto");
+    expect(decl(body, "scroll-snap-type")).toBe("x proximity");
+  });
+});
+
+describe("celular: Ajustes", () => {
+  const phoneIn = (css: string) => medias(css, "(max-width: 860px)");
+  const find = (css: string, selector: string) => {
+    const hit = phoneIn(css).find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(hit, selector);
+  };
+  it("linha do grupo: 56 px de altura mínima e ícone de 32 px", () => {
+    expect(decl(find(layout, ".setting-row-ph"), "min-height")).toBe("56px");
+    const ico = find(layout, ".setting-ico");
+    expect(decl(ico, "width")).toBe("32px");
+    expect(decl(ico, "height")).toBe("32px");
+  });
+  it("grupo: raio de 20 px", () => {
+    expect(decl(find(layout, ".setting-card"), "border-radius")).toBe("20px");
+  });
+  it("abas viram chips que rolam para o lado", () => {
+    expect(decl(find(layout, ".settings-phone .tabs-scroll"), "overflow-x")).toBe("auto");
+  });
+  it("amostra: 36 px redonda, com área de toque de 44 px e anel na escolhida", () => {
+    const dot = find(background, ".bg-dot");
+    expect(decl(dot, "width")).toBe("36px");
+    expect(decl(dot, "height")).toBe("36px");
+    expect(decl(dot, "border-radius")).toBe("50%");
+    expect(decl(find(background, ".bg-option.bg-swatch-opt"), "min-height")).toBe("var(--hit)");
+    expect(find(background, ".bg-radio:checked + .bg-dot")).toContain("box-shadow");
+  });
+  it("caminho da pasta: fonte normal e quebra em qualquer ponto se preciso", () => {
+    const body = find(layout, ".settings-phone .folder-setting .num");
+    expect(decl(body, "font-family")).toBe("var(--font)");
+    expect(decl(body, "overflow-wrap")).toBe("anywhere");
+  });
+});
+
+describe("celular: Tocando agora", () => {
+  const phoneIn = (css: string) => medias(css, "(max-width: 860px)");
+  const find = (css: string, selector: string) => {
+    const hit = phoneIn(css).find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(hit, selector);
+  };
+  it("CD pela fórmula do mockup, sobre o véu da seda", () => {
+    const overlay = find(layout, ".np-overlay.is-phone");
+    expect(squash(decl(overlay, "--cd") ?? "")).toBe("min(340px, calc(100vw - 50px), calc(100dvh * 0.39))");
+    expect(decl(overlay, "background")).toBe("var(--scrim)");
+  });
+  it("sem desfoque na tela nem no cartão da letra", () => {
+    const css = phoneIn(layout).join("\n");
+    for (const sel of [".np-overlay.is-phone", ".np-phone", ".np-lyrics-card"]) expect(find(layout, sel)).not.toContain("backdrop-filter");
+    expect(css).not.toMatch(/\.np-[\w-]+[^{]*\{[^}]*backdrop-filter/);
+  });
+  it("alvos de toque de 44 px no topo, nos controles e na linha de baixo", () => {
+    for (const sel of [".np-top .player-btn", ".np-bottom .player-btn", ".np-heart"]) {
+      expect(decl(find(layout, sel), "width")).toBe("44px");
+      expect(decl(find(layout, sel), "height")).toBe("44px");
+    }
+  });
+  it("deitado: o CD fica ao lado do resto", () => {
+    const land = medias(layout, "(max-width: 860px) and (max-height: 500px)").find((m) => rules(m).some((r) => r.prelude === ".np-phone"));
+    expect(land).toBeDefined();
+    expect(decl(block(land ?? "", ".np-phone"), "display")).toBe("grid");
+  });
+});
+
+describe("celular: conferir e trocar áudio", () => {
+  const phoneIn = (css: string) => medias(css, "(max-width: 860px)");
+  const find = (css: string, selector: string) => {
+    const hit = phoneIn(css).find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(hit, selector);
+  };
+  it("a opção é uma linha de 64 px", () => {
+    expect(decl(find(layout, ".ac-opt"), "min-height")).toBe("64px");
+  });
+  it("o Ouvir tem 44x44 px", () => {
+    expect(decl(find(layout, ".ac-opt .ac-listen"), "width")).toBe("44px");
+    expect(decl(find(layout, ".ac-opt .ac-listen"), "height")).toBe("44px");
+  });
+  it("a escolhida usa --row-on", () => {
+    expect(decl(find(layout, ".ac-opt.is-selected"), "background")).toBe("var(--row-on)");
+  });
+  it("a duração que foge usa --warn", () => {
+    expect(decl(find(layout, ".ac-dur.is-off"), "color")).toBe("var(--warn)");
+  });
+  it("as janelas de áudio abrem como folha, e o Descartar fica acima da folha (camada 39)", () => {
+    expect(raw["./components/AudioBatch.tsx"].match(/sheet="audio"/g)?.length).toBe(1);
+    expect(raw["./components/AudioChoice.tsx"].match(/sheet="audio"/g)?.length).toBe(2);
+    expect(Number(decl(block(styles, ".ac-backdrop"), "z-index"))).toBeGreaterThan(Number(decl(block(layout, ".sheet"), "z-index")));
+  });
+  it("a rejeitada usa --danger", () => {
+    expect(find(layout, ".ac-opt.is-rejected")).toContain("var(--danger)");
+  });
+});
+
+describe("celular: avisos de troca", () => {
+  const phoneBlocks = medias(styles, "(max-width: 860px)");
+  const shared = phoneBlocks.flatMap((m) => rules(m)).find((r) => r.depth === 0 && /\.swap-notice/.test(r.prelude) && r.prelude.includes(".update-toast"));
+  it("saem do mesmo bloco do aviso de versão: mesmo vidro e raio", () => {
+    expect(shared).toBeDefined();
+    expect(decl(shared!.body, "background")).toBe("var(--glass)");
+    expect(decl(shared!.body, "backdrop-filter")).toBe("blur(30px) saturate(160%)");
+    expect(decl(shared!.body, "-webkit-backdrop-filter")).toBe("blur(30px) saturate(160%)");
+    expect(decl(shared!.body, "border-radius")).toBe("var(--card-r)");
+  });
+  it("ficam logo acima da barra de baixo e sobem a altura do aviso de versão mais 8 px", () => {
+    const body = phoneBlocks.map((m) => rules(m).find((r) => r.depth === 0 && r.prelude === ".swap-notices")).find(Boolean)!.body;
+    expect(decl(body, "bottom")).toContain("var(--dock-h");
+    expect(decl(body, "bottom")).toContain("var(--update-h, -8px) + 8px");
+    expect(decl(body, "top")).toBe("auto");
+  });
+  it("o vidro mora só na regra comum: a .update-toast antiga não declara mais o desfoque", () => {
+    const own = medias(styles, "(max-width: 860px)")
+      .flatMap((m) => rules(m))
+      .find((r) => r.depth === 0 && r.prelude === ".update-toast");
+    expect(own).toBeDefined();
+    expect(decl(own!.body, "backdrop-filter")).toBeUndefined();
+    expect(decl(own!.body, "-webkit-backdrop-filter")).toBeUndefined();
+    expect(decl(own!.body, "background")).toBeUndefined();
+    expect(decl(own!.body, "border-radius")).toBeUndefined();
+  });
+  it("somem também com o mini player aberto", () => {
+    const hit = phoneBlocks.flatMap((m) => rules(m)).find((r) => r.prelude.includes(":root[data-mini] .swap-notices"));
+    expect(hit).toBeDefined();
+    expect(decl(hit!.body, "display")).toMatch(/^none/);
+  });
+  it("somem atrás do Tocando agora", () => {
+    const hit = phoneBlocks.flatMap((m) => rules(m)).find((r) => r.prelude.includes(":root[data-nowplaying] .swap-notices"));
+    expect(hit).toBeDefined();
+    expect(decl(hit!.body, "display")).toMatch(/^none/);
+  });
+  it("progresso de 3 px e alvos de 44 px no resultado", () => {
+    const find = (sel: string) => phoneBlocks.map((m) => rules(m).find((r) => r.depth === 0 && r.prelude === sel)).find(Boolean)!.body;
+    expect(decl(find(".swap-notice-bar"), "height")).toBe("3px");
+    expect(decl(find(".swap-notice-actions .link-btn, .swap-notice-actions .swap-notice-x"), "min-height")).toBe("var(--hit)");
+    expect(decl(find(".swap-notice-actions .link-btn, .swap-notice-actions .swap-notice-x"), "min-width")).toBe("var(--hit)");
+  });
+  it("o aviso de versão mede --update-h como o dock mede --dock-h", () => {
+    const src = raw["./components/UpdateToast.tsx"];
+    expect(src).toContain("--update-h");
+    expect(src).toContain("ResizeObserver");
+    expect(src).toContain('removeProperty("--update-h")');
+    expect(src).toContain("onExitComplete");
+  });
+});
+
+describe("ajustes finais do celular (CSS)", () => {
+  const phoneRule = (css: string, sel: string) =>
+    medias(css, "(max-width: 860px)")
+      .flatMap((m) => rules(m))
+      .find((r) => r.depth === 0 && r.prelude === sel);
+  it("os avisos de troca ficam na camada dos avisos (30), abaixo das folhas; o desktop segue em 45", () => {
+    expect(decl(block(styles, ".swap-notices"), "z-index")).toBe("45");
+    const own = phoneRule(styles, ".swap-notices");
+    expect(own).toBeDefined();
+    expect(decl(own!.body, "z-index")).toBe("30");
+    expect(Number(decl(own!.body, "z-index"))).toBeLessThan(Number(decl(block(layout, ".sheet"), "z-index")));
+  });
+  it("tocar na estante leva o título Músicas para abaixo da barra fina", () => {
+    const own = phoneRule(layout, ".songs-head");
+    expect(own).toBeDefined();
+    expect(decl(own!.body, "scroll-margin-top")).toBe("calc(var(--safe-t) + 44px)");
+  });
+  it("o cartão de playlist vazia tem fundo", () => {
+    expect(decl(phoneRule(layout, ".shelf-art")!.body, "background")).toBe("var(--glass-2)");
+  });
+  it("sem regras do .np-extras (o NpExtras não existe mais)", () => {
+    expect(background).not.toContain("np-extras");
   });
 });

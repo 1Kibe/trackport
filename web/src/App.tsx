@@ -1,10 +1,10 @@
-import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion, useIsPresent } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { api } from "./api";
 import { musicBackground } from "./background/music";
 import { ScrollContext, TOP_BAR_QUERY, TopSlotContext, collapsedFor } from "./components/collapseTitle";
 import { ControlBar } from "./components/ControlBar";
-import { dockRow } from "./components/dockLogic";
+import { showControlRow } from "./components/dockLogic";
 import { DockContext } from "./components/Dock";
 import { MobileDock } from "./components/MobileDock";
 import { PlayerBar } from "./components/PlayerBar";
@@ -79,7 +79,8 @@ function ViewFrame(props: ComponentProps<typeof motion.div>) {
     return () => el.removeEventListener("scroll", update);
   }, [topBar]);
   const toTop = useCallback(() => ref.current?.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }), []);
-  const scroll = useMemo(() => ({ collapsed, toTop }), [collapsed, toTop]);
+  const present = useIsPresent();
+  const scroll = useMemo(() => ({ collapsed, toTop, present }), [collapsed, toTop, present]);
   return (
     <ScrollContext.Provider value={scroll}>
       <motion.div ref={ref} data-collapsed={collapsed ? "" : undefined} {...props} />
@@ -138,7 +139,7 @@ export function App() {
   const finishedCount = list.filter((j) => !ACTIVE_JOB.includes(j.status)).length; // a biblioteca relê quando muda
   const hasJob = !!current && ACTIVE_JOB.includes(current.status);
   // o controle do download só toma o lugar do player na aba Downloads (a PlayerBar não precisa do `playing` aqui)
-  const showControls = dockRow({ view, controls: hasJob, playing: false }) === "control";
+  const showControls = showControlRow(view, hasJob);
 
   const onCreated = (job: Job) => {
     setSelected(job.id);

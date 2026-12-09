@@ -2,8 +2,10 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useId, useSyncExternalStore } from "react";
 import { Icon } from "../components/Icon";
+import { usePhone } from "../components/phone";
 import { Collapse } from "../motion/Collapse";
 import { DETAIL, pop } from "../motion/presence";
+import { CoverColors, useCoverPalette } from "./CoverColors";
 import { type MusicMode, musicBackground } from "./music";
 
 const OPTIONS: readonly { id: MusicMode; name: string; hint: string }[] = [
@@ -13,13 +15,15 @@ const OPTIONS: readonly { id: MusicMode; name: string; hint: string }[] = [
 ];
 
 export function MusicBackground() {
-  const prefs = useSyncExternalStore(musicBackground.subscribe, musicBackground.get);
+  const prefs = useSyncExternalStore(musicBackground.subscribe, musicBackground.get, musicBackground.get);
   const group = useId();
   const slider = useId();
   const percent = Math.round(prefs.intensity * 100);
+  const phone = usePhone();
+  const palette = useCoverPalette(phone);
 
   return (
-    <section className="settings-section music-bg" aria-labelledby={`${group}-title`}>
+    <section className={`settings-section music-bg${phone ? " soft-card" : ""}`} aria-labelledby={`${group}-title`}>
       <div>
         <h2 id={`${group}-title`}>Fundo conforme a música</h2>
         <p className="faint small">
@@ -53,6 +57,7 @@ export function MusicBackground() {
           </label>
         ))}
       </fieldset>
+      <CoverColors palette={palette} />
       <AnimatePresence initial={false}>
         {prefs.mode === "cover" && (
           <Collapse key="intensity">

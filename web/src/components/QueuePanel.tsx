@@ -1,10 +1,12 @@
 import { AnimatePresence, motion, Reorder, useIsPresent } from "motion/react";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { clock } from "../format";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import { coverUrl, usePlayer } from "../player";
 import { Icon } from "./Icon";
+import { usePhone } from "./phone";
+import { Sheet } from "./Sheet";
 import { createQueueKeys, movedTo } from "./queueKeys";
 import { queueWindow, spliceWindow } from "./queueWindow";
 import { COVERS } from "./TrackList";
@@ -37,11 +39,28 @@ const ROW_TRANSITION = { layout: { duration: 0.25, ease: EASE_OUT } };
  * da fila. É uma janela de verdade: o foco fica preso nela e o Esc fecha só ela.
  */
 export function QueuePanel({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const phone = usePhone();
+  // celular: folha alta de baixo (uma só aberta por vez), com a mesma lista do desktop dentro
+  if (phone) {
+    return (
+      <Sheet id="queue" open={open} tall title="A seguir" onClose={onClose}>
+        <QueueInSheet />
+      </Sheet>
+    );
+  }
   return createPortal(<AnimatePresence>{open && <QueueSheet key="queue" onClose={onClose} />}</AnimatePresence>, document.body);
 }
 
+function QueueInSheet() {
+  const root = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={root} className="queue-sheet">
+      <QueueList root={root} />
+    </div>
+  );
+}
+
 function QueueSheet({ onClose }: { onClose: () => void }) {
-  const p = usePlayer();
   const panel = useRef<HTMLElement>(null);
   // quem abriu a fila: o foco volta para ele quando ela fecha
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
@@ -49,6 +68,45 @@ function QueueSheet({ onClose }: { onClose: () => void }) {
   // saindo: o fundo não recebe mais cliques
   const present = useIsPresent();
 
+  return (
+    <motion.div
+      className="queue-backdrop"
+      style={present ? undefined : { pointerEvents: "none" }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1, transition: { duration: 0.25, ease: EASE_OUT } }}
+      exit={{ opacity: 0, transition: { duration: 0.2, ease: EASE_IN } }}
+      onClick={onClose}
+    >
+      <motion.aside
+        ref={panel}
+        className="queue-panel glass"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Fila"
+        tabIndex={-1}
+        initial={{ x: 40, opacity: 0 }}
+        animate={{ x: 0, opacity: 1, transition: { duration: 0.28, ease: EASE_OUT } }}
+        exit={{ x: 40, opacity: 0, transition: { duration: 0.2, ease: EASE_IN } }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="queue-head">
+          <div>
+            <span className="eyebrow">Fila</span>
+            <h2>A seguir</h2>
+          </div>
+          <button type="button" className="player-btn" aria-label="Fechar a fila" title="Fechar (Esc)" onClick={onClose}>
+            <Icon name="close" size={16} />
+          </button>
+        </header>
+        <QueueList root={panel} />
+      </motion.aside>
+    </motion.div>
+  );
+}
+
+/** A lista da fila (arrastar, tocar, tirar), a mesma no painel do desktop e na folha do celular. `root` é o elemento que a contém (a busca da linha vizinha parte dele). */
+function QueueList({ root }: { root: RefObject<HTMLElement | null> }) {
+  const p = usePlayer();
   // chave de cada música da fila (não muda quando outra sai ou muda de lugar)
   const [keysOf] = useState(createQueueKeys);
   const keys = useMemo(() => keysOf(p.queue), [keysOf, p.queue]);
@@ -89,41 +147,13 @@ function QueueSheet({ onClose }: { onClose: () => void }) {
   const remove = (qi: number, key: string) => {
     const i = order.indexOf(key);
     const near = order[i + 1] ?? order[i - 1];
-    const row = near ? panel.current?.querySelector<HTMLElement>(`[data-key="${near}"]`) : null;
+    const row = near ? root.current?.querySelector<HTMLElement>(`[data-key="${near}"]`) : null;
     (row?.querySelector<HTMLElement>(".queue-remove") ?? row?.querySelector<HTMLElement>(".queue-main"))?.focus({ preventScroll: true });
     p.removeAt(qi);
   };
 
   return (
-    <motion.div
-      className="queue-backdrop"
-      style={present ? undefined : { pointerEvents: "none" }}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1, transition: { duration: 0.25, ease: EASE_OUT } }}
-      exit={{ opacity: 0, transition: { duration: 0.2, ease: EASE_IN } }}
-      onClick={onClose}
-    >
-      <motion.aside
-        ref={panel}
-        className="queue-panel glass"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Fila"
-        tabIndex={-1}
-        initial={{ x: 40, opacity: 0 }}
-        animate={{ x: 0, opacity: 1, transition: { duration: 0.28, ease: EASE_OUT } }}
-        exit={{ x: 40, opacity: 0, transition: { duration: 0.2, ease: EASE_IN } }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header className="queue-head">
-          <div>
-            <span className="eyebrow">Fila</span>
-            <h2>A seguir</h2>
-          </div>
-          <button type="button" className="player-btn" aria-label="Fechar a fila" title="Fechar (Esc)" onClick={onClose}>
-            <Icon name="close" size={16} />
-          </button>
-        </header>
+    <>
         {p.queue.length === 0 ? (
           <p className="muted small">Nada na fila.</p>
         ) : (
@@ -195,8 +225,7 @@ function QueueSheet({ onClose }: { onClose: () => void }) {
             {win.after > 0 && <li aria-hidden="true" className="queue-gap" style={{ height: win.after }} />}
           </Reorder.Group>
         )}
-      </motion.aside>
-    </motion.div>
+    </>
   );
 }
 
@@ -221,7 +250,7 @@ export const popoverMotion = {
 const SLEEP_OPTIONS: (number | "track")[] = [15, 30, 45, 60, 90, "track"];
 
 /** Timer para dormir: pausa depois de N minutos (baixando o volume) ou no fim da música. */
-export function SleepMenu({ onDone }: { onDone: () => void }) {
+export function SleepMenu({ onDone, inSheet = false }: { onDone: () => void; inSheet?: boolean }) {
   const p = usePlayer();
   const [, tick] = useState(0);
   useEffect(() => {
@@ -231,8 +260,8 @@ export function SleepMenu({ onDone }: { onDone: () => void }) {
   }, [p.sleep]);
   const left = p.sleep?.kind === "minutes" ? Math.max(0, (p.sleep.endsAt - Date.now()) / 1000) : 0;
   return (
-    <div className="menu-pop glass" role="menu" aria-label="Timer para dormir">
-      <span className="eyebrow">Timer para dormir</span>
+    <div className={inSheet ? "menu-pop menu-pop-sheet" : "menu-pop glass"} role="menu" aria-label="Timer para dormir">
+      {!inSheet && <span className="eyebrow">Timer para dormir</span>}
       {p.sleep && (
         <p className="small muted">{p.sleep.kind === "track" ? "Pausa no fim desta música." : `Pausa em ${clock(left)}.`}</p>
       )}

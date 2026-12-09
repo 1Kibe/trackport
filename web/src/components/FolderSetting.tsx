@@ -2,11 +2,26 @@ import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { ANDROID } from "../android";
+import { usePhone } from "./phone";
 import type { Settings } from "../types";
 import { Icon } from "./Icon";
 
 /** Caminho que só quebra de linha depois das barras (e no meio de uma parte só se ela sozinha não couber). */
-export function PathText({ path }: { path: string }) {
+export function PathText({ path, backslash = false }: { path: string; backslash?: boolean }) {
+  // `backslash`: caminho do Windows; a barra invertida também é ponto de quebra
+  if (backslash) {
+    const pieces = path.match(/[^\\/]+[\\/]?|[\\/]/g) ?? [];
+    return (
+      <>
+        {pieces.map((piece, i) => (
+          <span key={i}>
+            {piece}
+            {i < pieces.length - 1 && <wbr />}
+          </span>
+        ))}
+      </>
+    );
+  }
   const parts = path.split("/");
   return (
     <>
@@ -33,6 +48,7 @@ export function FolderSetting({ settings, onChange }: { settings: Settings; onCh
   const [busy, setBusy] = useState<"" | "save" | "pick" | "reset">("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const phone = usePhone();
 
   useEffect(() => setPath(settings.output_dir), [settings.output_dir]);
 
@@ -78,7 +94,7 @@ export function FolderSetting({ settings, onChange }: { settings: Settings; onCh
         <div className="kv">
           <span className="muted">Pasta das músicas</span>
           <span className="num">
-            <PathText path={settings.output_dir} />
+            <PathText path={settings.output_dir} backslash={phone} />
           </span>
         </div>
         <p className="faint small">

@@ -323,8 +323,7 @@
   display: none;
 }
 :root[data-music-veil] .np-toolbar .player-btn .icon-halo,
-:root[data-music-veil] .np-controls .player-btn:not(.np-play) .icon-halo,
-:root[data-music-veil] .np-extras .player-btn .icon-halo {
+:root[data-music-veil] .np-controls .player-btn:not(.np-play) .icon-halo {
   display: inline;
   fill: none;
   stroke: rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.55));
@@ -332,13 +331,11 @@
 }
 /* ícones cheios: traço mais fino; os mesmos seletores com .icon-fill, para vencer a regra de cima */
 :root[data-music-veil] .np-toolbar .player-btn .icon-fill .icon-halo,
-:root[data-music-veil] .np-controls .player-btn:not(.np-play) .icon-fill .icon-halo,
-:root[data-music-veil] .np-extras .player-btn .icon-fill .icon-halo {
+:root[data-music-veil] .np-controls .player-btn:not(.np-play) .icon-fill .icon-halo {
   stroke-width: 2.2;
 }
 :root[data-music-veil] .np-toolbar .player-btn svg,
-:root[data-music-veil] .np-controls .player-btn:not(.np-play) svg,
-:root[data-music-veil] .np-extras .player-btn svg {
+:root[data-music-veil] .np-controls .player-btn:not(.np-play) svg {
   filter: drop-shadow(0 0.5px 3px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.9)));
 }
 :root[data-music-veil] .np-info .player-range::-webkit-slider-runnable-track,
@@ -355,4 +352,58 @@
     0 0 1px rgb(var(--glyph-shadow) / var(--glyph-a)),
     0 0 3px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.8)),
     0 1px 5px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.6));
+}
+
+/* ───────────── celular: paletas em amostras redondas ───────────── */
+@media (max-width: 860px) {
+  .settings-phone .bg-options:not(.music-options) {
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    gap: 6px 4px;
+  }
+  .bg-option.bg-swatch-opt {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: var(--hit);
+    padding: 6px 2px;
+    text-align: center;
+  }
+  .settings-phone .bg-option.is-custom {
+    grid-column: auto;
+  }
+  .bg-dot {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    /* contorno para as amostras muito claras ou muito escuras não sumirem no cartão */
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--text) 28%, transparent);
+    pointer-events: none;
+  }
+  /* a escolhida: anel por fora e a marca no meio (não depende só da cor) */
+  .bg-radio:checked + .bg-dot {
+    box-shadow:
+      0 0 0 2px var(--bg, #000),
+      0 0 0 4px var(--accent);
+  }
+  .bg-radio:focus-visible + .bg-dot {
+    outline: 2px solid var(--text);
+    outline-offset: 5px;
+  }
+  .bg-dot-mark {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .bg-swatch-opt .bg-name {
+    justify-content: center;
+    font-size: 12.5px;
+  }
 }

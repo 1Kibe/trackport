@@ -7,6 +7,7 @@ import { useReview } from "../review/context";
 import { isSwap } from "../review/logic";
 import { noticeSummary } from "../review/swapCard";
 import { Icon } from "./Icon";
+import { usePhone } from "./phone";
 
 function useHash(): string {
   const [hash, setHash] = useState(() => location.hash);
@@ -20,6 +21,8 @@ function useHash(): string {
 
 export function SwapNotices() {
   const rev = useReview();
+  const phone = usePhone();
+  const noticeClass = phone ? "swap-notice" : "swap-notice glass";
   const hash = useHash();
   // de outro aparelho, só o andamento (a música não toca até terminar): o resultado espera quem pediu a troca
   const swaps = rev.items.filter(
@@ -42,7 +45,7 @@ export function SwapNotices() {
       <AnimatePresence initial={false}>
         {showBatch && (
           <Collapse key="batch" className="swap-notice-slot">
-            <div className="swap-notice glass">
+            <div className={noticeClass}>
               <span className={`small ${failed ? "tone-danger" : "muted"}`}>
                 <Icon name={failed ? "alert" : "check"} size={14} /> {noticeSummary(swaps.map((s) => s.state))}
               </span>
@@ -60,12 +63,17 @@ export function SwapNotices() {
             const ok = s.state === "done";
             return (
               <Collapse key={s.id} className="swap-notice-slot">
-                <div className="swap-notice glass">
+                <div className={noticeClass}>
                   <span className={`small ${running ? "muted" : ok ? "tone-ok" : "tone-danger"}`}>
                     <Icon name={running ? "loader" : ok ? "check" : "alert"} size={14} className={running ? "spin" : ""} />{" "}
                     {running ? "Trocando o áudio de" : ok ? "Áudio trocado:" : "Não consegui trocar o áudio de"} {s.title}
                     {running && s.progress > 0 && <span aria-hidden="true"> ({Math.round(s.progress * 100)}%)</span>}
                   </span>
+                  {phone && running && (
+                    <div className="bar swap-notice-bar" role="progressbar" aria-label={`Andamento de ${s.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(s.progress * 100)}>
+                      <span className="bar-fill" style={{ transform: `scaleX(${Math.max(0.02, s.progress)})` }} />
+                    </div>
+                  )}
                   {rev.local && (
                     <span className="swap-notice-actions">
                       <button
@@ -75,11 +83,16 @@ export function SwapNotices() {
                       >
                         Ver
                       </button>
-                      {!running && (
-                        <button type="button" className="link-btn small" onClick={() => void rev.clearSwap(s.id)}>
-                          Dispensar
-                        </button>
-                      )}
+                      {!running &&
+                        (phone ? (
+                          <button type="button" className="link-btn swap-notice-x" aria-label="Dispensar" onClick={() => void rev.clearSwap(s.id)}>
+                            <Icon name="close" size={16} />
+                          </button>
+                        ) : (
+                          <button type="button" className="link-btn small" onClick={() => void rev.clearSwap(s.id)}>
+                            Dispensar
+                          </button>
+                        ))}
                     </span>
                   )}
                 </div>

@@ -1,7 +1,7 @@
 // Janela "Qual é o áudio certo?": a pessoa escolhe, uma música por vez, o áudio das que o
 // TrackPort não teve certeza ("queue"), ou troca o áudio de uma música já baixada ("swap").
 // Nada é escolhido sozinho e nada baixa antes de a pessoa confirmar.
-import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, usePresence } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ANDROID } from "../android";
@@ -17,6 +17,9 @@ import { usePreviewScope } from "../preview/context";
 import { ListenCurrent } from "./PreviewControl";
 import { ManualFinder, OptionList, apiMessage } from "./AudioOptions";
 import { DialogScreens } from "./DialogScreens";
+import { usePhone } from "./phone";
+import { Sheet } from "./Sheet";
+import { closeMs } from "./sheetLife";
 import { Icon } from "./Icon";
 import { useDialog, useRefocus } from "./useDialog";
 
@@ -50,15 +53,43 @@ interface ShellProps {
   children: ReactNode;
   /** classe a mais na janela (por exemplo, uma largura diferente) */
   className?: string;
+  /** id da folha na loja: no celular, a janela abre como folha alta em vez de modal */
+  sheet?: string;
 }
 
+/** Só a folha se registra na saída do AnimatePresence (o modal sai pelas animações dele; registrar sem chamar `safeToRemove` o prenderia na tela). */
+export const presenceSubscribe = (mode: "sheet" | "modal"): boolean => mode === "sheet";
+
+/** Folha só no celular e só quando a janela pede (`sheet`); o resto continua modal. */
+export const shellMode = (phone: boolean, sheet?: string): "sheet" | "modal" => (phone && sheet ? "sheet" : "modal");
+
 /** A moldura: janela de verdade (foco preso, Esc, foco volta ao botão), tela cheia no celular. */
-export function DialogShell({ title, sub, opener, onClose, announce, children, className }: ShellProps) {
+export function DialogShell({ title, sub, opener, onClose, announce, children, className, sheet }: ShellProps) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const phone = usePhone();
+  const asSheet = shellMode(phone, sheet) === "sheet";
+  // na folha, quem prende o foco e fecha no Esc é a própria folha (o `ref` fica sem uso, e o efeito sai cedo)
   useDialog(ref, onClose, opener);
   // saindo (AnimatePresence no ReviewProvider): não recebe mais cliques
   const present = useIsPresent();
+  const [here, safeToRemove] = usePresence(presenceSubscribe(asSheet ? "sheet" : "modal"));
+  // na folha: ao sair, ela desce (`open={false}`) e só depois a moldura sai da árvore
+  useEffect(() => {
+    if (!asSheet || here) return;
+    const t = window.setTimeout(() => safeToRemove?.(), closeMs());
+    return () => window.clearTimeout(t);
+  }, [asSheet, here, safeToRemove]);
+  if (asSheet && sheet) {
+    return (
+      <Sheet id={sheet} open={here} tall title={title} sub={sub} opener={opener} onClose={onClose} panelProps={{ "data-audio-dialog": "" }}>
+        <p className="sr-only" role="status" aria-live="polite">
+          {announce}
+        </p>
+        {children}
+      </Sheet>
+    );
+  }
   return createPortal(
     <motion.div
       className="modal-backdrop ac-backdrop"
@@ -697,13 +728,13 @@ export function AudioChoice(props: Props) {
 
   if (props.mode === "queue") {
     return (
-      <DialogShell title="Qual é o áudio certo?" opener={props.opener} onClose={close} announce={announce}>
+      <DialogShell title="Qual é o áudio certo?" opener={props.opener} onClose={close} announce={announce} sheet="audio">
         <QueueBody scope={props.scope} onClose={close} say={say} />
       </DialogShell>
     );
   }
   return (
-    <DialogShell title="Trocar áudio" sub={props.song.title} opener={props.opener} onClose={close} announce={announce}>
+    <DialogShell title="Trocar áudio" sub={props.song.title} opener={props.opener} onClose={close} announce={announce} sheet="audio">
       <SwapBody
         song={props.song}
         onClose={close}

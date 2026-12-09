@@ -7,24 +7,26 @@ import { apiMessage } from "../components/AudioOptions";
 import { DeletePlaylistDialog } from "../components/DeletePlaylistDialog";
 import { Icon } from "../components/Icon";
 import { glass, usePhone } from "../components/phone";
-import { PageHead, type HeadAction } from "../components/PageHead";
+import { ChipsRow, PageHead, type HeadAction } from "../components/PageHead";
 import type { ChipItem, MenuEntry } from "../components/pageHeadLogic";
 import { usePlaylistUpdate } from "../components/PlaylistUpdate";
 import { PreviousSource } from "../components/PreviousSource";
 import { RefreshCard } from "../components/RefreshCard";
 import { ReviewNotice } from "../components/ReviewNotice";
 import { SHORT_SCREEN, useScrollFade } from "../components/scrollFade";
+import { Shelf, type ShelfItem } from "../components/Shelf";
 import { useSongMenu } from "../components/SongMenu";
-import { COVERS } from "../components/TrackList";
+import { coverBackground } from "../components/covers";
 import { doneText, trashNoticeText } from "../deletePlaylist";
 import { bytes, clock, folderSize, plural, songsSize } from "../format";
 import { FAVORITES, useLibrary } from "../library";
-import { usePlayer } from "../player";
+import { shuffled, usePlayer } from "../player";
 import { useRefresh } from "../refresh/useRefresh";
 import { useReview } from "../review/context";
 import { canChooseFailed } from "../review/logic";
 import { useMedia } from "../useMedia";
 import type { DeleteResult, Job, LibraryPlaylist, LibrarySong } from "../types";
+import { libraryLine } from "./libraryLine";
 
 type Tab = "todas" | "playlists" | "favoritas" | "recentes" | "mais";
 
@@ -46,17 +48,12 @@ const fade = {
   transition: { duration: 0.2, ease: [0.16, 1, 0.3, 1] as const },
 };
 
-function hashIndex(id: string) {
-  return parseInt(id.slice(0, 4), 16) % COVERS.length;
-}
-
 export function SongCover({ song, className = "cover" }: { song: LibrarySong | undefined; className?: string }) {
   const [broken, setBroken] = useState(false);
   if (song?.has_cover && !broken) {
     return <img className={className} src={`/api/library/cover/${song.id}`} alt="" loading="lazy" onError={() => setBroken(true)} />;
   }
-  const [a, b] = COVERS[song ? hashIndex(song.id) : 0];
-  return <span className={className} style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} aria-hidden="true" />;
+  return <span className={className} style={{ background: coverBackground(song ? song.id : "0000", false) }} aria-hidden="true" />;
 }
 
 export interface RowProps {
@@ -234,8 +231,11 @@ function PlaylistMenu({
   showFolder,
   onOpenFolder,
   onDelete,
+  extra = [],
 }: {
   name: string;
+  /** itens a mais antes dos outros (o menu ⋯ da Biblioteca no celular) */
+  extra?: { icon: "folder" | "refresh"; label: string; run: () => void }[];
   canDelete: boolean;
   /** o botão de pasta não cabe no cabeçalho: o item vai para dentro do menu */
   showFolder: boolean;
@@ -263,6 +263,7 @@ function PlaylistMenu({
   }, [at, close]);
 
   const items = [
+    ...extra.map((e) => ({ ...e, danger: false })),
     ...(showFolder ? [{ icon: "folder" as const, label: "Abrir pasta", danger: false, run: onOpenFolder }] : []),
     ...(canDelete ? [{ icon: "trash" as const, label: "Excluir playlist…", danger: true, run: () => onDelete(button.current) }] : []),
   ];
@@ -380,8 +381,12 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
   }, [open]);
 
   useEffect(() => {
-    if (tab === "recentes" || tab === "mais") void lib.reloadStats();
-  }, [tab, lib.reloadStats]);
+    // celular: a estante mostra Recentes e Mais tocadas, então as estatísticas vêm sempre
+    if (phone || tab === "recentes" || tab === "mais") void lib.reloadStats();
+  }, [phone, tab, lib.reloadStats]);
+
+  // celular: o cartão da estante leva até a seção "Músicas"
+  const songsSection = useRef<HTMLDivElement>(null);
 
   const q = query.trim().toLocaleLowerCase("pt-BR");
   const isFav = open === FAVORITES;
@@ -487,8 +492,10 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
         : plural(songs.length, "música", "músicas");
 
   const actions: HeadAction[] = [];
+  // celular: o Tocar fica na linha de baixo do cabeçalho; na Biblioteca (sem playlist aberta) atualizar e pasta vão para o ⋯
+  const phoneHome = phone && !open;
   if (total > 0) {
-    if (showing !== "playlists" && songs.length > 0) {
+    if (!phone && showing !== "playlists" && songs.length > 0) {
       actions.push({ key: "play", icon: "play", label: "Tocar", primary: true, onClick: () => player.playList(songs, -1, listName) });
     }
     if (playlist?.source) {
@@ -502,7 +509,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
         onClick: () => update.run({ playlist: playlist.name }),
       });
     }
-    if (local && !open && (tab === "todas" || tab === "playlists")) {
+    if (local && !open && !phone && (tab === "todas" || tab === "playlists")) {
       actions.push({
         key: "all",
         icon: "refresh",
@@ -514,7 +521,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
       });
     }
     // no celular não há explorador de arquivos para abrir a pasta
-    if (local && !ANDROID && !open) actions.push({ key: "folder", icon: "folder", label: "Abrir pasta", onClick: () => openFolder() });
+    if (local && !ANDROID && !open && !phone) actions.push({ key: "folder", icon: "folder", label: "Abrir pasta", onClick: () => openFolder() });
     else if (local && !ANDROID && playlist && !narrow) actions.push({ key: "folder", icon: "folder", label: "Abrir pasta", onClick: () => openFolder(playlist.name) });
   }
 
@@ -531,6 +538,22 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
     { id: "recentes", label: "Recentes", icon: "history" },
     { id: "mais", label: "Mais tocadas", icon: "chart" },
   ];
+  // celular: o menu Filtrar sai sem contagem (o botão mostra só o nome do filtro)
+  const phoneMenu: MenuEntry[] = filterMenu.map((m) => (m ? { ...m, count: undefined } : m));
+  const homeMenu = [
+    ...(local && total > 0
+      ? [
+          {
+            icon: "refresh" as const,
+            label: "Atualizar tudo",
+            run: () => {
+              if (refresh.state.state !== "reading" && refresh.busy !== "start") void refresh.start();
+            },
+          },
+        ]
+      : []),
+    ...(local && !ANDROID && total > 0 ? [{ icon: "folder" as const, label: "Abrir pasta", run: () => openFolder() }] : []),
+  ];
   const pick = (id: string) => {
     if (id.startsWith("playlist:")) {
       setOpen(id.slice("playlist:".length));
@@ -538,16 +561,60 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
     } else setTab(id as Tab);
   };
 
+  const coverOf = (id: string): string => {
+    const song = lib.byId.get(id);
+    return coverBackground(song ? song.id : "0000", !!song?.has_cover);
+  };
+  const shelfItems: ShelfItem[] = [];
+  if (phone) {
+    shelfItems.push({ key: "fav", title: "Favoritas", sub: plural(lib.favorites.size, "música", "músicas"), covers: [], kind: "fav" });
+    for (const p of [...data.playlists].sort((a, b) => (b.updated_at ?? 0) - (a.updated_at ?? 0))) {
+      shelfItems.push({ key: `playlist:${p.name}`, title: p.name, sub: plural(p.songs.length, "música", "músicas"), covers: p.songs.slice(0, 4).map(coverOf), kind: "playlist" });
+    }
+    const recent = (lib.stats?.recent ?? []).filter((id) => lib.byId.has(id));
+    if (recent.length) shelfItems.push({ key: "recent", title: "Recentes", sub: "Tocadas há pouco", covers: recent.slice(0, 4).map(coverOf), kind: "recent" });
+    const top = (lib.stats?.top ?? []).filter((t) => lib.byId.has(t.id));
+    if (top.length) shelfItems.push({ key: "top", title: "Mais tocadas", sub: "Mais ouvidas", covers: top.slice(0, 4).map((t) => coverOf(t.id)), kind: "top" });
+  }
+  const pickShelf = (key: string) => {
+    pick(key === "fav" ? "favoritas" : key === "recent" ? "recentes" : key === "top" ? "mais" : key);
+    requestAnimationFrame(() => {
+      const calm = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      songsSection.current?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
+    });
+  };
+  const showShelf = phone && !open && tab !== "playlists" && !q;
+  const showList = showing !== "playlists" && songs.length > 0;
+
+  const below = phone ? (
+    <div className="head-sub">
+      <span className="head-line num">{libraryLine(songs)}</span>
+      {showList && (
+        <>
+          <button type="button" className="act-btn head-shuffle" aria-label="Tocar em ordem aleatória" title="Aleatório" onClick={() => player.playList(shuffled(songs), 0, listName)}>
+            <Icon name="shuffle" size={20} />
+          </button>
+          <button type="button" className="act-btn act-primary head-play" aria-label="Tocar" title="Tocar" onClick={() => player.playList(songs, -1, listName)}>
+            <Icon name="play" size={22} />
+          </button>
+        </>
+      )}
+    </div>
+  ) : null;
+
   return (
     <div className="library">
       <PageHead
         back={open ? { label: "Biblioteca", onClick: () => setOpen(null) } : undefined}
         eyebrow={open ? (isFav ? "Biblioteca" : "Playlist") : undefined}
         title={title}
-        info={info}
+        info={phone ? undefined : info}
         actions={actions}
+        below={total > 0 ? below : undefined}
         extraActions={
-          local && playlist && total > 0 ? (
+          phoneHome && homeMenu.length ? (
+            <PlaylistMenu name="Biblioteca" canDelete={false} showFolder={false} extra={homeMenu} onOpenFolder={() => undefined} onDelete={() => undefined} />
+          ) : local && playlist && total > 0 ? (
             <PlaylistMenu
               name={playlist.name}
               canDelete={trash}
@@ -561,7 +628,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
           ) : null
         }
         row={
-          total > 0 && !open
+          total > 0 && !open && !phone
             ? { selected: tab, fixed: lastChip ? [todasChip, lastChip] : [todasChip], menu: filterMenu, label: "Filtrar", ariaLabel: "Filtrar a biblioteca", onPick: pick }
             : undefined
         }
@@ -705,6 +772,24 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
           <p className="muted">Nenhuma música ainda. Cole o link de uma playlist em Início para começar.</p>
         </section>
       ) : (
+        <>
+        {showShelf && (
+          <section className="shelf-section" aria-label="Playlists">
+            <div className="sec-head">
+              <h2>Playlists</h2>
+              <button type="button" className="sec-link" onClick={() => setTab("playlists")}>
+                Ver todas <Icon name="chevronRight" size={16} />
+              </button>
+            </div>
+            <Shelf items={shelfItems} onPick={pickShelf} />
+          </section>
+        )}
+        {phone && (
+          <div className="sec-head songs-head" ref={songsSection}>
+            <h2>{showing === "playlists" ? "Playlists" : "Músicas"}</h2>
+            {!open && <ChipsRow row={{ selected: tab, fixed: [], menu: phoneMenu, label: "Filtrar", ariaLabel: "Filtrar a biblioteca", onPick: pick }} />}
+          </div>
+        )}
         <AnimatePresence mode="wait" initial={false} presenceAffectsLayout={false}>
           {showing === "playlists" ? (
             <motion.section key="playlists" className={`panel list-card ${glass(phone)}`} {...fade}>
@@ -726,6 +811,8 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
             </motion.section>
           )}
         </AnimatePresence>
+        {phone && showList && <p className="library-foot small faint num">{libraryLine(songs)}</p>}
+        </>
       )}
     </div>
   );

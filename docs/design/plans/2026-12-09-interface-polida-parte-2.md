@@ -1,7 +1,5 @@
 # Interface polida, parte 2: celular, estrutura e telas
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Até 860 px de largura, o app passa a ter a estrutura e as telas do mockup do celular: conteúdo direto sobre a seda, título grande que vira barra fina, um vidro só embaixo (mini player + abas), folhas no lugar dos popovers e o novo Tocando agora.
 
 **Architecture:**
@@ -16,7 +14,7 @@
 
 **Tech Stack:** React 19, TypeScript, Vite 8, vitest 5 (ambiente `node`; componentes com `react-dom/server` `renderToStaticMarkup`; portal não renderiza no servidor, então o teste é sempre do conteúdo, não do wrapper com `createPortal`), CSS em `web/src/styles.css` e `web/src/layout.css`, `motion` 15.
 
-**Spec:** `docs/superpowers/specs/2026-12-08-interface-polida-design.md`, seções "Celular", "Dados" e "Desempenho". Mockup: `docs/superpowers/mockups/interface-polida/celular.html` (`?tela=biblioteca|inicio|downloads|ajustes&tema=claro`), fotos em `fotos-celular/`. Roteiro geral: `docs/superpowers/plans/2026-12-08-interface-polida.md`.
+**Spec:** `docs/design/specs/2026-12-08-interface-polida-design.md`, seções "Celular", "Dados" e "Desempenho". Mockup: `docs/design/mockups/interface-polida/celular.html` (`?tela=biblioteca|inicio|downloads|ajustes&tema=claro`), fotos em `fotos-celular/`. Roteiro geral: `docs/design/plans/2026-12-08-interface-polida.md`.
 
 ## Global Constraints
 

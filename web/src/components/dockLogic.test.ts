@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { dockRow, downloadsDot } from "./dockLogic";
+import { downloadsDot, showControlRow } from "./dockLogic";
 
-describe("dockRow", () => {
-  it("download na aba Downloads: linha de controle", () => expect(dockRow({ view: "downloads", controls: true, playing: true })).toBe("control"));
-  it("download em outra aba: mini player", () => expect(dockRow({ view: "biblioteca", controls: true, playing: true })).toBe("mini"));
-  it("nada tocando e sem download: só abas", () => expect(dockRow({ view: "biblioteca", controls: false, playing: false })).toBe("none"));
+describe("showControlRow", () => {
+  it("linha de controle só na aba Downloads com job", () => {
+    expect(showControlRow("downloads", true)).toBe(true);
+    expect(showControlRow("biblioteca", true)).toBe(false);
+    expect(showControlRow("downloads", false)).toBe(false);
+  });
 });
 
 describe("downloadsDot", () => {

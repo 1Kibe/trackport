@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ReviewItem } from "../types";
-import { cardRows, cardTotals, noticeSummary, stateLabel, totalsText, trimmedNotice } from "./swapCard";
+import { cardRows, cardTotals, noticeSummary, stateLabel, totalsLine, totalsText, trimmedNotice } from "./swapCard";
 
 const base: ReviewItem = {
   type: "swap",
@@ -91,5 +91,14 @@ describe("aviso solto de várias trocas", () => {
     );
     expect(noticeSummary(["queued", "downloading"])).toBe("2 trocas de áudio: 2 em andamento");
     expect(noticeSummary(["done", "done", "done"])).toBe("3 trocas de áudio: 3 concluídas");
+  });
+});
+
+describe("linha de totais do celular", () => {
+  it("totais numa linha, sem os zeros nem as canceladas", () => {
+    expect(totalsLine({ queued: 2, downloading: 1, done: 6, cancelled: 0, error: 1 })).toBe("2 na fila · 1 baixando · 6 concluídas · 1 com erro");
+    expect(totalsLine({ queued: 0, downloading: 0, done: 1, cancelled: 0, error: 0 })).toBe("1 concluída");
+    expect(totalsLine({ queued: 1, downloading: 0, done: 0, cancelled: 3, error: 0 })).toBe("1 na fila");
+    expect(totalsLine({ queued: 0, downloading: 0, done: 0, cancelled: 0, error: 0 })).toBe("");
   });
 });

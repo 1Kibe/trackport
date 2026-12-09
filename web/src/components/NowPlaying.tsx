@@ -5,22 +5,30 @@ import { useLibrary } from "../library";
 import { fadeChrome } from "../motion/chromeFade";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import { canDrawDisc, type HoloDisc, mountDisc } from "../nowplaying/disc";
+import { formatBadge, npEscape } from "../nowplaying/npLogic";
+import { useNpShort } from "../nowplaying/useNpShort";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { useReview } from "../review/context";
 import type { LibrarySong } from "../types";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Icon } from "./Icon";
 import { IconSwap } from "./IconSwap";
-import { LyricsView } from "./LyricsView";
-import { NpExtras } from "./NpExtras";
+import { activeLine, LyricsView, useLyrics } from "./LyricsView";
+import { usePhone } from "./phone";
 import { Progress } from "./PlayerBar";
-import { QueuePanel } from "./QueuePanel";
-import { COVERS } from "./TrackList";
+import { QueuePanel, SleepMenu } from "./QueuePanel";
+import { Sheet } from "./Sheet";
+import { topSheet } from "./sheetStore";
+import { useSongMenu } from "./SongMenu";
+import { coverColors } from "./covers";
 
-export const colorsOf = (id: string): [string, string] => COVERS[parseInt(id.slice(0, 4), 16) % COVERS.length] as [string, string];
+export const colorsOf = coverColors;
 
 /** Entrada da tela (s): a interface por trás some de vez quando ela termina. */
 const ENTER = 0.3;
+/** No celular a tela sobe de baixo (translateY) em 420 ms, com a curva da folha. */
+const PHONE_ENTER = 0.42;
+const SHEET_EASE = [0.32, 0.72, 0, 1] as const;
 const glowCache = new Map<string, string>();
 
 /** Cor média da capa (para o brilho atrás dela). Sem capa, a primeira cor do gradiente. */
@@ -154,6 +162,41 @@ export function Art({ song, playing, compact = false }: { song: LibrarySong; pla
   );
 }
 
+/** Embaralhar, anterior, tocar/pausar, próxima e repetir: os mesmos botões no desktop e no celular. */
+function NpControls() {
+  const p = usePlayer();
+  return (
+    <div className="np-controls">
+      <button type="button" className={`player-btn ${p.shuffle ? "is-on" : ""}`} aria-label="Aleatório" aria-pressed={p.shuffle} onClick={p.toggleShuffle}>
+        <Icon name="shuffle" size={17} />
+      </button>
+      <button type="button" className="player-btn" aria-label="Anterior" onClick={p.prev}>
+        <Icon name="skipBack" size={18} />
+      </button>
+      <button type="button" className="player-btn play-btn np-play" aria-label={p.playing ? "Pausar" : "Tocar"} onClick={p.toggle}>
+        <IconSwap off="play" on="pause" active={p.playing} size={22} />
+      </button>
+      <button
+        type="button"
+        className="player-btn"
+        aria-label="Próxima"
+        onClick={p.next}
+        disabled={p.index >= p.queue.length - 1 && p.repeat !== "all"}
+      >
+        <Icon name="skipForward" size={18} />
+      </button>
+      <button
+        type="button"
+        className={`player-btn ${p.repeat !== "off" ? "is-on" : ""}`}
+        aria-label={p.repeat === "off" ? "Repetir: desligado" : p.repeat === "all" ? "Repetir: a fila" : "Repetir: esta música"}
+        onClick={p.cycleRepeat}
+      >
+        <IconSwap off="repeat" on="repeatOne" active={p.repeat === "one"} size={17} />
+      </button>
+    </div>
+  );
+}
+
 /**
  * A música vem de fora, e não de p.current: fechar o player (o X da barra) zera a música atual, e a tela
  * ainda fica visível durante a animação de saída. Lendo p.current aqui, dava erro nesse instante.
@@ -169,35 +212,7 @@ export function Info({ song, lyrics }: { song: LibrarySong; lyrics: boolean }) {
       {song.album && <p className="faint small">{song.album}</p>}
       {p.error && <p className="tone-danger small">{p.error}</p>}
       <Progress key={song.id} />
-      <div className="np-controls">
-        <button type="button" className={`player-btn ${p.shuffle ? "is-on" : ""}`} aria-label="Aleatório" aria-pressed={p.shuffle} onClick={p.toggleShuffle}>
-          <Icon name="shuffle" size={17} />
-        </button>
-        <button type="button" className="player-btn" aria-label="Anterior" onClick={p.prev}>
-          <Icon name="skipBack" size={18} />
-        </button>
-        <button type="button" className="player-btn play-btn np-play" aria-label={p.playing ? "Pausar" : "Tocar"} onClick={p.toggle}>
-          <IconSwap off="play" on="pause" active={p.playing} size={22} />
-        </button>
-        <button
-          type="button"
-          className="player-btn"
-          aria-label="Próxima"
-          onClick={p.next}
-          disabled={p.index >= p.queue.length - 1 && p.repeat !== "all"}
-        >
-          <Icon name="skipForward" size={18} />
-        </button>
-        <button
-          type="button"
-          className={`player-btn ${p.repeat !== "off" ? "is-on" : ""}`}
-          aria-label={p.repeat === "off" ? "Repetir: desligado" : p.repeat === "all" ? "Repetir: a fila" : "Repetir: esta música"}
-          onClick={p.cycleRepeat}
-        >
-          <IconSwap off="repeat" on="repeatOne" active={p.repeat === "one"} size={17} />
-        </button>
-      </div>
-      <NpExtras />
+      <NpControls />
       {lyrics ? (
         <div className="np-lyrics">
           <LyricsView />
@@ -250,20 +265,227 @@ export function NowPlaying(props: NowPlayingProps) {
   );
 }
 
-function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayingProps) {
+/**
+ * O cartão da letra do celular: a linha da vez (letra sincronizada) e a seguinte; um toque abre a letra
+ * inteira. É o único lugar do Tocando agora que lê o tempo (`usePlayerTime`): o contexto do tempo muda
+ * várias vezes por segundo e só este componente é redesenhado por ele, não o corpo da tela.
+ */
+function NpLyricsCard({ id, onOpen }: { id: string; onOpen: () => void }) {
+  const state = useLyrics(id);
+  const { time } = usePlayerTime();
+  const synced = state.status === "ok" && state.lyrics.synced && !state.lyrics.instrumental;
+  const lines = state.status === "ok" ? state.lyrics.lines : [];
+  const at = synced ? activeLine(lines, time) : -1;
+  let now = "";
+  let after = "";
+  if (state.status === "loading") now = "Buscando a letra…";
+  else if (state.status === "none") now = state.message;
+  else if (state.lyrics.instrumental) now = "Instrumental.";
+  else if (!synced) now = "Toque para ler a letra";
+  else {
+    now = at >= 0 ? lines[at].text || "♪" : "♪";
+    after = lines[at + 1]?.text ?? "";
+  }
+  return (
+    <button type="button" className="np-lyrics-card soft-card" aria-label="Abrir a letra" onClick={onOpen}>
+      <span className="np-lyrics-head">
+        <span>Letra</span>
+        <Icon name="chevronRight" size={14} />
+      </span>
+      <b className="np-lyrics-now">{now}</b>
+      {after && <span className="np-lyrics-next">{after}</span>}
+    </button>
+  );
+}
+
+interface BodyProps {
+  song: LibrarySong;
+  /** de onde a fila veio ("Todas as músicas", o nome da playlist) */
+  context: string;
+  /** tela baixa (`npShort`): o cartão da letra sai e o ícone "Letra" vai para a linha de baixo */
+  short: boolean;
+  onClose?: () => void;
+  onMini?: () => void;
+  /** aberta pela prévia da letra: já mostra a letra */
+  lyricsFirst?: boolean;
+}
+
+/**
+ * O miolo da tela Tocando agora, sem o portal e sem a animação (exportado para teste). No celular é a
+ * tela nova (topo, CD, título, barra, controles, cartão da letra e a linha de baixo, cada botão dela abre
+ * uma folha); no desktop, a barra de ferramentas e o cartão de sempre. Não lê o tempo: ver `NpLyricsCard`.
+ */
+export function NowPlayingBody(props: BodyProps) {
+  return usePhone() ? <PhoneBody {...props} /> : <DesktopBody {...props} />;
+}
+
+function PhoneBody({ song, context, short, onClose, lyricsFirst = false }: BodyProps) {
   const p = usePlayer();
   const lib = useLibrary();
   const review = useReview();
-  const [lyrics, setLyrics] = useState(false);
+  const [lyrics, setLyrics] = useState(lyricsFirst);
   const [queue, setQueue] = useState(false);
+  const [sleep, setSleep] = useState(false);
+  const menu = useSongMenu();
+  const fav = lib.favorites.has(song.id);
+  const glow = useCoverColor(song);
+  const toggleFav = () => void lib.toggleFavorite(song.id);
+  const openDetails = (e: React.MouseEvent<HTMLButtonElement>) => review.openDetails(song.id, e.currentTarget);
+
+  return (
+    <div className="np-phone" style={{ "--glow": glow } as React.CSSProperties}>
+      <div className="np-handle" aria-hidden="true" />
+      <div className="np-top">
+        <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" onClick={onClose}>
+          <Icon name="chevronDown" size={26} />
+        </button>
+        <div className="np-from">
+          <small>Tocando de</small>
+          <b>{context || "Biblioteca"}</b>
+        </div>
+        <button type="button" className="player-btn" aria-label="Mais opções da música" onClick={() => menu.openAt(song, 0, 0)}>
+          <Icon name="more" size={24} />
+        </button>
+      </div>
+      <div className="np-stage">
+        <Art song={song} playing={p.playing} />
+      </div>
+      <div className="np-head">
+        <div className="np-head-text">
+          <h2 className="np-title">{song.title}</h2>
+          <p className="np-artist muted">{song.artist || "Artista desconhecido"}</p>
+          <span className="np-badge num">{formatBadge(song.size, song.duration)}</span>
+          {p.error && <p className="tone-danger small">{p.error}</p>}
+        </div>
+        <button
+          type="button"
+          className={`player-btn np-heart ${fav ? "is-on" : ""}`}
+          aria-label={fav ? "Tirar das favoritas" : "Adicionar às favoritas"}
+          aria-pressed={fav}
+          onClick={toggleFav}
+        >
+          <IconSwap off="heart" on="heartFill" active={fav} size={24} />
+        </button>
+      </div>
+      <Progress key={song.id} />
+      <NpControls />
+      {!short && <NpLyricsCard id={song.id} onOpen={() => setLyrics(true)} />}
+      <div className="np-bottom">
+        {short && (
+          <button type="button" className="player-btn" aria-label="Letra" onClick={() => setLyrics(true)}>
+            <Icon name="lyrics" size={22} />
+          </button>
+        )}
+        <button type="button" className="player-btn" aria-label="Fila" onClick={() => setQueue(true)}>
+          <Icon name="queue" size={22} />
+        </button>
+        <button type="button" className={`player-btn ${p.sleep ? "is-on" : ""}`} aria-label="Timer para dormir" onClick={() => setSleep(true)}>
+          <Icon name="timer" size={22} />
+        </button>
+        <button type="button" className="player-btn" aria-label="Detalhes da música" onClick={openDetails}>
+          <Icon name="info" size={22} />
+        </button>
+        <button type="button" className="player-btn" aria-label="Mais opções" onClick={() => menu.openAt(song, 0, 0)}>
+          <Icon name="more" size={22} />
+        </button>
+      </div>
+      <QueuePanel open={queue} onClose={() => setQueue(false)} />
+      <Sheet id="lyrics" open={lyrics} tall title="Letra" sub={song.title} onClose={() => setLyrics(false)}>
+        <div className="np-lyrics-sheet">
+          <LyricsView />
+        </div>
+      </Sheet>
+      <Sheet id="sleep" open={sleep} title="Timer para dormir" onClose={() => setSleep(false)}>
+        <SleepMenu inSheet onDone={() => setSleep(false)} />
+      </Sheet>
+      {menu.element}
+    </div>
+  );
+}
+
+function DesktopBody({ song, onClose, onMini, lyricsFirst = false }: BodyProps) {
+  const p = usePlayer();
+  const lib = useLibrary();
+  const review = useReview();
+  const [lyrics, setLyrics] = useState(lyricsFirst);
+  const [queue, setQueue] = useState(false);
+  const fav = lib.favorites.has(song.id);
+  const glow = useCoverColor(song);
+  const toggleFav = () => void lib.toggleFavorite(song.id);
+  const openDetails = (e: React.MouseEvent<HTMLButtonElement>) => review.openDetails(song.id, e.currentTarget);
+
+  return (
+    <>
+      <div className="np-toolbar">
+        <div className="np-actions">
+          <button
+            type="button"
+            className={`player-btn ${fav ? "is-on" : ""}`}
+            aria-label={fav ? "Tirar das favoritas" : "Adicionar às favoritas"}
+            aria-pressed={fav}
+            title={fav ? "Favorita" : "Favoritar"}
+            onClick={toggleFav}
+          >
+            <IconSwap off="heart" on="heartFill" active={fav} size={18} />
+          </button>
+          <button type="button" className={`player-btn ${lyrics ? "is-on" : ""}`} aria-label="Letra" aria-pressed={lyrics} title="Letra" onClick={() => setLyrics((v) => !v)}>
+            <Icon name="lyrics" size={18} />
+          </button>
+          <button type="button" className="player-btn" aria-label="Detalhes da música" title="Detalhes da música" onClick={openDetails}>
+            <Icon name="info" size={18} />
+          </button>
+          <button type="button" className="player-btn" aria-label="Fila" title="Fila" onClick={() => setQueue(true)}>
+            <Icon name="queue" size={18} />
+          </button>
+          {onMini && (
+            <button type="button" className="player-btn" aria-label="Mini player" title="Mini player (fica por cima das outras janelas)" onClick={onMini}>
+              <Icon name="pip" size={18} />
+            </button>
+          )}
+        </div>
+        <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" title="Fechar (Esc)" onClick={onClose}>
+          <Icon name="close" size={18} />
+        </button>
+      </div>
+      <QueuePanel open={queue} onClose={() => setQueue(false)} />
+      <motion.section
+        className={`np-card ${lyrics ? "has-lyrics" : ""}`}
+        style={{ "--glow": glow } as React.CSSProperties}
+        initial={{ opacity: 0, y: 16, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+      >
+        <div className="np-stage">
+          <Art song={song} playing={p.playing} />
+        </div>
+        <Info song={song} lyrics={lyrics} />
+      </motion.section>
+    </>
+  );
+}
+
+function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayingProps) {
+  const p = usePlayer();
+  const phone = usePhone();
+  const reduced = useReducedMotion() ?? false;
   const song = p.current;
   const show = open && !!song;
-  const fav = song ? lib.favorites.has(song.id) : false;
-  const glow = useCoverColor(song);
-  // aberta pela prévia da letra (cartão lateral): já mostra a letra
-  useEffect(() => {
-    if (open) setLyrics(lyricsFirst);
-  }, [open, lyricsFirst]);
+  const short = useNpShort(show);
+  // celular: sobe de baixo (translateY, no compositor) em 420 ms com a curva da folha; com movimento
+  // reduzido, só a troca de opacidade
+  const slide = phone && !reduced;
+  const enter = slide ? PHONE_ENTER : ENTER;
+  const motionProps = slide
+    ? {
+        initial: { y: "100%" },
+        animate: { y: 0, transition: { duration: PHONE_ENTER, ease: SHEET_EASE } },
+        exit: { y: "100%", transition: { duration: PHONE_ENTER, ease: SHEET_EASE } },
+      }
+    : {
+        initial: { opacity: 0 },
+        animate: { opacity: 1, transition: { duration: ENTER, ease: EASE_OUT } },
+        exit: { opacity: 0, transition: { duration: 0.22, ease: EASE_IN } },
+      };
 
   // o resto da interface esmaece enquanto a tela entra e só some de vez (fora do vidro do fundo) quando
   // ela termina de entrar; ao fechar, volta junto com a saída da tela
@@ -271,16 +493,17 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
     if (!show) return;
     const root = document.documentElement;
     fadeChrome(0);
-    const hide = window.setTimeout(() => (root.dataset.nowplaying = "on"), ENTER * 1000);
+    const hide = window.setTimeout(() => (root.dataset.nowplaying = "on"), enter * 1000);
     return () => {
       window.clearTimeout(hide);
       delete root.dataset.nowplaying;
       fadeChrome(1);
     };
-  }, [show]);
+  }, [show, enter]);
+  // Esc: com uma folha aberta ela cuida do Esc (o useDialog dela ouve na captura e o consome); sem folha, fecha a tela
   useEffect(() => {
     if (!show) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && npEscape(topSheet()) === "close" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [show, onClose]);
@@ -288,65 +511,8 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
   return createPortal(
     <AnimatePresence>
       {show && song && (
-        <motion.div
-          className="np-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Tocando agora"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1, transition: { duration: ENTER, ease: EASE_OUT } }}
-          exit={{ opacity: 0, transition: { duration: 0.22, ease: EASE_IN } }}
-        >
-          <div className="np-toolbar">
-            <div className="np-actions">
-              <button
-                type="button"
-                className={`player-btn ${fav ? "is-on" : ""}`}
-                aria-label={fav ? "Tirar das favoritas" : "Adicionar às favoritas"}
-                aria-pressed={fav}
-                title={fav ? "Favorita" : "Favoritar"}
-                onClick={() => void lib.toggleFavorite(song.id)}
-              >
-                <IconSwap off="heart" on="heartFill" active={fav} size={18} />
-              </button>
-              <button type="button" className={`player-btn ${lyrics ? "is-on" : ""}`} aria-label="Letra" aria-pressed={lyrics} title="Letra" onClick={() => setLyrics((v) => !v)}>
-                <Icon name="lyrics" size={18} />
-              </button>
-              <button
-                type="button"
-                className="player-btn"
-                aria-label="Detalhes da música"
-                title="Detalhes da música"
-                onClick={(e) => review.openDetails(song.id, e.currentTarget)}
-              >
-                <Icon name="info" size={18} />
-              </button>
-              <button type="button" className="player-btn" aria-label="Fila" title="Fila" onClick={() => setQueue(true)}>
-                <Icon name="queue" size={18} />
-              </button>
-              {onMini && (
-                <button type="button" className="player-btn" aria-label="Mini player" title="Mini player (fica por cima das outras janelas)" onClick={onMini}>
-                  <Icon name="pip" size={18} />
-                </button>
-              )}
-            </div>
-            <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" title="Fechar (Esc)" onClick={onClose}>
-              <Icon name="close" size={18} />
-            </button>
-          </div>
-          <QueuePanel open={queue} onClose={() => setQueue(false)} />
-          <motion.section
-            className={`np-card ${lyrics ? "has-lyrics" : ""}`}
-            style={{ "--glow": glow } as React.CSSProperties}
-            initial={{ opacity: 0, y: 16, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <div className="np-stage">
-              <Art song={song} playing={p.playing} />
-            </div>
-            <Info song={song} lyrics={lyrics} />
-          </motion.section>
+        <motion.div className={`np-overlay${phone ? " is-phone" : ""}`} role="dialog" aria-modal="true" aria-label="Tocando agora" {...motionProps}>
+          <NowPlayingBody song={song} context={p.context} short={short} onClose={onClose} onMini={onMini} lyricsFirst={lyricsFirst} />
         </motion.div>
       )}
     </AnimatePresence>,

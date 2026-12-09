@@ -98,3 +98,8 @@ export function updater(android: boolean, desktop: boolean): Updater | null {
   const a = api as Required<DesktopUpdateApi>;
   return { check: () => a.check_update(), install: () => a.install_update(), status: () => a.update_status() };
 }
+
+/** Página da versão no GitHub (o botão Novidades de Ajustes). */
+export function releaseUrl(version: string): string {
+  return `https://github.com/1Kibe/trackport/releases/tag/v${version}`;
+}

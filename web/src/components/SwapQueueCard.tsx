@@ -3,14 +3,16 @@
 // evento `review`, então continua certo ao mudar de tela.
 import { useMemo, useState } from "react";
 import { useReview } from "../review/context";
-import { cardRows, cardTotals, stateLabel, totalsText, trimmedNotice } from "../review/swapCard";
+import { cardRows, cardTotals, stateLabel, totalsLine, totalsText, trimmedNotice } from "../review/swapCard";
 import { apiMessage } from "./AudioOptions";
 import { Icon } from "./Icon";
+import { glass, usePhone } from "./phone";
 
 const TONE: Record<string, string> = { done: "tone-ok", error: "tone-danger", cancelled: "faint" };
 
 export function SwapQueueCard() {
   const rev = useReview();
+  const phone = usePhone();
   const rows = useMemo(() => cardRows(rev.items), [rev.items]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -33,22 +35,22 @@ export function SwapQueueCard() {
   };
 
   return (
-    <section className="swap-card panel glass compact" aria-labelledby="swap-card-title">
+    <section className={`swap-card panel ${phone ? glass(phone, "soft") : "glass"} compact`} aria-labelledby="swap-card-title">
       <header className="swap-card-head">
         <div>
           <h2 id="swap-card-title" className="swap-card-title">
             Escolhas e trocas de áudio
           </h2>
           <p className="small muted" role="status">
-            {totalsText(totals)}
+            {phone ? totalsLine(totals) : totalsText(totals)}
           </p>
         </div>
         {rev.local && (
           <div className="swap-card-actions">
-            <button type="button" className="btn-ghost small-btn" disabled={totals.queued === 0 || !!busy} onClick={() => void run("cancel", rev.cancelQueued)}>
+            <button type="button" className={phone ? "chip-btn" : "btn-ghost small-btn"} disabled={totals.queued === 0 || !!busy} onClick={() => void run("cancel", rev.cancelQueued)}>
               Cancelar as da fila
             </button>
-            <button type="button" className="btn-ghost small-btn" disabled={finished === 0 || !!busy} onClick={() => void run("clear", rev.clearFinished)}>
+            <button type="button" className={phone ? "chip-btn" : "btn-ghost small-btn"} disabled={finished === 0 || !!busy} onClick={() => void run("clear", rev.clearFinished)}>
               Limpar concluídas
             </button>
           </div>

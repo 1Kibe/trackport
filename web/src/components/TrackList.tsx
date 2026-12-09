@@ -6,6 +6,8 @@ import { useLibrary } from "../library";
 import { usePlayer } from "../player";
 import type { LibrarySong, TrackState, TrackStatus } from "../types";
 import { Icon, type IconName } from "./Icon";
+import { COVERS } from "./covers";
+import { usePhone } from "./phone";
 
 const STATUS: Record<TrackStatus, { label: string; icon: IconName; tone: string; spin?: boolean; pulse?: boolean }> = {
   queued: { label: "Na fila", icon: "clock", tone: "faint" },
@@ -21,10 +23,7 @@ const STATUS: Record<TrackStatus, { label: string; icon: IconName; tone: string;
   cancelled: { label: "Cancelada", icon: "close", tone: "faint" },
 };
 
-export const COVERS = [
-  ["#F6C177", "#C2495B"], ["#9CCFD8", "#31748F"], ["#C4A7E7", "#3E2F5B"], ["#EBBCBA", "#7E4E60"],
-  ["#A3BE8C", "#2E4A3A"], ["#E9D8A6", "#94775A"], ["#88C0D0", "#2E3440"], ["#F28FAD", "#5B2A4A"],
-];
+export { COVERS };
 
 function Cover({ track }: { track: TrackState }) {
   const [broken, setBroken] = useState(false);
@@ -58,6 +57,7 @@ interface RowProps {
 }
 
 export const TrackRow = memo(function Row({ track, playAt, onPlay, current, paused, onChoose }: RowProps) {
+  const phone = usePhone();
   const s = STATUS[track.status];
   const showBar = track.status === "downloading" || track.status === "converting" || track.status === "tagging";
   const fraction = track.status === "downloading" ? track.progress : 1;
@@ -107,7 +107,7 @@ export const TrackRow = memo(function Row({ track, playAt, onPlay, current, paus
         {onChoose && canChooseAudio(track) && (
           <button
             type="button"
-            className="link-btn small track-choose"
+            className={`link-btn small track-choose${phone ? " phone-btn" : ""}`}
             aria-label={`Escolher o áudio de ${track.title}`}
             onClick={(e) => onChoose(track.index, e.currentTarget)}
           >

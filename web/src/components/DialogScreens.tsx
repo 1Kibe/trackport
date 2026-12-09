@@ -3,8 +3,8 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { resizeTiming } from "../motion/collapseMotion";
 import { CSS_EASE_OUT, EASE_IN, EASE_OUT, reducedMotion } from "../motion/tokens";
 
-/** A janela (DialogShell) em volta das telas. */
-const modalOf = (el: HTMLElement | null) => el?.closest<HTMLElement>("[data-audio-dialog]") ?? null;
+/** A janela (DialogShell) em volta das telas. A folha também leva `data-audio-dialog` (para o foco voltar), mas não anima a altura. */
+const modalOf = (el: HTMLElement | null) => el?.closest<HTMLElement>("[data-audio-dialog]:not(.sheet)") ?? null;
 
 /**
  * Telas de dentro de uma janela (carregando, opções, andamento, resultado): a que sai fica por cima,

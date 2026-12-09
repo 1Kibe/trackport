@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { SheetPanel, SheetVeil } from "./Sheet";
+import { renderPhone } from "./phoneTest";
 import { SongMenuList, songMenuItems } from "./SongMenu";
 import type { LibrarySong } from "../types";
 
@@ -8,6 +9,24 @@ const song = { id: "abcd1234", title: "Mesa Para Dois", artist: "Os Lampiões", 
 const noop = () => {};
 
 describe("Sheet", () => {
+  it("folha alta com subtítulo e X", () => {
+    const html = renderPhone(
+      <SheetPanel tall title="Trocar áudio" sub="Noite Sem Fim" onClose={() => {}}>
+        <p>opções</p>
+        <div className="modal-actions"><button>Trocar</button></div>
+      </SheetPanel>,
+    );
+    expect(html).toContain("sheet-tall");
+    expect(html).toContain("Noite Sem Fim");
+    expect(html).toContain('aria-label="Fechar"');
+  });
+
+  it("sem onClose não há X, e sem tall não há a classe alta", () => {
+    const html = renderPhone(<SheetPanel title="Menu">x</SheetPanel>);
+    expect(html).not.toContain('aria-label="Fechar"');
+    expect(html).not.toContain("sheet-tall");
+  });
+
   it("SheetPanel: alça, capa e nome no topo, vidro de CSS, sem o do shader", () => {
     const html = renderToStaticMarkup(
       <SheetPanel title="Manhã Vermelha" art={<img alt="" />}>
@@ -20,6 +39,11 @@ describe("Sheet", () => {
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-modal="true"');
     expect(html).toContain("Manhã Vermelha");
+  });
+
+  it("o título da folha leva o nome inteiro no title (a linha corta com reticências)", () => {
+    const html = renderToStaticMarkup(<SheetPanel title="Manhã Vermelha (Versão Estendida)">x</SheetPanel>);
+    expect(html).toContain('class="sheet-title" title="Manhã Vermelha (Versão Estendida)"');
   });
 
   it("toque no véu chama onClose", () => {
@@ -50,5 +74,19 @@ describe("Sheet", () => {
   it("sem trocar de áudio a ação some e favorita vira tirar", () => {
     const items = songMenuItems({ song, fav: true, canSwap: false, playNext: noop, addToQueue: noop, toggleFavorite: noop, openSwap: noop, openDetails: noop });
     expect(items.map((i) => i.label)).toEqual(["Tocar a seguir", "Adicionar à fila", "Tirar das favoritas", "Detalhes"]);
+  });
+});
+
+describe("Sheet: atributos repassados", () => {
+  it("panelProps chega à folha (a janela de áudio marca a dela com data-audio-dialog)", () => {
+    const html = renderPhone(
+      <SheetPanel tall title="Trocar áudio" panelProps={{ "data-audio-dialog": "" }}>
+        x
+      </SheetPanel>,
+    );
+    expect(html).toMatch(/<section[^>]*data-audio-dialog=""/);
+  });
+  it("sem panelProps, nada a mais", () => {
+    expect(renderPhone(<SheetPanel title="Menu">x</SheetPanel>)).not.toContain("data-audio-dialog");
   });
 });

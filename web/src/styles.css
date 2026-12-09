@@ -30,6 +30,7 @@
   --fallback: linear-gradient(160deg, #03041a 0%, #10145a 45%, #4a2380 72%, #ebb338 100%);
   --glass: rgba(10, 12, 34, 0.66);
   --glass-2: rgba(255, 255, 255, 0.08);
+  --sheet-solid: #0c0e28; /* o --glass da folha sem a transparência: o rodapé das folhas altas, que nada atravessa */
   --veil: rgba(10, 12, 34, 0.1);
   --line: rgba(255, 255, 255, 0.12);
   --line-2: rgba(255, 255, 255, 0.2);
@@ -54,6 +55,7 @@
   --fallback: linear-gradient(160deg, #bdc4f7 0%, #d9cffc 40%, #ece0f2 70%, #ffe9a3 100%);
   --glass: rgba(255, 255, 255, 0.5);
   --glass-2: rgba(255, 255, 255, 0.75);
+  --sheet-solid: #e2dfee;
   --veil: rgba(255, 255, 255, 0.12);
   --line: rgba(255, 255, 255, 0.85);
   --line-2: rgba(40, 20, 70, 0.14);
@@ -2260,6 +2262,13 @@ h2 {
   .tab-icon {
     position: relative;
     display: grid;
+  }
+  /* o número no canto de cima do ícone (como o selo de um app), nunca por cima do nome da aba */
+  /* (.tab-icon > …: a regra de base do .tab-count vem mais abaixo no arquivo e ganharia no empate) */
+  .tab-icon > .tab-count {
+    top: -9px;
+    right: -8px;
+    min-width: 16px;
   }
   .dock-dot {
     position: absolute;
@@ -4800,14 +4809,79 @@ html {
     max-width: none;
     bottom: calc(14px + var(--safe-b) + var(--dock-h, var(--tab-h)) + var(--gap));
   }
-  /* vidro de CSS (o mesmo do .glass): o aviso fica por cima da lista, e o vidro do shader (atrás do DOM)
-     deixaria o texto da lista aparecer nítido através dele */
   .update-toast {
+    padding: 14px 44px 14px 16px;
+  }
+  /* vidro de CSS (o mesmo do .glass), só aqui: o aviso fica por cima da lista, e o vidro do shader (atrás
+     do DOM) deixaria o texto da lista aparecer nítido através dele. Os avisos de troca são da mesma família */
+  .update-toast,
+  .swap-notice {
     background: var(--glass);
+    border: 1px solid var(--line);
     -webkit-backdrop-filter: blur(30px) saturate(160%);
     backdrop-filter: blur(30px) saturate(160%);
+    box-shadow: var(--shadow), inset 0 1px 0 var(--hi);
     border-radius: var(--card-r);
-    padding: 14px 44px 14px 16px;
+  }
+  /* logo acima da barra de baixo; com o aviso de versão à mostra, sobem a altura dele mais 8 px
+     (--update-h só existe com o aviso na tela: o -8px do reserva zera a soma sem ele) */
+  .swap-notices {
+    z-index: 30;
+    top: auto;
+    left: calc(14px + var(--safe-l));
+    right: calc(14px + var(--safe-r));
+    max-width: none;
+    bottom: calc(14px + var(--safe-b) + var(--dock-h, var(--tab-h)) + var(--gap) + var(--update-h, -8px) + 8px);
+  }
+  .swap-notice {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 6px 6px 16px;
+    min-height: var(--row-h);
+    overflow: hidden;
+    font-size: var(--fs-row-sub);
+  }
+  .swap-notice-actions {
+    flex: none;
+    gap: 0;
+  }
+  .swap-notice-actions .link-btn,
+  .swap-notice-actions .swap-notice-x {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--hit);
+    min-height: var(--hit);
+    padding: 0 8px;
+    text-decoration: none;
+  }
+  .swap-notice-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    border-radius: 0;
+  }
+  .swap-card {
+    padding: 14px 16px;
+    gap: 12px;
+    border-radius: var(--card-r);
+  }
+  .swap-card-actions .chip-btn:disabled {
+    opacity: 0.45;
+  }
+  .swap-row .link-btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--hit);
+  }
+  /* fora da vista com o Tocando agora (tela cheia), como o aviso de versão */
+  :root[data-nowplaying] .swap-notices {
+    display: none !important;
   }
   .update-text strong {
     font-size: var(--fs-row);
@@ -4840,4 +4914,10 @@ html {
 :root[data-nowplaying] .update-toast-wrap,
 :root[data-mini] .update-toast-wrap {
   display: none !important;
+}
+/* os avisos de troca também ficam fora do mini player e do Tocando agora, no celular */
+@media (max-width: 860px) {
+  :root[data-mini] .swap-notices {
+    display: none !important;
+  }
 }

@@ -24,8 +24,8 @@ export function bridge(): AndroidBridge | null {
 }
 
 /** Como a interface chama o aparelho onde o TrackPort roda. */
-export function deviceWord(): "celular" | "computador" {
-  return ANDROID ? "celular" : "computador";
+export function deviceWord(): "aparelho" | "computador" {
+  return ANDROID ? "aparelho" : "computador";
 }
 
 const LINK_HOSTS = ["spotify.com", "spotify.link", "deezer.com", "deezer.page.link", "youtube.com", "youtu.be"];

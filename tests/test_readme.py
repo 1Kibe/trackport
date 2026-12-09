@@ -21,7 +21,7 @@ def test_no_real_catalog_ids():
 def test_site_link_and_download_section_first():
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "https://1kibe.github.io/trackport/" in text
-    assert re.findall(r"^## (.+)$", text, re.M)[0] == "Baixar"
+    assert re.findall(r"^## (.+)$", text, re.M)[0] == "Como instalar"
 
 
 def test_readme_images_exist():

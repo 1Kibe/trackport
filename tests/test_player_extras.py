@@ -231,13 +231,19 @@ def test_lyrics_found_by_get_is_saved(tmp_path, monkeypatch):
         "synced": True,
         "instrumental": False,
         "source": "lrclib",
+        "origin": "lrclib",
+        "other": None,  # sem o id do vídeo nas tags, não há outra fonte
         "lines": [{"time": 1.0, "text": "oi"}, {"time": 2.0, "text": "tchau"}],
     }
     url, kw = calls[0]
     assert url == lyrics.GET_URL and kw["timeout"] == 8
     assert kw["params"]["artist_name"] == "Art" and kw["params"]["track_name"] == "Faixa"
     assert kw["headers"]["User-Agent"].startswith("TrackPort/")
-    assert (lib_dir(m) / "Art - Faixa.lrc").read_text(encoding="utf-8").startswith("[00:01.00]")
+    assert (
+        (lib_dir(m) / "Art - Faixa.lrc")
+        .read_text(encoding="utf-8")
+        .startswith("[trackport:lrclib]\n[00:01.00]")
+    )
     c.get(f"/api/library/lyrics/{sid}")
     assert len(calls) == 1  # a segunda vem da memória
 

@@ -82,13 +82,16 @@ describe("cores da capa atual", () => {
   });
 });
 
+// texto visível do PathText: tira só as marcas que ele mesmo gera (span e wbr)
+const pathTextOf = (html: string) => ["<span>", "</span>", "<wbr/>"].reduce((s, t) => s.split(t).join(""), html);
+
 describe("PathText", () => {
   it("quebra depois de barra e de barra invertida, sem perder texto", () => {
     const win = renderToStaticMarkup(<PathText path={"C:\\Users\\x\\Music"} backslash />);
-    expect(win.replace(/<[^>]+>/g, "")).toBe("C:\\Users\\x\\Music");
+    expect(pathTextOf(win)).toBe("C:\\Users\\x\\Music");
     expect(win.match(/<wbr\/>/g)).toHaveLength(3);
     const nix = renderToStaticMarkup(<PathText path="/home/x/Music" backslash />);
-    expect(nix.replace(/<[^>]+>/g, "")).toBe("/home/x/Music");
+    expect(pathTextOf(nix)).toBe("/home/x/Music");
     expect(nix.match(/<wbr\/>/g)).toHaveLength(3);
   });
 });

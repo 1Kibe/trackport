@@ -2537,6 +2537,66 @@ body {
     min-width: 44px;
     height: 44px;
   }
+  /* "‹ 2 de 5 ›" à esquerda (botões redondos de 44 px) e o chip Lista à direita */
+  .ab-nav-phone {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ab-stepper {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .ab-step {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--line-2);
+    border-radius: 50%;
+    background: var(--glass-2);
+    color: var(--text);
+  }
+  .ab-step:disabled {
+    opacity: 0.4;
+  }
+  .ab-nav-phone .ab-pos {
+    min-width: 48px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .ab-nav-phone .ab-list-toggle {
+    margin-left: 0;
+    min-width: 0;
+  }
+  /* rodapé da escolha: contador pequeno e centrado, "Decidir depois" e "Está certa" lado a lado e o botão
+     principal na largura toda; os avisos (erro) ocupam a linha de cima */
+  .ab-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .ab-actions > .ab-counter {
+    flex: 1 0 100%;
+    margin: 0;
+    text-align: center;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .ab-actions > .ac-foot {
+    flex: 1 0 100%;
+  }
+  .ab-actions > .btn-ghost {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+    height: 44px;
+  }
+  .ab-actions > .btn-primary {
+    flex: 1 0 100%;
+  }
   .ab-layout {
     grid-template-columns: minmax(0, 1fr);
   }

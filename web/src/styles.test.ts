@@ -379,6 +379,26 @@ describe("celular: topo da música nas folhas de áudio", () => {
   });
 });
 
+describe("celular: Conferir, navegação e rodapé como no mockup", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("os chevrons são redondos de 44 px", () => {
+    const b = phoneBlock(".ab-step");
+    expect(decl(b, "width")).toBe("44px");
+    expect(decl(b, "height")).toBe("44px");
+    expect(decl(b, "border-radius")).toBe("50%");
+  });
+  it("o rodapé: contador na linha de cima, dois botões lado a lado e o principal na largura toda", () => {
+    expect(decl(phoneBlock(".ab-actions > .ab-counter"), "flex")).toBe("1 0 100%");
+    expect(decl(phoneBlock(".ab-actions > .ab-counter"), "text-align")).toBe("center");
+    expect(decl(phoneBlock(".ab-actions > .btn-ghost"), "flex")).toBe("1 1 calc(50% - 4px)");
+    expect(decl(phoneBlock(".ab-actions > .btn-primary"), "flex")).toBe("1 0 100%");
+  });
+});
+
 describe("celular: título do cabeçalho não quebra a palavra", () => {
   const phoneBlock = (selector: string) => {
     const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));

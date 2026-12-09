@@ -209,6 +209,58 @@ export function SongPanel({ song, load, extra, selected, onSelect, onExtra, onRe
   );
 }
 
+interface NavProps {
+  phone: boolean;
+  first: boolean;
+  last: boolean;
+  position: number;
+  total: number;
+  listOpen: boolean;
+  onPrev: () => void;
+  onNext: () => void;
+  onList: () => void;
+}
+
+/** Anterior, posição, Próxima e Lista. No celular: "‹ 2 de 5 ›" com botões redondos de 44 px e o chip Lista à direita. */
+export function BatchNav({ phone, first, last, position, total, listOpen, onPrev, onNext, onList }: NavProps) {
+  if (phone) {
+    return (
+      <div className="ab-nav ab-nav-phone">
+        <div className="ab-stepper">
+          <button type="button" className="ab-step" aria-label="Anterior" disabled={first} onClick={onPrev}>
+            <Icon name="chevronLeft" size={18} />
+          </button>
+          <span className="small ab-pos">
+            {position} de {total}
+          </span>
+          <button type="button" className="ab-step" aria-label="Próxima" disabled={last} onClick={onNext}>
+            <Icon name="chevronRight" size={18} />
+          </button>
+        </div>
+        <button type="button" className="chip-btn ab-list-toggle" aria-expanded={listOpen} aria-controls="ab-list" onClick={onList}>
+          <Icon name="list" size={14} /> Lista
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="ab-nav">
+      <button type="button" className="btn-ghost small-btn" disabled={first} onClick={onPrev}>
+        Anterior
+      </button>
+      <span className="small muted ab-pos">
+        {position} de {total}
+      </span>
+      <button type="button" className="btn-ghost small-btn" disabled={last} onClick={onNext}>
+        Próxima
+      </button>
+      <button type="button" className="btn-ghost small-btn ab-list-toggle" aria-expanded={listOpen} aria-controls="ab-list" onClick={onList}>
+        Lista
+      </button>
+    </div>
+  );
+}
+
 interface Props {
   songs: BatchSong[];
   options: BatchOptions;
@@ -535,20 +587,7 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
           </>
         ) : (
           <>
-            <div className="ab-nav">
-              <button type="button" className="btn-ghost small-btn" disabled={first} onClick={() => go(stepTarget(order, activeId, -1))}>
-                Anterior
-              </button>
-              <span className="small muted ab-pos">
-                {position} de {order.length}
-              </span>
-              <button type="button" className="btn-ghost small-btn" disabled={last} onClick={() => go(stepTarget(order, activeId, 1))}>
-                Próxima
-              </button>
-              <button type="button" className="btn-ghost small-btn ab-list-toggle" aria-expanded={listOpen} aria-controls="ab-list" onClick={() => setListOpen((v) => !v)}>
-                Lista
-              </button>
-            </div>
+            <BatchNav phone={phone} first={first} last={last} position={position} total={order.length} listOpen={listOpen} onPrev={() => go(stepTarget(order, activeId, -1))} onNext={() => go(stepTarget(order, activeId, 1))} onList={() => setListOpen((v) => !v)} />
             <div className="ab-layout">
               <nav className={`ab-list${listOpen ? " is-open" : ""}`} id="ab-list" aria-label="Músicas para conferir">
                 <ul>
@@ -586,7 +625,7 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
                 />
               )}
             </div>
-            <div className="modal-actions">
+            <div className="modal-actions ab-actions">
               <p className="ac-foot small ab-counter" role="status">
                 {counter}
               </p>

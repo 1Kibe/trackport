@@ -7,7 +7,7 @@ import type { ReviewOption } from "../types";
 import { renderPhone } from "./phoneTest";
 import { ListenCurrent } from "./PreviewControl";
 
-const { SongPanel } = await import("./AudioBatch");
+const { SongPanel, BatchNav } = await import("./AudioBatch");
 
 // "Ouvir" de uma opção lê o player (para pausar a música); aqui ele só precisa existir
 vi.mock("../player", async (orig) => ({
@@ -158,5 +158,37 @@ describe("celular: opções de áudio na folha", () => {
     const html = panel({ state: "loading" });
     expect(html).not.toContain("ac-skel");
     expect(html).toContain("Na origem: 4:22 · No arquivo: 4:10");
+  });
+});
+
+// ───────────── celular: navegação "‹ 2 de 5 ›" ─────────────
+
+const nav = (phone: boolean, over: Partial<Parameters<typeof BatchNav>[0]> = {}) => {
+  const el = <BatchNav phone={phone} first={false} last={false} position={2} total={5} listOpen={false} onPrev={() => undefined} onNext={() => undefined} onList={() => undefined} {...over} />;
+  return phone ? renderPhone(el) : renderToStaticMarkup(el);
+};
+
+describe("celular: navegação do Conferir", () => {
+  it("chevrons com o nome acessível, contador no meio e o chip Lista", () => {
+    const html = nav(true);
+    expect(html).toContain('aria-label="Anterior"');
+    expect(html).toContain('aria-label="Próxima"');
+    expect(html.match(/class="ab-step"/g)).toHaveLength(2);
+    expect(html).toMatch(/ab-pos">2 de 5</);
+    expect(html).toContain("ab-list-toggle");
+    expect(html).toContain('aria-controls="ab-list"');
+    expect(html).not.toContain("small-btn");
+  });
+  it("nas pontas o chevron fica desabilitado", () => {
+    expect(nav(true, { first: true })).toMatch(/aria-label="Anterior" disabled/);
+    expect(nav(true, { last: true })).toMatch(/aria-label="Próxima" disabled/);
+    expect(nav(true)).not.toMatch(/aria-label="(Anterior|Próxima)" disabled/);
+  });
+  it("no desktop continua Anterior | posição | Próxima | Lista em texto", () => {
+    const html = nav(false);
+    expect(html).toContain("Anterior");
+    expect(html).toContain("Próxima");
+    expect(html).not.toContain("ab-step");
+    expect(html).not.toContain("ab-nav-phone");
   });
 });

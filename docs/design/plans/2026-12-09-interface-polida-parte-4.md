@@ -27,15 +27,15 @@
 
 ## Review Focus
 
-1. **Aparelho em português:** `String.format` sem `Locale.ROOT` escreveria `17,45px`, e o CSS ignoraria o valor. O teste fica na Tarefa 1.
-2. **Teclado aberto:** o conteúdo sobe uma vez só. O padding é a altura do teclado, e o `--safe-b` vira 0 (sem somar a barra de navegação de novo). O teste fica na Tarefa 1.
-3. **Deitado com 3 botões, ou com recorte na lateral:** os insets da esquerda e da direita chegam à página sem mudança. O teste fica na Tarefa 1.
-4. **Página recarregada ou atualizada com o Tocando agora aberto:** as barras voltam. A navegação desliga a tela cheia (Tarefa 3), e isso é conferido no aparelho (Tarefa 5).
-5. **Navegador, exe ou ponte sem `immersive`:** `setImmersive` não faz nada e não lança erro. O teste fica na Tarefa 4.
+1. **Aparelho em português:** `String.format` sem `Locale.ROOT` escreveria `17,45px`, e o CSS ignoraria o valor. O teste fica na Task 1.
+2. **Teclado aberto:** o conteúdo sobe uma vez só. O padding é a altura do teclado, e o `--safe-b` vira 0 (sem somar a barra de navegação de novo). O teste fica na Task 1.
+3. **Deitado com 3 botões, ou com recorte na lateral:** os insets da esquerda e da direita chegam à página sem mudança. O teste fica na Task 1.
+4. **Página recarregada ou atualizada com o Tocando agora aberto:** as barras voltam. A navegação desliga a tela cheia (Task 3), e isso é conferido no aparelho (Task 5).
+5. **Navegador, exe ou ponte sem `immersive`:** `setImmersive` não faz nada e não lança erro. O teste fica na Task 4.
 
 ---
 
-### Tarefa 1: insets numa função pura
+### Task 1: insets numa função pura
 
 **Arquivos:**
 - Criar: `android/app/src/main/java/app/trackport/SystemInsets.kt`
@@ -64,7 +64,7 @@
 - [ ] **Passo 4:** rodar o mesmo comando. Esperado: PASSA.
 - [ ] **Passo 5: commit** "Android: insets das barras numa função pura, em px de CSS"
 
-### Tarefa 2: WebView na tela inteira e versão de teste ao lado
+### Task 2: WebView na tela inteira e versão de teste ao lado
 
 **Arquivos:**
 - Modificar: `android/app/src/main/java/app/trackport/MainActivity.kt`:
@@ -75,7 +75,7 @@
 - Criar: `android/app/src/debug/res/values/strings.xml`
 
 **Interfaces:**
-- Consome: `SystemInsets.layout` e `SystemInsets.script` (Tarefa 1).
+- Consome: `SystemInsets.layout` e `SystemInsets.script` (Task 1).
 
 - [ ] **Passo 1: ouvinte de insets**
   - Ler `bars = insets.getInsets(Type.systemBars() or Type.displayCutout())` e `ime = insets.getInsets(Type.ime()).bottom`.
@@ -98,7 +98,7 @@
   - `aapt2 dump badging` do APK de depuração mostra `package: name='app.trackport.teste'` e `application-label:'TrackPort Teste'`.
 - [ ] **Passo 6: commit** "Android: a página recebe os insets e a seda passa por trás das barras"
 
-### Tarefa 3: tela cheia pela ponte
+### Task 3: tela cheia pela ponte
 
 **Arquivos:**
 - Modificar: `android/app/src/main/java/app/trackport/Bridge.kt`
@@ -122,10 +122,10 @@
 - [ ] **Passo 3: navegação desliga a tela cheia**
   - Em `onPageStarted` (onde está `bridge.setTrusted(isInterface(url))`), chamar `setImmersive(false)`.
 - [ ] **Passo 4:** em `android/`, `./gradlew testDebugUnitTest assembleDebug` passa.
-  - Sem teste unitário novo: a ponte usa `Handler`, e o comportamento é conferido no aparelho (Tarefa 5).
+  - Sem teste unitário novo: a ponte usa `Handler`, e o comportamento é conferido no aparelho (Task 5).
 - [ ] **Passo 5: commit** "Android: tela cheia pela ponte, desligada a cada navegação"
 
-### Tarefa 4: a interface pede tela cheia no Tocando agora
+### Task 4: a interface pede tela cheia no Tocando agora
 
 **Arquivos:**
 - Modificar: `web/src/android.ts` e `web/src/android.test.ts`
@@ -134,7 +134,7 @@
 - Teste: `web/src/styles.test.ts`
 
 **Interfaces:**
-- Consome: a ponte `immersive(on)` (Tarefa 3).
+- Consome: a ponte `immersive(on)` (Task 3).
 - Produz:
   - `AndroidBridge.immersive?(on: boolean): void`;
   - `export function setImmersive(on: boolean): void` em `android.ts`.
@@ -153,7 +153,7 @@
 - [ ] **Passo 4:** `npm test` e `npx tsc --noEmit` passam em `web/`.
 - [ ] **Passo 5: commit** "Interface: Tocando agora pede tela cheia no Android"
 
-### Tarefa 5: conferência no aparelho, medida e PR
+### Task 5: conferência no aparelho, medida e PR
 
 Quem executa é quem coordena, sem subagente, como na parte 3.
 

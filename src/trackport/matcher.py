@@ -70,6 +70,32 @@ _YOUTUBE_HOSTS = frozenset(
     {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
 )
 _OFFICIAL_AUDIO = "MUSIC_VIDEO_TYPE_ATV"  # faixa de áudio oficial no YouTube Music
+_DASH_SPLIT = re.compile(r"\s[-–—]\s")
+_ISRC = re.compile(r"[A-Z]{2}[A-Z0-9]{3}\d{7}")  # país, registrante, ano e número da gravação
+# marcas de versão em outras escritas: com uma delas no título, a regra dos dois idiomas não vale
+_FOREIGN_VERSIONS = (
+    "インスト",
+    "カラオケ",
+    "オフボーカル",
+    "歌ってみた",
+    "弾いてみた",
+    "カバー",
+    "ライブ",
+    "リミックス",
+    "サイズ",  # TVサイズ, ゲームサイズ: outra duração ou outro corte
+    "アカペラ",
+    "ボーカル抜き",
+    "オルゴール",
+    "ピアノ",
+    "弾き語り",
+    "アコースティック",
+    "伴奏",
+    "翻唱",
+    "라이브",
+    "커버",
+    "리믹스",
+    "반주",
+)
 
 
 class SearchError(Exception):
@@ -159,6 +185,42 @@ def _without_artists(got: str, artists: list[str], wanted: str) -> str:
             out = out.replace(f" {name} ", " ")
     out = " ".join(out.split())
     return out or got
+
+
+def _has_foreign_letters(text: str) -> bool:
+    """Tem alguma letra fora do alfabeto latino (japonês, coreano, chinês, cirílico...)."""
+    return any(c.isalpha() and not unicodedata.name(c, "").startswith("LATIN") for c in text)
+
+
+def _has_latin_letters(text: str) -> bool:
+    return any(c.isalpha() and unicodedata.name(c, "").startswith("LATIN") for c in text)
+
+
+def _bilingual_parts(title: str, wanted_artists: list[str], want_full: str) -> list[tuple[str, str]]:
+    """As duas partes de um título escrito em dois idiomas ("メフィスト - Mephisto"), para comparar cada
+    uma com o título pedido: (a parte já limpa, a outra parte como veio). Só vale com exatamente duas
+    partes separadas por traço (a que é só o nome do artista não conta), uma em outra escrita e a outra
+    só com letras latinas, e sem marca de versão em outra escrita. Fora disso, lista vazia."""
+    if any(mark in title for mark in _FOREIGN_VERSIONS):
+        return []
+    raw = [p for p in _DASH_SPLIT.split(title) if norm(p) and norm(p) not in wanted_artists]
+    if len(raw) != 2 or _has_foreign_letters(raw[0]) == _has_foreign_letters(raw[1]):
+        return []
+    return [
+        (_without_artists(clean_title(p), wanted_artists, want_full), raw[1 - i]) for i, p in enumerate(raw)
+    ]
+
+
+def _adds_marks(other: str, part: str) -> bool:
+    """A outra parte traz o que a parte comparada não tem: um número ("メフィスト2") ou uma palavra
+    latina entre parênteses ("メフィスト (Off Vocal)"). Aí ela pode ser outra versão, e a regra dos dois
+    idiomas não vale. Ruído ("official video", "feat.") não conta, e a mesma anotação dos dois lados
+    ("(Sped Up Version)") também não."""
+    if _numbers(norm(other)) - _numbers(part):
+        return True
+    have = set(part.split())
+    groups = _BRACKET.findall(_BRACKET.sub(_drop_noise_group, strip_symbols(other)))
+    return any(_has_latin_letters(w) and w not in have for g in groups for w in norm(g).split())
 
 
 _VERSION_TOKENS = frozenset(v for v in VERSIONS if " " not in v and any(c.isdigit() for c in v))
@@ -288,7 +350,12 @@ def channel_is_artist(track: Track, channel: str, official: bool = False) -> boo
     return _artist_check(track, official)(channel)
 
 
-def _judge(track: Track, result: dict, official: bool, service: str = origin.YOUTUBE_MUSIC) -> Candidate:
+def _judge(
+    track: Track, result: dict, official: bool, service: str = origin.YOUTUBE_MUSIC, by_isrc: bool = False
+) -> Candidate:
+    """O veredito de um resultado. `by_isrc`: o resultado veio da busca pelo ISRC da faixa, então o
+    áudio oficial no canal do artista, com a duração até 3 s, sem versão a mais e com os mesmos números,
+    é a mesma gravação mesmo com outro título (outra escrita, outro nome)."""
     title = result.get("title") or ""
     artists = [a.get("name", "") for a in result.get("artists") or []]
     channel = ", ".join(a for a in artists if a)
@@ -317,6 +384,16 @@ def _judge(track: Track, result: dict, official: bool, service: str = origin.YOU
         reach = sim_want
     else:
         sim_want, sim_res, same_numbers = _compare(want_full, got)
+        for part, other in _bilingual_parts(title, wanted_artists, want_full):
+            part_want, part_res, part_numbers = _compare(want_full, part)
+            if (
+                part_want >= SURE_WORDS
+                and part_res >= SURE_WORDS
+                and part_numbers
+                and not _adds_marks(other, part)
+            ):
+                sim_want, sim_res, same_numbers = part_want, part_res, part_numbers
+                break
         reach = sim_want
         base = clean_title(_base_title(track.title))
         if base and base != want_full:  # o título-base só leva até "conferir", nunca a `sure`
@@ -344,6 +421,12 @@ def _judge(track: Track, result: dict, official: bool, service: str = origin.YOU
             near = any_artist and reach >= SURE_WORDS
         if near:
             verdict = REVIEW if reasons else SURE
+    # pelo ISRC, um título diferente só passa se a diferença se explica: o mesmo título com outro
+    # acréscimo (até "conferir") ou outra escrita ("紅蓮華" e "Gurenge"). Título só de símbolos, nunca.
+    explained = reach >= REVIEW_WORDS or _has_foreign_letters(title) != _has_foreign_letters(track.title)
+    same_recording = official and in_channel and not extra and same_numbers and explained and not degraded
+    if by_isrc and verdict != SURE and same_recording and diff is not None and abs(diff) <= SURE_SECONDS:
+        verdict, reasons = SURE, []
     vid = result.get("videoId") or ""
     return Candidate(vid, title, channel, secs, official, verdict, diff, reasons, service)
 
@@ -424,6 +507,42 @@ def _merge(youtube: list[Candidate], sound: list[Candidate]) -> list[Candidate]:
     return sorted(picked, key=_rank)
 
 
+def _isrc_query(isrc: str) -> str:
+    """O ISRC pronto para a busca (maiúsculas, sem espaços nem hífens), ou "" se não tem o formato de um."""
+    code = (isrc or "").strip().upper().replace("-", "").replace(" ", "")
+    return code if _ISRC.fullmatch(code) else ""
+
+
+def _add_isrc_options(track: Track, run: Searches, found: dict[str, Candidate]) -> None:
+    """A reserva pelo ISRC: uma busca só, nas músicas oficiais, quando as buscas por texto não deram uma
+    certa. A busca devolve a gravação misturada com resultados sem relação, então cada um passa pelo
+    julgamento de sempre, e só um resultado pode virar certo por causa do ISRC (`by_isrc`): com dois ou
+    mais, ou com algum já certo pelas regras normais, nenhum sobe. Uma busca com erro é ignorada: as
+    opções e os erros do texto valem como antes."""
+    query = _isrc_query(track.isrc)
+    if not query:
+        return
+    try:
+        results = run(query, "songs")
+    except Exception:  # noqa: BLE001 — é só uma reserva
+        return
+    judged = [
+        (
+            item["videoId"],
+            _judge(track, item, official=True),
+            _judge(track, item, official=True, by_isrc=True),
+        )
+        for item in results
+        if item.get("videoId")
+    ]
+    lifted = [isrc for _, plain, isrc in judged if isrc.verdict == SURE and plain.verdict != SURE]
+    lift = len(lifted) == 1 and not any(plain.verdict == SURE for _, plain, _ in judged)
+    for vid, plain, isrc in judged:
+        cand = isrc if lift and isrc is lifted[0] else plain
+        if cand.verdict != REJECTED and (vid not in found or _rank(cand) < _rank(found[vid])):
+            found[vid] = cand
+
+
 def _find_soundcloud(track: Track, run: SoundSearches) -> tuple[dict[str, Candidate], int]:
     """As opções do SoundCloud (sem as recusadas) e quantas buscas falharam. Para na primeira certa."""
     found: dict[str, Candidate] = {}
@@ -474,6 +593,8 @@ def find(
                     found[vid] = cand
         if any(c.verdict == SURE for c in found.values()):
             break
+    if failed < len(steps) and not any(c.verdict == SURE for c in found.values()):
+        _add_isrc_options(track, run, found)
     if any(c.verdict == SURE for c in found.values()):
         options = sorted(found.values(), key=_rank)[:MAX_OPTIONS]
         return Result(options[0], options)

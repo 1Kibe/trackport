@@ -30,6 +30,7 @@
   --fallback: linear-gradient(160deg, #03041a 0%, #10145a 45%, #4a2380 72%, #ebb338 100%);
   --glass: rgba(10, 12, 34, 0.66);
   --glass-2: rgba(255, 255, 255, 0.08);
+  --sheet-solid: #0c0e28; /* o --glass da folha sem a transparência: o rodapé das folhas altas, que nada atravessa */
   --veil: rgba(10, 12, 34, 0.1);
   --line: rgba(255, 255, 255, 0.12);
   --line-2: rgba(255, 255, 255, 0.2);
@@ -54,6 +55,7 @@
   --fallback: linear-gradient(160deg, #bdc4f7 0%, #d9cffc 40%, #ece0f2 70%, #ffe9a3 100%);
   --glass: rgba(255, 255, 255, 0.5);
   --glass-2: rgba(255, 255, 255, 0.75);
+  --sheet-solid: #e2dfee;
   --veil: rgba(255, 255, 255, 0.12);
   --line: rgba(255, 255, 255, 0.85);
   --line-2: rgba(40, 20, 70, 0.14);

@@ -1822,6 +1822,7 @@ body {
    `sticky` não funciona. */
 .sheet-tall {
   max-height: calc(100dvh - var(--safe-t) - 24px);
+  padding-bottom: 8px;
 }
 .sheet-tall .sheet-body {
   overflow-y: auto;
@@ -1833,18 +1834,18 @@ body {
   overflow: visible;
   max-height: none;
 }
+/* O rodapé usa a superfície da própria folha (--sheet-solid, opaca: a lista que rola por baixo não aparece
+   atrás dos botões), com o mesmo recuo lateral do cabeçalho (10 px), um fio em cima e o canto de baixo
+   concêntrico com o da folha (30 px de raio menos os 8 px de borda = 22 px). */
 .sheet-tall .modal-actions {
   position: sticky;
   bottom: 0;
   z-index: 1;
   margin: 8px 0 0;
-  padding: 12px 0 calc(12px + var(--safe-b));
-  /* a cor do vidro da folha (--glass sem a transparência dele), a 92% */
-  background: rgba(10, 12, 34, 0.92);
-  border-top: 1px solid var(--line);
-}
-:root[data-theme="light"] .sheet-tall .modal-actions {
-  background: rgba(255, 255, 255, 0.92);
+  padding: 12px 10px;
+  background: var(--sheet-solid);
+  border-top: 1px solid var(--line-2);
+  border-radius: 0 0 22px 22px;
 }
 .sheet-op {
   display: flex;

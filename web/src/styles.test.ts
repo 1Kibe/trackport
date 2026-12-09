@@ -330,6 +330,22 @@ describe("celular: folha alta com ações fixas", () => {
     expect(decl(body, "bottom")).toBe("0");
     expect(body).not.toContain("backdrop-filter");
   });
+  it("o rodapé usa a superfície opaca da folha, com recuo, fio em cima e canto concêntrico", () => {
+    const body = block(layout, ".sheet-tall .modal-actions");
+    expect(decl(body, "background")).toBe("var(--sheet-solid)");
+    expect(decl(body, "padding")).toBe("12px 10px");
+    expect(decl(body, "border-top")).toBe("1px solid var(--line-2)");
+    expect(decl(body, "border-radius")).toBe("0 0 22px 22px");
+    expect(decl(block(layout, ".sheet-tall"), "padding-bottom")).toBe("8px");
+    // nada de cor solta de outra época: sem rgba(…, .92) nem regra própria do tema claro
+    expect(body).not.toMatch(/rgba/);
+    expect(layout).not.toContain('[data-theme="light"] .sheet-tall .modal-actions');
+  });
+  it("--sheet-solid existe nos dois temas e é opaca", () => {
+    const dark = block(styles, ":root, :root[data-theme=\"dark\"]");
+    const light = block(styles, ':root[data-theme="light"]');
+    for (const t of [dark, light]) expect(decl(t, "--sheet-solid")).toMatch(/^#[0-9a-f]{6}/i);
+  });
   it("listas de dentro do corpo não rolam sozinhas", () => {
     const body = block(layout, ".sheet-tall .ab-list, .sheet-tall .swap-card-list");
     expect(decl(body, "overflow")).toBe("visible");

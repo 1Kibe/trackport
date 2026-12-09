@@ -25,6 +25,17 @@ it("contagem no chip: o número vem depois do nome, sem o '·'", () => {
   expect(html).not.toContain("·");
 });
 
+it("andamento em texto fica fora do nome: as reticências de um nome longo não o cortam", () => {
+  const fixed = { id: "a", label: "Noites de Galeria para ouvir de madrugada", count: "12/40" };
+  const extra = { id: "b", label: "Outra playlist de nome bem comprido", count: "3/9" };
+  const html = renderToStaticMarkup(
+    <PageHead title="Downloads" row={{ selected: "b", fixed: [fixed], menu: [fixed, extra], label: "Mais", ariaLabel: "Escolher o download", onPick: noop }} />,
+  );
+  // no atalho e no seletor "Mais", a contagem é irmã do nome, não parte dele
+  expect(html).toContain('<span class="chip-text">Noites de Galeria para ouvir de madrugada</span><span class="chip-count num">12/40</span>');
+  expect(html).toContain('<span class="chip-text">Outra playlist de nome bem comprido</span><span class="chip-count num">3/9</span>');
+});
+
 it("a Biblioteca passa a contagem à parte, não no texto do chip", () => {
   expect(librarySource).not.toMatch(/label: `[^`]*· \$\{/);
 });

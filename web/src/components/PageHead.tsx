@@ -64,15 +64,29 @@ function ChipLabel({ label, count }: { label: string; count?: number | string })
   );
 }
 
+/**
+ * O miolo do botão de um atalho. A contagem em texto (o andamento "12/40" de um download) fica fora
+ * do nome: assim as reticências de um nome longo não a cortam.
+ */
+function ChipFace({ label, count }: { label: string; count?: number | string }) {
+  const apart = typeof count === "string";
+  return (
+    <>
+      <span className="chip-text">
+        <ChipLabel label={label} count={apart ? undefined : count} />
+      </span>
+      {apart && <span className="chip-count num">{count}</span>}
+    </>
+  );
+}
+
 /** O botão de um atalho. `mark` é o grupo do destaque, que desliza até o atalho escolhido. */
 function Chip({ item, on, mark, onClick }: { item: ChipItem; on: boolean; mark: string; onClick: () => void }) {
   return (
     <button type="button" className={`chip-btn${on ? " on" : ""}${item.fixedWidth ? " chip-fix" : ""}${item.shrink ? " chip-shrink" : ""}`} aria-pressed={on} onClick={onClick}>
       <ActiveMark on={on} layoutId={mark} className="chip-active" radius={999} />
       {item.icon && <Icon name={item.icon} size={14} className={item.spin ? "spin" : ""} />}
-      <span className="chip-text">
-        <ChipLabel label={item.label} count={item.count} />
-      </span>
+      <ChipFace label={item.label} count={item.count} />
     </button>
   );
 }
@@ -144,9 +158,7 @@ export function ChipsRow({ row }: { row: NonNullable<Props["row"]> }) {
             {/* o escolhido que mora no menu: o destaque vem para o seletor */}
             <ActiveMark on={view.on} layoutId={mark} className="chip-active" radius={999} />
             {view.icon && <Icon name={view.icon} size={14} className={view.spin ? "chip-icon spin" : "chip-icon"} />}
-            <span className="chip-text">
-              <ChipLabel label={view.text} count={view.count} />
-            </span>
+            <ChipFace label={view.text} count={view.count} />
             <Icon name="chevronDown" size={16} className="chip-caret" />
           </button>
           <AnimatePresence>

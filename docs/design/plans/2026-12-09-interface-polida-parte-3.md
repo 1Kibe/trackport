@@ -30,7 +30,7 @@ O "voltar" usa o histórico do navegador. No Android, o voltar já chama `WebVie
   - mini player para cima: −36 px ou −0,4 px/ms;
   - mini player para o lado: 70 px ou 0,5 px/ms; ao trocar, sai até ±280 px e volta de ∓120 px.
 - Um gesto fecha na direção em que o elemento entrou. Folha e Tocando agora entram de baixo e fecham para baixo.
-- `touch-action` vai no eixo certo: `pan-y` nas linhas e `none` no mini player e no CD. Na folha e no Tocando agora, o arraste só começa se o conteúdo sob o dedo estiver no topo da rolagem.
+- `touch-action` vai no eixo certo: `pan-y` nas linhas e `none` no mini player e no CD. Na folha, o arraste começa só na alça e no cabeçalho (`.sheet-handle, .sheet-head { touch-action: none }`), e o corpo continua rolando. No Tocando agora, `.np-overlay.is-phone` fica com `touch-action: none`; o que rola dentro dele mantém `pan-y` e não começa o arraste. Com `pan-y` num elemento, o navegador assume o arraste vertical e manda `pointercancel`.
 - O clique que vem depois de um arraste ou de um segurar é ignorado.
 - Só o ponteiro primário conta. Um segundo dedo não começa nem muda um gesto.
 - `prefers-reduced-motion`: o arraste continua igual (é manipulação direta). Ao soltar, nada de quique nem impulso: transição curta de até 150 ms.
@@ -173,7 +173,7 @@ it("createVelocity: px/ms dos últimos ~100 ms, ignora amostras velhas", () => {
   - `styles.test.ts`, phone block:
     - `.sheet[data-dragging]` has `transition: none`;
     - `.sheet-veil[data-dragging]` has `transition: none`;
-    - `.sheet` has `touch-action: pan-y`.
+    - `.sheet-handle` and `.sheet-head` have `touch-action: none`. The drag starts only there, and the body keeps scrolling.
 - [ ] **Step 2: Run the tests to verify they fail.** Run `cd web && npx vitest run src/components/Sheet.test.tsx src/styles.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Wire the drag** in `SheetLayer` with `useDrag(panelRef, { enabled: phone, axes: "y", canStart, ... })`.
   - `canStart`: `dy > 0`, and `startsAtTop(target, panel)`.

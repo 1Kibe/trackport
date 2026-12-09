@@ -230,6 +230,13 @@ def closing_question(manager) -> str | None:
     return f"{text}. Se fechar agora, ele para; as faixas já baixadas ficam na pasta."
 
 
+def page_url(base: str, version: str = trackport.__version__) -> str:
+    """Endereço da interface na janela. ?desktop=1: ela sabe que está na janela (sem service worker,
+    links no navegador). A versão no endereço faz cada versão nova abrir um endereço que a janela nunca
+    guardou, então ela não reaproveita o index.html da versão anterior."""
+    return f"{base}/?desktop=1&v={version}"
+
+
 def run(**options) -> int:
     """Abre a janela com o servidor rodando numa thread. options: os mesmos de server.prepare."""
     try:
@@ -280,11 +287,10 @@ def run(**options) -> int:
         close=close_for_update,
     )
 
-    # ?desktop=1: a interface sabe que está na janela (sem service worker, links no navegador)
     bridge = Bridge(updater)
     window = webview.create_window(
         "TrackPort",
-        f"{p.url}/?desktop=1",
+        page_url(p.url),
         width=1280,
         height=840,
         min_size=MIN_SIZE,

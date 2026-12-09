@@ -16,6 +16,7 @@ class PageRulesTest {
         assertTrue(PageRules.isHomePage("http://127.0.0.1:5000/", 5000))
         assertTrue(PageRules.isHomePage("http://127.0.0.1:5000/?android=1", 5000))
         assertTrue(PageRules.isHomePage("http://127.0.0.1:5000/?android=1#/biblioteca", 5000))
+        assertTrue(PageRules.isHomePage("http://127.0.0.1:5000/?android=1&v=0.3.4#/biblioteca", 5000))
     }
 
     @Test

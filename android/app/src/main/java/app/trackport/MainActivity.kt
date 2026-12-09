@@ -279,7 +279,8 @@ class MainActivity : ComponentActivity() {
                 // depois de os scripts dela já chamarem a ponte
                 bridge.setTrusted(true)
                 connectPlayer(view, server)
-                view.loadUrl("$home?android=1")
+                // a versão no endereço: depois de atualizar, a WebView não reaproveita o index.html antigo
+                view.loadUrl("$home?android=1&v=${BuildConfig.VERSION_NAME}")
             }
         }
     }

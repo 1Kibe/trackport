@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+import { contrast as contrastRgb, hexToRgb } from "./background/color";
+
+// O Vitest entrega CSS vazio até com `?raw`, e o projeto não tem os tipos do Node: os arquivos são lidos
+// por um import dinâmico do módulo `node:fs`, como em `background/mini.test.ts`.
+const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as {
+  readFileSync(path: URL, encoding: "utf8"): string;
+};
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const styles = read("./styles.css");
+const layout = read("./layout.css");
+
+// ───────────── leitor de CSS bem simples, por chaves ─────────────
+
+type Rule = { prelude: string; body: string; depth: number; start: number };
+
+const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+const stripComments = (css: string) => css.replace(/\/\*[^]*?\*\//g, "");
+
+/** Todas as regras do texto, em ordem, com o prelúdio (seletor ou @media) e o corpo entre chaves. */
+function rules(css: string): Rule[] {
+  const src = stripComments(css);
+  const out: Rule[] = [];
+  const open: { prelude: string; start: number; depth: number }[] = [];
+  let mark = 0;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === "{") {
+      open.push({ prelude: squash(src.slice(mark, i)), start: i + 1, depth: open.length });
+      mark = i + 1;
+    } else if (c === "}") {
+      const r = open.pop();
+      if (r) out.push({ ...r, body: src.slice(r.start, i) });
+      mark = i + 1;
+    } else if (c === ";") {
+      mark = i + 1;
+    }
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/** Corpo da primeira regra do nível de cima cujo seletor é exatamente `selector` (espaços normalizados). */
+function block(css: string, selector: string): string {
+  const want = squash(selector);
+  const hit = rules(css).find((r) => r.depth === 0 && r.prelude === want);
+  if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+  return hit.body;
+}
+
+/** Conteúdo do primeiro `@media <condition>`, com as chaves balanceadas. */
+function media(css: string, condition: string): string {
+  const want = squash(`@media ${condition}`);
+  const hit = rules(css).find((r) => r.prelude === want);
+  if (!hit) throw new Error(`@media não encontrado: ${condition}`);
+  return hit.body;
+}
+
+/** Valor da declaração `prop` no nível de cima do corpo (a última, como na cascata). */
+function decl(body: string, prop: string): string | undefined {
+  let depth = 0;
+  let paren = 0;
+  let start = 0;
+  let found: string | undefined;
+  const take = (text: string) => {
+    const colon = text.indexOf(":");
+    if (colon < 0) return;
+    if (text.slice(0, colon).trim() === prop) found = squash(text.slice(colon + 1));
+  };
+  const src = stripComments(body);
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === "(") paren++;
+    else if (c === ")") paren--;
+    else if (c === "{") depth++;
+    else if (c === "}") {
+      depth--;
+      start = i + 1;
+    } else if (c === ";" && depth === 0 && paren === 0) {
+      take(src.slice(start, i));
+      start = i + 1;
+    }
+  }
+  if (depth === 0) take(src.slice(start));
+  return found;
+}
+
+/** Seletores (normalizados) das regras, em qualquer nível, cujo corpo contém `needle`. */
+function selectorsUsing(css: string, needle: string): string[] {
+  return rules(css)
+    .filter((r) => !r.prelude.startsWith("@") && r.body.includes(needle))
+    .map((r) => r.prelude);
+}
+
+/** Razão de contraste WCAG entre duas cores #rrggbb. */
+const contrast = (a: string, b: string) => contrastRgb(hexToRgb(a), hexToRgb(b));
+
+describe("leitor de CSS do teste", () => {
+  const css = `/* x */ .a, .b { color: red; --x: rgba(1, 2, 3, .5); }
+@media (max-width: 860px) { :root { --y: 1px; } .a { color: blue; } }
+.c { background: url("a;b"); }`;
+  it("acha regra, @media e declarações", () => {
+    expect(decl(block(css, ".a,\n .b"), "--x")).toBe("rgba(1, 2, 3, .5)");
+    expect(decl(block(media(css, "(max-width: 860px)"), ":root"), "--y")).toBe("1px");
+    expect(decl(block(css, ".a, .b"), "font-size")).toBeUndefined();
+    expect(selectorsUsing(css, "color")).toEqual([".a, .b", ".a"]);
+  });
+});
+
+describe("tokens", () => {
+  it("desktop: medidas da base visual", () => {
+    const root = block(styles, ":root");
+    expect(decl(root, "--fs-title")).toBe("38px");
+    expect(decl(root, "--fs-section")).toBe("21px");
+    expect(decl(root, "--fs-row")).toBe("15px");
+    expect(decl(root, "--fs-row-sub")).toBe("13.5px");
+    expect(decl(root, "--fs-caps")).toBe("12px");
+    expect(decl(root, "--row-h")).toBe("58px");
+    expect(decl(root, "--row-cover")).toBe("40px");
+    expect(decl(root, "--chip-h")).toBe("34px");
+    expect(decl(root, "--hit")).toBe("44px");
+  });
+  it("celular (até 860 px): medidas maiores", () => {
+    const root = block(media(layout, "(max-width: 860px)"), ":root");
+    expect(decl(root, "--fs-title")).toBe("33px");
+    expect(decl(root, "--fs-section")).toBe("20px");
+    expect(decl(root, "--fs-row")).toBe("16px");
+    expect(decl(root, "--fs-row-sub")).toBe("14px");
+    expect(decl(root, "--row-h")).toBe("64px");
+    expect(decl(root, "--row-cover")).toBe("48px");
+  });
+  it("tema claro: destaque #8a5a00 e chip escuro", () => {
+    const light = block(styles, ':root[data-theme="light"]');
+    expect(decl(light, "--accent-text")).toBe("#8a5a00");
+    expect(decl(light, "--chip-on-bg")).toBe("#17131f");
+    expect(decl(light, "--chip-on-text")).toBe("#fff");
+  });
+  it("tema claro: destaque legível sobre o vidro claro", () => {
+    // #f3eff8 aproxima o vidro claro sobre a seda clara
+    expect(contrast("#8a5a00", "#f3eff8")).toBeGreaterThanOrEqual(4.5);
+  });
+  it("tema escuro: chip claro", () => {
+    const dark = block(styles, ':root, :root[data-theme="dark"]');
+    expect(decl(dark, "--chip-on-bg")).toBe("rgba(255, 255, 255, .93)");
+    expect(decl(dark, "--chip-on-text")).toBe("#14111c");
+  });
+});

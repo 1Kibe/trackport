@@ -10,6 +10,17 @@
   --safe-l: env(safe-area-inset-left, 0px);
   --font: "Geist Variable", Inter, system-ui, sans-serif;
   --mono: "Geist Mono Variable", ui-monospace, "Cascadia Code", monospace;
+  /* base visual: texto, linha de música e alvos (o celular aumenta em layout.css) */
+  --fs-title: 38px;
+  --fs-section: 21px;
+  --fs-row: 15px;
+  --fs-row-sub: 13.5px;
+  --fs-caps: 12px;
+  --row-h: 58px;
+  --row-cover: 40px;
+  --row-r: 14px;
+  --chip-h: 34px;
+  --hit: 44px;
   color-scheme: dark;
 }
 :root,
@@ -31,6 +42,9 @@
   --danger: #ff8a8a;
   --track: rgba(255, 255, 255, 0.12);
   --accent-text: var(--accent);
+  --chip-on-bg: rgba(255, 255, 255, .93);
+  --chip-on-text: #14111c;
+  --row-on: rgba(255, 255, 255, .07);
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -50,7 +64,10 @@
   --warn: #8a5200;
   --danger: #b42318;
   --track: rgba(40, 20, 70, 0.1);
-  --accent-text: color-mix(in oklab, var(--accent) 45%, black);
+  --accent-text: #8a5a00; /* contraste de 4,5:1 ou mais sobre o vidro claro */
+  --chip-on-bg: #17131f;
+  --chip-on-text: #fff;
+  --row-on: rgba(255, 255, 255, .55);
 }
 
 /* ───────────── base ───────────── */

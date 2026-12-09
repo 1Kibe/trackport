@@ -10,6 +10,13 @@
   :root {
     --gap: 12px;
     --card-r: 26px; /* o mesmo raio da barra de abas */
+    --fs-title: 33px;
+    --fs-section: 20px;
+    --fs-row: 16px;
+    --fs-row-sub: 14px;
+    --row-h: 64px;
+    --row-cover: 48px;
+    --row-r: 16px;
   }
 }
 

@@ -504,6 +504,18 @@ describe("celular: aviso de versão nova", () => {
   });
 });
 
+describe("celular: selo do número na barra de baixo", () => {
+  it("o número fica no canto de cima e à direita do ícone, sem avançar sobre o nome (gap de 8 px)", () => {
+    const m = medias(styles, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === ".tab-count"));
+    if (!m) throw new Error(".tab-count do celular não encontrada");
+    const b = block(m, ".tab-count");
+    expect(decl(b, "top")).toBe("-9px");
+    expect(decl(b, "right")).toBe("-8px");
+    // 16 px de selo, 8 px para fora do ícone (o gap até o nome) e 9 acima dele
+    expect(decl(block(styles, ".tab-count"), "right")).toBe("-12px");
+  });
+});
+
 describe("celular: Ajustes, abas e título recolhido", () => {
   const phoneBlock = (selector: string) => {
     const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));

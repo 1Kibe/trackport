@@ -2263,6 +2263,12 @@ h2 {
     position: relative;
     display: grid;
   }
+  /* o número no canto de cima do ícone (como o selo de um app), nunca por cima do nome da aba */
+  .tab-count {
+    top: -9px;
+    right: -8px;
+    min-width: 16px;
+  }
   .dock-dot {
     position: absolute;
     top: -2px;

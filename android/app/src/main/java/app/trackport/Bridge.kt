@@ -24,6 +24,7 @@ class Bridge(
     private val onCheckUpdate: () -> String,
     private val onInstallUpdate: () -> Unit,
     private val onMedia: (MediaInfo) -> Unit,
+    private val onImmersive: (Boolean) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val trusted = AtomicBoolean(false)
@@ -66,6 +67,12 @@ class Bridge(
     @JavascriptInterface
     fun installUpdate() {
         if (trusted.get()) main.post { if (trusted.get()) onInstallUpdate() }
+    }
+
+    /** Liga ou desliga a tela cheia (barras do sistema escondidas); só a interface do app pode pedir. */
+    @JavascriptInterface
+    fun immersive(on: Boolean) {
+        if (trusted.get()) main.post { if (trusted.get()) onImmersive(on) }
     }
 
     /** Abre um endereço https numa aba do navegador (Custom Tab), nunca dentro do app. */

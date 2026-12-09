@@ -46,7 +46,9 @@ import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -72,6 +74,8 @@ class MainActivity : ComponentActivity() {
     // a interface terminou de carregar no WebView atual: já pode ser avisada de um texto compartilhado
     private var pageReady = false
     private var light = false
+    // a interface pediu tela cheia: barras do sistema escondidas (voltam com um deslize na borda)
+    private var immersive = false
 
     private val prefs by lazy { getSharedPreferences("shell", MODE_PRIVATE) }
     private val shared = SharedTextInbox.app
@@ -86,6 +90,7 @@ class MainActivity : ComponentActivity() {
             PlayerSession.update(this, info)
             PlaybackController.report(this, info.playing)
         },
+        onImmersive = ::applyImmersive,
     )
 
     // voltar navega no histórico da interface (as abas); sem histórico, o app vai para o fundo
@@ -219,6 +224,24 @@ class MainActivity : ComponentActivity() {
             WindowInsetsCompat.CONSUMED
         }
         setContentView(container)
+    }
+
+    /** Esconde ou mostra as barras do sistema; ao esconder, um deslize na borda as mostra por um instante. */
+    private fun applyImmersive(on: Boolean) {
+        immersive = on
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (on) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    // ao voltar ao app o sistema pode ter mostrado as barras de novo
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && immersive) applyImmersive(true)
     }
 
     /** Passa os recuos das barras para a interface do app (não para outros sites). Repetir é inofensivo. */
@@ -369,6 +392,8 @@ class MainActivity : ComponentActivity() {
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             if (view === web) pageReady = false
             bridge.setTrusted(isInterface(url))
+            // a tela cheia é da página que pediu: navegar a desliga
+            applyImmersive(false)
         }
 
         override fun onPageFinished(view: WebView, url: String?) {

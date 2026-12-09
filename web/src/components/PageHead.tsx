@@ -222,7 +222,7 @@ export function PageHead({ back, eyebrow, title, info, actions, extraActions, ch
     <header className={`page-head ${glass(phone)}`} aria-labelledby={titleId} id={id}>
       {phone && collapsed && present && topSlot && createPortal(<TopBar title={title} back={back} onSearch={search ? () => { toTop(); openSearch(); } : undefined} />, topSlot)}
       {back && (
-        <button type="button" className="head-back" onClick={back.onClick} aria-label={`Voltar para ${back.label}`}>
+        <button type="button" className="head-back" onClick={back.onClick} aria-label={`Voltar para ${back.label}`} aria-hidden={(phone && collapsed) || undefined} tabIndex={phone && collapsed ? -1 : undefined}>
           <Icon name="back" size={18} />
           <span>{back.label}</span>
         </button>

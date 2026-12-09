@@ -65,3 +65,19 @@ it("celular: a lupa vem antes do menu ⋯", () => {
   const html = renderPhone(<PageHead title="Biblioteca" search={search("")} extraActions={<i className="mais" />} />);
   expect(html.indexOf('aria-label="Buscar"')).toBeLessThan(html.indexOf('class="mais"'));
 });
+
+it("barra fina à mostra: o voltar grande sai da árvore de acessibilidade e do foco", async () => {
+  const { ScrollContext } = await import("./collapseTitle");
+  const back = { label: "Biblioteca", onClick: noop };
+  const at = (collapsed: boolean) =>
+    renderPhone(
+      <ScrollContext.Provider value={{ collapsed, toTop: noop, present: true }}>
+        <PageHead title="Playlist" back={back} />
+      </ScrollContext.Provider>,
+    );
+  const button = (html: string) => html.match(/<button[^>]*class="head-back"[^>]*>/)![0];
+  expect(button(at(true))).toContain('aria-hidden="true"');
+  expect(button(at(true))).toContain('tabindex="-1"');
+  expect(button(at(false))).not.toContain("aria-hidden");
+  expect(button(at(false))).not.toContain("tabindex");
+});

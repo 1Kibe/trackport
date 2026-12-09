@@ -286,9 +286,14 @@ h2 {
     display: block;
     position: fixed;
     inset: 0;
+    /* termina no topo da barra de baixo: o vidro do shader é desenhado atrás do DOM, e um véu por cima
+       dele o apagaria. Sem --dock-h (sem barra) vai até o fim. Esmaece nos últimos 32 px, sem borda dura. */
+    bottom: calc(14px + var(--safe-b) + var(--dock-h, 0px));
     z-index: 0; /* depois da seda no DOM: fica na frente dela e atrás do .shell */
     pointer-events: none;
     background: var(--scrim);
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
   }
 }
 .soft-card {
@@ -4795,9 +4800,10 @@ html {
     max-width: none;
     bottom: calc(14px + var(--safe-b) + var(--dock-h, var(--tab-h)) + var(--gap));
   }
-  /* o vidro vem do shader (.pane); este desfoque é o de reserva sem shader, o mesmo do .glass da barra
-     (com data-glass="gpu" o .pane já zera o desfoque) */
+  /* vidro de CSS (o mesmo do .glass): o aviso fica por cima da lista, e o vidro do shader (atrás do DOM)
+     deixaria o texto da lista aparecer nítido através dele */
   .update-toast {
+    background: var(--glass);
     -webkit-backdrop-filter: blur(30px) saturate(160%);
     backdrop-filter: blur(30px) saturate(160%);
     border-radius: var(--card-r);

@@ -8,13 +8,14 @@ const song = { id: "abcd1234", title: "Mesa Para Dois", artist: "Os Lampiões", 
 const noop = () => {};
 
 describe("Sheet", () => {
-  it("SheetPanel: alça, capa e nome no topo, um vidro só", () => {
+  it("SheetPanel: alça, capa e nome no topo, vidro de CSS, sem o do shader", () => {
     const html = renderToStaticMarkup(
       <SheetPanel title="Manhã Vermelha" art={<img alt="" />}>
         <button>Tocar a seguir</button>
       </SheetPanel>,
     );
-    expect(html.match(/\bpane\b/g)).toHaveLength(1);
+    expect(html).toMatch(/class="sheet glass/);
+    expect(html).not.toMatch(/\bpane\b/);
     expect(html).toContain("sheet-handle");
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-modal="true"');

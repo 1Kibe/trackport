@@ -3,7 +3,6 @@ import { enterWith, exitWith, CARD } from "../motion/presence";
 import { reducedMotion } from "../motion/tokens";
 import type { ToastView } from "../updateFlow";
 import { Icon } from "./Icon";
-import { usePhone } from "./phone";
 
 function toastMotion() {
   if (reducedMotion()) {
@@ -108,12 +107,11 @@ interface CardProps {
   onClose: () => void;
 }
 
-/** O cartão do aviso. No celular é um painel do vidro do shader, da mesma família da barra de baixo. */
+/** O cartão do aviso. Vidro de CSS também no celular: o shader não alcança o que fica sobre a lista. */
 export function ToastCard({ view, onUpdate, onLater, onRetry, closable, onClose }: CardProps) {
-  const phone = usePhone();
   const spinning = view.mode === "installing";
   return (
-    <motion.div className={`update-toast${phone ? " pane" : ""}`} role="status" aria-live="polite" {...toastMotion()}>
+    <motion.div className="update-toast" role="status" aria-live="polite" {...toastMotion()}>
       <span className="update-icon" aria-hidden="true">
         <Icon name={spinning ? "loader" : view.mode === "failed" ? "alert" : "download"} size={18} className={spinning ? "spin" : ""} />
       </span>

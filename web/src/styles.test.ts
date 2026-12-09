@@ -287,6 +287,55 @@ describe("celular: véu e cartão simples", () => {
   });
 });
 
+describe("celular: véu termina na barra de baixo", () => {
+  const body = () => {
+    const m = medias(styles, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === ".scrim"));
+    if (!m) throw new Error("sem .scrim no celular");
+    return block(m, ".scrim");
+  };
+  it("para no topo da barra de baixo (sem --dock-h vai até o fim)", () => {
+    expect(decl(body(), "bottom")).toBe("calc(14px + var(--safe-b) + var(--dock-h, 0px))");
+  });
+  it("esmaece nos últimos 32 px com máscara, sem borda dura", () => {
+    const mask = "linear-gradient(to bottom, #000 calc(100% - 32px), transparent)";
+    expect(decl(body(), "mask-image")).toBe(mask);
+    expect(decl(body(), "-webkit-mask-image")).toBe(mask);
+  });
+});
+
+describe("celular: folha com vidro de CSS", () => {
+  it(".sheet usa --glass e desfoque de 30 px (nenhuma regra do shader o zera)", () => {
+    const body = block(layout, ".sheet");
+    expect(decl(body, "background")).toBe("var(--glass)");
+    expect(decl(body, "backdrop-filter")).toBe("blur(30px) saturate(160%)");
+    expect(decl(body, "-webkit-backdrop-filter")).toBe("blur(30px) saturate(160%)");
+    expect(decl(body, "border")).toBe("1px solid var(--line)");
+    expect(selectorsUsing(styles, "backdrop-filter: none")).not.toContain(".sheet");
+  });
+});
+
+describe("celular: título do cabeçalho não quebra a palavra", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it(".head-title: uma linha, sem quebra no meio, reticências", () => {
+    const b = phoneBlock(".head-title");
+    expect(decl(b, "overflow-wrap")).toBe("normal");
+    expect(decl(b, "word-break")).toBe("normal");
+    expect(decl(b, "hyphens")).toBeUndefined();
+    expect(decl(b, "white-space")).toBe("nowrap");
+    expect(decl(b, "text-overflow")).toBe("ellipsis");
+    expect(decl(b, "overflow")).toBe("hidden");
+  });
+  it(".head-main quebra linha: os botões descem, à direita", () => {
+    expect(decl(phoneBlock(".head-main"), "flex-wrap")).toBe("wrap");
+    expect(decl(phoneBlock(".head-actions"), "margin-left")).toBe("auto");
+    expect(decl(phoneBlock(".head-text"), "max-width")).toBe("100%");
+  });
+});
+
 describe("celular: barra de baixo e mini player", () => {
   const phoneRule = (selector: string) => {
     const hit = medias(styles, "(max-width: 860px)").find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
@@ -332,8 +381,13 @@ describe("celular: aviso de versão nova", () => {
     const body = phoneRule(".update-toast");
     expect(decl(body, "backdrop-filter")).toBe("blur(30px) saturate(160%)");
     expect(decl(body, "-webkit-backdrop-filter")).toBe("blur(30px) saturate(160%)");
-    expect(decl(body, "background")).toBeUndefined();
+    expect(decl(body, "background")).toBe("var(--glass)");
     expect(decl(body, "border-radius")).toBe("var(--card-r)");
+  });
+  it("no celular o aviso usa o vidro de CSS (--glass e 30 px)", () => {
+    const body = phoneRule(".update-toast");
+    expect(decl(body, "background")).toBe("var(--glass)");
+    expect(decl(body, "backdrop-filter")).toBe("blur(30px) saturate(160%)");
   });
   it("no celular: botões de 44 px e área de toque do fechar", () => {
     expect(decl(phoneRule(".update-btn"), "height")).toBe("var(--hit)");

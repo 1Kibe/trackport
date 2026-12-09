@@ -14,13 +14,13 @@ interface PanelProps {
   panelRef?: Ref<HTMLElement>;
 }
 
-/** A marcação da folha, sem o portal (os testes renderizam só ela). Um único vidro: o `.pane`. */
+/** A marcação da folha, sem o portal (os testes renderizam só ela). Vidro de CSS (`.glass`), não o do shader: a folha cobre a lista, e o shader desenha atrás do DOM. */
 export function SheetPanel({ title, art, children, on = true, panelRef }: PanelProps) {
   const titleId = useId();
   return (
     <section
       ref={panelRef}
-      className={`sheet glass pane${on ? " is-on" : ""}`}
+      className={`sheet glass${on ? " is-on" : ""}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby={title ? titleId : undefined}

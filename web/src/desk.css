@@ -1,0 +1,222 @@
+/* ───────────── desktop (acima de 860 px) ─────────────
+   Três vidros: a lateral, a área principal e o painel da direita. Dentro deles nada é vidro (os cards são
+   tinta) e só a área principal rola. Vem depois das outras folhas e vale sobre elas; tudo aqui fica dentro
+   de `@media (min-width: 861px)`, então o celular não muda. */
+@media (min-width: 861px) {
+  :root,
+  :root[data-theme="dark"] {
+    --tinta: rgba(255, 255, 255, .075);
+    --tinta-b: rgba(255, 255, 255, .06);
+    --tinta-2: rgba(255, 255, 255, .13);
+    --linha: rgba(255, 255, 255, .08);
+    --sombra: rgba(0, 0, 0, .34);
+  }
+  :root[data-theme="light"] {
+    --tinta: rgba(255, 255, 255, .5);
+    --tinta-b: rgba(40, 20, 70, .07);
+    --tinta-2: rgba(255, 255, 255, .8);
+    --linha: rgba(40, 20, 70, .09);
+    --sombra: rgba(70, 40, 110, .14);
+  }
+
+  /* ───────────── casca ───────────── */
+  /* a coluna da lateral segue a largura dela (252, 72 ou nada), com a transição de layout.css */
+  .shell {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 14px;
+    padding: 16px;
+  }
+  .sidebar {
+    width: 252px;
+    padding: 18px 12px 12px;
+    border-radius: 24px;
+  }
+  .shell[data-menu="compact"] .sidebar {
+    width: 72px;
+    padding: 16px 10px 12px;
+  }
+  /* escondido: sem o vão, e a área começa no respiro do botão de mostrar (padding-left em layout.css) */
+  .shell[data-menu="hidden"] {
+    column-gap: 0;
+  }
+  .shell[data-menu="hidden"] .sidebar {
+    margin-right: 0;
+  }
+
+  .main {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    border-radius: 24px;
+  }
+  /* o aviso de conexão e o player ficam afastados da borda do vidro */
+  .main .banner-wrap > .banner {
+    margin: 12px 12px 0;
+  }
+  .main > .dock:not(:empty) {
+    padding: 0 12px 12px;
+  }
+
+  /* ───────────── uma rolagem só ───────────── */
+  .view {
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    padding: 30px 32px 40px;
+  }
+  .view::-webkit-scrollbar {
+    display: none;
+  }
+  /* as telas crescem com o conteúdo, e ocupam pelo menos a altura da área */
+  .view .home,
+  .view .library,
+  .view .downloads,
+  .view .settings {
+    flex: 1 0 auto;
+    min-height: auto;
+    height: auto;
+  }
+  .view .page-head {
+    padding: 0;
+  }
+  .view .panel,
+  .view .list-card,
+  .view .track-scroll,
+  .view .settings-body {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* o card da tela cresce até o fim da área (o aviso de lista vazia continua no meio) */
+  .view .list-card {
+    flex: 1 0 auto;
+  }
+  .view .song-list,
+  .view .track-block,
+  .view .downloads-grid,
+  .view .hero,
+  .view .recent,
+  .view .recent-grid {
+    flex: none;
+    min-height: auto;
+  }
+  .view .downloads-grid {
+    align-items: start;
+  }
+  .view .hero,
+  .view .hero-body,
+  .view .recent-grid,
+  .view .progress-body,
+  .view .notes,
+  .view .job-notes,
+  .view .job-details-body,
+  .view .update-list,
+  .view .swap-card-list {
+    max-height: none;
+    overflow: visible;
+  }
+  /* aviso com lista dentro: continua um cartão, de tinta */
+  .view .swap-card.panel,
+  .view .trash-notice {
+    padding: 16px 18px;
+    background: var(--tinta);
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* janela baixa: layout.css fixa a altura do cartão da lista (e das linhas dentro dele) para ele rolar
+     sozinho; no desktop quem rola é a área */
+  .view .list-card.job,
+  .view .list-card.job[data-solo] {
+    overflow: visible;
+  }
+  .view .list-card .song-list,
+  .view .list-card.job .track-block,
+  .view .list-card.job .track-scroll {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+  }
+  .view .list-card.job .job-body {
+    display: contents;
+  }
+  /* o `data-solo` (soloScroll.ts) esconde o cabeçalho das colunas quando o cartão não rola sozinho */
+  .view .list-card.job[data-solo] .track-head {
+    display: grid;
+  }
+
+  /* ───────────── tinta ───────────── */
+  .soft-card {
+    background: var(--tinta);
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+  }
+}
+
+/* escondendo o menu, o vão fecha junto com a largura dele */
+@media (min-width: 861px) and (prefers-reduced-motion: no-preference) {
+  .shell {
+    transition:
+      padding-left 0.2s var(--ease-out),
+      column-gap 0.2s var(--ease-out);
+  }
+}
+
+/* ───────────── painel da direita (de 1200 px para cima) ───────────── */
+@media (min-width: 861px) and (min-width: 1200px) {
+  :root[data-side] .now-side {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    bottom: 16px;
+    z-index: 22;
+    width: 340px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px 20px 18px;
+    border-radius: 24px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  /* a área devolve o espaço junto com a saída do painel ("leaving"), mais rápido que a entrada */
+  .main {
+    transition:
+      margin-right 0.2s cubic-bezier(0.4, 0, 1, 1),
+      background-color 0.5s,
+      border-color 0.5s,
+      color 0.5s;
+  }
+  :root[data-side="on"] .main {
+    margin-right: 354px; /* o painel (340) e o vão (14) */
+    transition:
+      margin-right 0.3s var(--ease-out),
+      background-color 0.5s,
+      border-color 0.5s,
+      color 0.5s;
+  }
+  .side-toggle {
+    display: grid;
+  }
+}
+@media (min-width: 861px) and (prefers-reduced-motion: reduce) {
+  /* sem a coluna deslizando: o espaço troca de uma vez e só o painel esmaece */
+  .main,
+  :root[data-side="on"] .main {
+    transition: none;
+  }
+}

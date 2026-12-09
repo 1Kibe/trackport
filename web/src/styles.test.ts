@@ -11,6 +11,7 @@ const styles = read("./styles.css");
 const layout = read("./layout.css");
 const background = read("./background/background.css");
 const scroll = read("./scroll.css");
+const desk = read("./desk.css");
 // o código-fonte dos componentes (tsx é lido normalmente pelo `?raw`)
 const raw = import.meta.glob("./**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -158,7 +159,7 @@ describe("tokens", () => {
 
 describe("sem fonte mono", () => {
   it("só `code` usa var(--mono)", () => {
-    const all = [styles, layout, background, scroll].join("\n");
+    const all = [styles, layout, background, scroll, desk].join("\n");
     expect(selectorsUsing(all, "var(--mono)")).toEqual(["code"]);
   });
   it(".num é tabular na fonte normal", () => {
@@ -860,5 +861,117 @@ describe("celular: linha da lista e aviso do topo", () => {
   });
   it("o aviso do topo fica acima do aviso de versão (z-index 30)", () => {
     expect(decl(phoneBlock(".top-notice"), "z-index")).toBe("30");
+  });
+});
+
+describe("desk.css só vale no desktop", () => {
+  it("todo bloco de primeiro nível é @media (min-width: 861px)", () => {
+    const top = rules(desk)
+      .filter((r) => r.depth === 0)
+      .map((r) => r.prelude);
+    expect(top.length).toBeGreaterThan(0);
+    for (const prelude of top) expect(prelude).toMatch(/^@media \(min-width: 861px\)( and \([^()]*\))*$/);
+  });
+});
+
+describe("três vidros no desktop", () => {
+  // `pane` é o vidro do shader: lateral, área principal e painel (mais a barra do celular e o aviso de
+  // erro do Tocando agora)
+  const PANES = [
+    "./App.tsx",
+    "./components/Sidebar.tsx",
+    "./components/NowSide.tsx",
+    "./components/MobileDock.tsx",
+    "./components/NowPlaying.tsx",
+  ];
+  const TEMPORARY = [
+    "./components/PlayerBar.tsx", // sai na Task 3
+    "./components/ControlBar.tsx", // sai na Task 6
+    "./components/ProgressPanel.tsx", // sai na Task 6
+  ];
+  // a palavra solta (a classe), não `.pane` citado num comentário, `panel` nem `side-panels`
+  const withPane = Object.entries(raw)
+    .filter(([f, src]) => !/(\.test|phoneTest)\.tsx$/.test(f) && /(?<![\w.-])pane(?![\w-])/.test(src))
+    .map(([f]) => f);
+
+  it("só a lateral, a área principal e o painel têm a classe pane", () => {
+    expect(withPane.filter((f) => !PANES.includes(f) && !TEMPORARY.includes(f))).toEqual([]);
+    for (const f of PANES) expect(withPane).toContain(f);
+  });
+  it("o destaque do item do menu não é um vidro dentro do vidro", () => {
+    expect(raw["./components/Sidebar.tsx"]).not.toMatch(/nav-active[^"]*(?<![\w-])pane(?![\w-])/);
+  });
+  it("a área principal só é vidro no desktop, e o controle do download só existe no celular", () => {
+    expect(raw["./App.tsx"]).toContain('phone ? "main" : "main glass pane"');
+    expect(raw["./App.tsx"]).toContain("phone && showControlRow(view, hasJob)");
+  });
+});
+
+describe("desktop: casca", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const panel = () => media(desk, "(min-width: 861px) and (min-width: 1200px)");
+  const find = (css: string, selector: string) => {
+    const hit = rules(css).find((r) => r.prelude === selector);
+    if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+    return hit.body;
+  };
+  it("tintas do mockup nos dois temas", () => {
+    const dark = find(desk, ':root, :root[data-theme="dark"]');
+    expect(decl(dark, "--tinta")).toBe("rgba(255, 255, 255, .075)");
+    expect(decl(dark, "--tinta-b")).toBe("rgba(255, 255, 255, .06)");
+    expect(decl(dark, "--tinta-2")).toBe("rgba(255, 255, 255, .13)");
+    expect(decl(dark, "--linha")).toBe("rgba(255, 255, 255, .08)");
+    expect(decl(dark, "--sombra")).toBe("rgba(0, 0, 0, .34)");
+    const light = find(desk, ':root[data-theme="light"]');
+    expect(decl(light, "--tinta")).toBe("rgba(255, 255, 255, .5)");
+    expect(decl(light, "--tinta-b")).toBe("rgba(40, 20, 70, .07)");
+    expect(decl(light, "--tinta-2")).toBe("rgba(255, 255, 255, .8)");
+    expect(decl(light, "--linha")).toBe("rgba(40, 20, 70, .09)");
+    expect(decl(light, "--sombra")).toBe("rgba(70, 40, 110, .14)");
+  });
+  it("grade lateral | área, vão 14 e margem 16; lateral de 252 px (compacta, 72)", () => {
+    const shell = block(wide(), ".shell");
+    expect(decl(shell, "display")).toBe("grid");
+    expect(decl(shell, "grid-template-columns")).toBe("auto minmax(0, 1fr)");
+    expect(decl(shell, "gap")).toBe("14px");
+    expect(decl(shell, "padding")).toBe("16px");
+    expect(decl(block(wide(), ".sidebar"), "width")).toBe("252px");
+    expect(decl(block(wide(), '.shell[data-menu="compact"] .sidebar'), "width")).toBe("72px");
+  });
+  it("vidros com cantos de 24 px e uma rolagem só, na área principal", () => {
+    expect(decl(block(wide(), ".sidebar"), "border-radius")).toBe("24px");
+    const main = block(wide(), ".main");
+    expect(decl(main, "border-radius")).toBe("24px");
+    expect(decl(main, "overflow")).toBe("hidden");
+    const view = block(wide(), ".view");
+    expect(decl(view, "overflow-y")).toBe("auto");
+    expect(decl(view, "padding")).toBe("30px 32px 40px");
+    expect(decl(view, "scrollbar-width")).toBe("none");
+  });
+  it("o que está dentro da área não rola sozinho nem tem fundo, borda, sombra ou margem interna", () => {
+    const plain = block(wide(), ".view .panel, .view .list-card, .view .track-scroll, .view .settings-body");
+    expect(decl(plain, "overflow")).toBe("visible");
+    expect(decl(plain, "padding")).toBe("0");
+    expect(decl(plain, "background")).toBe("none");
+    expect(decl(plain, "border")).toBe("0");
+    expect(decl(plain, "box-shadow")).toBe("none");
+  });
+  it("janela baixa: nada fixa a altura do cartão da lista", () => {
+    const heights = block(wide(), ".view .list-card .song-list, .view .list-card.job .track-block, .view .list-card.job .track-scroll");
+    expect(decl(heights, "flex")).toBe("none");
+    expect(decl(heights, "min-height")).toBe("auto");
+    expect(decl(block(wide(), ".view .list-card.job, .view .list-card.job[data-solo]"), "overflow")).toBe("visible");
+  });
+  it(".soft-card é tinta", () => {
+    const card = block(wide(), ".soft-card");
+    expect(decl(card, "background")).toBe("var(--tinta)");
+    expect(decl(card, "border")).toBe("1px solid var(--tinta-b)");
+    expect(decl(card, "border-radius")).toBe("18px");
+  });
+  it("o painel tem 340 px e a coluna dele só é reservada a partir de 1200 px", () => {
+    expect(decl(find(panel(), ":root[data-side] .now-side"), "width")).toBe("340px");
+    expect(decl(find(panel(), ':root[data-side="on"] .main'), "margin-right")).toBe("354px"); // 340 + o vão
+    expect(decl(find(panel(), ".side-toggle"), "display")).toBe("grid");
+    expect(wide()).not.toContain("margin-right: 354px");
   });
 });

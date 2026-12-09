@@ -5,6 +5,7 @@ import { api } from "./api";
 import { musicBackground } from "./background/music";
 import { ScrollContext, TOP_BAR_QUERY, TopSlotContext, collapsedFor } from "./components/collapseTitle";
 import { ControlBar } from "./components/ControlBar";
+import { NARROW_QUERY, shownSideMode } from "./components/deskMode";
 import { showControlRow } from "./components/dockLogic";
 import { DockContext } from "./components/Dock";
 import { MobileDock } from "./components/MobileDock";
@@ -109,6 +110,9 @@ export function App() {
   const { jobs, connection } = useJobs({ onReview: review.setList, onReviewProgress: review.progress, onPreview: emitPreview, onRefresh: emitRefresh, onOpen: () => { void review.reload(); emitRefresh(null); } });
   const side = useSideMode();
   const phone = useMedia(PHONE_QUERY);
+  const narrow = useMedia(NARROW_QUERY) && !phone;
+  // na janela estreita o menu fica só com ícones, sem mudar a escolha guardada
+  const menu = shownSideMode(side.mode, narrow);
   // a pilha do voltar nasce com o app: pula entrada de camada que sobrou de antes de recarregar
   useEffect(() => {
     if (phone) backStack();
@@ -144,8 +148,9 @@ export function App() {
   const activeCount = list.filter((j) => ACTIVE_JOB.includes(j.status)).length;
   const finishedCount = list.filter((j) => !ACTIVE_JOB.includes(j.status)).length; // a biblioteca relê quando muda
   const hasJob = !!current && ACTIVE_JOB.includes(current.status);
-  // o controle do download só toma o lugar do player na aba Downloads (a PlayerBar não precisa do `playing` aqui)
-  const showControls = showControlRow(view, hasJob);
+  // no celular, o controle do download toma o lugar do player na aba Downloads (a PlayerBar não precisa do
+  // `playing` aqui). No desktop não há essa barra, e o player fica onde está
+  const showControls = phone && showControlRow(view, hasJob);
 
   const onCreated = (job: Job) => {
     setSelected(job.id);
@@ -163,9 +168,9 @@ export function App() {
       <ReviewProvider data={review} local={health?.local ?? false}>
       <SilkBackground theme={theme} />
       <div className="scrim" aria-hidden="true" />
-      <div className="shell" data-menu={side.mode} data-last={side.last}>
+      <div className="shell" data-menu={menu} data-last={side.last}>
         <Sidebar
-          mode={side.mode}
+          mode={menu}
           onToggleCompact={side.onToggleCompact}
           onHide={side.onHide}
           toggleRef={side.toggleRef}
@@ -177,7 +182,7 @@ export function App() {
           onToggleTheme={toggle}
         />
         <SideReveal onShow={side.onShow} revealRef={side.revealRef} />
-        <main className="main" id="conteudo">
+        <main className={phone ? "main" : "main glass pane"} id="conteudo">
           <div className="topbar">
             <AnimatePresence>
               {connection === "lost" && (

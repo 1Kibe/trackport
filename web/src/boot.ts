@@ -7,6 +7,8 @@ import "./styles.css";
 import "./layout.css";
 import "./scroll.css";
 import "./background/background.css";
+// por último: o desktop vale sobre as folhas de cima
+import "./desk.css";
 
 import { startPrefsSync } from "./prefsSync";
 

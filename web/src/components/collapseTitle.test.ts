@@ -7,14 +7,14 @@ it("encolhe depois de 56 px", () => {
   expect(titleCollapsed(-20)).toBe(false); // rolagem el√°stica do iOS
 });
 
-it("a barra fina sÛ vale no celular em pÈ (altura acima de 500 px)", () => {
+it("a barra fina s√≥ vale no celular em p√© (altura acima de 500 px)", () => {
   expect(TOP_BAR_QUERY).toBe("(max-width: 860px) and (min-height: 501px)");
   expect(collapsedFor(200, true)).toBe(true);
-  expect(collapsedFor(200, false)).toBe(false); // celular deitado: sem barra, o tÌtulo grande fica
+  expect(collapsedFor(200, false)).toBe(false); // celular deitado: sem barra, o t√≠tulo grande fica
 });
 
-it("a tela nova (outra aba) comeÁa sem encolher: rolagem 0", () => {
-  // o ViewFrame È por aba e parte de collapsedFor(0, ...): a rolagem da aba anterior n„o vale
+it("a tela nova (outra aba) come√ßa sem encolher: rolagem 0", () => {
+  // o ViewFrame √© por aba e parte de collapsedFor(0, ...): a rolagem da aba anterior n√£o vale
   expect(collapsedFor(0, true)).toBe(false);
   expect(collapsedFor(0, false)).toBe(false);
 });

@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
-import { type RefObject, useEffect, useId, useLayoutEffect } from "react";
+import { type RefObject, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { bridge, extractLink } from "../android";
+import { LINK_EVENT, takeLink } from "../dropLink";
 import { Collapse } from "../motion/Collapse";
 import { Icon } from "./Icon";
 import { glass, usePhone } from "./phone";
@@ -50,6 +51,23 @@ export function PasteForm({ update, fieldRef }: Props) {
     window.addEventListener("trackport-share", onShare);
     return () => window.removeEventListener("trackport-share", onShare);
   }, []);
+
+  // link solto na janela (ou trazido pela busca): vai para o campo e começa, como quem colou e apertou
+  // Continuar. Pega ao montar (veio de outra tela) e a cada aviso; "" só pede o foco.
+  const latest = useRef({ change, submit });
+  latest.current = { change, submit };
+  useEffect(() => {
+    const receive = () => {
+      const link = takeLink();
+      if (link === null) return;
+      if (link) latest.current.change(link);
+      fieldRef.current?.focus();
+      if (link) void latest.current.submit(link);
+    };
+    receive();
+    window.addEventListener(LINK_EVENT, receive);
+    return () => window.removeEventListener(LINK_EVENT, receive);
+  }, [fieldRef]);
 
   // o campo cresce com o texto; vazio, com o texto de exemplo (que quebra em duas linhas no celular).
   // Mede de novo quando a largura muda (a abertura anima o painel, e a primeira medida pode sair menor).

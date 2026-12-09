@@ -7,6 +7,7 @@ import { api } from "./api";
 import { bridge } from "./android";
 import { AudioEngine } from "./audio/engine";
 import { normalizeEq, type Eq } from "./audio/eq";
+import { keyAction, keyPress, layerOpen, OPEN_PALETTE } from "./shortcuts";
 import { BLOCKED_MESSAGE, audioSrc, isBlocked } from "./swapGuard";
 import type { LibrarySong } from "./types";
 
@@ -201,12 +202,6 @@ export function withoutSongs<T extends { id: string }>(queue: T[], index: number
 }
 
 const HISTORY_MAX = 50;
-
-function isTyping(el: EventTarget | null): boolean {
-  const e = el as HTMLElement | null;
-  if (!e) return false;
-  return e.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(e.tagName) || e.getAttribute("role") === "slider";
-}
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const session = useRef<Session | null>(load<Session | null>(SESSION_KEY, null));
@@ -707,26 +702,24 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("trackport-media", onMedia);
   }, [next, prev, seek]);
 
-  // atalhos: espaço pausa; ← → 5 s; Shift+← → troca de música; ↑ ↓ volume; M silencia
+  // atalhos (shortcuts.ts): espaço pausa; ← → trocam de música; Shift+← → 5 s; ↑ ↓ volume; M silencia; Ctrl+K busca
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!current || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
-      const onButton = (e.target as HTMLElement | null)?.tagName === "BUTTON";
-      if (e.code === "Space") {
-        if (onButton || e.repeat) return; // o botão em foco já usa o espaço
-        e.preventDefault();
-        toggle();
-      } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        e.preventDefault();
-        const dir = e.key === "ArrowLeft" ? -1 : 1;
-        if (e.shiftKey) (dir < 0 ? prev : next)();
-        else seek((engine.current?.time ?? 0) + dir * 5);
-      } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-        e.preventDefault();
-        setVolume(volume + (e.key === "ArrowUp" ? 0.05 : -0.05));
-      } else if (e.key === "m" || e.key === "M") {
-        toggleMute();
+      if (e.defaultPrevented) return;
+      const action = keyAction(keyPress(e));
+      if (action === "palette") {
+        // quem abre a busca cancela o evento; sem ninguém ouvindo (celular), a tecla segue com o navegador
+        if (!window.dispatchEvent(new CustomEvent(OPEN_PALETTE, { cancelable: true }))) e.preventDefault();
+        return;
       }
+      if (!action || action === "close" || !current || layerOpen()) return;
+      if (action === "mute") return toggleMute();
+      e.preventDefault();
+      if (action === "toggle") toggle();
+      else if (action === "prev") prev();
+      else if (action === "next") next();
+      else if (action === "back" || action === "forward") seek((engine.current?.time ?? 0) + (action === "back" ? -5 : 5));
+      else setVolume(volume + (action === "volumeUp" ? 0.05 : -0.05));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

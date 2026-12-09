@@ -5,8 +5,10 @@ import { api } from "./api";
 import { musicBackground } from "./background/music";
 import { ScrollContext, TOP_BAR_QUERY, TopSlotContext, collapsedFor } from "./components/collapseTitle";
 import { ControlBar } from "./components/ControlBar";
+import { CommandPalette } from "./components/CommandPalette";
 import { showControlRow } from "./components/dockLogic";
 import { DockContext } from "./components/Dock";
+import { DropLink } from "./components/DropLink";
 import { MobileDock } from "./components/MobileDock";
 import { PlayerBar } from "./components/PlayerBar";
 import { PHONE_QUERY, PhoneContext } from "./components/phone";
@@ -15,6 +17,7 @@ import { useScrollFade } from "./components/scrollFade";
 import { UpdateToast } from "./components/UpdateToast";
 import { SideReveal, Sidebar, type View } from "./components/Sidebar";
 import { useSideMode } from "./components/useSideMode";
+import { sendLink } from "./dropLink";
 import { LibraryProvider } from "./library";
 import { EASE_IN, EASE_OUT, reducedMotion } from "./motion/tokens";
 import { PreviewProvider, emitPreview } from "./preview/context";
@@ -138,6 +141,11 @@ export function App() {
     location.hash = `/${v}`;
     setView(v);
   }, []);
+  // link solto na janela: abre o Início, e o campo de lá pega o texto
+  const startLink = useCallback((text: string) => {
+    navigate("inicio");
+    sendLink(text);
+  }, [navigate]);
 
   const list = useMemo(() => sortedJobs(jobs), [jobs]);
   const current: Job | null = (selected && jobs[selected]) || list[0] || null;
@@ -235,6 +243,8 @@ export function App() {
       {phone && <div className="top-slot" ref={setTopSlot} />}
       {phone && <PhoneDock view={view} onNavigate={navigate} activeCount={activeCount} setDock={setDock} />}
       <UpdateToast downloads={activeCount} local={health?.local ?? false} />
+      {!phone && <DropLink onLink={startLink} />}
+      {!phone && <CommandPalette local={health?.local ?? false} theme={theme} onNavigate={navigate} onToggleTheme={toggle} onPaste={startLink} />}
       {phone && <TopNotice />}
       </ReviewProvider>
       </PreviewProvider>

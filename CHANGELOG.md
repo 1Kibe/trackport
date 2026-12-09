@@ -9,6 +9,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - Pelo terminal (`trackport`, com a interface no navegador), o TrackPort também avisa quando sai versão nova: no terminal ao abrir e na interface ao abrir e a cada 12 horas, com a linha que atualiza pronta para copiar. Ele só consulta as versões no GitHub, sem baixar nem rodar nada, e o aviso desliga em Configurações, como no app.
 - Letras: a tela da letra mostra de onde ela veio e ganhou o botão **Buscar na outra fonte**, que troca pela letra da outra fonte. Serve, por exemplo, quando a letra é de outra gravação e o tempo não bate. Um `.lrc` antigo ou feito à mão só é trocado depois de confirmar.
+- No computador (navegador e app do Windows), **Ctrl+K** (⌘K no Mac) abre uma busca de músicas, playlists, telas e ações, e soltar um link ou uma lista de músicas na janela começa o download, como colar no campo do Início. Os atalhos também são novos: ← e → agora trocam de música, e Shift+← e Shift+→ andam 5 s.
 
 ### Mudado
 

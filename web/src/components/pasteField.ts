@@ -38,12 +38,13 @@ export function usePasteField(update: ReturnType<typeof usePlaylistUpdate>) {
     if (update.error) update.clearError();
   }
 
-  async function submit() {
+  /** `value`: o texto que acabou de chegar (link solto na janela), antes de o campo redesenhar */
+  async function submit(value?: string) {
     if (busy) return;
     setNotice("");
-    const step = pasteStep(paste);
+    const step = pasteStep(value === undefined ? paste : classifyPaste(value));
     if (step.kind === "link") await update.run({ link: step.link });
-    else if (step.kind === "list") update.openList({ text });
+    else if (step.kind === "list") update.openList({ text: value ?? text });
     else if (step.kind === "notice") setNotice(step.message);
   }
 

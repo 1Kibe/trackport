@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TOLERANCE_S, durationOff, originFileLine } from "./durationLook";
+import { TOLERANCE_S, durationOff, originFile } from "./durationLook";
 
 describe("duração que foge da origem", () => {
   it("a tolerância é a do servidor (identity.py)", () => {
@@ -13,7 +13,11 @@ describe("duração que foge da origem", () => {
     expect(durationOff(0, 258)).toBe(false);
   });
   it("linha origem e arquivo", () => {
-    expect(originFileLine(243, 258)).toBe("Origem 4:03 · Arquivo 4:18");
-    expect(originFileLine(243, 0)).toBe("Origem 4:03");
+    expect(originFile(243, 258)).toEqual({ origin: "Origem 4:03", file: "Arquivo 4:18" });
+    expect(originFile(243, 0)).toEqual({ origin: "Origem 4:03", file: null });
+  });
+  it("origem desconhecida não vira 0:00", () => {
+    expect(originFile(0, 258)).toEqual({ origin: "Origem desconhecida", file: "Arquivo 4:18" });
+    expect(originFile(0, 0)).toEqual({ origin: "Origem desconhecida", file: null });
   });
 });

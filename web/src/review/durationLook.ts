@@ -8,8 +8,10 @@ export const TOLERANCE_S = 5;
 export const durationOff = (origin: number, file: number): boolean =>
   origin > 0 && file > 0 && Math.abs(origin - file) > TOLERANCE_S;
 
-/** "Origem 4:03 · Arquivo 4:18"; sem a duração do arquivo, só "Origem 4:03". */
-export function originFileLine(origin: number, file: number): string {
-  const o = `Origem ${clock(origin)}`;
-  return file > 0 ? `${o} · Arquivo ${clock(file)}` : o;
+/** Os dois textos da linha: "Origem 4:03" e "Arquivo 4:18". Origem sem duração diz "Origem desconhecida"; arquivo sem duração é `null`. */
+export function originFile(origin: number, file: number): { origin: string; file: string | null } {
+  return {
+    origin: origin > 0 ? `Origem ${clock(origin)}` : "Origem desconhecida",
+    file: file > 0 ? `Arquivo ${clock(file)}` : null,
+  };
 }

@@ -25,7 +25,7 @@ import {
   withoutSongs,
 } from "../review/batch";
 import { type BatchOptions, useReview } from "../review/context";
-import { durationOff, originFileLine } from "../review/durationLook";
+import { durationOff, originFile } from "../review/durationLook";
 import { composeOptions, durationLine, optionSource } from "../review/logic";
 import { stateLabel } from "../review/swapCard";
 import type { ReviewOption, SwapOptions } from "../types";
@@ -93,7 +93,7 @@ export function SongPanel({ song, load, extra, selected, onSelect, onExtra, onRe
   const nothingNew = !options.some((o) => !o.current);
   const phone = usePhone();
   const loading = !load || load.state === "loading";
-  const [origin, file] = originFileLine(song.sourceDuration, song.fileDuration).split(" · ");
+  const { origin, file } = originFile(song.sourceDuration, song.fileDuration);
   return (
     <div className="ab-song">
       {phone ? (

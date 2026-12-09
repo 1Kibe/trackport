@@ -76,3 +76,17 @@ describe("Sheet", () => {
     expect(items.map((i) => i.label)).toEqual(["Tocar a seguir", "Adicionar à fila", "Tirar das favoritas", "Detalhes"]);
   });
 });
+
+describe("Sheet: atributos repassados", () => {
+  it("panelProps chega à folha (a janela de áudio marca a dela com data-audio-dialog)", () => {
+    const html = renderPhone(
+      <SheetPanel tall title="Trocar áudio" panelProps={{ "data-audio-dialog": "" }}>
+        x
+      </SheetPanel>,
+    );
+    expect(html).toMatch(/<section[^>]*data-audio-dialog=""/);
+  });
+  it("sem panelProps, nada a mais", () => {
+    expect(renderPhone(<SheetPanel title="Menu">x</SheetPanel>)).not.toContain("data-audio-dialog");
+  });
+});

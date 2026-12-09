@@ -82,7 +82,7 @@ export function DialogShell({ title, sub, opener, onClose, announce, children, c
   }, [asSheet, here, safeToRemove]);
   if (asSheet && sheet) {
     return (
-      <Sheet id={sheet} open={here} tall title={title} sub={sub} opener={opener} onClose={onClose}>
+      <Sheet id={sheet} open={here} tall title={title} sub={sub} opener={opener} onClose={onClose} panelProps={{ "data-audio-dialog": "" }}>
         <p className="sr-only" role="status" aria-live="polite">
           {announce}
         </p>

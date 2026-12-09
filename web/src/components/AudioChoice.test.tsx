@@ -13,3 +13,10 @@ describe("DialogShell", () => {
     expect(presenceSubscribe("modal")).toBe(false);
   });
 });
+
+describe("DialogShell na folha", () => {
+  it("a folha leva data-audio-dialog, para o foco voltar ao trocar de tela", async () => {
+    const src = (await import("./AudioChoice.tsx?raw")).default as string;
+    expect(src).toMatch(/<Sheet [^>]*panelProps=\{\{ "data-audio-dialog": "" \}\}/);
+  });
+});

@@ -112,6 +112,7 @@ As partes 2 e 5 podem andar em paralelo, porque mexem em estruturas diferentes. 
 - **Downloads:** o job tem Pausar e Cancelar no cartão, e a lista vira tabela com a coluna Situação.
 - **Tocando agora em tela cheia:** novo layout, com a letra em três linhas.
 - **Ajustes:** duas colunas.
+- **Conferir e trocar áudio:** janela de vidro no centro, com as mesmas linhas, selos e botões do celular (parte 2, Task 13). No Conferir, a lista das músicas fica à esquerda e as opções à direita. Os avisos de troca ficam no canto de baixo à direita, na família do aviso de versão, e o cartão de trocas vira o cartão do desktop. Ver a seção "Conferir e trocar áudio" do design e `fotos-desktop/` (`audio-certo`, `audio-estados`, `conferir`, `trocas`).
 - **Nome:** "Configurações" vira "Ajustes" na lateral (vem da parte 1).
 
 ### Parte 6: Ctrl+K, atalhos e arrastar link (plano próprio)

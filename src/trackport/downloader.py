@@ -206,7 +206,8 @@ def audio_info(t: Track, found: matcher.Candidate, info: dict | None = None) -> 
 def fetch_audio(t: Track, vid: str, work: Path, bitrate: str, notify, cancelled) -> tuple[Path | None, dict]:
     """Baixa e converte o áudio `vid` (vídeo do YouTube ou `artista/faixa` do SoundCloud) para MP3 dentro de
     `work` (a troca de áudio usa isto). Devolve o MP3, ou None se não saiu, e o que o yt-dlp contou dele.
-    PreviewOnly se o SoundCloud só tem a prévia de 30 s."""
+    PreviewOnly se o SoundCloud só tem a prévia de 30 s. `work` é uma pasta só deste download: se a primeira
+    tentativa do YouTube falhar, tudo o que há dentro dela sai antes da segunda."""
     return _convert(t, vid, work, bitrate, notify, cancelled)
 
 
@@ -268,8 +269,8 @@ def _convert(t, vid, work: Path, bitrate: str, notify, cancelled) -> tuple[Path 
             allowed_extractors=["soundcloud"],
         )
     try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            if sound:
+        if sound:
+            with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(url, download=False, process=False)
                 if not isinstance(info, dict) or info.get("_type", "video") != "video":
                     return None, seen
@@ -277,8 +278,8 @@ def _convert(t, vid, work: Path, bitrate: str, notify, cancelled) -> tuple[Path 
                 if soundcloud.only_preview(info):  # faixa Go+: só a prévia de 30 s
                     raise PreviewOnly
                 ydl.process_ie_result(info, download=True)
-            else:
-                ydl.download([url])
+        else:
+            _youtube_audio(opts, url, work, cancelled)
     except DownloadCancelled:
         raise Cancelled from None
     mp3 = work / "audio.mp3"
@@ -287,6 +288,36 @@ def _convert(t, vid, work: Path, bitrate: str, notify, cancelled) -> tuple[Path 
     if sound and cut_short(mp3, t, seen):
         raise PreviewOnly
     return mp3, seen
+
+
+def _youtube_audio(opts: dict, url: str, work: Path, cancelled) -> None:
+    """Baixa o áudio do YouTube primeiro pelos clientes sem o desafio JavaScript (`ytdlp.no_js`): o mesmo
+    arquivo, sem rodar o JavaScript do player. Se o yt-dlp disser que essa tentativa falhou (formato que
+    não existe nele, vídeo recusado, rede), vale o caminho de sempre, numa pasta sem as sobras dela. Um erro
+    que não é do yt-dlp sobe como antes, e um cancelamento (no gancho de progresso, ou visto depois da
+    falha) não tenta de novo."""
+    import yt_dlp
+    from yt_dlp.utils import DownloadError
+
+    try:
+        with yt_dlp.YoutubeDL(ytdlp.no_js(opts)) as ydl:
+            ydl.download([url])
+        return
+    except DownloadError:  # a reserva é o caminho de antes, que dá o próprio erro se falhar também
+        if cancelled():
+            raise Cancelled from None
+    _empty(work)
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        ydl.download([url])
+
+
+def _empty(work: Path) -> None:
+    """Tira tudo de dentro da pasta temporária do download (ela continua)."""
+    for entry in list(work.iterdir()):
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry, ignore_errors=True)
+        else:
+            entry.unlink(missing_ok=True)
 
 
 def cut_short(mp3: Path, t: Track, info: dict) -> bool:

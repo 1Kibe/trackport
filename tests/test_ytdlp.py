@@ -77,3 +77,15 @@ def test_js_runtime_none(monkeypatch, tmp_path):
     monkeypatch.setenv("PATH", str(tmp_path / "vazio"))
     monkeypatch.setattr(ytdlp.sysconfig, "get_path", lambda name: str(tmp_path / "vazio"))
     assert ytdlp.find_js_runtime() is None
+
+
+def test_no_js_keeps_the_other_options():
+    opts = ytdlp.options(
+        format="bestaudio/best", extractor_args={"youtube": {"lang": ["pt"]}, "x": {"y": ["z"]}}
+    )
+    fast = ytdlp.no_js(opts)
+    assert fast["format"] == ytdlp.NO_JS_FORMAT
+    assert fast["extractor_args"]["youtube"] == {"lang": ["pt"], "player_client": list(ytdlp.NO_JS_CLIENTS)}
+    assert fast["extractor_args"]["x"] == {"y": ["z"]} and fast["js_runtimes"] == opts["js_runtimes"]
+    # as opções de antes ficam como estavam: a reserva usa elas
+    assert opts["format"] == "bestaudio/best" and "player_client" not in opts["extractor_args"]["youtube"]

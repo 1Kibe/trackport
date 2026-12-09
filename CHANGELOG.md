@@ -5,6 +5,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Mudado
+
+- Downloads do YouTube mais rápidos, principalmente no Android: o áudio vem primeiro por um cliente do YouTube que não pede o desafio JavaScript, que no celular gastava de 16 a 19 segundos de processador por música. O MP3 sai idêntico ao de antes (o mesmo áudio de origem, opus); se esse caminho não servir para algum vídeo, o download segue pelo de sempre. Vale para links, lista colada e troca de áudio.
+
 ## [0.3.3] - 2026-12-08
 
 ### Corrigido

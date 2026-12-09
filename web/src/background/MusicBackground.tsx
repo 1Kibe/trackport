@@ -71,7 +71,7 @@ export function MusicBackground() {
                 style={{ "--fill": `${percent}%` } as React.CSSProperties}
                 onChange={(e) => musicBackground.setIntensity(Number(e.target.value) / 100)}
               />
-              <span className="mono small faint">{percent}%</span>
+              <span className="num small faint">{percent}%</span>
             </div>
           </Collapse>
         )}

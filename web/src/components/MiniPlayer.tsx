@@ -117,7 +117,7 @@ function MiniView({ onClose, nodeRef }: { onClose: () => void; nodeRef: (el: HTM
       <div className="mini-progress" aria-hidden="true">
         <span style={{ transform: `scaleX(${progressScale(time, duration)})` }} />
       </div>
-      <div className="mini-time mono small faint">
+      <div className="mini-time num small faint">
         <span>{clock(time)}</span>
         <span>{duration ? clock(duration) : "–"}</span>
       </div>

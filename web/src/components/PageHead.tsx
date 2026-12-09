@@ -27,7 +27,8 @@ export interface HeadSearch {
 interface Props {
   /** voltar: seta de 44 px acima do título */
   back?: { label: string; onClick: () => void };
-  eyebrow: string;
+  /** sobrelinha acima do título (ex.: "Playlist"); as telas principais não têm */
+  eyebrow?: string;
   title: string;
   /** uma linha de informação (reticências se não couber) */
   info?: ReactNode;
@@ -42,13 +43,30 @@ interface Props {
   id?: string;
 }
 
+/** O nome de um atalho e, se houver, a contagem depois dele ("Todas 8"), mais apagada. */
+function ChipLabel({ label, count }: { label: string; count?: number }) {
+  return (
+    <>
+      {label}
+      {count !== undefined && (
+        <>
+          {" "}
+          <span className="chip-count num">{count}</span>
+        </>
+      )}
+    </>
+  );
+}
+
 /** O botão de um atalho. `mark` é o grupo do destaque, que desliza até o atalho escolhido. */
 function Chip({ item, on, mark, onClick }: { item: ChipItem; on: boolean; mark: string; onClick: () => void }) {
   return (
     <button type="button" className={`chip-btn${on ? " on" : ""}${item.fixedWidth ? " chip-fix" : ""}${item.shrink ? " chip-shrink" : ""}`} aria-pressed={on} onClick={onClick}>
       <ActiveMark on={on} layoutId={mark} className="chip-active" radius={999} />
       {item.icon && <Icon name={item.icon} size={14} className={item.spin ? "spin" : ""} />}
-      <span className="chip-text">{item.label}</span>
+      <span className="chip-text">
+        <ChipLabel label={item.label} count={item.count} />
+      </span>
     </button>
   );
 }
@@ -120,7 +138,9 @@ function ChipsRow({ row }: { row: NonNullable<Props["row"]> }) {
             {/* o escolhido que mora no menu: o destaque vem para o seletor */}
             <ActiveMark on={view.on} layoutId={mark} className="chip-active" radius={999} />
             {view.icon && <Icon name={view.icon} size={14} className={view.spin ? "chip-icon spin" : "chip-icon"} />}
-            <span className="chip-text">{view.text}</span>
+            <span className="chip-text">
+              <ChipLabel label={view.text} count={view.count} />
+            </span>
             <Icon name="chevronDown" size={16} className="chip-caret" />
           </button>
           <AnimatePresence>
@@ -149,7 +169,9 @@ function ChipsRow({ row }: { row: NonNullable<Props["row"]> }) {
                       }}
                     >
                       {m.icon && <Icon name={m.icon} size={18} className={m.spin ? "spin" : ""} />}
-                      <span className="chip-item-text">{m.label}</span>
+                      <span className="chip-item-text">
+                        <ChipLabel label={m.label} count={m.count} />
+                      </span>
                       {m.note && <span className="chip-item-note small faint">{m.note}</span>}
                       {m.progress !== undefined && (
                         <span className="chip-item-bar" aria-hidden="true">
@@ -186,7 +208,7 @@ export function PageHead({ back, eyebrow, title, info, actions, extraActions, ch
       )}
       <div className="head-main">
         <div className="head-text">
-          <span className="eyebrow head-eyebrow">{eyebrow}</span>
+          {eyebrow && <span className="eyebrow head-eyebrow">{eyebrow}</span>}
           <h1 className="head-title" id={titleId} title={title}>
             {title}
           </h1>

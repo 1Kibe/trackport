@@ -181,7 +181,7 @@ function QueueSheet({ onClose }: { onClose: () => void }) {
                         <span className="queue-title">{song.title}</span>
                         <span className="small muted">{song.artist || "Artista desconhecido"}</span>
                       </span>
-                      <span className="mono faint small">{song.duration ? clock(song.duration) : ""}</span>
+                      <span className="num faint small">{song.duration ? clock(song.duration) : ""}</span>
                     </button>
                     {!isCurrent && (
                       <button type="button" className="player-btn queue-remove" aria-label={`Tirar ${song.title} da fila`} onClick={() => remove(qi, key)}>

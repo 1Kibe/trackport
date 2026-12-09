@@ -54,3 +54,31 @@ describe("Downloads: Escolher o áudio", () => {
     expect(row(track("done", { audio }))).toContain("Áudio: SoundCloud · TV-FM");
   });
 });
+
+describe("linha de Downloads: capa no lugar do número", () => {
+  it("a capa fica em track-cover e não há coluna de número", () => {
+    const html = row(track("queued"));
+    expect(html).toContain('class="track-cover"');
+    expect(html).not.toContain("track-n");
+  });
+
+  it("faixa pronta: o botão de tocar cobre a capa, com o mesmo nome", () => {
+    const html = renderToStaticMarkup(<TrackRow track={track("done")} playAt={0} onPlay={noop} />);
+    expect(html).toMatch(/class="track-cover"[^]*<button[^>]*class="track-play cover-play"[^>]*aria-label="Tocar TEKU-ISING"/);
+  });
+
+  it("a faixa que toca: barras sobre a capa; pausada, paradas", () => {
+    const tocando = renderToStaticMarkup(<TrackRow track={track("done")} playAt={0} onPlay={noop} current />);
+    expect(tocando).toMatch(/class="track-cover is-current"[^]*class="eq"[^]*<i><\/i><i><\/i><i><\/i>/);
+    const pausada = renderToStaticMarkup(<TrackRow track={track("done")} playAt={0} onPlay={noop} current paused />);
+    expect(pausada).toContain('class="track-cover is-current is-paused"');
+  });
+
+  it("os estados continuam: baixando com barra, não encontrada com Escolher o áudio, na fila", () => {
+    const baixando = row(track("downloading", { progress: 0.4 }));
+    expect(baixando).toContain('class="bar"');
+    expect(baixando).toContain("Baixando 40%");
+    expect(row(track("not_found"), noop)).toContain("Escolher o áudio");
+    expect(row(track("queued"))).toContain("Na fila");
+  });
+});

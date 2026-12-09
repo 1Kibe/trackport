@@ -2264,7 +2264,8 @@ h2 {
     display: grid;
   }
   /* o número no canto de cima do ícone (como o selo de um app), nunca por cima do nome da aba */
-  .tab-count {
+  /* (.tab-icon > …: a regra de base do .tab-count vem mais abaixo no arquivo e ganharia no empate) */
+  .tab-icon > .tab-count {
     top: -9px;
     right: -8px;
     min-width: 16px;

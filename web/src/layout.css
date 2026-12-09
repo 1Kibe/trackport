@@ -118,11 +118,7 @@ body {
 
 @media (max-width: 860px) {
   .shell {
-    padding: calc(14px + var(--safe-t)) calc(14px + var(--safe-r)) calc(14px + var(--safe-b) + var(--tab-h) + var(--gap)) calc(14px + var(--safe-l));
-  }
-  .tabbar {
-    height: var(--tab-h);
-    border-radius: var(--card-r);
+    padding: calc(14px + var(--safe-t)) calc(14px + var(--safe-r)) calc(14px + var(--safe-b) + var(--dock-h, var(--tab-h)) + var(--gap)) calc(14px + var(--safe-l));
   }
 }
 
@@ -735,60 +731,6 @@ body {
   .track-cover {
     border-radius: 10px;
   }
-  .player-bar .dock-inner {
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1fr) auto;
-    grid-template-areas:
-      "cover info ctl"
-      "prog prog prog";
-    align-items: center;
-    gap: 2px 8px;
-    padding: 8px 10px 6px;
-  }
-  .player-bar .player-main,
-  .player-bar .player-top {
-    display: contents;
-  }
-  .player-bar .dock-inner > .player-open {
-    grid-area: cover;
-    display: block;
-    line-height: 0;
-  }
-  .player-bar .player-cover {
-    display: block;
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-  }
-  .player-bar .player-top .player-info {
-    grid-area: info;
-    min-width: 0;
-    flex: none;
-  }
-  .player-bar .player-controls {
-    grid-area: ctl;
-    gap: 0;
-  }
-  .player-bar .player-controls .player-btn {
-    width: 44px;
-    height: 44px;
-  }
-  .player-bar .player-tools,
-  .player-bar .player-volume {
-    display: none;
-  }
-  .player-bar .player-progress {
-    grid-area: prog;
-    min-width: 0;
-    gap: 8px;
-    padding: 0 2px;
-  }
-  .player-bar .player-progress .num {
-    min-width: 0;
-  }
-  .player-bar .player-range {
-    min-width: 0;
-  }
   .control-bar .dock-inner {
     padding: 8px 8px 8px 14px;
   }
@@ -869,9 +811,6 @@ body {
   }
   .head-back {
     margin-top: -4px;
-  }
-  .player-bar .dock-inner {
-    padding-top: 6px;
   }
 }
 @media (max-width: 340px) {
@@ -1056,29 +995,22 @@ body {
     padding-top: 8px;
   }
 }
-/* celular deitado: as bordas da tela, a barra de abas e o player ficam mais baixos (a altura é da lista).
-   As abas põem o ícone ao lado do nome; o player fica numa linha só (capa, nome, tempo e controles). */
+/* celular deitado: as bordas da tela e a barra de baixo (abas e mini player) ficam mais baixas (a altura é da lista). */
 @media (max-width: 860px) and (max-height: 500px) {
   .shell {
     padding-top: calc(10px + var(--safe-t));
-    padding-bottom: calc(10px + var(--safe-b) + var(--tab-h) + var(--gap));
+    padding-bottom: calc(10px + var(--safe-b) + var(--dock-h, var(--tab-h)) + var(--gap));
   }
-  .tabbar {
+  .mobile-dock {
     bottom: calc(10px + var(--safe-b));
+  }
+  .dock-tabs {
     padding: 4px;
   }
   .tab {
     height: 44px;
-    flex-direction: row;
-    gap: 8px;
     border-radius: 22px;
     font-size: 12px;
-  }
-  .player-bar .dock-inner {
-    grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1.2fr) auto;
-    grid-template-areas: "cover info prog ctl";
-    gap: 0 10px;
-    padding: 6px 8px;
   }
 }
 

@@ -8,6 +8,7 @@ import type { Theme } from "../theme";
 import type { Health } from "../types";
 import { SongCover } from "../views/Library";
 import { ActiveMark } from "./ActiveMark";
+import { downloadsDot } from "./dockLogic";
 import { Icon, type IconName } from "./Icon";
 import { Logo } from "./Logo";
 import type { SideMode } from "./menuState";
@@ -211,40 +212,38 @@ export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggle
   );
 }
 
-export function MobileTabs({ view, onNavigate, activeCount }: Pick<Props, "view" | "onNavigate" | "activeCount">) {
-  const { total: waiting } = useReview();
+/** As abas da barra de baixo do celular (dentro do `MobileDock`): só o ícone, e a ativa com o nome. */
+export function MobileTabs({ view, onNavigate, activeCount, waiting = 0 }: Pick<Props, "view" | "onNavigate" | "activeCount"> & { waiting?: number }) {
   return (
-    <nav className="tabbar glass pane" aria-label="Navegação">
-      {NAV.map((item) => (
-        <button
-          key={item.view}
-          type="button"
-          className="tab"
-          aria-current={view === item.view ? "page" : undefined}
-          onClick={() => onNavigate(item.view)}
-        >
-          {/* como no menu lateral: o fundo da aba escolhida desliza até a nova */}
-          <ActiveMark on={view === item.view} layoutId="tab-active" className="tab-active" />
-          <span className="tab-icon">
-            <Icon name={item.icon} />
-            {item.view === "downloads" && activeCount > 0 && (
-              <>
-                <span className="badge-dot" aria-hidden="true" />
-                <span className="sr-only">{plural(activeCount, "download ativo", "downloads ativos")}. </span>
-              </>
-            )}
-            {item.view === "downloads" && waiting > 0 && (
-              <>
-                <span className="tab-count num" aria-hidden="true">
-                  {waiting}
-                </span>
-                <span className="sr-only">{noticeHeadline(waiting)}. </span>
-              </>
-            )}
-          </span>
-          <span>{item.view === "config" ? "Ajustes" : item.label}</span>
-        </button>
-      ))}
-    </nav>
+    <div className="dock-tabs">
+      {NAV.map((item) => {
+        const name = item.view === "config" ? "Ajustes" : item.label;
+        const active = view === item.view;
+        return (
+          <button key={item.view} type="button" className="tab" aria-label={name} aria-current={active ? "page" : undefined} onClick={() => onNavigate(item.view)}>
+            {/* como no menu lateral: o fundo da aba escolhida desliza até a nova */}
+            <ActiveMark on={active} layoutId="tab-active" className="tab-active" />
+            <span className="tab-icon">
+              <Icon name={item.icon} />
+              {item.view === "downloads" && downloadsDot(view, activeCount) && (
+                <>
+                  <span className="dock-dot" aria-hidden="true" />
+                  <span className="sr-only">{plural(activeCount, "download ativo", "downloads ativos")}. </span>
+                </>
+              )}
+              {item.view === "downloads" && waiting > 0 && (
+                <>
+                  <span className="tab-count num" aria-hidden="true">
+                    {waiting}
+                  </span>
+                  <span className="sr-only">{noticeHeadline(waiting)}. </span>
+                </>
+              )}
+            </span>
+            {active && <span className="tab-name">{name}</span>}
+          </button>
+        );
+      })}
+    </div>
   );
 }

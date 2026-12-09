@@ -2,12 +2,15 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { clock } from "../format";
+import { useLibrary } from "../library";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { dockMotion, useDock } from "./Dock";
 import { COVERS } from "./TrackList";
 import { Icon } from "./Icon";
 import { IconSwap } from "./IconSwap";
+import { MiniRow } from "./MiniRow";
 import { useMiniPlayer } from "./MiniPlayer";
+import { usePhone } from "./phone";
 import { NowPlaying } from "./NowPlaying";
 import { NowSide } from "./NowSide";
 
@@ -88,6 +91,26 @@ export function Progress() {
   );
 }
 
+/** O mini player do celular: lê o tempo aqui, para que só esta linha redesenhe a cada tique. */
+function MiniDock({ onOpen }: { onOpen: () => void }) {
+  const p = usePlayer();
+  const lib = useLibrary();
+  const { time, duration } = usePlayerTime();
+  const song = p.current;
+  if (!song) return null;
+  return (
+    <MiniRow
+      song={song}
+      playing={p.playing}
+      favorite={lib.favorites.has(song.id)}
+      progress={duration ? Math.min(time / duration, 1) : 0}
+      onOpen={onOpen}
+      onToggle={p.toggle}
+      onFavorite={() => void lib.toggleFavorite(song.id)}
+    />
+  );
+}
+
 /**
  * Barra do player no fim da coluna principal (no fluxo da página, com o vidro dos cards): aparece
  * quando algo toca e some ao fechar. `hideBar` a esconde enquanto a barra do download ocupa o lugar. `hideSide` tira o cartão
@@ -95,6 +118,7 @@ export function Progress() {
  */
 export function PlayerBar({ hideSide = false, hideBar = false }: { hideSide?: boolean; hideBar?: boolean }) {
   const dock = useDock();
+  const phone = usePhone();
   const p = usePlayer();
   const song = p.current;
   const [expanded, setExpanded] = useState(false);
@@ -153,7 +177,12 @@ export function PlayerBar({ hideSide = false, hideBar = false }: { hideSide?: bo
       {dock &&
         createPortal(
       <AnimatePresence>
-        {song && !hideBar && (
+        {song && !hideBar && phone && (
+          <motion.section key="mini" className="mini-dock dock-card" aria-label="Player" {...dockMotion(0)}>
+            <MiniDock onOpen={() => open()} />
+          </motion.section>
+        )}
+        {song && !hideBar && !phone && (
           <motion.section
             key="player"
             className="player-bar dock-card glass pane"

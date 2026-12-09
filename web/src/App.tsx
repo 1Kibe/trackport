@@ -3,18 +3,21 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { api } from "./api";
 import { musicBackground } from "./background/music";
 import { ControlBar } from "./components/ControlBar";
+import { dockRow } from "./components/dockLogic";
 import { DockContext } from "./components/Dock";
+import { MobileDock } from "./components/MobileDock";
 import { PlayerBar } from "./components/PlayerBar";
 import { PHONE_QUERY, PhoneContext } from "./components/phone";
 import { Icon } from "./components/Icon";
 import { useScrollFade } from "./components/scrollFade";
 import { UpdateToast } from "./components/UpdateToast";
-import { MobileTabs, SideReveal, Sidebar, type View } from "./components/Sidebar";
+import { SideReveal, Sidebar, type View } from "./components/Sidebar";
 import { useSideMode } from "./components/useSideMode";
 import { LibraryProvider } from "./library";
 import { EASE_IN, EASE_OUT, reducedMotion } from "./motion/tokens";
 import { PreviewProvider, emitPreview } from "./preview/context";
 import { emitRefresh } from "./refresh/useRefresh";
+import { useReview } from "./review/context";
 import { ReviewProvider, useReviewData } from "./review/store";
 import { PlayerProvider } from "./player";
 import { SilkBackground } from "./silk/SilkBackground";
@@ -62,6 +65,12 @@ function ViewFrame(props: ComponentProps<typeof motion.div>) {
   return <motion.div ref={ref} {...props} />;
 }
 
+/** A barra de baixo do celular, com a contagem de pendências (que mora no ReviewProvider). */
+function PhoneDock(props: Omit<ComponentProps<typeof MobileDock>, "waiting">) {
+  const { total } = useReview();
+  return <MobileDock {...props} waiting={total} />;
+}
+
 export function App() {
   // com o fundo conforme a música ligado, a seda fica a do escuro e só o vidro dos painéis segue o tema
   const music = useSyncExternalStore(musicBackground.subscribe, musicBackground.get);
@@ -103,7 +112,9 @@ export function App() {
   const current: Job | null = (selected && jobs[selected]) || list[0] || null;
   const activeCount = list.filter((j) => ACTIVE_JOB.includes(j.status)).length;
   const finishedCount = list.filter((j) => !ACTIVE_JOB.includes(j.status)).length; // a biblioteca relê quando muda
-  const showControls = !!current && ACTIVE_JOB.includes(current.status) && view === "downloads";
+  const hasJob = !!current && ACTIVE_JOB.includes(current.status);
+  // o controle do download só toma o lugar do player na aba Downloads (a PlayerBar não precisa do `playing` aqui)
+  const showControls = dockRow({ view, controls: hasJob, playing: false }) === "control";
 
   const onCreated = (job: Job) => {
     setSelected(job.id);
@@ -184,12 +195,12 @@ export function App() {
               {view === "config" && <Settings health={health} settings={settings} onSettingsChange={setSettings} theme={theme} onToggleTheme={toggle} />}
             </ViewFrame>
           </AnimatePresence>
-          <div className="dock" ref={setDock} />
+          {!phone && <div className="dock" ref={setDock} />}
         </main>
       </div>
       <ControlBar job={showControls ? current : null} />
       <PlayerBar hideSide={view === "downloads"} hideBar={showControls} />
-      <MobileTabs view={view} onNavigate={navigate} activeCount={activeCount} />
+      {phone && <PhoneDock view={view} onNavigate={navigate} activeCount={activeCount} setDock={setDock} />}
       <UpdateToast downloads={activeCount} />
       </ReviewProvider>
       </PreviewProvider>

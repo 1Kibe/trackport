@@ -2084,8 +2084,8 @@ h2 {
   position: relative;
 }
 
-/* abas do celular */
-.tabbar {
+/* barra de baixo do celular (components/MobileDock.tsx) */
+.mobile-dock {
   display: none;
 }
 
@@ -2123,41 +2123,124 @@ h2 {
   .btn-primary {
     justify-content: center;
   }
-  .tabbar {
+  .mobile-dock {
     position: fixed;
     z-index: 20;
     left: calc(14px + var(--safe-l));
     right: calc(14px + var(--safe-r));
     bottom: calc(14px + var(--safe-b));
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--card-r);
+    overflow: hidden;
+  }
+  .mobile-dock .dock-card {
+    border-radius: 0;
+  }
+  .dock-tabs {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    gap: 4px;
     padding: 6px;
-    border-radius: 26px;
   }
   .tab {
     position: relative;
-    height: 56px;
+    height: 48px;
+    min-width: var(--hit);
+    padding: 0 12px;
     border: 0;
-    border-radius: 20px;
+    border-radius: 24px;
     background: transparent;
     color: var(--muted);
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    font-size: 11px;
+    gap: 8px;
+    font-size: 13px;
     font-weight: 500;
   }
   .tab[aria-current="page"] {
     color: var(--text);
+    padding: 0 18px;
   }
   /* o fundo da aba escolhida é um elemento só, que desliza até a nova (ActiveMark) */
   .tab-active {
     position: absolute;
     inset: 0;
-    border-radius: 20px;
+    border-radius: 24px;
     background: var(--glass-2);
+  }
+  /* o mini player: 64 px, capa, título e artista, coração e play; o progresso de 2 px na base */
+  .mini-row {
+    --mini-cover: 44px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 64px;
+    padding: 0 4px 0 10px;
+    background: color-mix(in srgb, var(--bar-dark, transparent) 14%, transparent);
+  }
+  .mini-open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .mini-cover {
+    flex: none;
+    display: block;
+    width: var(--mini-cover);
+    height: var(--mini-cover);
+    border-radius: 10px;
+    object-fit: cover;
+  }
+  .mini-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .mini-title,
+  .mini-artist {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mini-title {
+    font-weight: 600;
+  }
+  .mini-btn {
+    flex: none;
+    width: var(--hit);
+    height: var(--hit);
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text);
+  }
+  .mini-btn.is-on {
+    color: var(--accent);
+  }
+  .mini-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: var(--track);
+  }
+  .mini-progress-fill {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    transform-origin: left center;
   }
   .tab > :not(.tab-active, .sr-only) {
     position: relative;
@@ -2166,7 +2249,7 @@ h2 {
     position: relative;
     display: grid;
   }
-  .badge-dot {
+  .dock-dot {
     position: absolute;
     top: -2px;
     right: -4px;
@@ -2213,9 +2296,13 @@ h2 {
 }
 :root[data-nowplaying] .shell,
 :root[data-nowplaying] .player-bar,
-:root[data-nowplaying] .tabbar,
 :root[data-nowplaying] .control-bar {
   display: none !important;
+}
+/* a barra de baixo do celular fica no lugar (sem o salto de layout) e some: opacidade 0 o vidro do fundo já ignora */
+:root[data-nowplaying] .mobile-dock {
+  opacity: 0;
+  pointer-events: none;
 }
 .np-overlay {
   position: fixed;
@@ -3009,7 +3096,7 @@ button.lyrics-line:focus-visible {
 /* ───────────── mini player ───────────── */
 :root[data-mini] .shell,
 :root[data-mini] .player-bar,
-:root[data-mini] .tabbar,
+:root[data-mini] .mobile-dock,
 :root[data-mini] .np-overlay,
 :root[data-mini] .control-bar {
   display: none !important;
@@ -4682,7 +4769,7 @@ html {
     right: calc(14px + var(--safe-r));
     width: auto;
     max-width: none;
-    bottom: calc(14px + var(--safe-b) + var(--tab-h) + var(--gap) + var(--update-lift, 0px));
+    bottom: calc(14px + var(--safe-b) + var(--dock-h, var(--tab-h)) + var(--gap));
   }
 }
 /* fora da vista com o Tocando agora (tela cheia) ou o mini player abertos */

@@ -286,3 +286,25 @@ describe("celular: véu e cartão simples", () => {
     expect(decl(block(styles, ".scrim"), "display")).toBe("none");
   });
 });
+
+describe("celular: barra de baixo e mini player", () => {
+  const phoneRule = (selector: string) => {
+    const hit = medias(styles, "(max-width: 860px)").find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(hit, selector);
+  };
+  it(".mini-title numa linha só, com reticências", () => {
+    const body = phoneRule(".mini-title, .mini-artist");
+    expect(decl(body, "white-space")).toBe("nowrap");
+    expect(decl(body, "text-overflow")).toBe("ellipsis");
+  });
+  it(".mini-cover: 44 px", () => {
+    expect(decl(phoneRule(".mini-cover"), "width")).toBe("var(--mini-cover)");
+    expect(decl(phoneRule(".mini-row"), "--mini-cover")).toBe("44px");
+  });
+  it("Tocando agora aberto: a barra de baixo some com opacity 0", () => {
+    const body = block(styles, ":root[data-nowplaying] .mobile-dock");
+    expect(decl(body, "opacity")).toBe("0");
+    expect(decl(body, "pointer-events")).toBe("none");
+  });
+});

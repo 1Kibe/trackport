@@ -1,0 +1,92 @@
+import { useEffect, useRef, type RefObject } from "react";
+import { createDrag, type DragOptions, type Point } from "./drag";
+
+export type UseDragOptions = DragOptions & { enabled: boolean; ignore?: string };
+
+/** Liga o núcleo do arraste aos eventos de ponteiro do elemento. */
+export function useDrag<T extends HTMLElement>(ref: RefObject<T | null>, o: UseDragOptions): void {
+  // Sempre a versão mais recente das opções, sem religar os ouvintes a cada render.
+  const latest = useRef(o);
+  latest.current = o;
+  const { enabled } = o;
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!enabled || !el) return;
+
+    const drag = createDrag({
+      get axes() {
+        return latest.current.axes;
+      },
+      get edge() {
+        return latest.current.edge;
+      },
+      get hold() {
+        return latest.current.hold;
+      },
+      canStart: (dx, dy, target) => latest.current.canStart?.(dx, dy, target) ?? true,
+      onStart: (a) => {
+        el.dataset.dragging = "";
+        latest.current.onStart?.(a);
+      },
+      onMove: (dx, dy, a) => latest.current.onMove(dx, dy, a),
+      onEnd: (r) => {
+        delete el.dataset.dragging;
+        latest.current.onEnd(r);
+      },
+      onTap: () => latest.current.onTap?.(),
+    });
+
+    const point = (e: PointerEvent): Point => ({
+      x: e.clientX,
+      y: e.clientY,
+      t: e.timeStamp,
+      primary: e.isPrimary,
+      target: e.target,
+    });
+
+    const onMove = (e: PointerEvent) => drag.move(point(e));
+    const unbind = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!e.isPrimary) return;
+      unbind();
+      drag.up(point(e));
+    };
+    const onCancel = (e: PointerEvent) => {
+      if (!e.isPrimary) return;
+      unbind();
+      drag.cancel();
+      delete el.dataset.dragging;
+    };
+    const onDown = (e: PointerEvent) => {
+      const ignore = latest.current.ignore;
+      if (ignore && e.target instanceof Element && e.target.closest(ignore)) return;
+      if (!e.isPrimary) return;
+      unbind();
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onCancel);
+      drag.down(point(e));
+    };
+    const onClick = (e: MouseEvent) => {
+      if (drag.suppressClick()) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("click", onClick, true);
+    return () => {
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("click", onClick, true);
+      unbind();
+      drag.cancel();
+      delete el.dataset.dragging;
+    };
+  }, [ref, enabled]);
+}

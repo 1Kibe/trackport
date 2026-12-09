@@ -1,6 +1,6 @@
 # Interface polida, parte 6: Ctrl+K, atalhos e arrastar link — plano de implementação
 
-> **Para quem executa:** use superpowers:subagent-driven-development (recomendado) ou superpowers:executing-plans, tarefa por tarefa. Os passos usam caixas (`- [ ]`).
+> **Para quem executa:** uma tarefa por vez; os passos usam caixas (`- [ ]`).
 
 **Objetivo:** no desktop, o mouse e o teclado fazem o papel dos gestos: Ctrl+K abre uma busca única, espaço e ←/→ comandam o player, Esc fecha o que está por cima e um link solto na janela começa o download.
 
@@ -334,7 +334,7 @@ export function PaletteView(props: { query: string; groups: PaletteGroup[]; acti
 
 ### Task 5: fotos, CHANGELOG e conferência
 
-Feita por quem coordena, não por subagente.
+Feita depois das quatro tarefas.
 
 - [ ] Fotos sem janela (portas 8940–8944): busca em 1440×900 e 1024×700, temas claro e escuro, com texto digitado e vazia; "Solte para baixar" nos dois temas. Conferir os quatro cantos e lados de cada janela.
 - [ ] No app real: Ctrl+K, ↑/↓, Enter, Esc, espaço, ←/→, Esc com o menu sobre o Tocando agora, soltar um link (arraste sintético).

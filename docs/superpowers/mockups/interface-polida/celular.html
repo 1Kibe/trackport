@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrackPort — mockup do celular v3</title>
+<style>
+@font-face { font-family: "Geist"; src: url(assets/geist.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #0b0a10; color: #f4f3f8; font-family: "Geist", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---------- temas ---------- */
+.phone { --accent: #ffc94d; --on-accent: #14091a; --acc-txt: #ffc94d;
+  --text: #f4f3f8; --muted: rgba(244,243,248,.66); --faint: rgba(244,243,248,.46);
+  --tinta: rgba(255,255,255,.085); --tinta-b: rgba(255,255,255,.06); --tinta-2: rgba(255,255,255,.14); --linha: rgba(255,255,255,.09);
+  --vidro: rgba(26,20,32,.40); --vidro-b: rgba(255,255,255,.16); --vidro-hi: rgba(255,255,255,.14); --sombra: rgba(0,0,0,.38);
+  --chip-on: rgba(255,255,255,.93); --chip-on-t: #14111c; --ok: #6ee7a8; --danger: #ff8a8a; --toca: rgba(255,255,255,.07);
+  --scrim: linear-gradient(180deg, rgba(7,6,14,.50) 0%, rgba(7,6,14,.64) 24%, rgba(7,6,14,.77) 50%, rgba(7,6,14,.84) 100%);
+  --seda: url(assets/seda-cel-dark.jpg); --capa-tinta: rgba(150, 46, 34, .42); color: var(--text); }
+.phone.claro { --acc-txt: #8a5a00; --text: #17131f; --muted: rgba(23,19,31,.64); --faint: rgba(23,19,31,.46);
+  --tinta: rgba(255,255,255,.52); --tinta-b: rgba(40,20,70,.07); --tinta-2: rgba(255,255,255,.78); --linha: rgba(40,20,70,.09);
+  --vidro: rgba(255,255,255,.46); --vidro-b: rgba(255,255,255,.85); --vidro-hi: rgba(255,255,255,.9); --sombra: rgba(70,40,110,.16);
+  --chip-on: #17131f; --chip-on-t: #fff; --ok: #13774a; --danger: #b42318; --toca: rgba(255,255,255,.55);
+  --scrim: linear-gradient(180deg, rgba(246,243,250,.42) 0%, rgba(246,243,250,.62) 24%, rgba(246,243,250,.76) 50%, rgba(246,243,250,.84) 100%);
+  --seda: url(assets/seda-cel-light.jpg); --capa-tinta: rgba(214, 110, 90, .26); }
+
+/* ---------- quadro de fotos e protótipo ---------- */
+.board { display: flex; gap: 32px; padding: 26px 30px 30px; width: max-content; align-items: flex-start; }
+.col { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.rotulo { font: 600 15px/1 "Geist"; color: rgba(255,255,255,.88); text-align: center; }
+.rotulo small { display: block; margin-top: 6px; font-weight: 450; font-size: 12.5px; color: rgba(255,255,255,.5); }
+.proto { min-height: 100vh; display: flex; gap: 28px; align-items: center; justify-content: center; padding: 24px; }
+.painel { width: 220px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; color: rgba(255,255,255,.75); }
+.painel b { font-size: 15px; color: #fff; }
+.painel button { all: unset; cursor: pointer; padding: 9px 12px; border-radius: 10px; background: rgba(255,255,255,.08); color: #fff; font: 550 13.5px/1.2 "Geist"; }
+.painel button[aria-pressed=true] { background: #ffc94d; color: #14091a; }
+.painel p { line-height: 1.45; color: rgba(255,255,255,.55); font-size: 12.5px; }
+
+/* ---------- aparelho ---------- */
+.phone { position: relative; width: var(--w, 390px); height: var(--h, 844px); border-radius: 42px; overflow: hidden; outline: 1px solid rgba(255,255,255,.12); isolation: isolate; flex: none; background: #000; }
+.bg { position: absolute; inset: 0; background: var(--seda) center / cover; z-index: -2; }
+.scrim { position: absolute; inset: 0; z-index: -1; background: var(--scrim); }
+.status { position: absolute; top: 0; left: 0; right: 0; height: 36px; display: flex; align-items: center; justify-content: space-between; padding: 6px 28px 0; font: 600 14px/1 "Geist"; z-index: 8; pointer-events: none; }
+.status .bat { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+.status .bat i { width: 22px; height: 11px; border: 1.5px solid currentColor; border-radius: 3px; position: relative; }
+.status .bat i::after { content: ""; position: absolute; inset: 1.5px 5px 1.5px 1.5px; background: currentColor; border-radius: 1px; }
+.indicador { position: absolute; bottom: 8px; left: 50%; width: 118px; height: 5px; margin-left: -59px; border-radius: 3px; background: var(--text); opacity: .55; z-index: 9; }
+.vidro { background: var(--vidro); backdrop-filter: blur(26px) saturate(175%); -webkit-backdrop-filter: blur(26px) saturate(175%);
+  border: 1px solid var(--vidro-b); box-shadow: inset 0 1px 0 var(--vidro-hi), 0 18px 44px var(--sombra); }
+.tinta { background: var(--tinta); border: 1px solid var(--tinta-b); }
+.ibtn { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none; color: var(--text); cursor: pointer; }
+.ibtn.tinta { background: var(--tinta); }
+
+/* rolagem: some sob o vidro de baixo e sob a barra de cima */
+.rola { position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow-y: auto; scrollbar-width: none; padding: 36px 0 calc(190px + var(--nav));
+  -webkit-mask-image: linear-gradient(180deg, transparent 22px, #000 46px, #000 calc(100% - 190px - var(--nav)), transparent calc(100% - 146px - var(--nav)));
+          mask-image: linear-gradient(180deg, transparent 22px, #000 46px, #000 calc(100% - 190px - var(--nav)), transparent calc(100% - 146px - var(--nav))); }
+.rola::-webkit-scrollbar { display: none; }
+.rolou .rola { -webkit-mask-image: linear-gradient(180deg, transparent 58px, #000 96px, #000 calc(100% - 190px - var(--nav)), transparent calc(100% - 146px - var(--nav)));
+                       mask-image: linear-gradient(180deg, transparent 58px, #000 96px, #000 calc(100% - 190px - var(--nav)), transparent calc(100% - 146px - var(--nav))); }
+.modo-c.rolou .rola { -webkit-mask-image: linear-gradient(180deg, transparent 58px, #000 96px, #000 calc(100% - 124px - var(--nav)), transparent calc(100% - 92px - var(--nav)));
+                              mask-image: linear-gradient(180deg, transparent 58px, #000 96px, #000 calc(100% - 124px - var(--nav)), transparent calc(100% - 92px - var(--nav))); }
+.topo { position: absolute; top: 36px; left: 0; right: 0; height: 48px; display: flex; align-items: center; justify-content: center; z-index: 6; opacity: 0; transform: translateY(-6px); transition: opacity .2s, transform .25s cubic-bezier(.16,1,.3,1); pointer-events: none; }
+.rolou .topo { opacity: 1; transform: none; pointer-events: auto; }
+.topo .tt { font: 650 17px/1 "Geist"; letter-spacing: -.01em; }
+.topo .ibtn { position: absolute; right: 12px; top: 4px; }
+
+/* cabeçalho grande */
+.cab { padding: 12px 16px 0; }
+.cab-linha { display: flex; align-items: center; gap: 8px; }
+.h1 { font: 720 33px/1.06 "Geist"; letter-spacing: -.032em; flex: 1; }
+.acoes { margin-top: 12px; display: flex; align-items: center; gap: 10px; }
+.meta { font-size: 14.5px; color: var(--muted); flex: 1; }
+.play-red { width: 52px; height: 52px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; flex: none; box-shadow: 0 8px 22px rgba(255,201,77,.28); }
+.sec { display: flex; align-items: baseline; justify-content: space-between; padding: 26px 16px 10px; }
+.sec h4 { font: 680 20px/1.2 "Geist"; letter-spacing: -.018em; }
+.sec span { font: 550 14px/1 "Geist"; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; }
+.estante { display: flex; gap: 12px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+.estante::-webkit-scrollbar { display: none; }
+.cartao { width: 136px; flex: none; }
+.arte { width: 136px; height: 136px; border-radius: 18px; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; box-shadow: 0 10px 24px rgba(0,0,0,.28), 0 0 0 1px rgba(255,255,255,.08) inset; background: center / cover; }
+.arte i { background: center / cover; }
+.arte.um { display: block; }
+.arte.fav { display: grid; place-items: center; grid-template-columns: 1fr; background: linear-gradient(145deg, #ffcf5a, #ff7a59 55%, #c2417d); color: #fff; }
+.cartao b { display: block; margin-top: 9px; font: 600 14.5px/1.25 "Geist"; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cartao small { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); }
+
+/* lista */
+.lista { padding: 2px 0 0; }
+.row { height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 2px 0 12px; margin: 0 4px; border-radius: 16px; }
+.row.toca { background: var(--toca); }
+.capa { width: 48px; height: 48px; border-radius: 10px; background: center / cover; flex: none; position: relative; box-shadow: 0 0 0 1px rgba(255,255,255,.08) inset; }
+.capa.eq::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgba(8,6,14,.5); }
+.eqico { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; gap: 3px; padding-bottom: 15px; z-index: 1; }
+.eqico b { width: 3.5px; border-radius: 2px; background: var(--accent); }
+.txt { flex: 1; min-width: 0; }
+.t1 { font: 560 16px/1.25 "Geist"; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t2 { font: 400 14px/1.3 "Geist"; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.row.toca .t1 { color: var(--acc-txt); }
+.mais { width: 44px; height: 44px; display: grid; place-items: center; color: var(--muted); flex: none; }
+.pe { padding: 18px 16px 0; text-align: center; font-size: 13.5px; color: var(--faint); }
+.chips { display: flex; gap: 8px; padding: 14px 16px 4px; overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { height: 34px; padding: 0 14px; border-radius: 17px; display: inline-flex; align-items: center; gap: 6px; font: 560 14px/1 "Geist"; background: var(--tinta); border: 1px solid var(--tinta-b); flex: none; cursor: pointer; }
+.chip.on { background: var(--chip-on); color: var(--chip-on-t); border-color: transparent; }
+.chip .n { opacity: .55; }
+
+/* barra de baixo: mini player + abas num vidro só */
+.dock { position: absolute; left: 10px; right: 10px; bottom: 22px; border-radius: 30px; z-index: 7; overflow: hidden; transition: opacity .2s, transform .3s cubic-bezier(.16,1,.3,1); }
+.mini { height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 10px; position: relative; cursor: pointer;
+  background: linear-gradient(90deg, var(--capa-tinta), transparent 75%); }
+.mini .capa { width: 44px; height: 44px; border-radius: 11px; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+.mini .t1 { font-size: 15px; font-weight: 620; }
+.mini .t2 { font-size: 13px; }
+.mini .play { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
+.mini .ib { width: 40px; height: 44px; display: grid; place-items: center; flex: none; }
+.fio { position: absolute; left: 20px; right: 20px; bottom: 0; height: 2px; border-radius: 1px; background: var(--linha); }
+.fio i { position: absolute; left: 0; top: 0; bottom: 0; width: 9%; border-radius: inherit; background: var(--accent); }
+.abas { height: 58px; display: flex; align-items: center; justify-content: space-around; padding: 0 8px 4px; }
+.aba { height: 44px; min-width: 52px; padding: 0 14px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 22px; color: var(--muted); font: 640 14px/1 "Geist"; cursor: pointer; transition: background .2s; }
+.aba span { display: none; }
+.aba.on { color: var(--text); background: var(--tinta-2); }
+.aba.on span { display: inline; }
+.aba .ponto { position: relative; }
+.aba .ponto::after { content: ""; position: absolute; top: -1px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px rgba(20,14,24,.8); }
+
+/* C: barra encolhida numa linha só */
+.dockc { position: absolute; left: 10px; right: 10px; bottom: 22px; height: 62px; display: flex; gap: 8px; z-index: 7; opacity: 0; transform: translateY(14px); pointer-events: none; transition: opacity .2s, transform .3s cubic-bezier(.16,1,.3,1); }
+.modo-c.rolou .dock { opacity: 0; transform: translateY(14px); pointer-events: none; }
+.modo-c.rolou .dockc { opacity: 1; transform: none; pointer-events: auto; }
+.bolha { width: 58px; height: 58px; margin-top: 2px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.capsula { flex: 1; min-width: 0; border-radius: 31px; display: flex; align-items: center; gap: 10px; padding: 0 9px; position: relative; overflow: hidden; background-image: linear-gradient(90deg, var(--capa-tinta), transparent 80%); }
+.capsula .capa { width: 44px; height: 44px; border-radius: 50%; }
+.capsula .t1 { font-size: 15px; font-weight: 620; }
+.capsula .t2 { font-size: 13px; }
+.capsula .play { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
+
+/* Início */
+.marca { display: flex; align-items: center; gap: 10px; padding: 12px 16px 0; font: 700 17px/1 "Geist"; letter-spacing: -.01em; }
+.marca img { width: 30px; height: 30px; border-radius: 9px; box-shadow: 0 0 0 1px rgba(255,255,255,.14); }
+.hero { padding: 30px 16px 0; }
+.hero h2 { font: 760 42px/1.0 "Geist"; letter-spacing: -.042em; }
+.hero p { margin-top: 12px; font-size: 16px; line-height: 1.45; color: var(--muted); max-width: 330px; }
+.campo { margin: 22px 16px 0; height: 58px; border-radius: 19px; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 16px; font-size: 16px; color: var(--faint); }
+.campo .colar { margin-left: auto; height: 40px; padding: 0 14px; border-radius: 13px; background: var(--tinta-2); color: var(--text); font: 620 14.5px/40px "Geist"; display: flex; gap: 6px; align-items: center; }
+.btn { margin: 12px 16px 0; height: 52px; border-radius: 17px; display: flex; align-items: center; justify-content: center; gap: 8px; font: 660 16px/1 "Geist"; }
+.btn.acc { background: var(--accent); color: var(--on-accent); }
+.nota { margin: 10px 18px 0; font-size: 13px; line-height: 1.4; color: var(--faint); }
+.item { height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 12px 0 16px; }
+.item .ico { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; flex: none; background: var(--tinta); }
+.item .seta { color: var(--faint); }
+.sep { height: 1px; background: var(--linha); margin-left: 72px; margin-right: 16px; }
+
+/* Downloads */
+.campo-mini { margin: 16px 16px 0; height: 48px; border-radius: 15px; display: flex; align-items: center; gap: 10px; padding: 0 5px 0 14px; font-size: 16px; color: var(--faint); }
+.campo-mini .ir { margin-left: auto; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--tinta-2); color: var(--text); }
+.job { margin: 6px 16px 0; padding: 14px; border-radius: 22px; }
+.job-top { display: flex; gap: 12px; align-items: center; }
+.mosaico { width: 60px; height: 60px; border-radius: 13px; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; flex: none; }
+.mosaico i { background: center / cover; }
+.barra { margin-top: 14px; height: 6px; border-radius: 3px; background: var(--linha); overflow: hidden; }
+.barra i { display: block; height: 100%; width: 30%; background: var(--accent); border-radius: 3px; }
+.barra-txt { margin-top: 8px; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.cont { display: flex; gap: 6px; margin-top: 12px; }
+.cont span { height: 28px; padding: 0 10px; border-radius: 14px; display: inline-flex; align-items: center; gap: 6px; font: 560 12.5px/1 "Geist"; background: var(--tinta); }
+.cont .d { width: 7px; height: 7px; border-radius: 50%; }
+.st { width: 44px; height: 44px; display: grid; place-items: center; flex: none; }
+.claro .st.vai { color: var(--acc-txt); }
+.st.ok { color: var(--ok); } .st.esp { color: var(--faint); } .st.vai { color: var(--accent); }
+.acao { height: 34px; padding: 0 12px; border-radius: 12px; background: var(--tinta-2); font: 620 13.5px/34px "Geist"; flex: none; margin-right: 8px; }
+.row.err .t2 { color: var(--danger); }
+.ctrl-dl { height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 6px 0 12px; position: relative; }
+.anel { width: 42px; height: 42px; border-radius: 50%; flex: none; background: conic-gradient(var(--accent) 0 30%, var(--linha) 30% 100%); display: grid; place-items: center; }
+.anel::before { content: ""; width: 34px; height: 34px; border-radius: 50%; background: var(--vidro); grid-area: 1 / 1; }
+.anel svg { grid-area: 1 / 1; z-index: 1; color: var(--accent); }
+.ctrl-dl .ib { width: 40px; height: 44px; display: grid; place-items: center; }
+.vazio { margin-top: 130px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 0 48px; }
+.vazio .circ { width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center; background: var(--tinta); margin-bottom: 6px; }
+.vazio b { font: 660 18px/1.2 "Geist"; }
+.vazio span { font-size: 15px; line-height: 1.45; color: var(--muted); }
+
+/* Ajustes */
+.grupo { margin: 12px 16px 0; border-radius: 20px; overflow: hidden; }
+.op { min-height: 58px; display: flex; align-items: center; gap: 14px; padding: 11px 14px; }
+.op + .op { border-top: 1px solid var(--linha); }
+.op .ico { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; flex: none; background: var(--tinta-2); }
+.op .v { font-size: 14.5px; color: var(--muted); text-align: right; }
+.op .txt .t2 { white-space: normal; }
+.cap { margin: 24px 30px 0; font: 620 12.5px/1 "Geist"; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+.rodape { margin: 10px 30px 0; font-size: 13px; line-height: 1.45; color: var(--faint); }
+.cod { font-family: ui-monospace, monospace; font-size: 12.5px; background: var(--tinta); padding: 1px 5px; border-radius: 5px; }
+.seg { display: flex; background: var(--tinta); border-radius: 11px; padding: 3px; gap: 2px; }
+.seg span { padding: 7px 12px; border-radius: 9px; font: 560 13.5px/1 "Geist"; color: var(--muted); }
+.seg span.on { background: var(--chip-on); color: var(--chip-on-t); }
+.chave { width: 50px; height: 30px; border-radius: 15px; background: var(--accent); position: relative; flex: none; }
+.chave::after { content: ""; position: absolute; right: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #1a1220; }
+.bt-sec { height: 36px; padding: 0 14px; border-radius: 12px; background: var(--tinta-2); font: 620 14px/36px "Geist"; flex: none; }
+.slider { flex: 1; height: 4px; border-radius: 2px; background: var(--linha); position: relative; }
+.slider::after { content: ""; position: absolute; left: -2px; top: -8px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.eqchips { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px 14px; }
+.paletas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 16px 0; }
+.pal { border-radius: 18px; padding: 10px; }
+.pal .am { height: 64px; border-radius: 12px; }
+.pal b { display: flex; justify-content: space-between; align-items: center; margin-top: 9px; font: 600 14px/1 "Geist"; }
+.pal.on { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pal .ok { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+.musica-cores { display: flex; gap: 8px; margin-top: 10px; }
+.musica-cores i { width: 26px; height: 26px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(255,255,255,.25) inset; }
+
+/* Tocando agora */
+.np { position: absolute; inset: 0; z-index: 10; display: flex; flex-direction: column; padding: 42px 16px 22px; transition: transform .45s cubic-bezier(.16,1,.3,1);
+  --cd: min(330px, calc(var(--w, 390px) - 56px), calc(var(--h, 844px) * .385)); }
+.np .bg, .np .scrim { border-radius: inherit; }
+.np.fechado { transform: translateY(102%); }
+.np .scrim { background: linear-gradient(180deg, rgba(7,6,14,.32) 0%, rgba(7,6,14,.2) 30%, rgba(7,6,14,.62) 52%, rgba(7,6,14,.88) 100%); }
+.claro .np .scrim { background: linear-gradient(180deg, rgba(246,243,250,.25) 0%, rgba(246,243,250,.15) 30%, rgba(246,243,250,.7) 52%, rgba(246,243,250,.9) 100%); }
+.np-top { height: 48px; margin: 0 -8px; display: flex; align-items: center; justify-content: space-between; flex: none; }
+.np-top .de { text-align: center; filter: drop-shadow(0 1px 6px rgba(0,0,0,.35)); }
+.np-top .de small { display: block; font: 620 11px/1 "Geist"; letter-spacing: .08em; text-transform: uppercase; opacity: .78; }
+.np-top .de b { display: block; margin-top: 4px; font: 620 14px/1 "Geist"; }
+.cd { position: relative; margin: 18px auto 0; width: var(--cd); height: var(--cd); flex: none; border-radius: 50%;
+  background: url(hoje/cel-tocando-agora.webp) no-repeat; background-size: calc(var(--cd) * 1.5) auto; background-position: calc(var(--cd) * -.25) calc(var(--cd) * -.6846);
+  clip-path: circle(49.2%); }
+.np-info { margin: auto 0 0 8px; display: flex; align-items: flex-start; gap: 10px; }
+.np-info h3 { font: 720 27px/1.12 "Geist"; letter-spacing: -.026em; }
+.np-info p { margin-top: 4px; font-size: 18px; color: var(--muted); }
+.selo { display: inline-flex; margin-top: 9px; height: 22px; padding: 0 8px; border-radius: 7px; align-items: center; font: 600 11.5px/1 "Geist"; letter-spacing: .02em; color: var(--muted); background: var(--tinta); }
+.np-prog { margin: 18px 8px 0; }
+.trilho { height: 5px; border-radius: 3px; background: var(--linha); position: relative; }
+.trilho i { position: absolute; left: 0; top: 0; bottom: 0; width: 9%; border-radius: inherit; background: var(--text); }
+.trilho i::after { content: ""; position: absolute; right: -7px; top: -5px; width: 15px; height: 15px; border-radius: 50%; background: var(--text); }
+.tempos { display: flex; justify-content: space-between; margin-top: 9px; font-size: 13px; color: var(--muted); }
+.np-ctrl { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; }
+.np-ctrl .p { width: 78px; height: 78px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; box-shadow: 0 10px 30px rgba(255,201,77,.3); }
+.np-ctrl .s { width: 56px; height: 56px; display: grid; place-items: center; }
+.np-ctrl .x { width: 44px; height: 44px; display: grid; place-items: center; color: var(--muted); }
+.letra { margin-top: 16px; border-radius: 20px; padding: 13px 16px 14px; flex: none; }
+.letra small { display: flex; justify-content: space-between; font: 620 11.5px/1 "Geist"; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
+.letra b { display: block; margin-top: 9px; font: 650 18px/1.3 "Geist"; letter-spacing: -.01em; }
+.letra span { display: block; margin-top: 3px; font: 500 16px/1.3 "Geist"; color: var(--faint); }
+.np-baixo { margin: 8px 4px 0; display: flex; justify-content: space-between; color: var(--muted); flex: none; }
+.np-baixo span { width: 44px; height: 44px; display: grid; place-items: center; }
+
+/* ---------- Android: barra do sistema ---------- */
+.phone { --nav: 0px; }
+.phone.botoes { --nav: 34px; }
+.phone.imersivo { --nav: 0px; }
+.botoes .indicador { display: none; }
+.navbar { position: absolute; left: 0; right: 0; bottom: 0; height: 48px; display: none; align-items: center; justify-content: space-around; padding: 0 60px; z-index: 9; color: var(--text); opacity: .75; pointer-events: none; }
+.botoes .navbar { display: flex; }
+.imersivo .status, .imersivo .navbar, .imersivo .indicador { opacity: 0; }
+.dock, .dockc { bottom: calc(22px + var(--nav)); }
+.np { padding-bottom: calc(22px + var(--nav)); touch-action: none; }
+.np.arrastando { transition: none; }
+.alca { width: 38px; height: 5px; border-radius: 3px; background: var(--text); opacity: .38; margin: 0 auto; flex: none; }
+
+/* ---------- gestos ---------- */
+.mini { touch-action: pan-y; }
+.mini .mov { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; transition: transform .35s cubic-bezier(.16,1,.3,1), opacity .2s; }
+.mini .mov.arrastando { transition: none; }
+.arr { position: relative; margin: 0 4px; }
+.arr .row { margin: 0; position: relative; z-index: 1; touch-action: pan-y; }
+.acao-fundo { position: absolute; inset: 4px 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); display: flex; align-items: center; gap: 8px; padding-left: 18px; font: 650 14px/1 "Geist"; opacity: 0; }
+.arr.puxando .acao-fundo { opacity: 1; }
+.arr.puxando .row { background: #1d1622; }
+.claro .arr.puxando .row { background: #f6f2fa; }
+.dica { position: absolute; z-index: 12; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; background: rgba(255,201,77,.96); color: #14091a; font: 650 12.5px/1 "Geist"; box-shadow: 0 6px 18px rgba(0,0,0,.35); white-space: nowrap; pointer-events: none; }
+.veu { position: absolute; inset: 0; z-index: 10; background: rgba(0,0,0,.45); transition: opacity .5s cubic-bezier(.32,.72,0,1); }
+.veu.fechado { opacity: 0; pointer-events: none; }
+.folha { position: absolute; left: 8px; right: 8px; bottom: calc(8px + var(--nav)); z-index: 11; border-radius: 30px; padding: 8px 8px 10px; transition: transform .5s cubic-bezier(.32,.72,0,1); touch-action: none; }
+.folha.fechada { transform: translateY(115%); }
+.folha .vidro, .phone .folha.vidro { background: var(--vidro); }
+.folha-cab { display: flex; gap: 12px; align-items: center; padding: 12px 10px; border-bottom: 1px solid var(--linha); margin-bottom: 4px; }
+.fop { height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 12px; font: 560 16px/1 "Geist"; border-radius: 14px; cursor: pointer; }
+.fop svg { color: var(--muted); }
+.fop.perigo, .fop.perigo svg { color: var(--danger); }
+.aviso { position: absolute; left: 50%; top: 46px; transform: translate(-50%, -16px); opacity: 0; z-index: 13; height: 40px; padding: 0 16px; border-radius: 20px; display: flex; align-items: center; gap: 8px; font: 600 14px/1 "Geist"; transition: .35s cubic-bezier(.16,1,.3,1); white-space: nowrap; pointer-events: none; }
+.aviso.on { transform: translate(-50%, 0); opacity: 1; }
+.baixo .letra { display: none; } .so-baixo { display: none !important; } .baixo .so-baixo { display: grid !important; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const P = {
+  home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z", download: "M12 3v12M7 10l5 5 5-5M5 21h14",
+  settings: "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4",
+  link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  arrowRight: "M5 12h14M13 6l6 6-6 6", check: "M5 12.5 10 17l9-10", search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
+  loader: "M12 3a9 9 0 1 0 9 9", clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7.5V12l3 2",
+  folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", pause: "M8 5v14M16 5v14",
+  shuffle: "M4 7h3c2.2 0 3.6 1 4.8 3l.4.8c1.2 2.2 2.6 3.2 4.8 3.2h3M17 4l3 3-3 3M4 17h3c1.3 0 2.3-.4 3.1-1.1M13.8 8.1C14.6 7.4 15.6 7 17 7h3M17 14l3 3-3 3",
+  repeat: "M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3", queue: "M4 6h12M4 11h12M4 16h7M15 15.5v-1.5a2 2 0 1 1-2 2M20 14v6",
+  heart: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z", timer: "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 1.5M10 3h4",
+  lyrics: "M4 6h16M4 10h10M4 14h16M4 18h8", more: "M6 12h.01M12 12h.01M18 12h.01", moreV: "M12 6h.01M12 12h.01M12 18h.01",
+  play: "M8 5.5v13l11-6.5z", close: "M6 6l12 12M18 6 6 18", moon: "M20 14.5A8.5 8.5 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z",
+  music: "M9 18V5.5l11-2V16M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM9 9.5l11-2",
+  chevronRight: "M9 6l6 6-6 6", chevronDown: "M6 9l6 6 6-6", skipBack: "M5 5h2.5v14H5zM19.5 5.5l-10 6.5 10 6.5z", skipForward: "M16.5 5H19v14h-2.5zM4.5 5.5l10 6.5-10 6.5z",
+  headphones: "M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v5H5a1 1 0 0 1-1-1zM20 15h-3v5h2a1 1 0 0 0 1-1z", info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01",
+  list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01", alert: "M12 9v4M12 16.5h.01M10.3 4 2.7 17.4A2 2 0 0 0 4.4 20.4h15.2a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0z",
+  history: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2", chart: "M5 20V10M12 20V4M19 20v-7", copy: "M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1",
+  sort: "M7 4v16M4 17l3 3 3-3M14 6h7M14 12h5M14 18h3", trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+  nback: "M16 5v14L6 12z", nhome: "M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12z", nrec: "M7 7h10v10H7z", plus: "M12 5v14M5 12h14",
+};
+const CHEIO = new Set(["play", "skipBack", "skipForward"]);
+const ic = (n, s = 22, sw = 1.9, fill) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="${fill || (CHEIO.has(n) ? "currentColor" : "none")}" stroke="currentColor" stroke-width="${["more", "moreV"].includes(n) ? 3.2 : sw}" stroke-linecap="round" stroke-linejoin="round"><path d="${P[n]}"/></svg>`;
+const S = [["cb8f7aac4b30ea73", "Manhã Vermelha", "Kaio Nami"], ["7fa5866462871fea", "Noite Sem Fim", "Aurora Vesper"], ["85ee5f403f00bdb2", "Mesa Para Dois", "Os Lampiões"],
+  ["1de0636f340c7e09", "Céu de Março", "Lina Arvoredo"], ["b09dfd43e3a51214", "Ilha Quieta", "Cipreste"], ["d265703b4ef58b28", "Órbita Lenta", "Orquestra Nebulosa"],
+  ["2c12ebe47212c2b0", "Doze Casas", "Íris Valente"], ["b067795485f79b4c", "Vapor e Luar", "Os Trilhos"]];
+const cv = (i) => `background-image:url(assets/c-${S[i][0]}.jpg)`;
+const mos = (...ix) => ix.map((i) => `<i style="${cv(i)}"></i>`).join("");
+const eq = `<div class="eqico"><b style="height:9px"></b><b style="height:16px"></b><b style="height:12px"></b></div>`;
+const linha = (i, toca) => `<div class="arr" data-i="${i}"><div class="acao-fundo">${ic("queue", 20)} Tocar a seguir</div><div class="row ${toca ? "toca" : ""}"><div class="capa ${toca ? "eq" : ""}" style="${cv(i)}">${toca ? eq : ""}</div>
+  <div class="txt"><div class="t1">${S[i][1]}</div><div class="t2">${S[i][2]}</div></div><div class="mais">${ic("moreV", 22)}</div></div></div>`;
+const status = `<div class="status"><span class="num">21:30</span><span class="bat"><span>78%</span><i></i></span></div>`;
+const cartao = (arte, nome, sub) => `<div class="cartao">${arte}<b>${nome}</b><small class="num">${sub}</small></div>`;
+
+/* ---------- telas (conteúdo que rola) ---------- */
+const TELAS = {
+  biblioteca: { titulo: "Biblioteca", html: () => `
+    <div class="cab"><div class="cab-linha"><div class="h1">Biblioteca</div><div class="ibtn tinta">${ic("search", 20)}</div><div class="ibtn tinta">${ic("more", 20)}</div></div>
+      <div class="acoes"><div class="meta num">8 músicas · 29 min · 4,1 MB</div><div class="ibtn tinta" style="width:44px;height:44px">${ic("shuffle", 20)}</div><div class="play-red">${ic("play", 22)}</div></div></div>
+    <div class="sec"><h4>Playlists</h4><span>Ver todas ${ic("chevronRight", 16)}</span></div>
+    <div class="estante">
+      ${cartao(`<div class="arte fav">${ic("heart", 46, 1.6, "currentColor")}</div>`, "Favoritas", "3 músicas")}
+      ${cartao(`<div class="arte">${mos(1, 2, 3, 6)}</div>`, "Noites de Galeria", "8 músicas")}
+      ${cartao(`<div class="arte">${mos(0, 5, 4, 7)}</div>`, "Recentes", "Tocadas há pouco")}
+      ${cartao(`<div class="arte">${mos(2, 0, 7, 1)}</div>`, "Mais tocadas", "Este mês")}
+    </div>
+    <div class="sec"><h4>Músicas</h4><span>${ic("sort", 16)} Recentes</span></div>
+    <div class="lista">${S.map((_, i) => linha(i, i === 0)).join("")}</div>
+    <div class="pe num">8 músicas · 29 min · 4,1 MB</div>` },
+  inicio: { titulo: "Início", html: () => `
+    <div class="marca"><img src="assets/logo.svg" alt="">TrackPort</div>
+    <div class="hero"><h2>Cole um link.<br>Leve a playlist.</h2><p>Spotify, Deezer ou YouTube Music em MP3, com capa e tags, direto no seu aparelho.</p></div>
+    <div class="campo vidro">${ic("link", 20)}<span>Cole um link ou uma lista</span><span class="colar">${ic("copy", 16)}Colar</span></div>
+    <div class="btn acc">Continuar ${ic("arrowRight", 18, 2.2)}</div>
+    <div class="nota">Playlists do Spotify por link trazem até 100 músicas.</div>
+    <div class="sec"><h4>Baixadas há pouco</h4><span>Ver tudo ${ic("chevronRight", 16)}</span></div>
+    <div class="estante">
+      ${cartao(`<div class="arte">${mos(1, 2, 3, 6)}</div>`, "Noites de Galeria", "8 músicas · ontem")}
+      ${cartao(`<div class="arte um" style="${cv(0)}"></div>`, "Manhã Vermelha", "1 música · hoje")}
+      ${cartao(`<div class="arte um" style="${cv(5)}"></div>`, "Órbita Lenta", "Álbum · 6 músicas")}
+    </div>
+    <div class="sec"><h4>Não tem um link?</h4></div>
+    <div class="item"><div class="ico" style="color:#1ed760">${ic("heart", 20)}</div><div class="txt"><div class="t1">Curtidas do Spotify</div><div class="t2">Sem login e sem Premium</div></div><span class="seta">${ic("chevronRight", 20)}</span></div><div class="sep"></div>
+    <div class="item"><div class="ico" style="color:#1ed760">${ic("list", 20)}</div><div class="txt"><div class="t1">Playlist grande ou privada</div><div class="t2">Mais de 100 músicas ou não pública</div></div><span class="seta">${ic("chevronRight", 20)}</span></div><div class="sep"></div>
+    <div class="item"><div class="ico" style="color:#b986ff">${ic("heart", 20)}</div><div class="txt"><div class="t1">Favoritas do Deezer</div><div class="t2">Pelo link do seu perfil público</div></div><span class="seta">${ic("chevronRight", 20)}</span></div>` },
+  downloads: { titulo: "Downloads", baixando: true, html: () => `
+    <div class="cab"><div class="cab-linha"><div class="h1">Downloads</div></div></div>
+    <div class="campo-mini tinta">${ic("link", 19)}<span>Link de playlist, álbum ou faixa</span><span class="ir">${ic("arrowRight", 18, 2.2)}</span></div>
+    <div class="chips" style="padding-top:12px"><span class="chip on">Noites de Galeria <span class="n num">12/40</span></span><span class="chip">${ic("check", 15, 2.4)} Doze Casas</span><span class="chip">${ic("check", 15, 2.4)} Órbita Lenta</span></div>
+    <div class="job vidro"><div class="job-top"><div class="mosaico">${mos(1, 2, 3, 6)}</div>
+      <div class="txt"><div class="t1" style="font-size:17px;font-weight:660">Noites de Galeria</div><div class="t2">Spotify · 40 músicas</div></div></div>
+      <div class="barra"><i></i></div><div class="barra-txt num"><span>12 de 40</span><span>2,4 MB/s · ~3 min</span></div>
+      <div class="cont num"><span><i class="d" style="background:var(--ok)"></i>11 prontas</span><span><i class="d" style="background:var(--danger)"></i>1 falha</span><span><i class="d" style="background:var(--faint)"></i>28 na fila</span></div></div>
+    <div class="lista" style="padding-top:10px">
+      <div class="row err"><div class="capa" style="${cv(4)}"></div><div class="txt"><div class="t1">Ilha Quieta</div><div class="t2">Não encontrada</div></div><span class="acao">Escolher áudio</span></div>
+      <div class="row"><div class="capa" style="${cv(2)}"></div><div class="txt"><div class="t1">Mesa Para Dois</div><div class="t2 num">Os Lampiões · 62%</div></div><span class="st vai">${ic("loader", 20, 2.4)}</span></div>
+      <div class="row"><div class="capa" style="${cv(1)}"></div><div class="txt"><div class="t1">Noite Sem Fim</div><div class="t2">Aurora Vesper · pronta</div></div><span class="st ok">${ic("check", 20, 2.4)}</span></div>
+      <div class="row"><div class="capa" style="${cv(3)}"></div><div class="txt"><div class="t1">Céu de Março</div><div class="t2">Lina Arvoredo · na fila</div></div><span class="st esp">${ic("clock", 20)}</span></div>
+      <div class="row"><div class="capa" style="${cv(5)}"></div><div class="txt"><div class="t1">Órbita Lenta</div><div class="t2">Orquestra Nebulosa · na fila</div></div><span class="st esp">${ic("clock", 20)}</span></div>
+    </div>` },
+  "downloads-vazio": { titulo: "Downloads", html: () => `
+    <div class="cab"><div class="cab-linha"><div class="h1">Downloads</div></div></div>
+    <div class="campo-mini tinta">${ic("link", 19)}<span>Link de playlist, álbum ou faixa</span><span class="ir">${ic("arrowRight", 18, 2.2)}</span></div>
+    <div class="vazio"><div class="circ">${ic("download", 26)}</div><b>Nada baixando agora</b><span>Cole um link acima. As músicas vão para a Biblioteca assim que terminam.</span></div>` },
+  ajustes: { titulo: "Ajustes", html: () => `
+    <div class="cab"><div class="cab-linha"><div class="h1">Ajustes</div></div></div>
+    <div class="chips"><span class="chip on">Geral</span><span class="chip">Cores do fundo</span><span class="chip">Player</span><span class="chip">Sistema</span></div>
+    <div class="grupo tinta">
+      <div class="op"><div class="ico">${ic("moon", 18)}</div><div class="txt"><div class="t1">Tema</div></div><div class="seg"><span>Claro</span><span class="on">Escuro</span></div></div>
+      <div class="op"><div class="ico">${ic("folder", 18)}</div><div class="txt"><div class="t1">Pasta das músicas</div><div class="t2">D:\\Músicas\\TrackPort</div><div class="t2" style="font-size:13px;color:var(--faint)">Definida pelo comando (-o)</div></div></div></div>
+    <div class="cap">Download</div>
+    <div class="grupo tinta">
+      <div class="op"><div class="ico">${ic("headphones", 18)}</div><div class="txt"><div class="t1">Formato</div></div><div class="v num">MP3 · V0 · ~245 kbps</div></div>
+      <div class="op"><div class="ico">${ic("download", 18)}</div><div class="txt"><div class="t1">Em paralelo</div></div><div class="v num">4</div></div></div>
+    <div class="rodape">Formato e downloads em paralelo vêm do comando que iniciou o TrackPort (<span class="cod">--bitrate</span> e <span class="cod">-j</span>).</div>
+    <div class="cap">Sobre</div>
+    <div class="grupo tinta"><div class="op"><div class="ico">${ic("info", 18)}</div><div class="txt"><div class="t1">TrackPort 0.3.3</div><div class="t2">Você está na versão mais nova</div></div><div class="bt-sec">Novidades</div></div></div>` },
+  "ajustes-cores": { titulo: "Ajustes", html: () => `
+    <div class="cab"><div class="cab-linha"><div class="h1">Ajustes</div></div></div>
+    <div class="chips"><span class="chip">Geral</span><span class="chip on">Cores do fundo</span><span class="chip">Player</span><span class="chip">Sistema</span></div>
+    <div class="grupo tinta"><div class="op"><div class="txt"><div class="t1">Conforme a música</div><div class="t2">A seda usa as cores da capa que está tocando</div>
+      <div class="musica-cores"><i style="background:#8f2f22"></i><i style="background:#3e66ad"></i><i style="background:#e9e2cc"></i><i style="background:#2b1714"></i><i style="background:#56653f"></i></div></div><div class="chave"></div></div></div>
+    <div class="cap">Ou uma paleta fixa</div>
+    <div class="paletas">
+      <div class="pal tinta"><div class="am" style="background:linear-gradient(135deg,#03041a,#10145a 45%,#4a2380 72%,#ebb338)"></div><b>Original</b></div>
+      <div class="pal tinta"><div class="am" style="background:linear-gradient(135deg,#021627,#0b4f7a 50%,#2bb3c0 85%,#c9f4ef)"></div><b>Oceano</b></div>
+      <div class="pal tinta"><div class="am" style="background:linear-gradient(135deg,#07160d,#1d4a2b 50%,#6f9c4a 85%,#e4e6a6)"></div><b>Floresta</b></div>
+      <div class="pal tinta"><div class="am" style="background:linear-gradient(135deg,#1c0820,#7a1f4d 45%,#e2603d 75%,#ffc46b)"></div><b>Pôr do sol</b></div>
+    </div>` },
+  "ajustes-player": { titulo: "Ajustes", html: () => `
+    <div class="cab"><div class="cab-linha"><div class="h1">Ajustes</div></div></div>
+    <div class="chips"><span class="chip">Geral</span><span class="chip">Cores do fundo</span><span class="chip on">Player</span><span class="chip">Sistema</span></div>
+    <div class="grupo tinta">
+      <div class="op"><div class="txt"><div class="t1">Volume igualado</div><div class="t2">Nenhuma música fica muito mais alta ou mais baixa</div></div><div class="chave"></div></div>
+      <div class="op"><div class="txt"><div class="t1">Medir as músicas da pasta</div><div class="t2">As novas já são medidas no download</div></div><div class="bt-sec">Medir</div></div></div>
+    <div class="cap">Transição</div>
+    <div class="grupo tinta"><div class="op" style="gap:16px"><div class="t1" style="flex:none">Crossfade</div><div class="slider"></div><div class="v num" style="width:28px">0 s</div></div></div>
+    <div class="cap">Equalizador</div>
+    <div class="grupo tinta"><div class="eqchips"><span class="chip on">Plano</span><span class="chip">Mais graves</span><span class="chip">Vozes</span><span class="chip">Mais agudos</span><span class="chip">Rock</span><span class="chip">Eletrônica</span></div></div>` },
+};
+const ABA_DE = { biblioteca: "biblioteca", inicio: "inicio", downloads: "downloads", "downloads-vazio": "downloads", ajustes: "ajustes", "ajustes-cores": "ajustes", "ajustes-player": "ajustes" };
+const ABAS = [["inicio", "home", "Início"], ["downloads", "download", "Downloads"], ["biblioteca", "music", "Biblioteca"], ["ajustes", "settings", "Ajustes"]];
+
+const mini = `<div class="mini" data-abre-np><div class="mov"><div class="capa" style="${cv(0)}"></div><div class="txt"><div class="t1">Manhã Vermelha</div><div class="t2">Kaio Nami</div></div></div>
+  <div class="ib">${ic("heart", 22)}</div><div class="play">${ic("pause", 20, 2.6)}</div><div class="fio"><i></i></div></div>`;
+const ctrlDl = `<div class="ctrl-dl"><div class="anel">${ic("download", 16, 2.4)}</div><div class="txt"><div class="t1" style="font-size:15px;font-weight:620">Baixando 12 de 40</div>
+  <div class="t2 num" style="font-size:13px">Noites de Galeria · 2,4 MB/s</div></div><div class="ib">${ic("pause", 20, 2.4)}</div><div class="ib">${ic("close", 20, 2.2)}</div><div class="fio"><i style="width:30%"></i></div></div>`;
+const abas = (on, baixando) => `<div class="abas">${ABAS.map(([k, i, n]) => `<div class="aba ${k === on ? "on" : ""}" data-aba="${k}"><span class="${k === "downloads" && baixando && on !== "downloads" ? "ponto" : ""}" style="display:contents"></span>${ic(i, 22)}<span>${n}</span></div>`).join("")}</div>`;
+const np = (aberto) => `<div class="np ${aberto ? "" : "fechado"}"><div class="bg"></div><div class="scrim"></div><div class="alca" style="margin-top:-4px"></div>
+  <div class="np-top"><div class="ibtn" data-fecha-np>${ic("chevronDown", 26)}</div><div class="de"><small>Tocando de</small><b>Todas as músicas</b></div><div class="ibtn">${ic("more", 24)}</div></div>
+  <div class="cd"></div>
+  <div class="np-info"><div class="txt"><h3>Manhã Vermelha</h3><p>Kaio Nami</p><span class="selo num">MP3 · 245 kbps</span></div><div class="ibtn" style="width:44px;height:44px;margin-top:2px">${ic("heart", 24)}</div></div>
+  <div class="np-prog"><div class="trilho"><i></i></div><div class="tempos num"><span>0:18</span><span>−3:01</span></div></div>
+  <div class="np-ctrl"><span class="x">${ic("shuffle", 22)}</span><span class="s">${ic("skipBack", 30)}</span><span class="p">${ic("pause", 30, 2.8)}</span><span class="s">${ic("skipForward", 30)}</span><span class="x">${ic("repeat", 22)}</span></div>
+  <div class="letra tinta"><small><span>Letra</span><span>${ic("chevronRight", 14, 2.2)}</span></small><b>Vermelho no céu, manhã de março</b><span>o vento leva o que ficou</span></div>
+  <div class="np-baixo"><span class="so-baixo">${ic("lyrics", 22)}</span><span>${ic("queue", 22)}</span><span>${ic("timer", 22)}</span><span>${ic("info", 22)}</span><span>${ic("more", 22)}</span></div></div>`;
+
+function aparelho({ tela = "biblioteca", tema = "escuro", rolado = false, modo = "b", tocando = false, nav = "gestos", imersivo = false, folha = false, puxada = null, dicas = [] }) {
+  const t = TELAS[tela], on = ABA_DE[tela];
+  const el = document.createElement("div");
+  el.className = `phone ${tema === "claro" ? "claro" : ""} ${modo === "c" ? "modo-c" : ""} ${nav === "botoes" ? "botoes" : ""} ${imersivo ? "imersivo" : ""}`;
+  el.innerHTML = `<div class="bg"></div><div class="scrim"></div>${status}
+    <div class="topo"><span class="tt">${t.titulo}</span><div class="ibtn tinta">${ic("search", 20)}</div></div>
+    <div class="rola">${t.html()}</div>
+    <div class="dock vidro">${t.baixando ? ctrlDl : mini}${abas(on, true)}</div>
+    <div class="dockc"><div class="bolha vidro">${ic(ABAS.find((a) => a[0] === on)[1], 24)}</div>
+      <div class="capsula vidro" data-abre-np><div class="capa" style="${cv(0)}"></div><div class="txt"><div class="t1">Manhã Vermelha</div><div class="t2">Kaio Nami</div></div><div class="play">${ic("pause", 20, 2.6)}</div><div class="fio" style="left:28px;right:28px;bottom:5px"><i></i></div></div>
+      <div class="bolha vidro">${ic("search", 24)}</div></div>
+    ${np(tocando)}
+    <div class="veu ${folha ? "" : "fechado"}"></div>
+    <div class="folha vidro ${folha ? "" : "fechada"}"><div class="alca"></div>
+      <div class="folha-cab"><div class="capa" style="${cv(2)}"></div><div class="txt"><div class="t1">Mesa Para Dois</div><div class="t2 num">Os Lampiões · 3:07</div></div></div>
+      <div class="fop" data-av="Vai tocar a seguir">${ic("queue", 22)}Tocar a seguir</div>
+      <div class="fop" data-av="Adicionada à playlist">${ic("plus", 22)}Adicionar à playlist</div>
+      <div class="fop" data-av="Nas Favoritas">${ic("heart", 22)}Favoritar</div>
+      <div class="fop" data-av="">${ic("info", 22)}Detalhes do arquivo</div>
+      <div class="fop perigo" data-av="Apagada">${ic("trash", 22)}Apagar do aparelho</div></div>
+    <div class="aviso vidro">${ic("check", 17, 2.4)}<span></span></div>
+    <div class="navbar">${ic("nback", 19, 2)}${ic("nhome", 21, 2)}${ic("nrec", 18, 2)}</div><div class="indicador"></div>`;
+  if (puxada != null) { const a = el.querySelectorAll(".lista .arr")[puxada]; a.classList.add("puxando"); a.querySelector(".row").style.transform = "translateX(156px)"; }
+  for (const [t, css] of dicas) el.insertAdjacentHTML("beforeend", `<div class="dica" style="${css}">${t}</div>`);
+  gestos(el);
+  if (+prm.get("h") && +prm.get("h") < 820) el.classList.add("baixo");
+  const rola = el.querySelector(".rola");
+  rola.addEventListener("scroll", () => el.classList.toggle("rolou", rola.scrollTop > 56));
+  el.dataset.rolado = rolado ? "1" : "";
+  return el;
+}
+
+/* ---------- gestos: enquanto o dedo está na tela o elemento segue 1:1; ao soltar, transição ---------- */
+function arrasto(alvo, { inicio, move, fim }, el) {
+  alvo.addEventListener("pointerdown", (e) => {
+    if (e.button > 0 || e.target.closest(".play,.ib,.ibtn,.mais,.fop")) return;
+    delete el.dataset.arrastou;
+    if (inicio) inicio(e);
+    const x0 = e.clientX, y0 = e.clientY; let ult = [x0, y0, e.timeStamp], vx = 0, vy = 0, eixo = null, dx = 0, dy = 0;
+    const mv = (ev) => {
+      dx = ev.clientX - x0; dy = ev.clientY - y0;
+      if (!eixo && Math.hypot(dx, dy) > 8) { eixo = Math.abs(dx) > Math.abs(dy) ? "x" : "y"; el.dataset.arrastou = "1"; }
+      const dt = Math.max(1, ev.timeStamp - ult[2]); vx = (ev.clientX - ult[0]) / dt; vy = (ev.clientY - ult[1]) / dt; ult = [ev.clientX, ev.clientY, ev.timeStamp];
+      if (eixo) move(dx, dy, eixo);
+    };
+    const up = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); fim(eixo, dx, dy, vx, vy); };
+    addEventListener("pointermove", mv); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  });
+}
+function gestos(el) {
+  const np = el.querySelector(".np"), aviso = el.querySelector(".aviso"), folha = el.querySelector(".folha"), veu = el.querySelector(".veu");
+  const avisar = (t) => { if (!t) return; aviso.querySelector("span").textContent = t; aviso.classList.add("on"); clearTimeout(aviso._t); aviso._t = setTimeout(() => aviso.classList.remove("on"), 1700); };
+  const abrirFolha = (i) => { const c = folha.querySelector(".folha-cab"); c.querySelector(".capa").style.backgroundImage = `url(assets/c-${S[i][0]}.jpg)`; c.querySelector(".t1").textContent = S[i][1]; c.querySelector(".t2").textContent = S[i][2]; folha.classList.remove("fechada"); veu.classList.remove("fechado"); };
+  const fecharFolha = () => { folha.style.transform = ""; veu.style.opacity = ""; folha.classList.add("fechada"); veu.classList.add("fechado"); };
+  el._fechar = () => { if (!folha.classList.contains("fechada")) fecharFolha(); else np.classList.add("fechado"); };
+  el.addEventListener("click", (e) => {
+    const m = e.target.closest(".mais"), f = e.target.closest(".fop");
+    if (m) abrirFolha(+m.closest(".arr")?.dataset.i || 0);
+    else if (e.target === veu) fecharFolha();
+    else if (f) { fecharFolha(); avisar(f.dataset.av); }
+  });
+  // Tocando agora: arrastar para baixo fecha (distância ou velocidade)
+  arrasto(np, {
+    move: (dx, dy, eixo) => { if (eixo === "y" && dy > 0) { np.classList.add("arrastando"); np.style.transform = `translateY(${dy}px)`; } },
+    fim: (eixo, dx, dy, vx, vy) => { np.classList.remove("arrastando"); np.style.transform = ""; if (eixo === "y" && (dy > el.clientHeight * .28 || vy > .6)) np.classList.add("fechado"); },
+  }, el);
+  // mini player: para o lado troca a música, para cima abre o Tocando agora
+  const mini = el.querySelector(".mini");
+  if (mini) {
+    const mov = mini.querySelector(".mov"); let idx = 0;
+    arrasto(mini, {
+      move: (dx, dy, eixo) => { if (eixo === "x") { mov.classList.add("arrastando"); mov.style.transform = `translateX(${dx}px)`; mov.style.opacity = 1 - Math.min(.7, Math.abs(dx) / 260); } },
+      fim: (eixo, dx, dy, vx, vy) => {
+        mov.classList.remove("arrastando");
+        if (eixo === "y" && (dy < -36 || vy < -.4)) { np.classList.remove("fechado"); return; }
+        if (eixo !== "x") return;
+        if (Math.abs(dx) > 70 || Math.abs(vx) > .5) {
+          const dir = Math.sign(dx); mov.style.transform = `translateX(${dir * 280}px)`; mov.style.opacity = 0;
+          setTimeout(() => {
+            idx = (idx - dir + S.length) % S.length;
+            mov.querySelector(".capa").style.backgroundImage = `url(assets/c-${S[idx][0]}.jpg)`; mov.querySelector(".t1").textContent = S[idx][1]; mov.querySelector(".t2").textContent = S[idx][2];
+            mov.classList.add("arrastando"); mov.style.transform = `translateX(${-dir * 120}px)`; mov.offsetWidth;
+            mov.classList.remove("arrastando"); mov.style.transform = ""; mov.style.opacity = "";
+          }, 170);
+        } else { mov.style.transform = ""; mov.style.opacity = ""; }
+      },
+    }, el);
+  }
+  // lista: para a direita = tocar a seguir; segurar = menu
+  el.querySelectorAll(".lista .arr").forEach((a) => {
+    const row = a.querySelector(".row"); let t;
+    arrasto(row, {
+      inicio: () => { t = setTimeout(() => { if (!el.dataset.arrastou) abrirFolha(+a.dataset.i); }, 480); },
+      move: (dx, dy, eixo) => { clearTimeout(t); if (eixo === "x") { const d = Math.max(0, dx), r = d > 156 ? 156 + (d - 156) * .25 : d; a.classList.add("puxando"); row.style.transition = "none"; row.style.transform = `translateX(${r}px)`; } },
+      fim: (eixo, dx) => { clearTimeout(t); if (eixo !== "x") return; row.style.transition = "transform .35s cubic-bezier(.16,1,.3,1)"; row.style.transform = ""; if (dx > 100) avisar(`A seguir: ${S[+a.dataset.i][1]}`); setTimeout(() => a.classList.remove("puxando"), 350); },
+    }, el);
+  });
+  // folha: arrastar para baixo fecha
+  arrasto(folha, {
+    move: (dx, dy, eixo) => { if (eixo === "y" && dy > 0) { folha.style.transition = "none"; folha.style.transform = `translateY(${dy}px)`; veu.style.opacity = Math.max(0, 1 - dy / 320); } },
+    fim: (eixo, dx, dy, vx, vy) => { folha.style.transition = ""; if (eixo === "y" && (dy > 90 || vy > .5)) fecharFolha(); else { folha.style.transform = ""; veu.style.opacity = ""; } },
+  }, el);
+}
+function rolar(el) { if (el.dataset.rolado) { const r = el.querySelector(".rola"); r.scrollTop = el.dataset.rolado === "1" ? 330 : +el.dataset.rolado; el.classList.add("rolou"); } }
+
+/* ---------- quadros para as fotos ---------- */
+const QUADROS = {
+  biblioteca: [["Escuro, no topo", "estante de playlists e músicas", { tela: "biblioteca" }], ["Escuro, rolando (B)", "título vira barra fina", { tela: "biblioteca", rolado: true }],
+    ["Escuro, rolando (C)", "abas encolhem numa linha", { tela: "biblioteca", rolado: true, modo: "c" }], ["Claro, no topo", "mesmo desenho no tema claro", { tela: "biblioteca", tema: "claro" }]],
+  inicio: [["Escuro", "Colar no campo e baixadas há pouco", { tela: "inicio" }], ["Escuro, rolando", "opções sem link em lista", { tela: "inicio", rolado: true }], ["Claro", "", { tela: "inicio", tema: "claro" }]],
+  downloads: [["Escuro, baixando", "contagens e ação no erro", { tela: "downloads" }], ["Claro, baixando", "", { tela: "downloads", tema: "claro" }], ["Escuro, vazio", "", { tela: "downloads-vazio" }]],
+  ajustes: [["Geral", "grupos e versão", { tela: "ajustes" }], ["Cores do fundo", "o diferencial do app à vista", { tela: "ajustes-cores" }], ["Player, claro", "", { tela: "ajustes-player", tema: "claro" }]],
+  tocando: [["Escuro", "selo do formato e prévia da letra", { tela: "biblioteca", tocando: true }], ["Claro", "", { tela: "biblioteca", tocando: true, tema: "claro" }]],
+};
+QUADROS.gestos = [
+  ["Deslizar na lista", "para a direita: tocar a seguir", { tela: "biblioteca", puxada: 1, dicas: [["← → troca a música  ·  ↑ abre o player", "left:50%;transform:translateX(-50%);bottom:calc(152px + var(--nav))"]] }],
+  ["Segurar a música", "menu em folha; arrastar para baixo fecha", { tela: "biblioteca", folha: true }],
+  ["Tocando agora", "arrastar para baixo fecha; no CD troca", { tela: "biblioteca", tocando: true, dicas: [["↓ arraste para fechar", "left:50%;transform:translateX(-50%);top:94px"], ["← → próxima e anterior", "left:50%;transform:translateX(-50%);top:262px"]] }],
+];
+QUADROS.android = [
+  ["Navegação por gestos", "a seda passa por trás; só o tracinho", { tela: "biblioteca" }],
+  ["Navegação com 3 botões", "barra transparente; o vidro sobe 34 px", { tela: "biblioteca", nav: "botoes" }],
+  ["Tocando agora em tela cheia", "barras somem; deslizar da borda mostra", { tela: "biblioteca", tocando: true, nav: "botoes", imersivo: true, dicas: [["deslize da borda: as barras voltam", "left:50%;transform:translateX(-50%);bottom:10px"]] }],
+];
+const prm = new URLSearchParams(location.search), q = prm.get("tela");
+if (prm.get("w")) document.documentElement.style.setProperty("--w", prm.get("w") + "px");
+if (prm.get("h")) document.documentElement.style.setProperty("--h", prm.get("h") + "px");
+const app = document.getElementById("app");
+if (q) {
+  const b = document.createElement("div"); b.className = "board"; b.dataset.tela = q; app.append(b);
+  for (const [rot, sub, op] of QUADROS[q]) {
+    const c = document.createElement("div"); c.className = "col"; c.innerHTML = `<div class="rotulo">${rot}<small>${sub || "&nbsp;"}</small></div>`;
+    const ph = aparelho(op); c.append(ph); b.append(c);
+  }
+  requestAnimationFrame(() => document.querySelectorAll(".phone").forEach(rolar));
+} else {
+  /* protótipo clicável */
+  const st = { tela: "biblioteca", tema: "escuro", modo: "b", nav: "gestos" };
+  app.innerHTML = `<div class="proto"><div class="painel"><b>TrackPort · mockup v3</b>
+    <p>Role a lista, toque nas abas e no mini player. Gestos: mini player para o lado troca a música, para cima abre; música para a direita = tocar a seguir; segurar = menu; Tocando agora arrasta para baixo; Esc = voltar. Seda e CD do app; vidro aproximado.</p>
+    <button data-tema>Tema claro</button><button data-nav>Android com 3 botões</button><button data-modo>Modo C: abas encolhem ao rolar</button>
+    <p>Telas extras:</p><button data-ir="downloads-vazio">Downloads vazio</button><button data-ir="ajustes-cores">Ajustes · Cores do fundo</button><button data-ir="ajustes-player">Ajustes · Player</button></div><div id="slot"></div></div>`;
+  const slot = document.getElementById("slot");
+  addEventListener("keydown", (e) => { if (e.key === "Escape") slot.querySelector(".phone")?._fechar(); });
+  const montar = () => { slot.replaceChildren(aparelho(st)); };
+  montar();
+  app.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-aba],[data-abre-np],[data-fecha-np],[data-tema],[data-modo],[data-ir],[data-nav]"); if (!t) return;
+    const ph = slot.querySelector(".phone");
+    if (ph.dataset.arrastou) { delete ph.dataset.arrastou; return; }
+    if (t.dataset.aba) { st.tela = t.dataset.aba; montar(); }
+    else if (t.hasAttribute("data-abre-np")) ph.querySelector(".np").classList.remove("fechado");
+    else if (t.hasAttribute("data-fecha-np")) ph.querySelector(".np").classList.add("fechado");
+    else if (t.hasAttribute("data-tema")) { st.tema = st.tema === "escuro" ? "claro" : "escuro"; t.setAttribute("aria-pressed", st.tema === "claro"); montar(); }
+    else if (t.hasAttribute("data-modo")) { st.modo = st.modo === "b" ? "c" : "b"; t.setAttribute("aria-pressed", st.modo === "c"); montar(); }
+    else if (t.dataset.ir) { st.tela = t.dataset.ir; montar(); }
+    else if (t.hasAttribute("data-nav")) { st.nav = st.nav === "botoes" ? "gestos" : "botoes"; t.setAttribute("aria-pressed", st.nav === "botoes"); montar(); }
+  });
+}
+</script>
+</body>
+</html>

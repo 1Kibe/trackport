@@ -50,7 +50,7 @@ Depois, `trackport` abre a interface no navegador e `trackport "https://open.spo
 - **Interface visual** que abre no navegador e pode ser instalada como app: progresso de cada faixa em tempo real, pausar, continuar e cancelar, tema claro e escuro.
 - **Spotify, Deezer e YouTube Music**: playlists, álbuns e faixas avulsas.
 - **Sem chave de API nem login**: o Spotify é lido pela página pública, então a playlist precisa estar pública (até 100 músicas por playlist). Para playlists maiores, privadas ou as Curtidas, cole a lista de músicas copiada do app do Spotify instalado no computador, sem esse limite.
-- **Escolha cuidadosa da faixa**: compara duração, artista e título, e evita versões ao vivo, covers, karaokê, remix, 8D, slowed e afins quando a original não é uma delas. Se não achar a música certa, avisa em vez de baixar outra.
+- **Escolha cuidadosa da faixa**: compara duração, artista e título, e evita versões ao vivo, covers, karaokê, remix, 8D, slowed e afins quando a original não é uma delas. Reconhece títulos escritos em dois idiomas (japonês e inglês, por exemplo) e, nas listas do Deezer, usa o código ISRC da gravação quando a busca pelo nome não basta. Se não achar a música certa, avisa em vez de baixar outra.
 - **Tags completas** (ID3 v2.3): título, artistas, álbum, nº da faixa, ISRC e capa em alta resolução.
 - **Biblioteca organizada**: uma pasta com todas as músicas e uma pasta por playlist (com lista `.m3u8` na ordem certa), sem ocupar espaço duas vezes. Na interface, a tela Biblioteca mostra todas as músicas e cada playlist, com busca.
 - **Downloads em paralelo**, e faixas que você já tem são reaproveitadas, mesmo vindas de outra playlist.

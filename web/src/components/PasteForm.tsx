@@ -7,6 +7,7 @@ import { glass, usePhone } from "./phone";
 import { SourceChip } from "./LinkForm";
 import type { usePlaylistUpdate } from "./PlaylistUpdate";
 import { usePasteField } from "./pasteField";
+import { pasteFromClipboard } from "./pasteLogic";
 
 const MAX_HEIGHT = 132; // o campo cresce até umas 5 linhas e depois rola
 
@@ -24,6 +25,14 @@ export function PasteForm({ update, fieldRef }: Props) {
   const phone = usePhone();
   const { text, setText, change, paste, source, busy, error, submit } = usePasteField(update);
   const id = useId();
+
+  // celular: o botão Colar lê a área de transferência; sem permissão ou vazia, só põe o foco no campo
+  async function pasteClick() {
+    const read = typeof navigator !== "undefined" && navigator.clipboard ? () => navigator.clipboard.readText() : () => Promise.reject(new Error("sem área de transferência"));
+    const got = await pasteFromClipboard(read);
+    if (got !== null) change(got);
+    fieldRef.current?.focus();
+  }
 
   // link compartilhado pelo menu Compartilhar do Android: vai para o campo, mas a importação só começa
   // quando você tocar em Continuar
@@ -105,6 +114,12 @@ export function PasteForm({ update, fieldRef }: Props) {
           aria-describedby={`${id}-hint ${error ? `${id}-error` : ""}`}
         />
         <SourceChip source={source} />
+        {phone && (
+          <button type="button" className="paste-btn" onClick={() => void pasteClick()}>
+            <Icon name="copy" size={16} />
+            Colar
+          </button>
+        )}
       </div>
       <motion.button
         type="submit"

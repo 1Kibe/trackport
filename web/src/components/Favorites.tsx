@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Collapse } from "../motion/Collapse";
 import { Icon } from "./Icon";
+import { usePhone } from "./phone";
 import type { usePlaylistUpdate } from "./PlaylistUpdate";
 
 interface Props {
@@ -19,6 +20,7 @@ interface Props {
 export function Favorites({ update, onFocusLink }: Props) {
   const [deezerHelp, setDeezerHelp] = useState(false);
   const busy = !!update.busy;
+  const phone = usePhone();
 
   const items = [
     {
@@ -50,7 +52,7 @@ export function Favorites({ update, onFocusLink }: Props) {
   return (
     <div className="favorites">
       <span className="small muted">Não tem um link? O que você quer baixar?</span>
-      <div className="choices">
+      <div className={phone ? "choices choices-list" : "choices"}>
         {items.map((it) => (
           <motion.button
             key={it.key}
@@ -69,6 +71,7 @@ export function Favorites({ update, onFocusLink }: Props) {
               <span className="choice-label">{it.label}</span>
               <span className="small muted">{it.hint}</span>
             </span>
+            {phone && <Icon name="chevronRight" size={18} className="choice-chevron faint" />}
           </motion.button>
         ))}
       </div>

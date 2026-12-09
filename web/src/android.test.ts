@@ -18,10 +18,10 @@ describe("modo Android", () => {
     expect(m.isAndroid("")).toBe(false);
   });
 
-  it("deviceWord diz celular com ?android=1", async () => {
+  it("deviceWord diz aparelho com ?android=1", async () => {
     const m = await load("?android=1");
     expect(m.ANDROID).toBe(true);
-    expect(m.deviceWord()).toBe("celular");
+    expect(m.deviceWord()).toBe("aparelho");
   });
 
   it("deviceWord diz computador sem o parâmetro", async () => {

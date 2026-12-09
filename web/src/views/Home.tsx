@@ -1,15 +1,28 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { deviceWord } from "../android";
 import { Favorites } from "../components/Favorites";
 import { Icon } from "../components/Icon";
+import { Logo } from "../components/Logo";
 import { PasteForm } from "../components/PasteForm";
+import { recentSongs } from "../components/pasteLogic";
 import { usePlaylistUpdate } from "../components/PlaylistUpdate";
+import { Shelf, type ShelfItem } from "../components/Shelf";
+import { COVERS } from "../components/TrackList";
+import { useLibrary } from "../library";
+import { usePlayer } from "../player";
 import { useScrollFade } from "../components/scrollFade";
 import { plural } from "../format";
 import { CARD, enterWith, staggerNew } from "../motion/presence";
 import type { Job } from "../types";
 import { glass, usePhone } from "../components/phone";
+
+/** O `background` da capa de uma música da estante (a capa do arquivo, ou o degradê da música). */
+function coverBackground(id: string, hasCover: boolean): string {
+  if (hasCover) return `center / cover url(/api/library/cover/${id})`;
+  const [a, b] = COVERS[parseInt(id.slice(0, 4), 16) % COVERS.length];
+  return `linear-gradient(135deg, ${a}, ${b})`;
+}
 
 const STATUS_TEXT: Record<Job["status"], string> = {
   resolving: "preparando",
@@ -36,12 +49,23 @@ export function Home({ jobs, onCreated, onOpen }: Props) {
   // celular: a lista da sessão entra no card, com uma rolagem só na tela
   const phone = usePhone();
   const recent = jobs.length > 0 && <Recent jobs={jobs} onOpen={onOpen} />;
+  // celular: as últimas músicas baixadas, numa estante de capas; some com a biblioteca vazia
+  const lib = useLibrary();
+  const player = usePlayer();
+  const songs = useMemo(() => recentSongs(lib.data?.songs ?? []), [lib.data]);
+  const shelf: ShelfItem[] = songs.map((s) => ({ key: s.id, title: s.title, sub: s.artist, covers: [coverBackground(s.id, s.has_cover)], kind: "recent" }));
   // A tela não rola: o card de cima e a lista da sessão ficam parados e o que não cabe rola dentro de
   // cada um. Card que se move com a rolagem deixa o vidro do fundo um quadro atrás da borda.
   return (
     <div className="home">
       <section className={`hero ${glass(phone)}`}>
         <div className="hero-body" ref={heroBody}>
+          {phone && (
+            <div className="home-brand">
+              <Logo size={30} />
+              TrackPort
+            </div>
+          )}
           <h1>
             Cole um link.
             <br />
@@ -49,6 +73,14 @@ export function Home({ jobs, onCreated, onOpen }: Props) {
           </h1>
           <p className="muted lead">Spotify, Deezer ou YouTube Music em MP3, com capa e tags, salvos direto no seu {deviceWord()}.</p>
           <PasteForm update={update} fieldRef={field} />
+          {phone && songs.length > 0 && (
+            <section className="home-recent" aria-labelledby="home-recent-title">
+              <h2 id="home-recent-title" className="home-sec">
+                Baixadas há pouco
+              </h2>
+              <Shelf items={shelf} size="song" label="Baixadas há pouco" onPick={(id) => player.playList(songs, songs.findIndex((s) => s.id === id), "Baixadas há pouco")} />
+            </section>
+          )}
           <Favorites update={update} onFocusLink={focusField} />
           {phone && recent}
         </div>

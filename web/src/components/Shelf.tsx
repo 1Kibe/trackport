@@ -9,10 +9,10 @@ export interface ShelfItem {
   kind: "fav" | "playlist" | "recent" | "top";
 }
 
-/** A estante de playlists do celular: cartões de 136 px que rolam na horizontal. */
-export function Shelf({ items, onPick }: { items: ShelfItem[]; onPick: (key: string) => void }) {
+/** A estante do celular: cartões que rolam na horizontal (136 px de playlist; `size="song"`: 120 px de música). */
+export function Shelf({ items, onPick, size, label = "Playlists" }: { items: ShelfItem[]; onPick: (key: string) => void; size?: "song"; label?: string }) {
   return (
-    <ul className="shelf" aria-label="Playlists">
+    <ul className={`shelf${size === "song" ? " shelf-song" : ""}`} aria-label={label}>
       {items.map((it) => {
         const covers = it.covers.slice(0, 4);
         // 2 ou 3 capas: repete as primeiras para o mosaico não ter buraco

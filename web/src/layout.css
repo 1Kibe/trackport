@@ -1858,3 +1858,126 @@ body {
     line-height: 1.45;
   }
 }
+
+/* ───────────── celular: Início (marca, título à esquerda, Colar no campo, baixadas há pouco, opções em lista) ───────────── */
+@media (max-width: 860px) {
+  .hero {
+    max-width: none;
+    border-radius: 0;
+    text-align: left;
+  }
+  .hero-body {
+    padding: 0;
+    align-items: stretch;
+    gap: 0;
+  }
+  .home-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 2px 0;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .hero h1 {
+    margin-top: 26px;
+    font-size: 42px;
+    line-height: 1;
+    letter-spacing: -0.042em;
+  }
+  .hero .lead {
+    margin-top: 12px;
+    max-width: 330px;
+    font-size: 16px;
+    line-height: 1.45;
+  }
+  .hero .paste-form {
+    margin-top: 22px;
+  }
+  /* o Colar fica dentro do campo, à direita, com área de toque de 44 px */
+  .paste-form .link-field {
+    padding-right: 8px;
+  }
+  .paste-btn {
+    flex: none;
+    align-self: center;
+    min-height: var(--hit);
+    padding: 0 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    border-radius: 13px;
+    background: var(--glass-2);
+    color: var(--text);
+    font: inherit;
+    font-size: 14.5px;
+    font-weight: 620;
+  }
+  .paste-btn:active {
+    background: var(--hi);
+  }
+  .home-recent {
+    margin: 0 -14px; /* a estante rola de borda a borda; o recuo dela é o padding */
+    padding-top: 26px;
+  }
+  .home-sec {
+    margin: 0 0 10px;
+    padding: 0 16px;
+    font-size: 20px;
+    font-weight: 680;
+    line-height: 1.2;
+    letter-spacing: -0.018em;
+  }
+  .shelf.shelf-song .shelf-card,
+  .shelf.shelf-song .shelf-art {
+    width: 120px;
+  }
+  .shelf.shelf-song .shelf-art {
+    height: 120px;
+    border-radius: 16px;
+  }
+  .shelf.shelf-song .shelf-sub {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .favorites {
+    align-items: stretch;
+    gap: 0;
+    padding-top: 26px;
+    text-align: left;
+  }
+  .favorites > .small {
+    margin-bottom: 10px;
+    color: var(--text);
+    font-size: 20px;
+    font-weight: 680;
+    letter-spacing: -0.018em;
+  }
+  .choices.choices-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .choices-list .choice {
+    min-height: 56px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .choices-list .choice + .choice {
+    border-top: 1px solid var(--line);
+  }
+  .choices-list .choice:active {
+    background: var(--glass-2);
+  }
+  .choices-list .choice-text {
+    flex: 1;
+  }
+  .choice-chevron {
+    flex: none;
+  }
+}

@@ -7,6 +7,7 @@ import { useDialog } from "./useDialog";
 import { usePhone } from "./phone";
 import { releaseDecision } from "./gesture";
 import { useDrag } from "./useDrag";
+import { useBackLayer } from "./useBackLayer";
 
 /** Fecha a folha arrastando para baixo: 90 px, ou 0,5 px/ms. */
 export const SHEET_CLOSE = { axis: "y", distance: 90, velocity: 0.5 } as const;
@@ -118,14 +119,14 @@ export function Sheet({ id, open, onClose, title, sub, art, tall, opener, panelP
 
   if (!mounted) return null;
   return createPortal(
-    <SheetLayer open={open} onClose={onClose} title={title} sub={sub} art={art} tall={tall} opener={opener} panelProps={panelProps}>
+    <SheetLayer id={id} open={open} onClose={onClose} title={title} sub={sub} art={art} tall={tall} opener={opener} panelProps={panelProps}>
       {children}
     </SheetLayer>,
     document.body,
   );
 }
 
-function SheetLayer({ open, onClose, title, sub, art, tall, opener: given, panelProps, children }: Omit<Props, "id">) {
+function SheetLayer({ id, open, onClose, title, sub, art, tall, opener: given, panelProps, children }: Props) {
   const panel = useRef<HTMLElement>(null);
   // quem abriu: o foco volta para ele quando a folha sai
   const [opener] = useState(() => given ?? (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null));
@@ -142,6 +143,7 @@ function SheetLayer({ open, onClose, title, sub, art, tall, opener: given, panel
   const live = useRef(on);
   live.current = on;
   const phone = usePhone();
+  useBackLayer(id, open, onClose);
 
   // Arrasto 1:1 por transform e opacity escritos direto (sem estado do React a cada movimento).
   useDrag(panel, {

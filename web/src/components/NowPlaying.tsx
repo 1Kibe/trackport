@@ -24,6 +24,7 @@ import { useSongMenu } from "./SongMenu";
 import { coverColors } from "./covers";
 import { startsAtTop } from "./drag";
 import { useDrag } from "./useDrag";
+import { useBackLayer } from "./useBackLayer";
 
 export const colorsOf = coverColors;
 
@@ -476,6 +477,7 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
   const song = p.current;
   const show = open && !!song;
   const short = useNpShort(show);
+  useBackLayer("nowplaying", show, onClose);
   // celular: sobe de baixo (translateY, no compositor) em 420 ms com a curva da folha; com movimento
   // reduzido, só a troca de opacidade
   const slide = phone && !reduced;

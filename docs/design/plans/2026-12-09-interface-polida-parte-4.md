@@ -1,7 +1,5 @@
 # Interface polida, parte 4: Android — plano de implementação
 
-> **Para quem executa:** use superpowers:subagent-driven-development (recomendado) ou superpowers:executing-plans, tarefa por tarefa. Os passos usam caixas (`- [ ]`).
-
 **Objetivo:** a seda passa por trás das barras do Android. Os insets chegam à página como `--safe-*`, e o Tocando agora fica em tela cheia (imersivo).
 
 **Arquitetura:**
@@ -155,7 +153,7 @@
 
 ### Task 5: conferência no aparelho, medida e PR
 
-Quem executa é quem coordena, sem subagente, como na parte 3.
+Quem coordena executa, como na parte 3.
 
 - [ ] **Passo 1: montar o APK de teste**
   - `npm run build` em `web/`.

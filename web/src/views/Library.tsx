@@ -574,7 +574,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
 
       <div className="notes">
         {local && data.trash_notice && (
-          <section className="failed-note glass trash-notice" role="status">
+          <section className={`failed-note ${phone ? glass(true, "soft") : "glass"} trash-notice`} role="status">
             <div className="failed-head">
               <Icon name="alert" size={16} className="tone-warn" />
               <span className="small">{trashNoticeText(data.trash_notice)}</span>

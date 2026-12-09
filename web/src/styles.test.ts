@@ -504,6 +504,30 @@ describe("celular: aviso de versão nova", () => {
   });
 });
 
+describe("celular: Ajustes, abas e título recolhido", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("a linha das abas deixa folga no fim para a última aba aparecer inteira", () => {
+    expect(decl(phoneBlock(".settings-phone .tabs.chips"), "padding-inline-end")).toBe("32px");
+  });
+  it("a aba escolhida tem o fundo claro dos chips (contraste da parte 1), sem depender do ActiveMark", () => {
+    const b = phoneBlock(".settings-phone .tabs.chips .tab-chip.on");
+    expect(decl(b, "background")).toBe("var(--chip-on-bg)");
+    expect(decl(b, "color")).toBe("var(--chip-on-text)");
+    expect(decl(b, "border-color")).toBe("transparent");
+  });
+  it("recolhido, a zona transparente do topo cobre o título e a linha de abas (56 px)", () => {
+    const m = medias(layout, "(max-width: 860px) and (min-height: 501px)").find((x) => rules(x).some((r) => r.prelude === ".view[data-collapsed][data-fade-start]:has(.settings-phone)"));
+    if (!m) throw new Error("regra de Ajustes não encontrada");
+    const b = block(m, ".view[data-collapsed][data-fade-start]:has(.settings-phone)");
+    expect(decl(b, "mask-image")).toMatch(/^linear-gradient\(to bottom, transparent 56px, #000 calc\(56px \+ var\(--scroll-fade\)\)/);
+    expect(decl(b, "-webkit-mask-image")).toBe(decl(b, "mask-image"));
+  });
+});
+
 describe("celular: barra fina", () => {
   const phoneBlocks = medias(layout, "(max-width: 860px)");
   const find = (selector: string) => {

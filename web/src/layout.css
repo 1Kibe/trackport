@@ -868,6 +868,12 @@ body {
     min-height: auto;
     overflow: visible;
   }
+  /* Ajustes: as abas moram logo abaixo do título e passariam fantasmas sob a barra fina; aqui a zona
+     transparente cobre o título e a linha de abas */
+  .view[data-collapsed][data-fade-start]:has(.settings-phone) {
+    -webkit-mask-image: linear-gradient(to bottom, transparent 56px, #000 calc(56px + var(--scroll-fade)), #000 calc(100% - var(--fade-e)), var(--fade-c1));
+    mask-image: linear-gradient(to bottom, transparent 56px, #000 calc(56px + var(--scroll-fade)), #000 calc(100% - var(--fade-e)), var(--fade-c1));
+  }
   /* a barra fina não tem fundo: com ela à mostra, o conteúdo só começa a aparecer abaixo do título
      (a barra ocupa até 30 px da área que rola; o título cabe nos primeiros 24 px) */
   .view[data-collapsed][data-fade-start] {
@@ -2241,11 +2247,20 @@ body {
     width: max-content;
     min-width: 100%;
     gap: 6px;
+    /* a última aba rola até aparecer inteira, fora do esmaecimento da ponta (32 px) */
+    padding-inline-end: 32px;
   }
   .settings-phone .tab-chip {
     flex: none;
     min-width: 0;
     white-space: nowrap;
+  }
+  /* sem ActiveMark nas abas do celular: a aba escolhida leva o fundo claro (--chip-on) ela mesma; a regra
+     genérica de .chips .chip-btn.on só põe o texto escuro e deixa o fundo ao destaque deslizante */
+  .settings-phone .tabs.chips .tab-chip.on {
+    background: var(--chip-on-bg);
+    border-color: transparent;
+    color: var(--chip-on-text);
   }
   .setting-group {
     display: flex;

@@ -504,6 +504,24 @@ describe("celular: aviso de versão nova", () => {
   });
 });
 
+describe("celular: Início, opções de 'Não tem um link?'", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("linhas de 56 px, sem marcadores e com o título do tamanho dos outros títulos de seção", () => {
+    expect(decl(phoneBlock(".choices-list .choice"), "min-height")).toBe("56px");
+    expect(decl(phoneBlock(".choices-list"), "list-style")).toBe("none");
+    expect(decl(phoneBlock(".favorites > .small"), "font-size")).toBe(decl(phoneBlock(".sec-head h2"), "font-size"));
+  });
+  it("o ícone da opção fica num quadrado à esquerda", () => {
+    const b = phoneBlock(".choice-icon");
+    expect(decl(b, "width")).toBe("36px");
+    expect(decl(b, "color")).toBe("var(--choice-color)");
+  });
+});
+
 describe("celular: selo do número na barra de baixo", () => {
   it("o número fica no canto de cima e à direita do ícone, sem avançar sobre o nome (gap de 8 px)", () => {
     const m = medias(styles, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === ".tab-count"));

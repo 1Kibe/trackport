@@ -38,6 +38,22 @@ it("opções no celular: lista com uma linha por opção e seta", () => {
   expect(html.match(/choice-chevron/g)).toHaveLength(3);
 });
 
+it("opções no celular: título curto, um ícone por linha no lugar da bolinha e sem lista com marcadores", () => {
+  const html = renderPhone(<Favorites update={update} onFocusLink={() => {}} />);
+  expect(html).toContain(">Não tem um link?<");
+  expect(html).not.toContain("O que você quer baixar?");
+  expect(html.match(/class="choice-icon"/g)).toHaveLength(3);
+  expect(html).not.toContain('class="dot"');
+  expect(html).not.toContain("<ul");
+});
+
+it("opções no desktop: texto inteiro e bolinhas, sem os ícones do celular", () => {
+  const html = renderToStaticMarkup(<Favorites update={update} onFocusLink={() => {}} />);
+  expect(html).toContain("Não tem um link? O que você quer baixar?");
+  expect(html.match(/class="dot"/g)).toHaveLength(3);
+  expect(html).not.toContain("choice-icon");
+});
+
 it("opções no desktop: sem a lista do celular", () => {
   expect(renderToStaticMarkup(<Favorites update={update} onFocusLink={() => {}} />)).not.toContain("choices-list");
 });

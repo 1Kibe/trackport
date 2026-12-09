@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { Collapse } from "../motion/Collapse";
 import { Icon } from "./Icon";
 import { usePhone } from "./phone";
@@ -26,6 +26,7 @@ export function Favorites({ update, onFocusLink }: Props) {
     {
       key: "spotify-liked",
       label: "Curtidas do Spotify",
+      icon: "heart" as const,
       color: "#1ED760",
       hint: "Sem login e sem Premium",
       onClick: () => update.openList({ name: "Músicas Curtidas" }),
@@ -33,6 +34,7 @@ export function Favorites({ update, onFocusLink }: Props) {
     {
       key: "spotify-big",
       label: "Playlist grande ou privada",
+      icon: "list" as const,
       color: "#1ED760",
       hint: "Mais de 100 músicas ou não pública",
       onClick: () => update.openList({}),
@@ -40,6 +42,7 @@ export function Favorites({ update, onFocusLink }: Props) {
     {
       key: "deezer",
       label: "Favoritas do Deezer",
+      icon: "heart" as const,
       color: "#A238FF",
       hint: "Pelo link do seu perfil público",
       onClick: () => {
@@ -51,7 +54,7 @@ export function Favorites({ update, onFocusLink }: Props) {
 
   return (
     <div className="favorites">
-      <span className="small muted">Não tem um link? O que você quer baixar?</span>
+      <span className="small muted">{phone ? "Não tem um link?" : "Não tem um link? O que você quer baixar?"}</span>
       <div className={phone ? "choices choices-list" : "choices"}>
         {items.map((it) => (
           <motion.button
@@ -66,7 +69,13 @@ export function Favorites({ update, onFocusLink }: Props) {
             whileTap={{ scale: 0.98 }}
             transition={{ type: "spring", stiffness: 400, damping: 30 }}
           >
-            <span className="dot" style={{ background: it.color }} />
+            {phone ? (
+              <span className="choice-icon" style={{ "--choice-color": it.color } as CSSProperties} aria-hidden="true">
+                <Icon name={it.icon} size={18} />
+              </span>
+            ) : (
+              <span className="dot" style={{ background: it.color }} />
+            )}
             <span className="choice-text">
               <span className="choice-label">{it.label}</span>
               <span className="small muted">{it.hint}</span>

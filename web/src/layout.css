@@ -2155,6 +2155,23 @@ body {
   .choices-list .choice-text {
     flex: 1;
   }
+  /* uma linha de 56 px: ícone da opção num quadrado à esquerda, o texto e a seta */
+  .choices-list {
+    list-style: none;
+  }
+  .choices-list .choice {
+    gap: 12px;
+  }
+  .choice-icon {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    color: var(--choice-color);
+    background: color-mix(in srgb, var(--choice-color) 16%, transparent);
+  }
   .choice-chevron {
     flex: none;
   }

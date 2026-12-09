@@ -1526,10 +1526,10 @@ body {
 .sheet-veil {
   position: fixed;
   inset: 0;
-  z-index: 40;
-  background: rgba(0, 0, 0, 0.45);
+  z-index: 38;
+  background: var(--modal-veil);
   opacity: 0;
-  transition: opacity 200ms ease-out;
+  transition: opacity var(--sheet-out, 200ms) ease-out;
 }
 .sheet-veil.is-on {
   opacity: 1;
@@ -1537,7 +1537,7 @@ body {
 }
 .sheet {
   position: fixed;
-  z-index: 41;
+  z-index: 39;
   left: calc(8px + var(--safe-l));
   right: calc(8px + var(--safe-r));
   bottom: calc(8px + var(--safe-b));
@@ -1547,7 +1547,7 @@ body {
   border-radius: 30px;
   padding: 8px 8px 10px;
   transform: translateY(calc(100% + 16px));
-  transition: transform 200ms ease-in;
+  transition: transform var(--sheet-out, 200ms) ease-in;
 }
 .sheet.is-on {
   transform: none;
@@ -1626,13 +1626,12 @@ body {
   .sheet.is-on {
     transform: none;
     opacity: 0;
-    transition: opacity 120ms linear;
+    transition: opacity var(--sheet-out, 120ms) linear;
   }
   .sheet.is-on {
     opacity: 1;
   }
-  .sheet-veil,
   .sheet-veil.is-on {
-    transition-duration: 120ms;
+    transition-duration: var(--sheet-out, 120ms);
   }
 }

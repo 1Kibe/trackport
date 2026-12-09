@@ -25,6 +25,7 @@
 }
 :root,
 :root[data-theme="dark"] {
+  --modal-veil: rgba(3, 4, 20, 0.45);
   --bg: #05061a;
   --fallback: linear-gradient(160deg, #03041a 0%, #10145a 45%, #4a2380 72%, #ebb338 100%);
   --glass: rgba(10, 12, 34, 0.66);
@@ -1652,7 +1653,7 @@ h2 {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(3, 4, 20, 0.45);
+  background: var(--modal-veil);
 }
 .modal {
   width: min(480px, 100%);

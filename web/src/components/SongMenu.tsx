@@ -123,7 +123,7 @@ export function useSongMenu() {
   const top = menu ? Math.min(menu.y, window.innerHeight - 250) : 0;
 
   const sheet = (
-    <Sheet id="song-menu" open={!!menu} onClose={close} title={shown?.song.title} art={shown && <SheetCover song={shown.song} />}>
+    <Sheet id="song-menu" open={!!menu} onClose={close} title={shown?.song.title} opener={shown?.opener} art={shown && <SheetCover song={shown.song} />}>
       <SongMenuList
         items={items}
         onPick={(it) => {

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import { SheetPanel } from "./Sheet";
+import { describe, expect, it, vi } from "vitest";
+import { SheetPanel, SheetVeil } from "./Sheet";
 import { SongMenuList, songMenuItems } from "./SongMenu";
 import type { LibrarySong } from "../types";
 
@@ -19,6 +19,14 @@ describe("Sheet", () => {
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-modal="true"');
     expect(html).toContain("Manhã Vermelha");
+  });
+
+  it("toque no véu chama onClose", () => {
+    const onClose = vi.fn();
+    const veil = SheetVeil({ on: true, onClose });
+    expect(veil.props.className).toContain("sheet-veil");
+    veil.props.onClick();
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("menu da música no celular lista as ações de hoje", () => {

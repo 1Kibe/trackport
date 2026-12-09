@@ -2,6 +2,7 @@ import { motion } from "motion/react";
 import { enterWith, exitWith, CARD } from "../motion/presence";
 import { reducedMotion } from "../motion/tokens";
 import type { ToastView } from "../updateFlow";
+import { CopyButton } from "./CopyButton";
 import { Icon } from "./Icon";
 
 function toastMotion() {
@@ -42,6 +43,34 @@ function Content({ view, onUpdate, onLater, onRetry }: { view: ToastView; onUpda
             <button type="button" className="update-btn primary" onClick={onUpdate}>
               Atualizar
             </button>
+            <button type="button" className="update-btn" onClick={onLater}>
+              Depois
+            </button>
+          </div>
+        </>
+      );
+    case "command":
+      return (
+        <>
+          <div className="update-text">
+            <strong>TrackPort {view.version} disponível</strong>
+            <span className="small muted">
+              Para atualizar, rode no terminal
+              {view.url && (
+                <>
+                  {" · "}
+                  <a href={view.url} target="_blank" rel="noreferrer">
+                    ver novidades
+                  </a>
+                </>
+              )}
+            </span>
+          </div>
+          <div className="update-command">
+            <code>{view.command}</code>
+          </div>
+          <div className="update-actions">
+            <CopyButton key={view.command} text={view.command} className="update-btn primary" />
             <button type="button" className="update-btn" onClick={onLater}>
               Depois
             </button>

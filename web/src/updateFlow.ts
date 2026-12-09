@@ -34,7 +34,7 @@ export function saveNotice(on: boolean) {
 
 export type UpdateFlowState =
   | { kind: "idle" | "checking" | "none" | "error" | "not-started" }
-  | { kind: "found"; latest: string; install: boolean; url: string | null }
+  | { kind: "found"; latest: string; install: boolean; url: string | null; command: string | null }
   | { kind: "progress"; status: UpdateStatus };
 
 export interface UpdateSnapshot {
@@ -108,7 +108,7 @@ export function createUpdateFlow(getUpdater: () => Updater | null): UpdateFlow {
         if (!silent) setState({ kind: "error" });
       } else if (res.latest) {
         if (snap.state.kind === "progress" && inProgress(snap.state.status)) return;
-        setState({ kind: "found", latest: res.latest, install: res.install, url: res.url });
+        setState({ kind: "found", latest: res.latest, install: res.install, url: res.url, command: res.command });
       } else if (!silent) setState({ kind: "none" });
     } catch {
       if (!silent) setState({ kind: "error" });
@@ -172,6 +172,8 @@ export function createUpdateFlow(getUpdater: () => Updater | null): UpdateFlow {
 /** O que o aviso mostra; null: nada. */
 export type ToastView =
   | { mode: "found"; version: string; url: string | null }
+  /** pelo terminal: a linha que atualiza, para copiar */
+  | { mode: "command"; version: string; url: string | null; command: string }
   | { mode: "downloading"; version: string; detail: string | null; percent: number | null }
   | { mode: "android"; version: string }
   | { mode: "waiting"; title: string; detail: string }
@@ -190,7 +192,11 @@ export function waitingTitle(downloads: number): string {
 export function toastView(snap: UpdateSnapshot, downloads = 0): ToastView | null {
   const { state } = snap;
   if (state.kind === "found") {
-    if (!state.install || snap.dismissed === state.latest) return null;
+    if (snap.dismissed === state.latest) return null;
+    if (!state.install) {
+      // rodando pelo código (git, pip, Docker) não há linha para copiar: só Configurações mostra a versão
+      return state.command ? { mode: "command", version: state.latest, url: state.url, command: state.command } : null;
+    }
     if (snap.started === state.latest) return { mode: "android", version: state.latest };
     return { mode: "found", version: state.latest, url: state.url };
   }

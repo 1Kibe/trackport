@@ -53,6 +53,7 @@ from trackport import (
     library,
     loudness,
     matcher,
+    notice,
     origin,
     preview,
     review,
@@ -364,6 +365,7 @@ def create_app(
     android: bool = False,
     previews: preview.Previews | None = None,
     ui_prefs: UiPrefs | None = None,
+    update_check: notice.Checker | None = None,
     trash_bin: Callable[[Path], trash.Trash] | None = None,
 ) -> FastAPI:
     """token: exigido em todo pedido (cookie ou cabeçalho). android: modo do app no celular, sem
@@ -426,6 +428,8 @@ def create_app(
 
     # lida agora, e não na importação: no Android a casca informa a versão ao subir o servidor
     version = trackport.__version__
+    # versão nova para quem roda pelo terminal (os testes passam uma busca de mentira: nunca a de verdade)
+    checker = update_check or notice.Checker(version)
     app = FastAPI(
         title="TrackPort",
         version=version,
@@ -545,6 +549,20 @@ def create_app(
     @app.get("/api/settings")
     def get_settings(request: Request) -> dict:
         return settings(session=from_here(request))
+
+    # versão nova para quem roda pelo terminal, com a linha que atualiza (ver notice.py). O app do Windows
+    # e o APK usam as próprias pontes; no Android a rota nem existe.
+    @app.get("/api/update", dependencies=[Depends(desktop_only)])
+    def check_update(request: Request) -> dict:
+        require_local(request)
+        try:
+            found = checker.latest()
+        except Exception:  # noqa: BLE001 — sem rede, GitHub fora ou resposta estranha: a interface avisa
+            raise HTTPException(502, "não deu para consultar as versões no GitHub agora") from None
+        if found is None:
+            return {"latest": None, "url": None, "install": False, "command": None}
+        line = notice.install_line()
+        return {"latest": found.version, "url": found.page_url, "install": False, "command": line}
 
     # preferências da interface: a cópia que sobrevive à troca de porta (ver uiprefs.py). Só deste
     # computador: quem abre de outro aparelho tem o próprio endereço, que não muda.

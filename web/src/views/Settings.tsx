@@ -5,6 +5,7 @@ import { BackgroundColors } from "../background/BackgroundColors";
 import { MusicBackground } from "../background/MusicBackground";
 import { FolderSetting } from "../components/FolderSetting";
 import { AboutGroup } from "../components/AboutGroup";
+import { CopyButton } from "../components/CopyButton";
 import { Icon } from "../components/Icon";
 import { glass, usePhone } from "../components/phone";
 import { PageHead } from "../components/PageHead";
@@ -18,7 +19,7 @@ import { quality } from "../format";
 import type { Theme } from "../theme";
 import type { Health, Settings as SettingsData } from "../types";
 import { percent } from "../update";
-import { useNoticeSetting, useUpdate } from "../useUpdate";
+import { checksUpdates, useNoticeSetting, useUpdate } from "../useUpdate";
 
 function Row({ label, value, num = false }: { label: string; value: React.ReactNode; num?: boolean }) {
   return (
@@ -71,11 +72,13 @@ interface Props {
 function NoticeSetting() {
   const id = useId();
   const [on, setOn] = useNoticeSetting();
+  // pelo terminal não há botão de atualizar: o aviso traz a linha que atualiza (e o terminal também avisa)
+  const how = ANDROID || DESKTOP ? "mostra um aviso com o botão de atualizar" : "avisa aqui e no terminal, com a linha que atualiza";
   return (
     <div className="setting-row">
       <label htmlFor={id} className="setting-text">
         <span>Avisar quando houver versão nova</span>
-        <span className="small faint">Procura sozinho ao abrir e a cada 12 horas, e mostra um aviso com o botão de atualizar.</span>
+        <span className="small faint">Procura sozinho ao abrir e a cada 12 horas, e {how}.</span>
       </label>
       <input id={id} type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => setOn(e.target.checked)} />
     </div>
@@ -84,8 +87,9 @@ function NoticeSetting() {
 
 /**
  * App instalado (APK ou Windows): procura a versão nova e, havendo uma, oferece instalá-la. No
- * Android quem mostra o andamento é o próprio app; na janela do Windows ele aparece aqui. O estado
- * vem de useUpdate, o mesmo do aviso flutuante.
+ * Android quem mostra o andamento é o próprio app; na janela do Windows ele aparece aqui. Pelo
+ * terminal, mostra a linha que atualiza, para copiar. O estado vem de useUpdate, o mesmo do aviso
+ * flutuante.
  */
 function UpdateRow() {
   const { snap, check, install } = useUpdate();
@@ -104,8 +108,24 @@ function UpdateRow() {
         Atualizar para {state.latest}
       </button>
     );
+  } else if (state.kind === "found" && state.command) {
+    // pelo terminal (instalação de uma linha): a mesma linha atualiza por cima
+    body = (
+      <span className="small update-row-command">
+        Versão {state.latest} disponível. Para atualizar, rode no terminal: <code>{state.command}</code>{" "}
+        <CopyButton key={state.command} text={state.command} className="btn-ghost" />
+        {state.url && (
+          <>
+            {" "}
+            <a href={state.url} target="_blank" rel="noreferrer">
+              Ver no GitHub
+            </a>
+          </>
+        )}
+      </span>
+    );
   } else if (state.kind === "found") {
-    // rodando pelo código: a versão nova vem pelo git, não pelo instalador
+    // rodando pelo código (git, pip, Docker): a versão nova vem de lá, não do instalador
     body = (
       <span className="small">
         Versão {state.latest} disponível.{" "}
@@ -304,10 +324,10 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
                       {health.local ? `neste ${deviceWord()}` : "pela rede"}
                     </SettingRow>
                   </SettingGroup>
-                  <AboutGroup version={health.version}>{(ANDROID || DESKTOP) && <UpdateRow />}</AboutGroup>
+                  <AboutGroup version={health.version}>{checksUpdates(health.local) && <UpdateRow />}</AboutGroup>
                 </>
               )}
-              {(ANDROID || DESKTOP) && (
+              {checksUpdates(health?.local ?? false) && (
                 <SettingGroup title="Avisos">
                   <NoticeSetting />
                 </SettingGroup>
@@ -332,11 +352,11 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
                   {!ANDROID && <Row label="Endereço" value={location.host} num />}
                   <Row label="Acesso" value={health.local ? `neste ${deviceWord()}` : "pela rede"} />
                   <Row label="Versão" value={health.version} num />
-                  {/* o app instalado (APK ou Windows); no navegador não há o que atualizar por aqui */}
-                  {(ANDROID || DESKTOP) && <UpdateRow />}
+                  {/* o app instalado (APK ou Windows), ou pelo terminal neste computador */}
+                  {checksUpdates(health.local) && <UpdateRow />}
                 </div>
               )}
-              {(ANDROID || DESKTOP) && <NoticeSetting />}
+              {checksUpdates(health?.local ?? false) && <NoticeSetting />}
             </section>
           )}
         </div>

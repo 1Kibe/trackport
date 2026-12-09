@@ -323,8 +323,7 @@
   display: none;
 }
 :root[data-music-veil] .np-toolbar .player-btn .icon-halo,
-:root[data-music-veil] .np-controls .player-btn:not(.np-play) .icon-halo,
-:root[data-music-veil] .np-extras .player-btn .icon-halo {
+:root[data-music-veil] .np-controls .player-btn:not(.np-play) .icon-halo {
   display: inline;
   fill: none;
   stroke: rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.55));
@@ -332,13 +331,11 @@
 }
 /* ícones cheios: traço mais fino; os mesmos seletores com .icon-fill, para vencer a regra de cima */
 :root[data-music-veil] .np-toolbar .player-btn .icon-fill .icon-halo,
-:root[data-music-veil] .np-controls .player-btn:not(.np-play) .icon-fill .icon-halo,
-:root[data-music-veil] .np-extras .player-btn .icon-fill .icon-halo {
+:root[data-music-veil] .np-controls .player-btn:not(.np-play) .icon-fill .icon-halo {
   stroke-width: 2.2;
 }
 :root[data-music-veil] .np-toolbar .player-btn svg,
-:root[data-music-veil] .np-controls .player-btn:not(.np-play) svg,
-:root[data-music-veil] .np-extras .player-btn svg {
+:root[data-music-veil] .np-controls .player-btn:not(.np-play) svg {
   filter: drop-shadow(0 0.5px 3px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.9)));
 }
 :root[data-music-veil] .np-info .player-range::-webkit-slider-runnable-track,

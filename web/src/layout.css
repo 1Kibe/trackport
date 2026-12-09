@@ -1937,6 +1937,10 @@ body {
     font-size: 14px;
     font-weight: 550;
   }
+  /* o toque na estante rola até o título: ele para abaixo da barra fina (44 px + área segura) */
+  .songs-head {
+    scroll-margin-top: calc(var(--safe-t) + 44px);
+  }
   .songs-head .chips {
     flex: none;
   }
@@ -1987,6 +1991,7 @@ body {
     overflow: hidden;
     display: grid;
     grid-template-columns: 1fr 1fr;
+    background: var(--glass-2);
     box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
   }
   .shelf-art.shelf-one {

@@ -4817,6 +4817,7 @@ html {
   /* logo acima da barra de baixo; com o aviso de versão à mostra, sobem a altura dele mais 8 px
      (--update-h só existe com o aviso na tela: o -8px do reserva zera a soma sem ele) */
   .swap-notices {
+    z-index: 30;
     top: auto;
     left: calc(14px + var(--safe-l));
     right: calc(14px + var(--safe-r));

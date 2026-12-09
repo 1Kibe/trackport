@@ -630,3 +630,28 @@ describe("celular: avisos de troca", () => {
     expect(src).toContain("onExitComplete");
   });
 });
+
+describe("ajustes finais do celular (CSS)", () => {
+  const phoneRule = (css: string, sel: string) =>
+    medias(css, "(max-width: 860px)")
+      .flatMap((m) => rules(m))
+      .find((r) => r.depth === 0 && r.prelude === sel);
+  it("os avisos de troca ficam na camada dos avisos (30), abaixo das folhas; o desktop segue em 45", () => {
+    expect(decl(block(styles, ".swap-notices"), "z-index")).toBe("45");
+    const own = phoneRule(styles, ".swap-notices");
+    expect(own).toBeDefined();
+    expect(decl(own!.body, "z-index")).toBe("30");
+    expect(Number(decl(own!.body, "z-index"))).toBeLessThan(Number(decl(block(layout, ".sheet"), "z-index")));
+  });
+  it("tocar na estante leva o título Músicas para abaixo da barra fina", () => {
+    const own = phoneRule(layout, ".songs-head");
+    expect(own).toBeDefined();
+    expect(decl(own!.body, "scroll-margin-top")).toBe("calc(var(--safe-t) + 44px)");
+  });
+  it("o cartão de playlist vazia tem fundo", () => {
+    expect(decl(phoneRule(layout, ".shelf-art")!.body, "background")).toBe("var(--glass-2)");
+  });
+  it("sem regras do .np-extras (o NpExtras não existe mais)", () => {
+    expect(background).not.toContain("np-extras");
+  });
+});

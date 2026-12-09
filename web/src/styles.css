@@ -4800,16 +4800,11 @@ html {
     max-width: none;
     bottom: calc(14px + var(--safe-b) + var(--dock-h, var(--tab-h)) + var(--gap));
   }
-  /* vidro de CSS (o mesmo do .glass): o aviso fica por cima da lista, e o vidro do shader (atrás do DOM)
-     deixaria o texto da lista aparecer nítido através dele */
   .update-toast {
-    background: var(--glass);
-    -webkit-backdrop-filter: blur(30px) saturate(160%);
-    backdrop-filter: blur(30px) saturate(160%);
-    border-radius: var(--card-r);
     padding: 14px 44px 14px 16px;
   }
-  /* os avisos de troca são da mesma família: o mesmo vidro, a mesma borda e o mesmo raio */
+  /* vidro de CSS (o mesmo do .glass), só aqui: o aviso fica por cima da lista, e o vidro do shader (atrás
+     do DOM) deixaria o texto da lista aparecer nítido através dele. Os avisos de troca são da mesma família */
   .update-toast,
   .swap-notice {
     background: var(--glass);
@@ -4909,4 +4904,10 @@ html {
 :root[data-nowplaying] .update-toast-wrap,
 :root[data-mini] .update-toast-wrap {
   display: none !important;
+}
+/* os avisos de troca também ficam fora do mini player e do Tocando agora, no celular */
+@media (max-width: 860px) {
+  :root[data-mini] .swap-notices {
+    display: none !important;
+  }
 }

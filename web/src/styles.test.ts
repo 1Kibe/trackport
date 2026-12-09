@@ -406,9 +406,11 @@ describe("celular: com o Tocando agora ou o mini player abertos", () => {
 
 describe("celular: aviso de versão nova", () => {
   const phoneRule = (selector: string) => {
-    const hit = medias(styles, "(max-width: 860px)").find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
-    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
-    return block(hit, selector);
+    // a regra pode ser uma lista de seletores que inclui o pedido (o vidro é comum ao aviso de versão e aos de troca)
+    const has = (r: Rule) => r.depth === 0 && r.prelude.split(",").some((p) => p.trim() === selector);
+    const hits = medias(styles, "(max-width: 860px)").flatMap((m) => rules(m).filter(has));
+    if (hits.length === 0) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return hits.map((r) => r.body).join(";");
   };
   it("no celular: desfoque de reserva igual ao .glass da barra, raio da barra de baixo", () => {
     const body = phoneRule(".update-toast");
@@ -594,6 +596,21 @@ describe("celular: avisos de troca", () => {
     expect(decl(body, "bottom")).toContain("var(--update-h, -8px) + 8px");
     expect(decl(body, "top")).toBe("auto");
   });
+  it("o vidro mora só na regra comum: a .update-toast antiga não declara mais o desfoque", () => {
+    const own = medias(styles, "(max-width: 860px)")
+      .flatMap((m) => rules(m))
+      .find((r) => r.depth === 0 && r.prelude === ".update-toast");
+    expect(own).toBeDefined();
+    expect(decl(own!.body, "backdrop-filter")).toBeUndefined();
+    expect(decl(own!.body, "-webkit-backdrop-filter")).toBeUndefined();
+    expect(decl(own!.body, "background")).toBeUndefined();
+    expect(decl(own!.body, "border-radius")).toBeUndefined();
+  });
+  it("somem também com o mini player aberto", () => {
+    const hit = phoneBlocks.flatMap((m) => rules(m)).find((r) => r.prelude.includes(":root[data-mini] .swap-notices"));
+    expect(hit).toBeDefined();
+    expect(decl(hit!.body, "display")).toMatch(/^none/);
+  });
   it("somem atrás do Tocando agora", () => {
     const hit = phoneBlocks.flatMap((m) => rules(m)).find((r) => r.prelude.includes(":root[data-nowplaying] .swap-notices"));
     expect(hit).toBeDefined();
@@ -610,5 +627,6 @@ describe("celular: avisos de troca", () => {
     expect(src).toContain("--update-h");
     expect(src).toContain("ResizeObserver");
     expect(src).toContain('removeProperty("--update-h")');
+    expect(src).toContain("onExitComplete");
   });
 });

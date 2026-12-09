@@ -1,7 +1,5 @@
 # Interface polida: plano de implementação
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Deixar a interface `web/` (navegador, exe e APK) com cara de app profissional no celular e no desktop, na mesma linguagem visual, sem mudar seda, vidro nem CD.
 
 **Architecture:**
@@ -11,7 +9,7 @@
 
 **Tech Stack:** React 19, TypeScript, Vite 8, vitest 5 (ambiente `node`, componentes testados com `react-dom/server` `renderToStaticMarkup`), CSS puro (`web/src/styles.css`, `web/src/layout.css`), `motion` 15.
 
-**Spec:** `docs/superpowers/specs/2026-12-08-interface-polida-design.md`. Mockups: `docs/superpowers/mockups/interface-polida/celular.html` e `desktop.html` (abrem no navegador), fotos em `fotos-celular/` e `fotos-desktop/`, capturas do app de hoje em `hoje/`.
+**Spec:** `docs/design/specs/2026-12-08-interface-polida-design.md`. Mockups: `docs/design/mockups/interface-polida/celular.html` e `desktop.html` (abrem no navegador), fotos em `fotos-celular/` e `fotos-desktop/`, capturas do app de hoje em `hoje/`.
 
 ## Global Constraints
 
@@ -127,7 +125,7 @@ As partes 2 e 5 podem andar em paralelo, porque mexem em estruturas diferentes. 
 
 ## Parte 1: base visual
 
-**Branch:** `feat/interface-polida-base` a partir da `main`, de preferência num worktree (numa sessão na nuvem, a branch `claude/*` da própria sessão). O spec, este plano e os mockups já estão na `main`.
+**Branch:** `feat/interface-polida-base` a partir da `main`, de preferência num worktree. O spec, este plano e os mockups já estão na `main`.
 
 **Antes de começar:** `cd web && npm test` passa na `main`. Anotar quantos testes existem.
 

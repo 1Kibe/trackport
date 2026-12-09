@@ -144,6 +144,8 @@ android {
             buildConfigField("String", "LIBRARY_FOLDER", "\"TrackPort\"")
         }
         getByName("debug") {
+            // convive com o app de verdade no mesmo aparelho
+            applicationIdSuffix = ".teste"
             // a versão de depuração nunca mexe na biblioteca de verdade, só numa pasta própria de testes
             buildConfigField("String", "LIBRARY_FOLDER", "\"TrackPort-Teste\"")
         }

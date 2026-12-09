@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var progress: ProgressBar
     private lateinit var retry: Button
     private var web: WebView? = null
+    private var pageInsets = Edges(0, 0, 0, 0)
     private var serverPort = 0
     // a interface terminou de carregar no WebView atual: já pode ser avisada de um texto compartilhado
     private var pageReady = false
@@ -202,17 +203,29 @@ class MainActivity : ComponentActivity() {
             addView(retry, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap })
         }
         container = FrameLayout(this).apply { addView(waiting, MATCH_PARENT, MATCH_PARENT) }
-        // as barras do sistema (e o teclado) empurram o conteúdo; o fundo pintado aparece atrás delas
+        // só o teclado empurra o contêiner; as barras do sistema vão para a página (--safe-*), que pinta por trás delas
         ViewCompat.setOnApplyWindowInsetsListener(container) { view, insets ->
             val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or
-                    WindowInsetsCompat.Type.ime() or
-                    WindowInsetsCompat.Type.displayCutout(),
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            val result = SystemInsets.layout(Edges(bars.top, bars.right, bars.bottom, bars.left), ime)
+            view.setPadding(0, 0, 0, result.padBottom)
+            // a tela de espera é nativa e não lê --safe-*: ela mesma se afasta das barras
+            val pad = (32 * resources.displayMetrics.density).toInt()
+            waiting.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom)
+            pageInsets = result.page
+            sendInsets()
             WindowInsetsCompat.CONSUMED
         }
         setContentView(container)
+    }
+
+    /** Passa os recuos das barras para a interface do app (não para outros sites). Repetir é inofensivo. */
+    private fun sendInsets() {
+        val view = web ?: return
+        if (!PageRules.isHomePage(view.url, serverPort)) return
+        view.evaluateJavascript(SystemInsets.script(pageInsets, resources.displayMetrics.density), null)
     }
 
     /** Espera o servidor (subindo, se preciso) e abre a interface; se falhar, mostra o erro. */
@@ -361,6 +374,7 @@ class MainActivity : ComponentActivity() {
         override fun onPageFinished(view: WebView, url: String?) {
             if (view !== web || !isInterface(url)) return
             pageReady = true
+            sendInsets()
             deliverShare()
         }
 
@@ -371,6 +385,7 @@ class MainActivity : ComponentActivity() {
 
         override fun onPageCommitVisible(view: WebView, url: String?) {
             if (view === web && isServer(url)) waiting.visibility = View.GONE
+            if (view === web) sendInsets()
         }
 
         // o WebView sai depois da chamada, não durante
@@ -456,6 +471,8 @@ class MainActivity : ComponentActivity() {
             SystemBarStyle.dark(Color.TRANSPARENT)
         }
         enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+        // barra de 3 botões sem a película que o sistema põe por cima
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
     }
 
     private fun themeColor() = getColor(if (light) R.color.theme_light else R.color.theme_dark)

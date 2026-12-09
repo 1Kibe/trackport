@@ -36,13 +36,22 @@ export function MiniRow({ song, playing, favorite, progress, onOpen, onNext, onP
   const row = useRef<HTMLDivElement>(null);
   const open = useRef<HTMLButtonElement>(null);
   // a troca em andamento (saindo ou voltando): `finish` a conclui na hora, se um dedo novo a interromper
-  const slide = useRef<{ timers: number[]; finish: () => void } | null>(null);
+  const slide = useRef<{ timers: number[]; finish: () => void; cancel: () => void } | null>(null);
+  const songId = useRef(song.id);
+  songId.current = song.id;
 
   const settle = () => {
     slide.current?.finish();
     slide.current = null;
   };
-  useEffect(() => () => settle(), []);
+  // desmontou no meio da troca: solta os temporizadores e os estilos, sem trocar de música
+  useEffect(
+    () => () => {
+      slide.current?.cancel();
+      slide.current = null;
+    },
+    [],
+  );
 
   // Arraste 1:1 por transform e opacity escritos direto (sem estado do React a cada movimento).
   useDrag(row, {
@@ -70,10 +79,12 @@ export function MiniRow({ song, playing, favorite, progress, onOpen, onNext, onP
       // sai para o lado do gesto; troca a música; volta do lado oposto
       const sign = act === "next" ? -1 : 1;
       let fired = false;
+      const shownId = song.id;
       const fire = () => {
         if (fired) return;
         fired = true;
-        go?.();
+        // a música já mudou por fora (acabou, outro controle): não pula mais uma
+        if (songId.current === shownId) go?.();
       };
       const clear = () => {
         el.style.transition = "";
@@ -100,6 +111,10 @@ export function MiniRow({ song, playing, favorite, progress, onOpen, onNext, onP
         finish: () => {
           timers.forEach(window.clearTimeout);
           fire();
+          clear();
+        },
+        cancel: () => {
+          timers.forEach(window.clearTimeout);
           clear();
         },
       };

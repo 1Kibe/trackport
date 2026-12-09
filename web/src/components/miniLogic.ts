@@ -52,7 +52,11 @@ export const MINI_SLIDE_MS = 170;
 
 /** O que o arraste do mini player faz ao soltar: esquerda = próxima, direita = anterior, cima = abrir. */
 export function miniSwipe(r: Release): "next" | "prev" | "open" | null {
-  if (releaseDecision(r, MINI_SIDE) === "commit") return (r.dx || r.vx) < 0 ? "next" : "prev";
+  if (releaseDecision(r, MINI_SIDE) === "commit") {
+    // passou da distância: vale o sentido do arraste; senão, o do arremesso
+    const dir = Math.abs(r.dx) >= Math.abs(MINI_SIDE.distance) ? r.dx : r.vx;
+    return dir < 0 ? "next" : "prev";
+  }
   if (releaseDecision(r, MINI_UP) === "commit") return "open";
   return null;
 }

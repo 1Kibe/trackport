@@ -73,6 +73,12 @@ describe("miniSwipe", () => {
     expect(miniSwipe(r({ dx: -20, vx: -0.6 }))).toBe("next");
     expect(miniSwipe(r({ dx: 20, vx: 0.6 }))).toBe("prev");
   });
+  it("um arremesso contrário ao arraste curto vale pelo arremesso", () => {
+    expect(miniSwipe(r({ dx: -20, vx: 0.6 }))).toBe("prev");
+  });
+  it("passou da distância: vale o sentido do arraste, mesmo com arremesso contrário", () => {
+    expect(miniSwipe(r({ dx: -90, vx: 0.6 }))).toBe("next");
+  });
   it("para cima abre o Tocando agora", () => {
     expect(miniSwipe(r({ axis: "y", dy: -40 }))).toBe("open");
     expect(miniSwipe(r({ axis: "y", dy: -10, vy: -0.5 }))).toBe("open");

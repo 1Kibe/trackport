@@ -5,6 +5,7 @@ import { api } from "./api";
 import { musicBackground } from "./background/music";
 import { ScrollContext, TOP_BAR_QUERY, TopSlotContext, collapsedFor } from "./components/collapseTitle";
 import { ControlBar } from "./components/ControlBar";
+import { CommandPalette } from "./components/CommandPalette";
 import { showControlRow } from "./components/dockLogic";
 import { DockContext } from "./components/Dock";
 import { DropLink } from "./components/DropLink";
@@ -243,6 +244,7 @@ export function App() {
       {phone && <PhoneDock view={view} onNavigate={navigate} activeCount={activeCount} setDock={setDock} />}
       <UpdateToast downloads={activeCount} local={health?.local ?? false} />
       {!phone && <DropLink onLink={startLink} />}
+      {!phone && <CommandPalette local={health?.local ?? false} theme={theme} onNavigate={navigate} onToggleTheme={toggle} onPaste={startLink} />}
       {phone && <TopNotice />}
       </ReviewProvider>
       </PreviewProvider>

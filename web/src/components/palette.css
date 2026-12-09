@@ -1,0 +1,199 @@
+/* a busca (Ctrl+K), só no computador. Fundo, borda e desfoque da janela vêm de `.glass` */
+.palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(4, 3, 10, 0.45);
+}
+
+:root[data-theme="light"] .palette-backdrop {
+  background: rgba(60, 40, 90, 0.18);
+}
+
+.palette {
+  --palette-top: min(110px, 12dvh);
+  position: absolute;
+  top: var(--palette-top);
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: min(640px, 100% - 32px);
+  max-height: calc(100% - 2 * var(--palette-top));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 22px;
+}
+
+.palette-field {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 62px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line-2);
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.palette-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  font: inherit;
+}
+
+.palette-field input::placeholder {
+  color: var(--faint);
+}
+
+.palette-list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+}
+
+.palette-list:empty {
+  padding: 0;
+}
+
+.palette-group-title {
+  padding: 10px 12px 6px;
+  font-size: 11.5px;
+  font-weight: 620;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.palette-item {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 52px;
+  padding: 0 12px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.palette-item[aria-selected="true"] {
+  background: var(--glass-2);
+}
+
+.palette-cover,
+.palette-mosaic,
+.palette-fav {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+}
+
+.palette-cover {
+  object-fit: cover;
+}
+
+.palette-mosaic {
+  display: grid;
+  grid-template: 1fr 1fr / 1fr 1fr;
+  overflow: hidden;
+}
+
+.palette-mosaic.palette-one {
+  grid-template: 1fr / 1fr;
+}
+
+/* as mesmas cores das Favoritas na barra lateral */
+.palette-fav {
+  display: grid;
+  place-items: center;
+  color: var(--on-accent);
+  background: linear-gradient(135deg, #ffd95e, #f2602a);
+}
+
+.palette-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--track);
+}
+
+.palette-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.palette-label,
+.palette-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.palette-label {
+  font-size: var(--fs-row);
+  font-weight: 560;
+  line-height: 1.25;
+}
+
+.palette-sub {
+  margin-top: 2px;
+  font-size: var(--fs-row-sub);
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+.palette .kbd {
+  flex: none;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--track);
+  font: 600 11.5px/1 var(--font);
+  color: var(--muted);
+}
+
+.palette-item .kbd {
+  margin-left: auto;
+}
+
+.palette-empty,
+.palette-error {
+  flex: none;
+  margin: 0;
+  padding: 16px 20px;
+  color: var(--muted);
+}
+
+.palette-error {
+  padding-block: 10px;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+.palette-foot {
+  flex: none;
+  display: flex;
+  gap: 16px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line-2);
+  font-size: 12.5px;
+  color: var(--faint);
+}
+
+.palette-foot > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

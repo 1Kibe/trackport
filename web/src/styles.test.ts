@@ -1044,3 +1044,78 @@ describe("desktop: player no painel e mini na base", () => {
     expect(medias(styles, "(min-width: 1280px)")).toEqual([]);
   });
 });
+
+describe("desktop: Biblioteca", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const find = (selector: string) => {
+    const hit = rules(wide()).find((r) => r.prelude === selector);
+    if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+    return hit.body;
+  };
+
+  it("tabela com as colunas do mockup, linha de 58 px", () => {
+    const row = block(wide(), ".library-list .track");
+    expect(decl(row, "grid-template-columns")).toBe("minmax(0, 2.4fr) minmax(0, 1.3fr) 112px 72px 40px");
+    expect(decl(row, "min-height")).toBe("58px");
+    expect(decl(row, "border-radius")).toBe("14px");
+  });
+  it("área estreita: a coluna Playlist cede o lugar ao título", () => {
+    expect(decl(block(wide(), ".library-list"), "container")).toBe("libtable / inline-size");
+    const narrow = find("@container libtable (max-width: 620px)");
+    expect(decl(block(narrow, ".library-list .track"), "grid-template-columns")).toBe("minmax(0, 1fr) 112px 72px 40px");
+    expect(decl(block(narrow, ".library-list .track-playlist"), "display")).toBe("none");
+  });
+  it("o cabeçalho das colunas fica visível em janela baixa", () => {
+    // layout.css esconde `.track-head` até 700 e 500 px de altura (o cartão que rola sozinho)
+    expect(decl(find(".view .library-list .track-head"), "display")).toBe("grid");
+  });
+  it("até 500 px de altura o cabeçalho continua em coluna (a grade do layout.css é a do campo de busca)", () => {
+    const head = find(".view .library > .page-head");
+    expect(decl(head, "display")).toBe("flex");
+    expect(decl(head, "align-items")).toBe("stretch");
+  });
+  it("playlist e data em uma linha, com reticências", () => {
+    const cell = find(".library-list .track-playlist, .library-list .track-added");
+    expect(decl(cell, "white-space")).toBe("nowrap");
+    expect(decl(cell, "overflow")).toBe("hidden");
+    expect(decl(cell, "text-overflow")).toBe("ellipsis");
+  });
+  it("a atual em tinta; ao passar o mouse ou focar, tinta mais forte", () => {
+    expect(decl(find(".library-list .track.is-current"), "background")).toBe("var(--tinta)");
+    expect(decl(find(".library-list .track.playable:is(:focus-visible, :has(:focus-visible))"), "background")).toBe("var(--tinta-2)");
+    expect(decl(find(".library-list .track.playable:hover"), "background")).toBe("var(--tinta-2)");
+  });
+  it("coração: só aparece na linha em uso, ou sempre na favorita; alvo de pelo menos 34 px", () => {
+    expect(decl(find(".library-list .track-heart"), "opacity")).toBe("0");
+    expect(parseFloat(decl(find(".library-list .track-heart"), "width")!)).toBeGreaterThanOrEqual(34);
+    expect(decl(find(".library-list .track-heart.is-fav"), "opacity")).toBe("1");
+  });
+  it("cabeçalho: aleatório redondo de 46 e tocar redondo de 52", () => {
+    const shuffle = find(".view .library .head-actions .act-btn.head-shuffle");
+    expect(decl(shuffle, "width")).toBe("46px");
+    expect(decl(shuffle, "border-radius")).toBe("50%");
+    const play = find(".view .library .head-actions .act-btn.act-primary");
+    expect(decl(play, "width")).toBe("52px");
+    expect(decl(play, "border-radius")).toBe("50%");
+  });
+  it("estante: cartões de 156 px", () => {
+    expect(decl(find(".view .shelf-card"), "width")).toBe("156px");
+    expect(decl(find(".view .shelf-art"), "height")).toBe("156px");
+    const title = find(".view .shelf-title");
+    expect(decl(title, "text-overflow")).toBe("ellipsis");
+    expect(decl(title, "white-space")).toBe("nowrap");
+  });
+  it("o chip da última playlist não estoura a linha com um nome longo", () => {
+    expect(decl(find(".view .library-filters .chip-btn"), "max-width")).toBe("220px");
+  });
+  it("“Atualizar tudo” é um cartão de tinta, sem desfoque sobre o vidro", () => {
+    const card = find(".view .refresh-card");
+    expect(decl(card, "background")).toBe("var(--tinta)");
+    expect(decl(card, "backdrop-filter")).toBe("none");
+    expect(decl(card, "-webkit-backdrop-filter")).toBe("none");
+    expect(decl(card, "box-shadow")).toBe("none");
+  });
+  it("estado vazio é um cartão de tinta", () => {
+    expect(decl(find(".view > .list-card.empty, .view .library .list-card.empty"), "background")).toBe("var(--tinta)");
+  });
+});

@@ -53,6 +53,7 @@ const PATHS = {
   history: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2",
   chart: "M5 20V10M12 20V4M19 20v-7",
   volumeOff: "M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5",
+  sort: "M7 4v16M4 17l3 3 3-3M14 6h7M14 12h5M14 18h3",
 } as const;
 
 export type IconName = keyof typeof PATHS;

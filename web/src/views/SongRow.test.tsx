@@ -39,3 +39,37 @@ it("desktop: nenhuma marcação a mais", () => {
   expect(html).not.toContain("data-swipe");
   expect(html).not.toContain("track-action");
 });
+
+const desk = { playlist: "Noites", addedText: "ontem", onFavorite: () => {} };
+
+it("desktop: células de playlist, data e duração, coração e ⋮; sem álbum nem tamanho", () => {
+  const html = renderToStaticMarkup(<SongRow {...props} {...desk} song={{ ...SONG, album: "Disco Azul" }} />);
+  expect(html).toMatch(/class="track-playlist"[^>]*>Noites<\/span>/);
+  expect(html).toMatch(/class="track-added[^"]*">ontem<\/span>/);
+  expect(html).toMatch(/class="track-dur[^"]*">3:19<\/span>/);
+  expect(html).toMatch(/<button[^>]*aria-label="Adicionar às favoritas"[^>]*aria-pressed="false"/);
+  expect(html).toContain(`aria-label="Opções de ${SONG.title}"`);
+  expect(html).not.toContain("track-album");
+  expect(html).not.toContain("Disco Azul");
+  expect(html).not.toContain("track-status");
+  expect(html).not.toContain("498 KB");
+});
+it("desktop, favorita: o coração fica cheio e marcado, sem o coraçãozinho do título", () => {
+  const html = renderToStaticMarkup(<SongRow {...props} {...desk} favorite />);
+  expect(html).toMatch(/<button[^>]*class="player-btn track-heart is-fav"[^>]*aria-label="Tirar das favoritas"[^>]*aria-pressed="true"/);
+  expect(html).not.toContain("track-fav");
+});
+it("desktop sem dados da tabela: traço nas colunas", () => {
+  const html = renderToStaticMarkup(<SongRow {...props} />);
+  expect(html).toMatch(/class="track-playlist"[^>]*>—<\/span>/);
+  expect(html).toMatch(/class="track-added[^"]*">—<\/span>/);
+});
+it("celular: a marcação continua a de hoje, mesmo com as colunas do desktop", () => {
+  const html = renderPhone(<SongRow {...props} {...desk} favorite />);
+  expect(html).toContain("track-album");
+  expect(html).toContain("track-status");
+  expect(html).toContain("498 KB");
+  expect(html).toContain("track-fav");
+  expect(html).not.toContain("track-playlist");
+  expect(html).not.toContain("track-heart");
+});

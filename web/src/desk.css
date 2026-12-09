@@ -853,6 +853,357 @@
     background: var(--accent);
     transform-origin: left;
   }
+
+  /* ───────────── Biblioteca: cabeçalho ───────────── */
+  /* até 500 px de altura o layout.css monta o cabeçalho em grade em volta do campo de busca, que aqui não
+     existe: sem isto os pedaços se sobrepõem */
+  .view .library > .page-head {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .view .library .head-main {
+    align-items: flex-end;
+  }
+  .view .library .head-info {
+    margin-top: 8px;
+    font-size: 14.5px;
+  }
+  .view .library .head-actions {
+    gap: 10px;
+  }
+  .view .library .head-actions .act-btn {
+    width: 38px;
+    height: 38px;
+    border-color: var(--tinta-b);
+    border-radius: 12px;
+    background: var(--tinta);
+  }
+  .view .library .head-actions .act-btn.head-shuffle {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+  }
+  .view .library .head-actions .act-btn.act-primary {
+    width: 52px;
+    height: 52px;
+    border-color: transparent;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 8px 22px rgba(255, 201, 77, .28);
+  }
+
+  /* chips à esquerda (quebram a linha quando não cabem) e a ordenação à direita */
+  .library-filters {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-top: 10px;
+  }
+  .library-filters > .chips {
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .view .library-filters .chip-btn {
+    flex: none;
+    max-width: 220px;
+    border-color: var(--tinta-b);
+    background: var(--tinta);
+  }
+  .library-sort {
+    flex: none;
+  }
+  /* o seletor da ordem é só o ícone e o nome dela, sem a pílula dos filtros */
+  .view .library-sort .chip-select.on {
+    min-width: 0;
+    margin: 0;
+    padding: 0 8px;
+    border-color: transparent;
+    background: none;
+    color: var(--muted);
+    font-weight: 550;
+  }
+  .view .library-sort .chip-select .chip-icon {
+    display: block;
+  }
+  .view .library-sort .chip-active,
+  .view .library-sort .chip-caret,
+  .view .library-sort .chip-item .icon {
+    display: none;
+  }
+  .view .library-sort .chip-menu {
+    width: 180px;
+  }
+
+  /* ───────────── Biblioteca: estante ───────────── */
+  .view .sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .view .sec-head h2 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 680;
+    line-height: 1.2;
+    letter-spacing: -.018em;
+  }
+  .view .sec-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 34px;
+    margin: -5px -6px -5px 0;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--muted);
+    font: 550 14px/1.2 var(--font);
+    cursor: pointer;
+  }
+  .view .shelf-section {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  /* rola para o lado; a sombra das capas e o anel de foco cabem na folga, e o último cartão sai de baixo do
+     esmaecido no fim da rolagem */
+  .view .shelf {
+    display: flex;
+    gap: 16px;
+    margin: -4px -4px -24px;
+    padding: 4px 74px 24px 4px;
+    list-style: none;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 4px 74px;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 70px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 70px), transparent);
+  }
+  .view .shelf::-webkit-scrollbar {
+    display: none;
+  }
+  .view .shelf > li {
+    flex: none;
+  }
+  .view .shelf-card {
+    display: block;
+    width: 156px;
+    padding: 0;
+    border: 0;
+    border-radius: 18px;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .view .shelf-art {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 156px;
+    height: 156px;
+    overflow: hidden;
+    border-radius: 18px;
+    background: var(--tinta);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .25), 0 0 0 1px rgba(255, 255, 255, .08) inset;
+  }
+  .view .shelf-art.shelf-one {
+    grid-template-columns: 1fr;
+  }
+  .view .shelf-art.shelf-fav {
+    grid-template-columns: 1fr;
+    place-items: center;
+    background: linear-gradient(145deg, #ffcf5a, #ff7a59 55%, #c2417d);
+    color: #fff;
+  }
+  .view .shelf-cover-tile {
+    display: block;
+    background-size: cover;
+  }
+  .view .shelf-title {
+    display: block;
+    overflow: hidden;
+    margin-top: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .view .shelf-sub {
+    display: block;
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  /* ───────────── Biblioteca: tabela de músicas ───────────── */
+  /* "Músicas" a 30 px da estante */
+  .view .library .songs-head {
+    margin-top: 14px;
+  }
+  .library-list {
+    container: libtable / inline-size;
+  }
+  /* a lista não estica: o rodapé vem logo depois da última linha */
+  .view .library-list {
+    flex: none;
+  }
+  .library-list .track {
+    grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.3fr) 112px 72px 40px;
+    gap: 12px;
+    min-height: 58px;
+    padding: 7px 10px;
+    border-radius: 14px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .view .library-list .track-list {
+    padding: 0;
+  }
+  /* o `grid` vence o layout.css, que esconde o cabeçalho das colunas em janela baixa */
+  .view .library-list .track-head {
+    display: grid;
+    height: 36px;
+    min-height: 0;
+    margin-bottom: 6px;
+    padding: 0 10px;
+    border: 0;
+    border-bottom: 1px solid var(--linha);
+    border-radius: 0;
+    color: var(--faint);
+    font-size: 13px;
+    font-weight: 550;
+  }
+  .library-list .track-tit {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+  .library-list .track-tit .track-cover {
+    flex: none;
+  }
+  .library-list .track-tit .track-main {
+    flex: 1;
+  }
+  .library-list .track-title {
+    color: var(--text);
+  }
+  .library-list .track-playlist,
+  .library-list .track-added {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .library-list .track .track-dur {
+    font-size: inherit;
+  }
+  .library-list .track.is-current {
+    background: var(--tinta);
+  }
+  .library-list .track.playable:is(:focus-visible, :has(:focus-visible)) {
+    background: var(--tinta-2);
+  }
+  /* coração e ⋮: na linha em uso; a favorita mostra o coração cheio sempre */
+  .library-list .track-heart {
+    width: 34px;
+    height: 34px;
+    color: var(--muted);
+    opacity: 0;
+    transition: opacity .15s;
+  }
+  .library-list .track:focus-within .track-heart {
+    opacity: 1;
+  }
+  .library-list .track-heart.is-fav {
+    color: var(--accent-text);
+    opacity: 1;
+  }
+  .view .library-list .track-more {
+    justify-self: center;
+    width: 40px;
+    height: 40px;
+    color: var(--muted);
+  }
+  .library-list .track.is-current .track-more {
+    opacity: 1;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .library-list .track.playable:hover {
+      background: var(--tinta-2);
+    }
+    .library-list .track:hover .track-heart {
+      opacity: 1;
+    }
+    .view .library .head-actions .act-btn:not(.act-primary):hover:not(:disabled),
+    .view .library-filters .chip-btn:not(.on):hover,
+    .view .library .playlist-card:hover {
+      background: var(--tinta-2);
+    }
+    .view .sec-link:hover,
+    .view .library-sort .chip-select.on:hover {
+      color: var(--text);
+    }
+  }
+  @media (hover: none) {
+    .library-list .track-heart {
+      opacity: 1;
+    }
+  }
+  /* área estreita (painel aberto perto dos 1200 px): a coluna Playlist cede o lugar ao título */
+  @container libtable (max-width: 620px) {
+    .library-list .track {
+      grid-template-columns: minmax(0, 1fr) 112px 72px 40px;
+    }
+    .library-list .track-playlist {
+      display: none;
+    }
+  }
+  .view .library-foot {
+    margin: 0;
+    padding-top: 2px;
+    font-size: 13.5px;
+    text-align: center;
+  }
+
+  /* ───────────── Biblioteca: grade, avisos e vazios em cartões de tinta ───────────── */
+  .view .library .playlist-card {
+    border: 1px solid var(--tinta-b);
+    background: var(--tinta);
+  }
+  /* "Atualizar tudo": dentro do vidro não desfoca de novo */
+  .view .refresh-card {
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+    background: var(--tinta);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .view > .list-card.empty,
+  .view .library .list-card.empty {
+    padding: 28px 24px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+    background: var(--tinta);
+  }
+  .view .library-list .library-none {
+    margin: 0;
+    padding: 28px 22px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+    background: var(--tinta);
+  }
 }
 
 /* escondendo o menu, o vão fecha junto com a largura dele */

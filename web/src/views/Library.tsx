@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
 import { ANDROID } from "../android";
@@ -32,6 +32,7 @@ import { canChooseFailed } from "../review/logic";
 import { useMedia } from "../useMedia";
 import type { DeleteResult, Job, LibraryPlaylist, LibrarySong } from "../types";
 import { libraryLine } from "./libraryLine";
+import { addedLabel, playlistNameOf, resetViewScroll, sortSongs, type SortKey } from "./libraryTable";
 
 type Tab = "todas" | "playlists" | "favoritas" | "recentes" | "mais";
 
@@ -41,6 +42,13 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "favoritas", label: "Favoritas" },
   { id: "recentes", label: "Recentes" },
   { id: "mais", label: "Mais tocadas" },
+];
+
+/** A ordenação da tabela do desktop; não é guardada. */
+const SORTS: { id: SortKey; label: string }[] = [
+  { id: "recentes", label: "Recentes" },
+  { id: "titulo", label: "Título" },
+  { id: "artista", label: "Artista" },
 ];
 
 const LAST_KEY = "trackport:last-playlist";
@@ -79,9 +87,13 @@ export interface RowProps {
   onMenu: (song: LibrarySong, x: number, y: number) => void;
   /** celular: deslizar para a direita toca a seguir */
   onNext?: (song: LibrarySong) => void;
+  /** desktop: as colunas da tabela (playlist e quando entrou) e o coração da linha */
+  playlist?: string;
+  addedText?: string;
+  onFavorite?: (song: LibrarySong) => void;
 }
 
-export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay, onMenu, onNext }: RowProps) {
+export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay, onMenu, onNext, playlist, addedText, onFavorite }: RowProps) {
   const phone = usePhone();
   const row = useRef<HTMLLIElement>(null);
   const action = useRef<HTMLSpanElement>(null);
@@ -154,6 +166,35 @@ export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, 
       }, reducedMotion() ? 150 : ROW_RETURN_MS);
     },
   });
+  // a atual: capa escurecida com as barras (paradas quando pausa); as outras: play por cima ao passar o mouse
+  const cover = (
+    <span className={`track-cover${state ? " is-current" : ""}${state === 1 ? " is-paused" : ""}`}>
+      <SongCover song={song} />
+      {state ? (
+        <span className="eq" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
+      ) : (
+        <span className="cover-play" aria-hidden="true">
+          <Icon name="play" size={16} />
+        </span>
+      )}
+    </span>
+  );
+  // no desktop o coração é um botão da linha; sem ele (celular), a favorita ganha o coraçãozinho no título
+  const heart = !phone && onFavorite;
+  const main = (
+    <span className="track-main">
+      <span className="track-title">
+        {favorite && !heart && <Icon name="heartFill" size={12} className="track-fav" />}
+        {song.title}
+      </span>
+      <span className="track-artist muted">{song.artist || "Artista desconhecido"}</span>
+    </span>
+  );
+  const duration = song.duration ? clock(song.duration) : "";
   return (
     <li
       ref={row}
@@ -169,6 +210,8 @@ export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, 
         openMenu(e.clientX, e.clientY);
       }}
       onKeyDown={(e) => {
+        // tecla num botão da linha (coração, ⋮) é do botão: sem isto, Enter nele tocaria a música
+        if (e.target !== e.currentTarget) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onPlay(n - 1);
@@ -184,31 +227,43 @@ export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, 
           <Icon name="queue" size={20} /> Tocar a seguir
         </span>
       )}
-      {/* a atual: capa escurecida com as barras (paradas quando pausa); as outras: play por cima ao passar o mouse */}
-      <span className={`track-cover${state ? " is-current" : ""}${state === 1 ? " is-paused" : ""}`}>
-        <SongCover song={song} />
-        {state ? (
-          <span className="eq" aria-hidden="true">
-            <i />
-            <i />
-            <i />
+      {phone ? (
+        <>
+          {cover}
+          {main}
+          <span className="track-album muted">{song.album}</span>
+          <span className="track-dur num faint">{duration}</span>
+          <span className="track-status small faint num">{extra ?? bytes(song.size)}</span>
+        </>
+      ) : (
+        // desktop: a tabela (título, playlist, quando entrou, duração e ⋮); álbum e tamanho ficam em Detalhes
+        <>
+          <span className="track-tit">
+            {cover}
+            {main}
+            {onFavorite && (
+              <button
+                type="button"
+                // `is-fav` e não `is-on`: o ponto de "ligado" dos botões do player não é da tabela
+                className={`player-btn track-heart${favorite ? " is-fav" : ""}`}
+                aria-label={favorite ? "Tirar das favoritas" : "Adicionar às favoritas"}
+                aria-pressed={favorite}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onFavorite(song);
+                }}
+              >
+                <Icon name={favorite ? "heartFill" : "heart"} size={19} />
+              </button>
+            )}
           </span>
-        ) : (
-          <span className="cover-play" aria-hidden="true">
-            <Icon name="play" size={16} />
+          <span className="track-playlist" title={playlist}>
+            {playlist ?? "—"}
           </span>
-        )}
-      </span>
-      <span className="track-main">
-        <span className="track-title">
-          {favorite && <Icon name="heartFill" size={12} className="track-fav" />}
-          {song.title}
-        </span>
-        <span className="track-artist muted">{song.artist || "Artista desconhecido"}</span>
-      </span>
-      <span className="track-album muted">{song.album}</span>
-      <span className="track-dur num faint">{song.duration ? clock(song.duration) : ""}</span>
-      <span className="track-status small faint num">{extra ?? bytes(song.size)}</span>
+          <span className="track-added num">{addedText ?? "—"}</span>
+          <span className="track-dur num">{duration}</span>
+        </>
+      )}
       <button
         type="button"
         className="player-btn track-more"
@@ -225,7 +280,19 @@ export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, 
   );
 });
 
-function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s: LibrarySong) => string; context: string }) {
+export function SongList({
+  songs,
+  extra,
+  context,
+  openName,
+}: {
+  songs: LibrarySong[];
+  extra?: (s: LibrarySong) => string;
+  context: string;
+  /** a playlist aberta: é ela que aparece na coluna, mesmo que a música esteja em outra antes */
+  openName?: string;
+}) {
+  const phone = usePhone();
   const [shown, setShown] = useState(PAGE);
   const player = usePlayer();
   const lib = useLibrary();
@@ -234,22 +301,41 @@ function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s:
   const playNextRef = useRef(player.playNext);
   playNextRef.current = player.playNext;
   const onNext = useCallback((s: LibrarySong) => playNextRef.current(s), []);
+  const favoriteRef = useRef(lib.toggleFavorite);
+  favoriteRef.current = lib.toggleFavorite;
+  const onFavorite = useCallback((s: LibrarySong) => void favoriteRef.current(s.id), []);
   // celular deitado: o card fica parado e só esta área rola, com as bordas esmaecendo
   const scroll = useRef<HTMLDivElement>(null);
   useScrollFade(scroll, "y", undefined, useMedia(SHORT_SCREEN));
   const playAt = useCallback((i: number) => player.playList(songs, i, context), [player.playList, songs, context]);
-  useEffect(() => setShown(PAGE), [songs]);
+  // volta ao começo quando as músicas ou a ordem mudam; favoritar (que só relê os mesmos itens) não recolhe
+  const ids = useMemo(() => songs.map((s) => s.id).join(), [songs]);
+  useEffect(() => setShown(PAGE), [ids]);
   // sem álbum nas tags (playlists do Spotify sem login não trazem), a coluna some
   const hasAlbum = useMemo(() => songs.some((s) => s.album), [songs]);
+  const now = Date.now();
+  const playlists = lib.data?.playlists ?? [];
   return (
-    <div className={`song-list ${hasAlbum ? "" : "no-album"}`}>
+    <div className={phone ? `song-list ${hasAlbum ? "" : "no-album"}` : "song-list"}>
       <div className="track track-head small faint" aria-hidden="true">
-        <span />
-        <span>Título</span>
-        <span className="track-album">Álbum</span>
-        <span className="track-dur">Tempo</span>
-        <span className="track-status">{extra ? "Vezes" : "Tamanho"}</span>
-        <span />
+        {phone ? (
+          <>
+            <span />
+            <span>Título</span>
+            <span className="track-album">Álbum</span>
+            <span className="track-dur">Tempo</span>
+            <span className="track-status">{extra ? "Vezes" : "Tamanho"}</span>
+            <span />
+          </>
+        ) : (
+          <>
+            <span>Título</span>
+            <span className="track-playlist">Playlist</span>
+            <span className="track-added">{extra ? "Vezes" : "Adicionada"}</span>
+            <span className="track-dur">Duração</span>
+            <span />
+          </>
+        )}
       </div>
       <div className="track-scroll" ref={scroll}>
       <ol className="track-list" aria-label="Músicas">
@@ -264,6 +350,9 @@ function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s:
             onPlay={playAt}
             onMenu={menu.openAt}
             onNext={onNext}
+            playlist={phone ? undefined : (openName ?? playlistNameOf(s.id, playlists))}
+            addedText={phone ? undefined : extra ? extra(s) : addedLabel(s.added, now)}
+            onFavorite={phone ? undefined : onFavorite}
           />
         ))}
       </ol>
@@ -286,7 +375,7 @@ function matches(song: LibrarySong, q: string) {
 
 /** A grade de playlists. Componente próprio: o esmaecimento das bordas (celular deitado) liga quando a
  * grade aparece, depois da troca animada de aba. */
-function PlaylistGrid({ playlists, onOpen }: { playlists: LibraryPlaylist[]; onOpen: (name: string) => void }) {
+function PlaylistGrid({ playlists, empty, onOpen }: { playlists: LibraryPlaylist[]; empty: string; onOpen: (name: string) => void }) {
   const lib = useLibrary();
   const rev = useReview();
   const grid = useRef<HTMLUListElement>(null);
@@ -317,7 +406,7 @@ function PlaylistGrid({ playlists, onOpen }: { playlists: LibraryPlaylist[]; onO
           </li>
         );
       })}
-      {playlists.length === 0 && <li className="muted small library-none">Nenhuma playlist com esse nome.</li>}
+      {playlists.length === 0 && <li className="muted small library-none">{empty}</li>}
     </ul>
   );
 }
@@ -452,6 +541,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("todas");
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<SortKey>("recentes");
   const player = usePlayer();
   const update = usePlaylistUpdate(onCreated);
   const rev = useReview();
@@ -498,10 +588,19 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
     return subscribeLibraryTab(apply);
   }, [present]);
 
+  // desktop: playlist aberta ou aba trocada (pela tela ou pela barra lateral) começa do topo
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!phone) resetViewScroll(root.current);
+  }, [open, tab, phone]);
+
   // celular: o cartão da estante leva até a seção "Músicas"
   const songsSection = useRef<HTMLDivElement>(null);
 
-  const q = query.trim().toLocaleLowerCase("pt-BR");
+  // o campo de busca é só do celular (no desktop a busca é a da barra lateral)
+  const q = phone ? query.trim().toLocaleLowerCase("pt-BR") : "";
+  // a ordenação aparece onde a ordem não é o próprio assunto (Recentes e Mais tocadas são listas por ordem)
+  const sortable = !phone && !open && (tab === "todas" || tab === "favoritas");
   const isFav = open === FAVORITES;
   const playlist = open && !isFav ? lib.playlist(open) : undefined;
 
@@ -517,8 +616,9 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
     else if (tab === "recentes") base = (lib.stats?.recent ?? []).map((id) => lib.byId.get(id)).filter((s): s is LibrarySong => !!s);
     else if (tab === "mais") base = (lib.stats?.top ?? []).map((t) => lib.byId.get(t.id)).filter((s): s is LibrarySong => !!s);
     else base = data?.songs ?? [];
-    return q ? base.filter((s) => matches(s, q)) : base;
-  }, [open, tab, data, lib, q]);
+    const found = q ? base.filter((s) => matches(s, q)) : base;
+    return sortable ? sortSongs(found, sort) : found;
+  }, [open, tab, data, lib, q, sortable, sort]);
 
   const playlists = useMemo(
     () => (data?.playlists ?? []).filter((p) => !q || p.name.toLocaleLowerCase("pt-BR").includes(q)),
@@ -601,16 +701,13 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
     : tab === "playlists"
       ? plural(data.playlists.length, "playlist", "playlists")
       : tab === "todas"
-        ? `${plural(total, "música", "músicas")} · ${plural(data.playlists.length, "playlist", "playlists")}`
+        ? libraryLine(data.songs, data.playlists.length)
         : plural(songs.length, "música", "músicas");
 
   const actions: HeadAction[] = [];
   // celular: o Tocar fica na linha de baixo do cabeçalho; na Biblioteca (sem playlist aberta) atualizar e pasta vão para o ⋯
   const phoneHome = phone && !open;
   if (total > 0) {
-    if (!phone && showing !== "playlists" && songs.length > 0) {
-      actions.push({ key: "play", icon: "play", label: "Tocar", primary: true, onClick: () => player.playList(songs, -1, listName) });
-    }
     if (playlist?.source) {
       actions.push({
         key: "update",
@@ -678,11 +775,14 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
     const song = lib.byId.get(id);
     return coverBackground(song ? song.id : "0000", !!song?.has_cover);
   };
+  const showShelf = !open && tab !== "playlists" && !q;
   const shelfItems: ShelfItem[] = [];
-  if (phone) {
+  if (showShelf) {
     shelfItems.push({ key: "fav", title: "Favoritas", sub: plural(lib.favorites.size, "música", "músicas"), covers: [], kind: "fav" });
     for (const p of [...data.playlists].sort((a, b) => (b.updated_at ?? 0) - (a.updated_at ?? 0))) {
-      shelfItems.push({ key: `playlist:${p.name}`, title: p.name, sub: plural(p.songs.length, "música", "músicas"), covers: p.songs.slice(0, 4).map(coverOf), kind: "playlist" });
+      // desktop: pasta sem músicas ganha um quadrinho de degradê (como na barra lateral), não um mosaico vazio
+      const ids = p.songs.length || phone ? p.songs.slice(0, 4) : [""];
+      shelfItems.push({ key: `playlist:${p.name}`, title: p.name, sub: plural(p.songs.length, "música", "músicas"), covers: ids.map(coverOf), kind: "playlist" });
     }
     const recent = (lib.stats?.recent ?? []).filter((id) => lib.byId.has(id));
     if (recent.length) shelfItems.push({ key: "recent", title: "Recentes", sub: "Tocadas há pouco", covers: recent.slice(0, 4).map(coverOf), kind: "recent" });
@@ -691,13 +791,66 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
   }
   const pickShelf = (key: string) => {
     pick(key === "fav" ? "favoritas" : key === "recent" ? "recentes" : key === "top" ? "mais" : key);
+    if (!phone) return; // no desktop a área volta ao topo, onde ficam o filtro escolhido e a tabela
     requestAnimationFrame(() => {
       const calm = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       songsSection.current?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
     });
   };
-  const showShelf = phone && !open && tab !== "playlists" && !q;
   const showList = showing !== "playlists" && songs.length > 0;
+
+  // desktop: os filtros mais usados à mostra ("Playlists" só enquanto é a escolhida) e a ordenação ao lado
+  const chips: ChipItem[] = [
+    todasChip,
+    ...(lastChip ? [{ id: lastChip.id, label: lastChip.label }] : []),
+    { id: "favoritas", label: "Favoritas" },
+    { id: "recentes", label: "Recentes" },
+    { id: "mais", label: "Mais tocadas" },
+    ...(tab === "playlists" ? [{ id: "playlists", label: "Playlists" }] : []),
+  ];
+  const filters =
+    total > 0 && !open && !phone ? (
+      <div className="library-filters">
+        <ChipsRow row={{ selected: tab, fixed: chips, menu: chips, label: "Filtrar", ariaLabel: "Filtrar a biblioteca", onPick: pick }} />
+        {sortable && (
+          <div className="library-sort">
+            <ChipsRow
+              row={{ selected: sort, fixed: [], menu: SORTS.map((s) => ({ ...s, icon: "sort" as const })), label: "Ordenar", ariaLabel: "Ordenar as músicas", onPick: (id) => setSort(id as SortKey) }}
+            />
+          </div>
+        )}
+      </div>
+    ) : null;
+
+  // o menu ⋯ (Biblioteca no celular; playlist aberta)
+  const menu =
+    phoneHome && homeMenu.length ? (
+      <PlaylistMenu name="Biblioteca" canDelete={false} showFolder={false} extra={homeMenu} onOpenFolder={() => undefined} onDelete={() => undefined} />
+    ) : local && playlist && total > 0 ? (
+      <PlaylistMenu
+        name={playlist.name}
+        canDelete={trash}
+        showFolder={narrow && !ANDROID}
+        onOpenFolder={() => openFolder(playlist.name)}
+        onDelete={(opener) => {
+          setDeleted("");
+          setDeleting({ name: playlist.name, opener });
+        }}
+      />
+    ) : null;
+
+  // desktop: aleatório e tocar fecham a fileira de ações, depois do menu
+  const playButtons =
+    !phone && showList ? (
+      <>
+        <button type="button" className="act-btn head-shuffle" aria-label="Tocar em ordem aleatória" title="Aleatório" onClick={() => player.playList(shuffled(songs), 0, listName)}>
+          <Icon name="shuffle" size={20} />
+        </button>
+        <button type="button" className="act-btn act-primary head-play" aria-label="Tocar" title="Tocar" onClick={() => player.playList(songs, -1, listName)}>
+          <Icon name="play" size={22} />
+        </button>
+      </>
+    ) : null;
 
   const below = phone ? (
     <div className="head-sub">
@@ -716,7 +869,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
   ) : null;
 
   return (
-    <div className="library">
+    <div className="library" ref={root}>
       <PageHead
         back={open ? { label: "Biblioteca", onClick: () => setOpen(null) } : undefined}
         eyebrow={open ? (isFav ? "Biblioteca" : "Playlist") : undefined}
@@ -725,32 +878,23 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
         actions={actions}
         below={total > 0 ? below : undefined}
         extraActions={
-          phoneHome && homeMenu.length ? (
-            <PlaylistMenu name="Biblioteca" canDelete={false} showFolder={false} extra={homeMenu} onOpenFolder={() => undefined} onDelete={() => undefined} />
-          ) : local && playlist && total > 0 ? (
-            <PlaylistMenu
-              name={playlist.name}
-              canDelete={trash}
-              showFolder={narrow && !ANDROID}
-              onOpenFolder={() => openFolder(playlist.name)}
-              onDelete={(opener) => {
-                setDeleted("");
-                setDeleting({ name: playlist.name, opener });
-              }}
-            />
-          ) : null
-        }
-        row={
-          total > 0 && !open && !phone
-            ? { selected: tab, fixed: lastChip ? [todasChip, lastChip] : [todasChip], menu: filterMenu, label: "Filtrar", ariaLabel: "Filtrar a biblioteca", onPick: pick }
-            : undefined
+          playButtons ? (
+            <>
+              {menu}
+              {playButtons}
+            </>
+          ) : (
+            menu
+          )
         }
         search={
-          total > 0
+          phone && total > 0
             ? { value: query, onChange: setQuery, placeholder: showing === "playlists" ? "Buscar playlist" : "Buscar por título, artista ou álbum" }
             : undefined
         }
-      />
+      >
+        {filters}
+      </PageHead>
 
       <div className="notes">
         {local && data.trash_notice && (
@@ -897,17 +1041,16 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
             <Shelf items={shelfItems} onPick={pickShelf} />
           </section>
         )}
-        {phone && (
-          <div className="sec-head songs-head" ref={songsSection}>
-            <h2>{showing === "playlists" ? "Playlists" : "Músicas"}</h2>
-            {!open && <ChipsRow row={{ selected: tab, fixed: [], menu: phoneMenu, label: "Filtrar", ariaLabel: "Filtrar a biblioteca", onPick: pick }} />}
-          </div>
-        )}
+        <div className="sec-head songs-head" ref={songsSection}>
+          <h2>{showing === "playlists" ? "Playlists" : "Músicas"}</h2>
+          {phone && !open && <ChipsRow row={{ selected: tab, fixed: [], menu: phoneMenu, label: "Filtrar", ariaLabel: "Filtrar a biblioteca", onPick: pick }} />}
+        </div>
         <AnimatePresence mode="wait" initial={false} presenceAffectsLayout={false}>
           {showing === "playlists" ? (
             <motion.section key="playlists" className={`panel list-card ${glass(phone)}`} {...fade}>
               <PlaylistGrid
                 playlists={playlists}
+                empty={phone || q ? "Nenhuma playlist com esse nome." : "Nenhuma playlist ainda."}
                 onOpen={(name) => {
                   setOpen(name);
                   setQuery("");
@@ -915,16 +1058,17 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
               />
             </motion.section>
           ) : (
-            <motion.section key={`list-${open ?? tab}`} className={`panel list-card ${glass(phone)} job library-list`} {...fade}>
+            // no desktop sem as classes do cartão que rola sozinho (`job`): quem rola é a área
+            <motion.section key={`list-${open ?? tab}`} className={phone ? `panel list-card ${glass(phone)} job library-list` : "list-card library-list"} {...fade}>
               {songs.length ? (
-                <SongList songs={songs} extra={tab === "mais" && !open ? counts : undefined} context={listName} />
+                <SongList songs={songs} extra={tab === "mais" && !open ? counts : undefined} context={listName} openName={playlist?.name} />
               ) : (
                 <p className="muted small library-none">{emptyText}</p>
               )}
             </motion.section>
           )}
         </AnimatePresence>
-        {phone && showList && <p className="library-foot small faint num">{libraryLine(songs)}</p>}
+        {showList && <p className="library-foot small faint num">{libraryLine(songs)}</p>}
         </>
       )}
     </div>

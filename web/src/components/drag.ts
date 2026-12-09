@@ -133,6 +133,11 @@ export function createDrag(o: DragOptions, timers: Timers = defaultTimers) {
       if (was === "dragging") o.onEnd({ axis: null, dx: last.dx, dy: last.dy, vx: 0, vy: 0 });
     },
 
+    /** Há supressão armada? Não consome. */
+    get pending(): boolean {
+      return suppress;
+    },
+
     /** true uma vez depois de um arraste ou de um segurar. */
     suppressClick(): boolean {
       const s = suppress;

@@ -51,10 +51,32 @@ export function useDrag<T extends HTMLElement>(ref: RefObject<T | null>, o: UseD
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
     };
+    // O clique de depois de segurar/arrastar pode cair em outro elemento (ex.: o véu de uma folha recém-aberta).
+    let stopWindowClick: (() => void) | null = null;
+    const armWindowClick = () => {
+      stopWindowClick?.();
+      let timer = 0;
+      const onWindowClick = (e: MouseEvent) => {
+        if (drag.suppressClick()) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        stop();
+      };
+      const stop = () => {
+        window.removeEventListener("click", onWindowClick, true);
+        window.clearTimeout(timer);
+        stopWindowClick = null;
+      };
+      window.addEventListener("click", onWindowClick, true);
+      timer = window.setTimeout(stop, 700);
+      stopWindowClick = stop;
+    };
     const onUp = (e: PointerEvent) => {
       if (!e.isPrimary) return;
       unbind();
       drag.up(point(e));
+      if (drag.pending) armWindowClick();
     };
     const onCancel = (e: PointerEvent) => {
       if (!e.isPrimary) return;
@@ -88,6 +110,7 @@ export function useDrag<T extends HTMLElement>(ref: RefObject<T | null>, o: UseD
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("click", onClick, true);
       unbind();
+      stopWindowClick?.();
       drag.cancel();
       delete el.dataset.dragging;
     };

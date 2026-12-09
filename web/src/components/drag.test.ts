@@ -126,6 +126,23 @@ describe("createDrag", () => {
     expect(drag.suppressClick()).toBe(false);
   });
 
+  it("segurar arma a supressão sem consumir", () => {
+    const { drag, ft } = setup({ hold: vi.fn() });
+    drag.down(pt(40, 50));
+    ft.advance(480);
+    drag.up(pt(40, 50, 600));
+    expect(drag.pending).toBe(true);
+    expect(drag.suppressClick()).toBe(true);
+    expect(drag.pending).toBe(false);
+  });
+
+  it("toque simples não arma supressão", () => {
+    const { drag } = setup({ hold: vi.fn() });
+    drag.down(pt(40, 50));
+    drag.up(pt(40, 50, 100));
+    expect(drag.pending).toBe(false);
+  });
+
   it("mexer antes dos 480 ms cancela o segurar", () => {
     const hold = vi.fn();
     const { drag, ft } = setup({ hold });

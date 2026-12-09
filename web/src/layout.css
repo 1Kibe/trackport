@@ -1158,99 +1158,265 @@ body {
   }
 }
 
-/* ───────────── Tocando agora: volume e timer (a barra do celular não tem lugar para eles) ───────────── */
-.np-extras {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
-  min-width: 0;
-}
-.np-extras .np-extra-btn {
-  flex: none;
-  width: 44px;
-  height: 44px;
-}
-.np-extras .np-volume {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-/* ───────────── Tocando agora no celular: tudo cabe na tela, sem rolar ─────────────
-   A capa ocupa o que sobra de altura; botões e controles têm 44 px. Com a letra aberta a tela
-   volta a poder rolar (o texto da letra é longo por natureza). */
-@media (max-width: 760px) {
-  .np-overlay {
+/* ───────────── Tocando agora no celular (até 860 px) ─────────────
+   Sem .pane e sem desfoque: o conteúdo fica solto sobre a seda, com o véu (--scrim). Sobe de baixo por
+   translateY (NowPlaying.tsx, 420 ms); aqui só há tamanhos e posições. Alvos de 44 px. */
+@media (max-width: 860px) {
+  .np-overlay.is-phone {
+    --cd: min(340px, calc(100vw - 50px), calc(100dvh * 0.39));
+    padding: 0;
+    gap: 0;
+    align-items: stretch;
     justify-content: flex-start;
-    gap: 8px;
-    padding: max(12px, var(--safe-t)) max(16px, var(--safe-r)) max(12px, var(--safe-b)) max(16px, var(--safe-l));
+    overflow: hidden;
+    background: var(--scrim);
   }
-  .np-overlay .np-toolbar {
-    gap: 4px;
-    flex: none;
-  }
-  .np-overlay .np-toolbar .np-actions {
-    gap: 2px;
-  }
-  .np-overlay .np-toolbar .player-btn {
-    width: 44px;
-    height: 44px;
-  }
-  .np-card:not(.has-lyrics) {
-    flex: 1 1 0;
+  .np-phone {
+    flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    padding: 8px 16px 12px;
-    border-radius: var(--card-r);
+    padding: max(6px, var(--safe-t)) max(16px, var(--safe-r)) max(10px, var(--safe-b)) max(16px, var(--safe-l));
   }
-  .np-card:not(.has-lyrics) .np-stage {
-    flex: 1 1 0;
-    min-height: 0;
-    container-type: size;
-    padding: 0;
-  }
-  .np-card:not(.has-lyrics) .np-stage .np-art {
-    width: min(100cqw, 100cqh, 340px);
-  }
-  .np-card:not(.has-lyrics) .np-info {
+  .np-handle {
     flex: none;
-    gap: 6px;
+    width: 36px;
+    height: 5px;
+    margin: 4px auto 0;
+    border-radius: 3px;
+    background: var(--line-2);
   }
-  .np-card:not(.has-lyrics) .np-controls {
-    gap: 0;
+  .np-top {
+    flex: none;
+    height: 48px;
+    margin: 0 -8px;
+    display: flex;
+    align-items: center;
     justify-content: space-between;
-    margin-top: 0;
+    gap: 8px;
   }
-  .np-card .np-controls .player-btn {
+  .np-top .player-btn {
+    flex: none;
     width: 44px;
     height: 44px;
   }
-  .np-card .np-controls .player-btn.np-play {
-    width: 56px;
-    height: 56px;
-    margin-inline: 0;
+  .np-from {
+    min-width: 0;
+    text-align: center;
   }
-}
-@media (max-width: 760px) and (max-height: 700px) {
-  .np-card:not(.has-lyrics) .np-info .eyebrow,
-  .np-card:not(.has-lyrics) .np-info .faint.small,
-  .np-card:not(.has-lyrics) .np-next {
-    display: none;
+  .np-from small {
+    display: block;
+    font-size: var(--fs-caps);
+    font-weight: 620;
+    line-height: 1;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.78;
   }
-  .np-card:not(.has-lyrics) .np-title {
-    font-size: 22px;
+  .np-from b {
+    display: block;
+    margin-top: 4px;
+    font-size: 14px;
+    font-weight: 620;
+    line-height: 1.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .np-phone .np-stage {
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    place-items: center;
+    padding-top: 8px;
+  }
+  .np-phone .np-art {
+    width: var(--cd);
+    height: var(--cd);
+    aspect-ratio: auto;
+  }
+  .np-head {
+    flex: none;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 12px 0 0 8px;
+  }
+  .np-head-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .np-head .np-title {
+    font-size: 27px;
+    font-weight: 720;
+    line-height: 1.12;
+    letter-spacing: -0.026em;
     -webkit-line-clamp: 1;
     line-clamp: 1;
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
   }
-  .np-card:not(.has-lyrics) .np-artist {
+  .np-head .np-artist {
+    margin-top: 4px;
+    font-size: 18px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .np-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    margin-top: 9px;
+    padding: 0 8px;
+    border-radius: 7px;
+    background: var(--glass-2);
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .np-heart {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin-top: 2px;
+  }
+  .np-phone .player-progress {
+    flex: none;
+    margin: 14px 8px 0;
+  }
+  .np-phone .np-controls {
+    flex: none;
+    justify-content: space-between;
+    gap: 0;
+    margin: 8px 0 0;
+  }
+  .np-phone .np-controls .player-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .np-phone .np-controls .player-btn:nth-child(2),
+  .np-phone .np-controls .player-btn:nth-child(4) {
+    width: 56px;
+    height: 56px;
+  }
+  .np-phone .np-controls .player-btn.np-play {
+    width: 78px;
+    height: 78px;
+    margin-inline: 0;
+  }
+  .np-lyrics-card {
+    flex: none;
+    display: block;
+    width: 100%;
+    margin-top: 14px;
+    padding: 13px 16px 14px;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .np-lyrics-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--faint);
+    font-size: 11.5px;
+    font-weight: 620;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .np-lyrics-now,
+  .np-lyrics-next {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .np-lyrics-now {
+    margin-top: 9px;
+    font-size: 18px;
+    font-weight: 650;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+  .np-lyrics-next {
+    margin-top: 3px;
+    color: var(--faint);
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+  .np-bottom {
+    flex: none;
+    display: flex;
+    justify-content: space-around;
+    margin: 6px 4px 0;
+    color: var(--muted);
+  }
+  .np-bottom .player-btn {
+    width: 44px;
+    height: 44px;
+  }
+  /* o conteúdo das folhas do Tocando agora: a lista rola por dentro, com as ações da folha à vista */
+  .queue-sheet .queue-list {
+    max-height: calc(100dvh - var(--safe-t) - 170px);
+  }
+  .np-lyrics-sheet .lyrics {
+    max-height: calc(100dvh - var(--safe-t) - 230px);
+  }
+  .np-lyrics-sheet .lyrics-line {
+    font-size: 20px;
+  }
+  .menu-pop-sheet {
+    width: auto;
+    padding: 4px 6px 12px;
+  }
+  .sheet .menu-chip {
+    height: var(--hit, 44px);
     font-size: 15px;
   }
 }
-.np-overlay .menu-chip {
-  height: 44px;
+/* celular deitado: o CD à esquerda, o resto à direita; a tela rola se ainda faltar altura */
+@media (max-width: 860px) and (max-height: 500px) {
+  .np-overlay.is-phone {
+    --cd: min(calc(100dvh - 110px), 300px);
+    overflow-y: auto;
+  }
+  .np-phone {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-auto-rows: min-content;
+    align-content: start;
+    column-gap: 24px;
+  }
+  .np-handle {
+    display: none;
+  }
+  .np-top {
+    grid-column: 1 / -1;
+  }
+  .np-phone .np-stage {
+    grid-column: 1;
+    grid-row: 2 / span 5;
+    padding-top: 0;
+  }
+  .np-head,
+  .np-phone .player-progress,
+  .np-phone .np-controls,
+  .np-bottom {
+    grid-column: 2;
+  }
+  .np-head {
+    margin-top: 0;
+  }
+  .np-head .np-title {
+    font-size: 22px;
+  }
+  .np-head .np-artist {
+    font-size: 16px;
+  }
 }
 
 /* ───────────── Configurações: um cabeçalho com as abas e um card com o conteúdo da aba ───────────── */

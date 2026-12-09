@@ -57,7 +57,7 @@ export function SongDetailsDialog({ songId, opener, onClose, onSwap }: Props) {
   const name = origin ? SERVICE_NAME[origin.service] : "";
 
   return (
-    <DialogShell title="Detalhes da música" opener={opener} onClose={onClose} announce="">
+    <DialogShell title="Detalhes da música" opener={opener} onClose={onClose} announce="" sheet="details">
       <DialogScreens screen={state.status}>
         <div className="ac-body">
           {state.status === "loading" && (

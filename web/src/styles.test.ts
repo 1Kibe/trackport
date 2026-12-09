@@ -517,3 +517,33 @@ describe("celular: Ajustes", () => {
     expect(decl(body, "overflow-wrap")).toBe("anywhere");
   });
 });
+
+describe("celular: Tocando agora", () => {
+  const phoneIn = (css: string) => medias(css, "(max-width: 860px)");
+  const find = (css: string, selector: string) => {
+    const hit = phoneIn(css).find((m) => rules(m).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!hit) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(hit, selector);
+  };
+  it("CD pela fórmula do mockup, sobre o véu da seda", () => {
+    const overlay = find(layout, ".np-overlay.is-phone");
+    expect(squash(decl(overlay, "--cd") ?? "")).toBe("min(340px, calc(100vw - 50px), calc(100dvh * 0.39))");
+    expect(decl(overlay, "background")).toBe("var(--scrim)");
+  });
+  it("sem desfoque na tela nem no cartão da letra", () => {
+    const css = phoneIn(layout).join("\n");
+    for (const sel of [".np-overlay.is-phone", ".np-phone", ".np-lyrics-card"]) expect(find(layout, sel)).not.toContain("backdrop-filter");
+    expect(css).not.toMatch(/\.np-[\w-]+[^{]*\{[^}]*backdrop-filter/);
+  });
+  it("alvos de toque de 44 px no topo, nos controles e na linha de baixo", () => {
+    for (const sel of [".np-top .player-btn", ".np-bottom .player-btn", ".np-heart"]) {
+      expect(decl(find(layout, sel), "width")).toBe("44px");
+      expect(decl(find(layout, sel), "height")).toBe("44px");
+    }
+  });
+  it("deitado: o CD fica ao lado do resto", () => {
+    const land = medias(layout, "(max-width: 860px) and (max-height: 500px)").find((m) => rules(m).some((r) => r.prelude === ".np-phone"));
+    expect(land).toBeDefined();
+    expect(decl(block(land ?? "", ".np-phone"), "display")).toBe("grid");
+  });
+});

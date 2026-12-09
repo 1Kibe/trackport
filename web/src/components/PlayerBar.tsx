@@ -60,7 +60,7 @@ export function Progress() {
 
   return (
     <div className="player-progress">
-      <span className="mono faint small">{clock(shown)}</span>
+      <span className="num faint small">{clock(shown)}</span>
       <input
         type="range"
         className="player-range"
@@ -83,7 +83,7 @@ export function Progress() {
           }
         }}
       />
-      <span className="mono faint small">{duration ? clock(duration) : "–"}</span>
+      <span className="num faint small">{duration ? clock(duration) : "–"}</span>
     </div>
   );
 }

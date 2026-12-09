@@ -24,6 +24,7 @@ const PATHS = {
   sliders: "M6 4v16M12 4v16M18 4v16M4 8h4M10 15h4M16 10h4",
   pip: "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM12 12h6v5h-6z",
   more: "M6 12h.01M12 12h.01M18 12h.01",
+  moreV: "M12 6h.01M12 12h.01M12 18h.01",
   expand: "M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6",
   disc: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 12a5 5 0 0 1 5-5",
   eject: "M5 18h14M12 6l6 7H6z",
@@ -57,9 +58,10 @@ export type IconName = keyof typeof PATHS;
 
 export function Icon({ name, size = 20, className = "" }: { name: IconName; size?: number; className?: string }) {
   const filled = name === "play" || name === "skipBack" || name === "skipForward" || name === "heartFill";
+  const dots = name === "more" || name === "moreV";
   return (
     <svg
-      className={`icon ${filled ? "icon-fill" : ""} ${className}`}
+      className={`icon ${filled ? "icon-fill" : ""} ${dots ? "icon-dots" : ""} ${className}`}
       width={size}
       height={size}
       viewBox="0 0 24 24"

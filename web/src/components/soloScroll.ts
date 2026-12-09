@@ -1,6 +1,6 @@
 import { useCallback, useRef } from "react";
 
-/** Linhas de 60 px: a lista de músicas nunca fica com menos de 3 (mesmo valor de min-height em layout.css). */
+/** Linhas de 58 a 64 px (`--row-h`): a lista de músicas nunca fica com menos de 3 (mesmo valor de min-height em layout.css). */
 export const MIN_LIST = 216;
 
 /** Altura que sobra para a lista: o card menos tudo o que não é a lista (resumo, cabeçalho, folgas). */

@@ -17,11 +17,11 @@ import type { Health, Settings as SettingsData } from "../types";
 import { percent } from "../update";
 import { useNoticeSetting, useUpdate } from "../useUpdate";
 
-function Row({ label, value, mono = false }: { label: string; value: React.ReactNode; mono?: boolean }) {
+function Row({ label, value, num = false }: { label: string; value: React.ReactNode; num?: boolean }) {
   return (
     <div className="kv">
       <span className="muted">{label}</span>
-      <span className={mono ? "mono" : ""}>{value}</span>
+      <span className={num ? "num" : ""}>{value}</span>
     </div>
   );
 }
@@ -177,9 +177,9 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
 
   return (
     <div className="settings">
-      <PageHead eyebrow="Ajustes" title="Configurações">
+      <PageHead title="Ajustes">
         <div className="tabs-scroll" ref={row}>
-          <div className="tabs" role="tablist" aria-label="Seções das configurações" ref={list} onKeyDown={onKey}>
+          <div className="tabs" role="tablist" aria-label="Seções dos ajustes" ref={list} onKeyDown={onKey}>
             {TABS.map((t) => (
               <button
                 key={t.id}
@@ -223,9 +223,9 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
                 <>
                   <FolderSetting settings={settings} onChange={onSettingsChange} />
                   <div className="kv-list">
-                    <Row label="Formato" value={quality(settings.bitrate)} mono />
+                    <Row label="Formato" value={quality(settings.bitrate)} num />
                     {/* no celular não há como mudar: só o formato fica, que diz como as músicas saem */}
-                    {!ANDROID && <Row label="Downloads em paralelo" value={settings.workers} mono />}
+                    {!ANDROID && <Row label="Downloads em paralelo" value={settings.workers} num />}
                   </div>
                   {/* no celular não há linha de comando */}
                   {!ANDROID && (
@@ -260,9 +260,9 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
                       />
                     </>
                   )}
-                  {!ANDROID && <Row label="Endereço" value={location.host} mono />}
+                  {!ANDROID && <Row label="Endereço" value={location.host} num />}
                   <Row label="Acesso" value={health.local ? `neste ${deviceWord()}` : "pela rede"} />
-                  <Row label="Versão" value={health.version} mono />
+                  <Row label="Versão" value={health.version} num />
                   {/* o app instalado (APK ou Windows); no navegador não há o que atualizar por aqui */}
                   {(ANDROID || DESKTOP) && <UpdateRow />}
                 </div>

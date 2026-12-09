@@ -1,0 +1,275 @@
+import { describe, expect, it } from "vitest";
+import { contrast as contrastRgb, hexToRgb } from "./background/color";
+
+// O Vitest entrega CSS vazio até com `?raw`, e o projeto não tem os tipos do Node: os arquivos são lidos
+// por um import dinâmico do módulo `node:fs`, como em `background/mini.test.ts`.
+const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as {
+  readFileSync(path: URL, encoding: "utf8"): string;
+};
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const styles = read("./styles.css");
+const layout = read("./layout.css");
+const background = read("./background/background.css");
+const scroll = read("./scroll.css");
+// o código-fonte dos componentes (tsx é lido normalmente pelo `?raw`)
+const raw = import.meta.glob("./**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+// ───────────── leitor de CSS bem simples, por chaves ─────────────
+
+type Rule = { prelude: string; body: string; depth: number; start: number };
+
+const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+const stripComments = (css: string) => css.replace(/\/\*[^]*?\*\//g, "");
+
+/** Todas as regras do texto, em ordem, com o prelúdio (seletor ou @media) e o corpo entre chaves. */
+function rules(css: string): Rule[] {
+  const src = stripComments(css);
+  const out: Rule[] = [];
+  const open: { prelude: string; start: number; depth: number }[] = [];
+  let mark = 0;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === "{") {
+      open.push({ prelude: squash(src.slice(mark, i)), start: i + 1, depth: open.length });
+      mark = i + 1;
+    } else if (c === "}") {
+      const r = open.pop();
+      if (r) out.push({ ...r, body: src.slice(r.start, i) });
+      mark = i + 1;
+    } else if (c === ";") {
+      mark = i + 1;
+    }
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/** Corpo da primeira regra do nível de cima cujo seletor é exatamente `selector` (espaços normalizados). */
+function block(css: string, selector: string): string {
+  const want = squash(selector);
+  const hit = rules(css).find((r) => r.depth === 0 && r.prelude === want);
+  if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+  return hit.body;
+}
+
+/** Conteúdo de todos os `@media <condition>` do texto, em ordem. */
+function medias(css: string, condition: string): string[] {
+  const want = squash(`@media ${condition}`);
+  return rules(css)
+    .filter((r) => r.prelude === want)
+    .map((r) => r.body);
+}
+
+/** Conteúdo do primeiro `@media <condition>`, com as chaves balanceadas. */
+function media(css: string, condition: string): string {
+  const [first] = medias(css, condition);
+  if (first === undefined) throw new Error(`@media não encontrado: ${condition}`);
+  return first;
+}
+
+/** Valor da declaração `prop` no nível de cima do corpo (a última, como na cascata). */
+function decl(body: string, prop: string): string | undefined {
+  let depth = 0;
+  let paren = 0;
+  let start = 0;
+  let found: string | undefined;
+  const take = (text: string) => {
+    const colon = text.indexOf(":");
+    if (colon < 0) return;
+    if (text.slice(0, colon).trim() === prop) found = squash(text.slice(colon + 1));
+  };
+  const src = stripComments(body);
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === "(") paren++;
+    else if (c === ")") paren--;
+    else if (c === "{") depth++;
+    else if (c === "}") {
+      depth--;
+      start = i + 1;
+    } else if (c === ";" && depth === 0 && paren === 0) {
+      take(src.slice(start, i));
+      start = i + 1;
+    }
+  }
+  if (depth === 0) take(src.slice(start));
+  return found;
+}
+
+/** Seletores (normalizados) das regras, em qualquer nível, cujo corpo contém `needle`. */
+function selectorsUsing(css: string, needle: string): string[] {
+  return rules(css)
+    .filter((r) => !r.prelude.startsWith("@") && r.body.includes(needle))
+    .map((r) => r.prelude);
+}
+
+/** Razão de contraste WCAG entre duas cores #rrggbb. */
+const contrast = (a: string, b: string) => contrastRgb(hexToRgb(a), hexToRgb(b));
+
+describe("leitor de CSS do teste", () => {
+  const css = `/* x */ .a, .b { color: red; --x: rgba(1, 2, 3, .5); }
+@media (max-width: 860px) { :root { --y: 1px; } .a { color: blue; } }
+.c { background: url("a;b"); }`;
+  it("acha regra, @media e declarações", () => {
+    expect(decl(block(css, ".a,\n .b"), "--x")).toBe("rgba(1, 2, 3, .5)");
+    expect(decl(block(media(css, "(max-width: 860px)"), ":root"), "--y")).toBe("1px");
+    expect(decl(block(css, ".a, .b"), "font-size")).toBeUndefined();
+    expect(selectorsUsing(css, "color")).toEqual([".a, .b", ".a"]);
+  });
+});
+
+describe("tokens", () => {
+  it("desktop: medidas da base visual", () => {
+    const root = block(styles, ":root");
+    expect(decl(root, "--fs-title")).toBe("38px");
+    expect(decl(root, "--fs-section")).toBe("21px");
+    expect(decl(root, "--fs-row")).toBe("15px");
+    expect(decl(root, "--fs-row-sub")).toBe("13.5px");
+    expect(decl(root, "--fs-caps")).toBe("12px");
+    expect(decl(root, "--row-h")).toBe("58px");
+    expect(decl(root, "--row-cover")).toBe("40px");
+    expect(decl(root, "--chip-h")).toBe("34px");
+    expect(decl(root, "--hit")).toBe("44px");
+  });
+  it("celular (até 860 px): medidas maiores", () => {
+    const root = block(media(layout, "(max-width: 860px)"), ":root");
+    expect(decl(root, "--fs-title")).toBe("33px");
+    expect(decl(root, "--fs-section")).toBe("20px");
+    expect(decl(root, "--fs-row")).toBe("16px");
+    expect(decl(root, "--fs-row-sub")).toBe("14px");
+    expect(decl(root, "--row-h")).toBe("64px");
+    expect(decl(root, "--row-cover")).toBe("48px");
+  });
+  it("tema claro: destaque #8a5a00 e chip escuro", () => {
+    const light = block(styles, ':root[data-theme="light"]');
+    expect(decl(light, "--accent-text")).toBe("#8a5a00");
+    expect(decl(light, "--chip-on-bg")).toBe("#17131f");
+    expect(decl(light, "--chip-on-text")).toBe("#fff");
+  });
+  it("tema claro: destaque legível sobre o vidro claro", () => {
+    // #f3eff8 aproxima o vidro claro sobre a seda clara
+    expect(contrast("#8a5a00", "#f3eff8")).toBeGreaterThanOrEqual(4.5);
+  });
+  it("tema escuro: chip claro", () => {
+    const dark = block(styles, ':root, :root[data-theme="dark"]');
+    expect(decl(dark, "--chip-on-bg")).toBe("rgba(255, 255, 255, .93)");
+    expect(decl(dark, "--chip-on-text")).toBe("#14111c");
+  });
+});
+
+describe("sem fonte mono", () => {
+  it("só `code` usa var(--mono)", () => {
+    const all = [styles, layout, background, scroll].join("\n");
+    expect(selectorsUsing(all, "var(--mono)")).toEqual(["code"]);
+  });
+  it(".num é tabular na fonte normal", () => {
+    const num = block(styles, ".num");
+    expect(decl(num, "font-variant-numeric")).toBe("tabular-nums");
+    expect(decl(num, "font-family")).toBeUndefined();
+  });
+  it("nenhum componente usa a classe mono", () => {
+    const comMono = Object.entries(raw)
+      .filter(([, src]) => /className=[^>]*\bmono\b/.test(src))
+      .map(([f]) => f);
+    expect(comMono).toEqual([]);
+  });
+});
+
+// Geist: a área do texto tem 1,30 em (1,005 acima da base, 0,295 abaixo); Á sobe até 0,919 em e ç
+// desce até 0,233 em. Com overflow: hidden, uma linha mais baixa que isto corta a ponta da cedilha.
+const NO_CLIP = 1.3 - 2 * (0.295 - 0.233);
+
+describe("títulos", () => {
+  it("título de tela não corta acento nem cedilha (Canções, Água)", () => {
+    expect(parseFloat(decl(block(layout, ".page-head h1"), "line-height") ?? "NaN")).toBeGreaterThanOrEqual(NO_CLIP);
+  });
+  it("telas baixas: o título fica no token até 500 px de altura e só encolhe abaixo disso", () => {
+    for (const m of medias(layout, "(max-height: 700px)")) expect(selectorsUsing(m, "font-size")).not.toContain(".page-head h1");
+    expect(medias(layout, "(max-height: 500px)").some((m) => selectorsUsing(m, "font-size: 18px").includes(".page-head h1"))).toBe(true);
+  });
+  it("título de tela usa o token", () => {
+    const h1 = block(layout, ".page-head h1");
+    expect(decl(h1, "font-size")).toBe("var(--fs-title)");
+    expect(decl(h1, "letter-spacing")).toBe("-0.03em");
+    expect(decl(block(styles, ".settings-section h2"), "font-size")).toBe("var(--fs-section)");
+  });
+});
+
+describe("linha de música", () => {
+  it("linha: altura, capa, texto e ⋮ pelos tokens", () => {
+    const t = block(styles, ".track");
+    expect(decl(t, "min-height")).toBe("var(--row-h)");
+    expect(decl(block(styles, ".track-title"), "font-size")).toBe("var(--fs-row)");
+    expect(decl(block(styles, ".track-title"), "text-overflow")).toBe("ellipsis");
+    expect(decl(block(styles, ".track-title"), "white-space")).toBe("nowrap");
+    expect(decl(block(styles, ".track-main"), "min-width")).toBe("0");
+    expect(decl(block(styles, ".track-artist"), "font-size")).toBe("var(--fs-row-sub)");
+    expect(decl(block(styles, ".track-more"), "width")).toBe("var(--hit)");
+    expect(decl(block(styles, ".track.is-current"), "background")).toBe("var(--row-on)");
+  });
+  it("a linha tem a altura do token: o espaço interno deixa caber o ⋮ (44 px) e a capa", () => {
+    const px = (v: string | undefined) => parseFloat(v ?? "NaN");
+    const padTop = px(decl(block(styles, ".track"), "padding")?.split(" ")[0]);
+    const desk = block(styles, ":root");
+    const cel = block(media(layout, "(max-width: 860px)"), ":root");
+    for (const root of [desk, cel]) {
+      const room = px(decl(root, "--row-h") ?? decl(desk, "--row-h")) - 2 * padTop;
+      expect(room).toBeGreaterThanOrEqual(px(decl(desk, "--hit")));
+      expect(room).toBeGreaterThanOrEqual(px(decl(root, "--row-cover")));
+    }
+  });
+  it("no toque (sem hover), a faixa pronta de Downloads mostra o play sobre a capa, menos a que toca", () => {
+    const touch = medias(styles, "(hover: none)").flatMap((m) => selectorsUsing(m, "opacity: 1"));
+    expect(touch).toContain(".track-cover:not(.is-current) > .track-play");
+  });
+  it("pausada: as barras ficam sem animação (a seda acerta o tempo de toda animação `eq`, ver silk/pace.ts)", () => {
+    expect(decl(block(styles, ".is-paused .eq i"), "animation")).toBe("none");
+  });
+  it("barras paradas com reduced-motion", () => {
+    expect(block(media(styles, "(prefers-reduced-motion: reduce)"), ".eq i")).toContain("animation: none");
+  });
+});
+
+describe("chips", () => {
+  it("chip: 34 px e selecionado claro sobre escuro", () => {
+    const on = block(layout, ".chip-btn.on");
+    expect(decl(block(layout, ".chip-btn"), "height")).toBe("var(--chip-h)");
+    expect(decl(on, "background")).toBe("var(--chip-on-bg)");
+    expect(decl(on, "color")).toBe("var(--chip-on-text)");
+    // no cabeçalho, o fundo do escolhido é o destaque que desliza de um chip ao outro (ActiveMark):
+    // ele leva a cor clara, e o chip em si fica com o fundo dos outros para o deslize aparecer
+    expect(decl(block(styles, ".chip-active"), "background")).toBe("var(--chip-on-bg)");
+    expect(decl(block(styles, ".chips .chip-btn.on"), "color")).toBe("var(--chip-on-text)");
+  });
+  it("chip não corta acento nem cedilha (o texto tem overflow: hidden)", () => {
+    const font = decl(block(layout, ".chip-btn"), "font") ?? "";
+    expect(parseFloat(font.split("/")[1] ?? "NaN")).toBeGreaterThanOrEqual(NO_CLIP);
+  });
+  it("aba escolhida de Ajustes: o hover não clareia o texto e o foco aparece sobre o fundo claro", () => {
+    const textColor = selectorsUsing(layout, "color: var(--text)");
+    expect(textColor).not.toContain(".tab-btn:hover");
+    expect(textColor).toContain('.tab-btn:not([aria-selected="true"]):hover');
+    expect(decl(block(layout, '.tab-btn[aria-selected="true"]:focus-visible'), "outline-color")).toBe("var(--chip-on-text)");
+  });
+  it("área de toque do chip continua com 44 px", () => {
+    expect(decl(block(layout, ".chip-btn::after"), "inset")).toBe("calc((var(--chip-h) - var(--hit)) / 2) 0");
+  });
+  it("abas de Ajustes e da importação: a escolhida também é clara sobre escuro, sem amarelo", () => {
+    const job = block(styles, '.job-tab[aria-selected="true"]');
+    expect(decl(job, "background")).toBe("var(--chip-on-bg)");
+    expect(decl(job, "color")).toBe("var(--chip-on-text)");
+    expect(decl(block(layout, ".tabs .nav-active"), "background")).toBe("var(--chip-on-bg)");
+    expect(decl(block(layout, '.tab-btn[aria-selected="true"]'), "color")).toBe("var(--chip-on-text)");
+  });
+  it("predefinição do equalizador escolhida: clara sobre escuro, como os outros chips", () => {
+    const on = block(styles, '.eq-presets .menu-chip[aria-checked="true"]');
+    expect(decl(on, "background")).toBe("var(--chip-on-bg)");
+    expect(decl(on, "color")).toBe("var(--chip-on-text)");
+  });
+  it("pontos do menu (⋮) com traço grosso e visíveis no toque", () => {
+    expect(decl(block(styles, ".icon-dots"), "stroke-width")).toBe("3.2");
+    expect(styles).toMatch(/@media \(hover: none\) \{\s*\.track-more \{\s*opacity: 1;/);
+  });
+  it("contagem no chip: mais apagada", () => {
+    expect(decl(block(layout, ".chip-count"), "opacity")).toBe(".55");
+  });
+});

@@ -19,7 +19,7 @@ const NAV: { view: View; label: string; icon: IconName }[] = [
   { view: "inicio", label: "Início", icon: "home" },
   { view: "downloads", label: "Downloads", icon: "download" },
   { view: "biblioteca", label: "Biblioteca", icon: "music" },
-  { view: "config", label: "Configurações", icon: "settings" },
+  { view: "config", label: "Ajustes", icon: "settings" },
 ];
 
 export const HELP_URL = "https://github.com/1Kibe/trackport#readme";
@@ -161,7 +161,7 @@ export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggle
             <span className="nav-label">{item.label}</span>
             {item.view === "downloads" && activeCount > 0 && (
               <>
-                <span className="badge mono" aria-hidden="true">
+                <span className="badge num" aria-hidden="true">
                   {activeCount}
                 </span>
                 <span className="sr-only">, {plural(activeCount, "download ativo", "downloads ativos")}</span>
@@ -169,7 +169,7 @@ export function Sidebar({ view, onNavigate, activeCount, health, theme, onToggle
             )}
             {item.view === "downloads" && waiting > 0 && (
               <>
-                <span className="badge badge-wait mono" aria-hidden="true">
+                <span className="badge badge-wait num" aria-hidden="true">
                   {waiting}
                 </span>
                 <span className="sr-only">, {noticeHeadline(waiting)}</span>
@@ -235,7 +235,7 @@ export function MobileTabs({ view, onNavigate, activeCount }: Pick<Props, "view"
             )}
             {item.view === "downloads" && waiting > 0 && (
               <>
-                <span className="tab-count mono" aria-hidden="true">
+                <span className="tab-count num" aria-hidden="true">
                   {waiting}
                 </span>
                 <span className="sr-only">{noticeHeadline(waiting)}. </span>

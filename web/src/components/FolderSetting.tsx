@@ -77,7 +77,7 @@ export function FolderSetting({ settings, onChange }: { settings: Settings; onCh
       <div className="folder-setting">
         <div className="kv">
           <span className="muted">Pasta das músicas</span>
-          <span className="mono">
+          <span className="num">
             <PathText path={settings.output_dir} />
           </span>
         </div>
@@ -104,7 +104,7 @@ export function FolderSetting({ settings, onChange }: { settings: Settings; onCh
         <span className="small muted">Pasta das músicas</span>
         <span className="folder-row">
           <input
-            className="field-input mono"
+            className="field-input num"
             value={path}
             onChange={(e) => setPath(e.target.value)}
             spellCheck={false}
@@ -120,7 +120,7 @@ export function FolderSetting({ settings, onChange }: { settings: Settings; onCh
         </span>
       </label>
       <p id="folder-help" className="faint small">
-        Cada faixa fica uma vez em <span className="mono">Todas as músicas</span> e cada playlist ganha uma pasta
+        Cada faixa fica uma vez em <span className="num">Todas as músicas</span> e cada playlist ganha uma pasta
         com links para elas, sem ocupar espaço de novo. {busy === "pick" && "A janela para escolher a pasta abriu no seu computador."}
       </p>
       <div className="form-actions">

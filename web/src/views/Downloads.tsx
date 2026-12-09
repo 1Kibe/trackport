@@ -113,7 +113,6 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
   }
   const head = (
     <PageHead
-      eyebrow="Downloads"
       title="Downloads"
       info={info}
       actions={actions}

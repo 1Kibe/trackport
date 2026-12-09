@@ -10,6 +10,13 @@
   :root {
     --gap: 12px;
     --card-r: 26px; /* o mesmo raio da barra de abas */
+    --fs-title: 33px;
+    --fs-section: 20px;
+    --fs-row: 16px;
+    --fs-row-sub: 14px;
+    --row-h: 64px;
+    --row-cover: 48px;
+    --row-r: 16px;
   }
 }
 
@@ -215,14 +222,20 @@ body {
 }
 .head-title {
   margin: 0;
-  font-size: 22px;
-  line-height: 1.2;
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow-wrap: anywhere;
+}
+/* título de tela: o tamanho vem do token (38 px no desktop, 33 px no celular). A linha de 1.2 deixa
+   a ponta da cedilha e os acentos dentro da caixa (o título corta o que sobra, com overflow: hidden) */
+.page-head h1 {
+  font-weight: 720;
+  font-size: var(--fs-title);
+  line-height: 1.2;
+  letter-spacing: -0.03em;
 }
 .head-info {
   margin: 2px 0 0;
@@ -249,28 +262,33 @@ body {
   position: relative;
   flex: 0 1 auto;
   min-width: 72px;
-  height: 40px;
-  padding: 0 12px;
+  height: var(--chip-h);
+  padding: 0 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border-radius: 999px;
+  border-radius: calc(var(--chip-h) / 2);
   border: 1px solid var(--line-2);
   background: var(--glass-2);
   color: var(--text);
-  font-size: 14px;
+  font: 560 14px/1.2 var(--font); /* 1.2: a cedilha e os acentos não são cortados (o texto tem overflow: hidden) */
 }
 /* área de toque de 44 px sem engordar o desenho */
 .chip-btn::after {
   content: "";
   position: absolute;
-  inset: -2px 0;
+  inset: calc((var(--chip-h) - var(--hit)) / 2) 0;
 }
+/* o escolhido: claro sobre escuro (no tema claro, o inverso) */
 .chip-btn.on {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
+  background: var(--chip-on-bg);
+  border-color: transparent;
+  color: var(--chip-on-text);
+}
+/* a contagem ao lado do nome ("Todas 8"), mais apagada */
+.chip-count {
+  opacity: .55;
 }
 .chip-btn.chip-fix {
   flex: none;
@@ -714,6 +732,9 @@ body {
   min-width: 0;
 }
 @media (max-width: 860px) {
+  .track-cover {
+    border-radius: 10px;
+  }
   .player-bar .dock-inner {
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr) auto;
@@ -762,7 +783,7 @@ body {
     gap: 8px;
     padding: 0 2px;
   }
-  .player-bar .player-progress .mono {
+  .player-bar .player-progress .num {
     min-width: 0;
   }
   .player-bar .player-range {
@@ -843,7 +864,6 @@ body {
     display: none;
   }
   .head-title {
-    font-size: 18px;
     -webkit-line-clamp: 1;
     line-clamp: 1;
   }
@@ -855,17 +875,11 @@ body {
   }
 }
 @media (max-width: 340px) {
-  .head-title {
-    font-size: 19px;
-  }
   .head-main {
     gap: 8px;
   }
 }
 @media (max-width: 380px) {
-  .head-title {
-    font-size: 20px;
-  }
   .page-head {
     padding-inline: 12px;
   }
@@ -896,6 +910,10 @@ body {
     align-items: center;
     gap: 8px 10px;
     padding: 6px 6px 6px 14px;
+  }
+  /* só aqui o título sai do token: com a tela deitada, a lista precisa do espaço */
+  .page-head h1 {
+    font-size: 18px;
   }
   .library > .page-head:has(> .search-field) {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -1212,7 +1230,7 @@ body {
   transition: color 0.15s;
 }
 .tab-btn[aria-selected="true"] {
-  color: var(--text);
+  color: var(--chip-on-text);
 }
 .tab-btn > :not(.nav-active) {
   position: relative;
@@ -1220,8 +1238,14 @@ body {
 .tab-btn:focus-visible {
   outline-offset: -2px;
 }
+/* o anel de foco fica por dentro: sobre o fundo claro da escolhida, ele usa a cor do texto dela */
+.tab-btn[aria-selected="true"]:focus-visible {
+  outline-color: var(--chip-on-text);
+}
+/* a aba escolhida: o destaque que desliza é claro sobre escuro, como o chip */
 .tabs .nav-active {
-  border: 1px solid var(--line-2);
+  border: 1px solid transparent;
+  background: var(--chip-on-bg);
 }
 /* telas estreitas (celular): abas mais juntas para caberem mais; o resto rola, com o esmaecido da borda */
 @media (max-width: 420px) {
@@ -1234,7 +1258,7 @@ body {
   }
 }
 @media (hover: hover) and (pointer: fine) {
-  .tab-btn:hover {
+  .tab-btn:not([aria-selected="true"]):hover {
     color: var(--text);
   }
 }

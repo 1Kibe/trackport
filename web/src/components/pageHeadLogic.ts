@@ -11,6 +11,8 @@ export interface ChipItem {
   shrink?: boolean;
   /** o ícone gira (algo em andamento) */
   spin?: boolean;
+  /** quantos itens há ("Todas 8"): o número aparece depois do nome, mais apagado */
+  count?: number;
   /** texto curto à direita, só no menu ("8 de 14", "pronta") */
   note?: string;
   /** 0 a 1: barra fininha de progresso, só no menu */
@@ -67,12 +69,12 @@ export function menuKeyAction(key: string, at: number, count: number): MenuKeyRe
 }
 
 /** Nome acessível do seletor: só o rótulo, ou o rótulo e o item escolhido que mora no menu. */
-export function selectorAria(label: string, view: { text: string; on: boolean }): string {
-  return view.on ? `${label}: ${view.text}` : label;
+export function selectorAria(label: string, view: { text: string; on: boolean; count?: number }): string {
+  return view.on ? `${label}: ${view.text}${view.count === undefined ? "" : ` ${view.count}`}` : label;
 }
 
 /** O seletor mostra o item escolhido (em destaque) quando ele só existe no menu. */
-export function selectorView(row: ChipRow): { text: string; on: boolean; icon?: IconName; spin?: boolean } {
+export function selectorView(row: ChipRow): { text: string; on: boolean; icon?: IconName; spin?: boolean; count?: number } {
   const hidden = row.menu.find((m): m is ChipItem => !!m && m.id === row.selected && !row.fixed.some((f) => f.id === m.id));
-  return hidden ? { text: hidden.label, on: true, icon: hidden.icon, spin: hidden.spin } : { text: row.label, on: false };
+  return hidden ? { text: hidden.label, on: true, icon: hidden.icon, spin: hidden.spin, count: hidden.count } : { text: row.label, on: false };
 }

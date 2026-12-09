@@ -58,7 +58,7 @@ export function SongCover({ song, className = "cover" }: { song: LibrarySong | u
   return <span className={className} style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} aria-hidden="true" />;
 }
 
-interface RowProps {
+export interface RowProps {
   song: LibrarySong;
   n: number;
   /** 0: parada, 1: é a música atual, pausada, 2: tocando */
@@ -69,7 +69,7 @@ interface RowProps {
   onMenu: (song: LibrarySong, x: number, y: number) => void;
 }
 
-const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay, onMenu }: RowProps) {
+export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay, onMenu }: RowProps) {
   return (
     <li
       className={`track playable ${state ? "is-current" : ""}`}
@@ -93,21 +93,21 @@ const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay,
         }
       }}
     >
-      <span className="track-n mono faint">
-        {state === 2 ? (
+      {/* a atual: capa escurecida com as barras (paradas quando pausa); as outras: play por cima ao passar o mouse */}
+      <span className={`track-cover${state ? " is-current" : ""}${state === 1 ? " is-paused" : ""}`}>
+        <SongCover song={song} />
+        {state ? (
           <span className="eq" aria-hidden="true">
             <i />
             <i />
             <i />
           </span>
         ) : (
-          <>
-            <span className="n-num">{n}</span>
-            <Icon name="play" size={13} className="n-play" />
-          </>
+          <span className="cover-play" aria-hidden="true">
+            <Icon name="play" size={16} />
+          </span>
         )}
       </span>
-      <SongCover song={song} />
       <span className="track-main">
         <span className="track-title">
           {favorite && <Icon name="heartFill" size={12} className="track-fav" />}
@@ -116,8 +116,8 @@ const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay,
         <span className="track-artist muted">{song.artist || "Artista desconhecido"}</span>
       </span>
       <span className="track-album muted">{song.album}</span>
-      <span className="track-dur mono faint">{song.duration ? clock(song.duration) : ""}</span>
-      <span className="track-status small faint mono">{extra ?? bytes(song.size)}</span>
+      <span className="track-dur num faint">{song.duration ? clock(song.duration) : ""}</span>
+      <span className="track-status small faint num">{extra ?? bytes(song.size)}</span>
       <button
         type="button"
         className="player-btn track-more"
@@ -128,7 +128,7 @@ const SongRow = memo(function SongRow({ song, n, state, favorite, extra, onPlay,
           onMenu(song, r.right - 230, r.bottom + 4);
         }}
       >
-        <Icon name="more" size={16} />
+        <Icon name="moreV" size={20} />
       </button>
     </li>
   );
@@ -149,7 +149,6 @@ function SongList({ songs, extra, context }: { songs: LibrarySong[]; extra?: (s:
   return (
     <div className={`song-list ${hasAlbum ? "" : "no-album"}`}>
       <div className="track track-head small faint" aria-hidden="true">
-        <span>#</span>
         <span />
         <span>Título</span>
         <span className="track-album">Álbum</span>
@@ -475,8 +474,8 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
         ? "Toque algumas músicas e elas aparecem aqui."
         : "Nada encontrado.";
 
-  // cabeçalho: o título e a informação seguem a aba (ou a playlist aberta)
-  const title = open ? (isFav ? "Favoritas" : (playlist?.name ?? open)) : tab === "todas" ? "Suas músicas" : (TABS.find((t) => t.id === tab)?.label ?? "Biblioteca");
+  // cabeçalho: o título é "Biblioteca" (a aba aparece no chip) ou o nome da playlist aberta; a informação segue a aba
+  const title = open ? (isFav ? "Favoritas" : (playlist?.name ?? open)) : "Biblioteca";
   const info = open
     ? [plural(songs.length, "música", "músicas"), songs.length ? folderSize(songsSize(songs.map((s) => s.id), lib.byId)) : ""].filter(Boolean).join(" · ")
     : tab === "playlists"
@@ -519,13 +518,13 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
 
   // atalhos: "Todas" e a última playlist; o resto fica no menu "Filtrar"
   const lastPlaylist = data.playlists.find((p) => p.name === lastOpened) ?? [...data.playlists].sort((a, b) => (b.updated_at ?? 0) - (a.updated_at ?? 0))[0];
-  const todas: ChipItem = { id: "todas", label: `Todas · ${total}`, icon: "list" };
+  const todas: ChipItem = { id: "todas", label: "Todas", count: total, icon: "list" };
   const todasChip: ChipItem = { ...todas, icon: undefined, fixedWidth: true };
   const lastChip: ChipItem | null = lastPlaylist ? { id: `playlist:${lastPlaylist.name}`, label: lastPlaylist.name, icon: "play", shrink: true } : null;
   const filterMenu: MenuEntry[] = [
     todas,
     null,
-    { id: "playlists", label: `Playlists · ${data.playlists.length}`, icon: "queue" },
+    { id: "playlists", label: "Playlists", count: data.playlists.length, icon: "queue" },
     { id: "favoritas", label: "Favoritas", icon: "heart" },
     { id: "recentes", label: "Recentes", icon: "history" },
     { id: "mais", label: "Mais tocadas", icon: "chart" },
@@ -541,7 +540,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
     <div className="library">
       <PageHead
         back={open ? { label: "Biblioteca", onClick: () => setOpen(null) } : undefined}
-        eyebrow={open && !isFav ? "Playlist" : "Biblioteca"}
+        eyebrow={open ? (isFav ? "Biblioteca" : "Playlist") : undefined}
         title={title}
         info={info}
         actions={actions}

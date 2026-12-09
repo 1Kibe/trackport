@@ -13,6 +13,16 @@ export function createBackStack(h: HistoryLike) {
   const layers: { id: string; close: () => void }[] = [];
   // `back()` chamado por nós gera um `popstate` que não é do usuário; cada um é ignorado
   let ignore = 0;
+  // Entrada `{ layer }` que sobrou de antes de recarregar (ou de um WebView restaurado): não há camada para ela,
+  // então o voltar não faria nada. Pula, uma por vez, cada uma por seu próprio `popstate`.
+  const skipStale = (): void => {
+    const st = h.state;
+    if (ignore === 0 && layers.length === 0 && typeof st === "object" && st !== null && "layer" in st) {
+      ignore++;
+      h.back();
+    }
+  };
+  skipStale();
   return {
     /** A camada abriu: grava a entrada. Reabrir um `id` que já está na pilha não duplica. */
     open(id: string, close: () => void): void {
@@ -36,9 +46,12 @@ export function createBackStack(h: HistoryLike) {
     pop(): void {
       if (ignore > 0) {
         ignore--;
+        skipStale();
         return;
       }
-      layers.pop()?.close();
+      const top = layers.pop();
+      if (top) top.close();
+      else skipStale();
     },
   };
 }

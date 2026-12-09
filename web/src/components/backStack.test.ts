@@ -74,4 +74,26 @@ describe("pilha do voltar", () => {
     s.pop();
     expect(log).toEqual(["sheet"]);
   });
+
+  it("entrada velha de camada ao abrir é pulada", () => {
+    const h = fake();
+    h.state = { layer: "x" };
+    const s = createBackStack(h);
+    expect(h.backs).toBe(1);
+    h.state = null;
+    s.pop();
+    expect(h.backs).toBe(1);
+  });
+
+  it("duas entradas velhas seguidas são puladas", () => {
+    const h = fake();
+    h.state = { layer: "x" };
+    const s = createBackStack(h);
+    expect(h.backs).toBe(1);
+    s.pop();
+    expect(h.backs).toBe(2);
+    h.state = null;
+    s.pop();
+    expect(h.backs).toBe(2);
+  });
 });

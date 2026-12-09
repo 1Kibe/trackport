@@ -63,13 +63,13 @@ export function useDrag<T extends HTMLElement>(ref: RefObject<T | null>, o: UseD
       delete el.dataset.dragging;
     };
     const onDown = (e: PointerEvent) => {
-      const ignore = latest.current.ignore;
-      if (ignore && e.target instanceof Element && e.target.closest(ignore)) return;
       if (!e.isPrimary) return;
       unbind();
-      // Um pointerup perdido deixaria o arraste anterior vivo: encerra antes de começar o novo.
+      // Um pointerup perdido deixaria o arraste anterior vivo: encerra antes de qualquer outro toque, ignorado ou não.
       drag.cancel();
       delete el.dataset.dragging;
+      const ignore = latest.current.ignore;
+      if (ignore && e.target instanceof Element && e.target.closest(ignore)) return;
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
       window.addEventListener("pointercancel", onCancel);

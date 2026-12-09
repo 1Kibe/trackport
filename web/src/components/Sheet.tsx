@@ -176,7 +176,16 @@ function SheetLayer({ open, onClose, title, sub, art, tall, opener: given, panel
   });
   // Sem `is-on`, o transform de CSS (fora da tela) volta a valer e a transição de saída parte do valor inline.
   useLayoutEffect(() => {
-    if (!on && panel.current) panel.current.style.transform = "";
+    if (on) return;
+    // Fechou no meio de um arraste (Esc, outra folha): solta o arraste para a saída ter transição.
+    if (panel.current) {
+      panel.current.style.transform = "";
+      delete panel.current.dataset.dragging;
+    }
+    if (veil.current) {
+      veil.current.style.opacity = "";
+      delete veil.current.dataset.dragging;
+    }
   }, [on]);
   return (
     <div className="sheet-root" style={{ "--sheet-out": `${out}ms` } as CSSProperties}>

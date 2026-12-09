@@ -1,16 +1,17 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLibrary } from "../library";
 import { fadeChrome } from "../motion/chromeFade";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
 import { canDrawDisc, type HoloDisc, mountDisc } from "../nowplaying/disc";
-import { formatBadge, npEscape } from "../nowplaying/npLogic";
+import { formatBadge, npCloseRule, npEscape } from "../nowplaying/npLogic";
 import { useNpShort } from "../nowplaying/useNpShort";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { useReview } from "../review/context";
 import type { LibrarySong } from "../types";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { releaseDecision } from "./gesture";
 import { Icon } from "./Icon";
 import { IconSwap } from "./IconSwap";
 import { activeLine, LyricsView, useLyrics } from "./LyricsView";
@@ -21,6 +22,8 @@ import { Sheet } from "./Sheet";
 import { topSheet } from "./sheetStore";
 import { useSongMenu } from "./SongMenu";
 import { coverColors } from "./covers";
+import { startsAtTop } from "./drag";
+import { useDrag } from "./useDrag";
 
 export const colorsOf = coverColors;
 
@@ -29,6 +32,8 @@ const ENTER = 0.3;
 /** No celular a tela sobe de baixo (translateY) em 420 ms, com a curva da folha. */
 const PHONE_ENTER = 0.42;
 const SHEET_EASE = [0.32, 0.72, 0, 1] as const;
+/** O arraste para baixo não começa em botões, links, campos, sliders nem no CD (que tem o gesto dele). */
+const NP_DRAG_IGNORE = "button, a, input, select, textarea, [role=slider], .holo-disc";
 const glowCache = new Map<string, string>();
 
 /** Cor média da capa (para o brilho atrás dela). Sem capa, a primeira cor do gradiente. */
@@ -487,6 +492,30 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
         exit: { opacity: 0, transition: { duration: 0.22, ease: EASE_IN } },
       };
 
+  // Arraste para baixo (celular): a tela segue o dedo por `y` (valor de movimento, sem estado do React).
+  const overlay = useRef<HTMLDivElement>(null);
+  const y = useMotionValue(0);
+  // Sem a subida pelo `initial` (movimento reduzido), um resto de arraste não pode ficar para a próxima abertura.
+  useLayoutEffect(() => {
+    if (show && !slide) y.set(0);
+  }, [show, slide, y]);
+  useDrag(overlay, {
+    enabled: phone && show,
+    axes: "y",
+    ignore: NP_DRAG_IGNORE,
+    canStart: (_dx, dy, target) => dy > 0 && !topSheet() && !!overlay.current && target instanceof Element && startsAtTop(target, overlay.current),
+    onMove: (_dx, dy) => y.set(Math.max(0, dy)),
+    onEnd: (r) => {
+      const el = overlay.current;
+      if (el && releaseDecision(r, npCloseRule(el.clientHeight)) === "commit") {
+        // `y` fica onde o dedo largou: a saída parte dali.
+        onClose();
+      } else {
+        animate(y, 0, reduced ? { duration: 0.15, ease: "easeOut" } : { type: "spring", duration: 0.5, bounce: 0.2, velocity: r.vy * 1000 });
+      }
+    },
+  });
+
   // o resto da interface esmaece enquanto a tela entra e só some de vez (fora do vidro do fundo) quando
   // ela termina de entrar; ao fechar, volta junto com a saída da tela
   useEffect(() => {
@@ -511,7 +540,7 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
   return createPortal(
     <AnimatePresence>
       {show && song && (
-        <motion.div className={`np-overlay${phone ? " is-phone" : ""}`} role="dialog" aria-modal="true" aria-label="Tocando agora" {...motionProps}>
+        <motion.div ref={overlay} style={phone ? { y } : undefined} className={`np-overlay${phone ? " is-phone" : ""}`} role="dialog" aria-modal="true" aria-label="Tocando agora" {...motionProps}>
           <NowPlayingBody song={song} context={p.context} short={short} onClose={onClose} onMini={onMini} lyricsFirst={lyricsFirst} />
         </motion.div>
       )}

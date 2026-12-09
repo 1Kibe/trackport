@@ -1176,6 +1176,8 @@ body {
     justify-content: flex-start;
     overflow: hidden;
     background: var(--scrim);
+    /* o arraste para baixo fecha a tela (NowPlaying.tsx); o que rola por dentro mantém pan-y */
+    touch-action: none;
   }
   .np-phone {
     flex: 1;
@@ -1389,6 +1391,7 @@ body {
   .np-overlay.is-phone {
     --cd: min(calc(100dvh - 110px), 300px);
     overflow-y: auto;
+    touch-action: pan-y; /* a própria tela rola aqui; sem arraste para fechar */
   }
   .np-phone {
     display: grid;

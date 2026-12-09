@@ -260,6 +260,15 @@ describe("chips", () => {
     expect(decl(block(layout, ".tabs .nav-active"), "background")).toBe("var(--chip-on-bg)");
     expect(decl(block(layout, '.tab-btn[aria-selected="true"]'), "color")).toBe("var(--chip-on-text)");
   });
+  it("predefinição do equalizador escolhida: clara sobre escuro, como os outros chips", () => {
+    const on = block(styles, '.eq-presets .menu-chip[aria-checked="true"]');
+    expect(decl(on, "background")).toBe("var(--chip-on-bg)");
+    expect(decl(on, "color")).toBe("var(--chip-on-text)");
+  });
+  it("pontos do menu (⋮) com traço grosso e visíveis no toque", () => {
+    expect(decl(block(styles, ".icon-dots"), "stroke-width")).toBe("3.2");
+    expect(styles).toMatch(/@media \(hover: none\) \{\s*\.track-more \{\s*opacity: 1;/);
+  });
   it("contagem no chip: mais apagada", () => {
     expect(decl(block(layout, ".chip-count"), "opacity")).toBe(".55");
   });

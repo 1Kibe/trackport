@@ -128,7 +128,7 @@ export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, 
           onMenu(song, r.right - 230, r.bottom + 4);
         }}
       >
-        <Icon name="more" size={16} />
+        <Icon name="moreV" size={20} />
       </button>
     </li>
   );

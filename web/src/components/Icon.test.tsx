@@ -12,3 +12,15 @@ describe("ícone com halo de leitura", () => {
     expect(paths[0].replace(' class="icon-halo"', "")).toBe(paths[1]);
   });
 });
+
+// Os pontos do menu (⋮) são traços de comprimento quase zero: com o traço fino dos outros ícones eles somem.
+describe("ícone de pontos", () => {
+  it("⋮ vertical existe e ganha o traço grosso", () => {
+    const html = renderToStaticMarkup(<Icon name="moreV" />);
+    expect(html).toContain("icon-dots");
+    expect(html).toContain('d="M12 6h.01M12 12h.01M12 18h.01"');
+  });
+  it("os outros ícones não", () => {
+    expect(renderToStaticMarkup(<Icon name="play" />)).not.toContain("icon-dots");
+  });
+});

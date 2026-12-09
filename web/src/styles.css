@@ -195,6 +195,10 @@ h2 {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+/* pontos (⋮ e ···): traços de comprimento quase zero, que somem com o traço fino dos outros ícones */
+.icon-dots {
+  stroke-width: 3.2;
+}
 .icon-fill {
   fill: currentColor;
   stroke: none;
@@ -2564,7 +2568,7 @@ h2 {
 }
 @media (hover: none) {
   .track-more {
-    opacity: 0.8;
+    opacity: 1;
   }
 }
 .track-fav {
@@ -2745,8 +2749,9 @@ h2 {
   padding: 0 12px;
 }
 .eq-presets .menu-chip[aria-checked="true"] {
-  border-color: var(--accent);
-  background: color-mix(in oklab, var(--accent) 22%, transparent);
+  border-color: transparent;
+  background: var(--chip-on-bg);
+  color: var(--chip-on-text);
 }
 .eq-graph {
   position: relative;

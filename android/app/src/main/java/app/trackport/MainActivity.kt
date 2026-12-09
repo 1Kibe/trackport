@@ -93,9 +93,9 @@ class MainActivity : ComponentActivity() {
         onImmersive = ::applyImmersive,
     )
 
-    // voltar navega no histórico da interface (as abas); sem histórico, o app vai para o fundo
-    // em vez de fechar, como o Android 12+ já faz sozinho
-    private val back = object : OnBackPressedCallback(Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+    // voltar navega no histórico da página (camadas e abas); sem histórico, o app vai para o fundo
+    // em vez de fechar. Sempre habilitado: o histórico muda sem passar por doUpdateVisitedHistory
+    private val back = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
             val view = web
             if (view != null && view.canGoBack()) view.goBack() else moveTaskToBack(true)
@@ -364,7 +364,6 @@ class MainActivity : ComponentActivity() {
         PlayerSession.dispatcher = null
         PlayerSession.coverLoader = null
         PlaybackController.interfaceGone()
-        back.isEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
         // sem página, a tela de espera nativa precisa das barras de volta
         applyImmersive(false)
         container.removeView(view)
@@ -407,7 +406,6 @@ class MainActivity : ComponentActivity() {
 
         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
             bridge.setTrusted(isInterface(url))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) back.isEnabled = view.canGoBack()
         }
 
         override fun onPageCommitVisible(view: WebView, url: String?) {

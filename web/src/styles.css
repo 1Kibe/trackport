@@ -1664,7 +1664,7 @@ h2 {
 }
 .modal {
   width: min(480px, 100%);
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100dvh - 32px - var(--safe-t) - var(--safe-b));
   overflow-y: auto;
   overscroll-behavior: contain;
   border-radius: var(--radius);
@@ -4010,6 +4010,7 @@ button.lyrics-line:focus-visible {
     height: 100dvh;
     border-radius: 0;
     padding: 16px;
+    padding-top: calc(16px + var(--safe-t));
     padding-bottom: calc(16px + var(--safe-b));
   }
   .ac-opt {

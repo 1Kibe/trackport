@@ -870,3 +870,14 @@ describe("insets das barras", () => {
     expect(layout).not.toContain("env(safe-area-inset-");
   });
 });
+
+describe("janelas: área segura (tela cheia no APK)", () => {
+  it(".modal ac-modal de 640px afasta o topo da barra de status", () => {
+    const hit = medias(styles, "(max-width: 640px)").find((m) => m.includes(".modal.ac-modal {"));
+    expect(hit).toBeDefined();
+    expect(decl(block(hit!, ".modal.ac-modal"), "padding-top")).toBe("calc(16px + var(--safe-t))");
+  });
+  it(".modal limita a altura sem invadir as barras", () => {
+    expect(decl(block(styles, ".modal"), "max-height")).toBe("calc(100dvh - 32px - var(--safe-t) - var(--safe-b))");
+  });
+});

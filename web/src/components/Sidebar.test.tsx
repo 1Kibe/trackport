@@ -117,7 +117,18 @@ describe("barra lateral: busca, navegação e rodapé", () => {
     expect(html).toContain('aria-label="Ajuda (abre em outra aba)"');
     expect(html).toContain('aria-label="Mudar para o tema claro" title="Mudar para o tema claro"');
     expect(html).toContain('aria-label="Expandir o menu"');
-    expect(warning(html)).toBeUndefined();
+  });
+
+  it("compacta: o aviso de dependência fica como ícone, com a mensagem no título e no nome", () => {
+    const warn = warning(render({ mode: "compact", health: NO_FFMPEG }));
+    expect(warn).toContain(`href="${HELP_URL}"`);
+    expect(warn).toContain('aria-label="ffmpeg não encontrado. Ver como instalar"');
+    expect(warn).toContain('title="ffmpeg não encontrado. Ver como instalar"');
+    expect(warn).toContain("<svg");
+    expect(warn).not.toContain("<span");
+    const noJs: Health = { ...OK, dependencies: { ffmpeg: true, js_runtime: null } };
+    expect(warning(render({ mode: "compact", narrow: true, health: noJs }))).toContain('aria-label="Instale Deno ou Node.js 20+. Ver como instalar"');
+    expect(warning(render({ mode: "compact" }))).toBeUndefined();
   });
 
   it("na janela larga tem os botões de recolher e esconder; na estreita, não", () => {

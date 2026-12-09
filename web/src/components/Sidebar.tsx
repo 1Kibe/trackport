@@ -167,7 +167,9 @@ export function SideReveal({ onShow, revealRef }: { onShow: () => void; revealRe
 export function Sidebar({ view, onNavigate, activeCount, download, narrow, health, theme, onToggleTheme, mode, onToggleCompact, onHide, toggleRef }: Props) {
   const compact = mode === "compact";
   const hidden = mode === "hidden";
-  const missing = health && (!health.dependencies.ffmpeg || !health.dependencies.js_runtime);
+  // o que falta instalar (vazio: nada); só de ícones, a mensagem vai no título e no nome do link
+  const missing = !health ? "" : !health.dependencies.ffmpeg ? "ffmpeg não encontrado" : !health.dependencies.js_runtime ? "Instale Deno ou Node.js 20+" : "";
+  const missingName = compact ? `${missing}. Ver como instalar` : undefined;
   const { total: waiting } = useReview();
   return (
     <aside className="sidebar glass pane" aria-label="Navegação" inert={hidden}>
@@ -250,14 +252,16 @@ export function Sidebar({ view, onNavigate, activeCount, download, narrow, healt
       <SidebarPlaylists view={view} onNavigate={onNavigate} />
 
       <div className="sidebar-foot">
-        {missing && !compact && (
+        {missing && (
           <div role="status">
-            <a className="side-warn" href={HELP_URL} target="_blank" rel="noreferrer">
+            <a className="side-warn" href={HELP_URL} target="_blank" rel="noreferrer" aria-label={missingName} title={missingName}>
               <Icon name="alert" size={18} />
-              <span>
-                {!health.dependencies.ffmpeg ? "ffmpeg não encontrado" : "Instale Deno ou Node.js 20+"}
-                <u>Ver como instalar</u>
-              </span>
+              {!compact && (
+                <span>
+                  {missing}
+                  <u>Ver como instalar</u>
+                </span>
+              )}
             </a>
           </div>
         )}

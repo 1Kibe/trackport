@@ -992,4 +992,13 @@ describe("desktop: barra lateral", () => {
     expect(decl(block(wide(), ".sidebar .side-playlist"), "height")).toBe("52px");
     expect(decl(block(wide(), ".side-art"), "width")).toBe("36px");
   });
+  it("só ícones: o aviso de dependência é um alvo de pelo menos 34 px, nas cores de aviso", () => {
+    const icon = block(wide(), '.shell[data-menu="compact"] .side-warn');
+    expect(parseFloat(decl(icon, "width")!)).toBeGreaterThanOrEqual(34);
+    expect(parseFloat(decl(icon, "height")!)).toBeGreaterThanOrEqual(34);
+    const warn = block(wide(), ".side-warn");
+    expect(decl(warn, "background")).toBe("var(--aviso-bg)");
+    expect(decl(warn, "color")).toBe("var(--aviso-t)");
+    expect(decl(warn, "border")).toBe("1px solid var(--aviso-b)");
+  });
 });

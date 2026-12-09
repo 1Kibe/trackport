@@ -431,6 +431,14 @@
     justify-content: center;
     width: 46px;
   }
+  .shell[data-menu="compact"] .side-warn {
+    justify-content: center;
+    align-items: center;
+    width: 46px;
+    height: 38px;
+    margin: 0 auto;
+    padding: 0;
+  }
 
   /* ───────────── tinta ───────────── */
   .soft-card {

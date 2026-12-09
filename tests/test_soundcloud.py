@@ -15,7 +15,7 @@ from yt_dlp.networking import Response
 from yt_dlp.networking.exceptions import HTTPError
 from yt_dlp.utils import DownloadError
 
-from trackport import downloader, loudness, matcher, origin, soundcloud, tagger, ytmusic
+from trackport import downloader, loudness, matcher, origin, soundcloud, tagger, ytdlp, ytmusic
 from trackport.matcher import SearchError, find, from_link, search
 from trackport.models import Track
 
@@ -686,6 +686,8 @@ def test_youtube_download_is_unchanged(tmp_path, monkeypatch):
     status, name = downloader.download(TEKU, tmp_path, "0")
     [(urls, opts)] = calls
     assert status == downloader.OK and urls == [f"https://music.youtube.com/watch?v={VID}"]
-    assert opts["format"] == "bestaudio/best" and "allowed_extractors" not in opts
+    # o YouTube vem pelo cliente sem o desafio JavaScript, e nada das travas do SoundCloud vale para ele
+    assert opts["format"] == ytdlp.NO_JS_FORMAT and "allowed_extractors" not in opts
+    assert opts["extractor_args"]["youtube"]["player_client"] == list(ytdlp.NO_JS_CLIENTS)
     audio = origin.read_audio(ID3(tmp_path / f"{name}.mp3"))
     assert audio["service"] == "youtube_music" and audio["url"] == f"https://music.youtube.com/watch?v={VID}"

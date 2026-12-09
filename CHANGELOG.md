@@ -14,6 +14,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Letras: a busca agora começa pelo YouTube Music, pelo vídeo de onde o áudio veio, e só o id desse vídeo é enviado. Assim a letra vem com o tempo da própria gravação baixada. O LRCLIB, que recebe o artista, o título, o álbum e a duração, só é consultado quando o YouTube Music não tem a letra com tempo ou quando a música não tem esse id (arquivos antigos e áudios do SoundCloud). As letras já salvas não mudam.
 - Títulos do YouTube Music escritos em dois idiomas (como "メフィスト - Mephisto") agora são reconhecidos, e mais músicas japonesas, coreanas e chinesas são baixadas sem pedir conferência.
 - Listas do Deezer: quando a busca pelo nome não acha a música certa, o TrackPort procura pelo código ISRC da gravação no YouTube Music.
+- Downloads do YouTube mais rápidos, principalmente no Android: o áudio vem primeiro por um cliente do YouTube que não pede o desafio JavaScript, que no celular gastava de 16 a 19 segundos de processador por música. O MP3 sai idêntico ao de antes (o mesmo áudio de origem, opus); se esse caminho não servir para algum vídeo, o download segue pelo de sempre. Vale para links, lista colada e troca de áudio.
 
 ## [0.3.3] - 2026-12-08
 

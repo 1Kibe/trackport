@@ -1819,6 +1819,13 @@ body {
     transition: none;
   }
 }
+/* movimento reduzido: ao soltar, a volta dura no máximo 150 ms */
+@media (max-width: 860px) and (prefers-reduced-motion: reduce) {
+  .mini-dock .mini-open,
+  .holo-disc-host {
+    transition-duration: 150ms;
+  }
+}
 .sheet-head {
   flex: none;
   display: flex;

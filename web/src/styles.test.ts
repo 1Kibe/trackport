@@ -830,6 +830,14 @@ describe("celular: arraste do CD", () => {
   });
 });
 
+describe("celular: movimento reduzido nas voltas do mini player e do CD", () => {
+  it("a transição de soltar dura no máximo 150 ms", () => {
+    const m = medias(layout, "(max-width: 860px) and (prefers-reduced-motion: reduce)").find((x) => x.includes(".holo-disc-host"));
+    if (!m) throw new Error("bloco de movimento reduzido do celular não encontrado");
+    expect(decl(block(m, ".mini-dock .mini-open, .holo-disc-host"), "transition-duration")).toBe("150ms");
+  });
+});
+
 describe("celular: linha da lista e aviso do topo", () => {
   const phoneBlock = (selector: string) => {
     const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));

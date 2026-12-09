@@ -279,9 +279,11 @@ body { background: #0b0a10; color: #f4f3f8; font-family: "Geist", system-ui, san
 .aviso.on { transform: translate(-50%, 0); opacity: 1; }
 .baixo .letra { display: none; } .so-baixo { display: none !important; } .baixo .so-baixo { display: grid !important; }
 </style>
+<link rel="stylesheet" href="assets/audio.css">
 </head>
 <body>
 <div id="app"></div>
+<script src="assets/audio-dados.js"></script>
 <script>
 const P = {
   home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z", download: "M12 3v12M7 10l5 5 5-5M5 21h14",
@@ -303,6 +305,7 @@ const P = {
   sort: "M7 4v16M4 17l3 3 3-3M14 6h7M14 12h5M14 18h3", trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
   nback: "M16 5v14L6 12z", nhome: "M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12z", nrec: "M7 7h10v10H7z", plus: "M12 5v14M5 12h14",
 };
+Object.assign(P, ICONES_AUDIO);
 const CHEIO = new Set(["play", "skipBack", "skipForward"]);
 const ic = (n, s = 22, sw = 1.9, fill) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="${fill || (CHEIO.has(n) ? "currentColor" : "none")}" stroke="currentColor" stroke-width="${["more", "moreV"].includes(n) ? 3.2 : sw}" stroke-linecap="round" stroke-linejoin="round"><path d="${P[n]}"/></svg>`;
 const S = [["cb8f7aac4b30ea73", "Manhã Vermelha", "Kaio Nami"], ["7fa5866462871fea", "Noite Sem Fim", "Aurora Vesper"], ["85ee5f403f00bdb2", "Mesa Para Dois", "Os Lampiões"],
@@ -362,6 +365,13 @@ const TELAS = {
       <div class="row"><div class="capa" style="${cv(3)}"></div><div class="txt"><div class="t1">Céu de Março</div><div class="t2">Lina Arvoredo · na fila</div></div><span class="st esp">${ic("clock", 20)}</span></div>
       <div class="row"><div class="capa" style="${cv(5)}"></div><div class="txt"><div class="t1">Órbita Lenta</div><div class="t2">Orquestra Nebulosa · na fila</div></div><span class="st esp">${ic("clock", 20)}</span></div>
     </div>` },
+  "downloads-trocas": { titulo: "Downloads", baixando: true, html: () => `
+    <div class="cab"><div class="cab-linha"><div class="h1">Downloads</div></div></div>
+    <div class="campo-mini tinta">${ic("link", 19)}<span>Link de playlist, álbum ou faixa</span><span class="ir">${ic("arrowRight", 18, 2.2)}</span></div>
+    ${cartaoTrocas(window.__nota)}
+    <div class="job vidro" style="margin-top:12px"><div class="job-top"><div class="mosaico">${mos(1, 2, 3, 6)}</div>
+      <div class="txt"><div class="t1" style="font-size:17px;font-weight:660">Noites de Galeria</div><div class="t2">Spotify · 40 músicas</div></div></div>
+      <div class="barra"><i></i></div><div class="barra-txt num"><span>12 de 40</span><span>2,4 MB/s · ~3 min</span></div></div>` },
   "downloads-vazio": { titulo: "Downloads", html: () => `
     <div class="cab"><div class="cab-linha"><div class="h1">Downloads</div></div></div>
     <div class="campo-mini tinta">${ic("link", 19)}<span>Link de playlist, álbum ou faixa</span><span class="ir">${ic("arrowRight", 18, 2.2)}</span></div>
@@ -402,7 +412,7 @@ const TELAS = {
     <div class="cap">Equalizador</div>
     <div class="grupo tinta"><div class="eqchips"><span class="chip on">Plano</span><span class="chip">Mais graves</span><span class="chip">Vozes</span><span class="chip">Mais agudos</span><span class="chip">Rock</span><span class="chip">Eletrônica</span></div></div>` },
 };
-const ABA_DE = { biblioteca: "biblioteca", inicio: "inicio", downloads: "downloads", "downloads-vazio": "downloads", ajustes: "ajustes", "ajustes-cores": "ajustes", "ajustes-player": "ajustes" };
+const ABA_DE = { biblioteca: "biblioteca", inicio: "inicio", downloads: "downloads", "downloads-vazio": "downloads", "downloads-trocas": "downloads", ajustes: "ajustes", "ajustes-cores": "ajustes", "ajustes-player": "ajustes" };
 const ABAS = [["inicio", "home", "Início"], ["downloads", "download", "Downloads"], ["biblioteca", "music", "Biblioteca"], ["ajustes", "settings", "Ajustes"]];
 
 const mini = `<div class="mini" data-abre-np><div class="mov"><div class="capa" style="${cv(0)}"></div><div class="txt"><div class="t1">Manhã Vermelha</div><div class="t2">Kaio Nami</div></div></div>
@@ -419,7 +429,87 @@ const np = (aberto) => `<div class="np ${aberto ? "" : "fechado"}"><div class="b
   <div class="letra tinta"><small><span>Letra</span><span>${ic("chevronRight", 14, 2.2)}</span></small><b>Vermelho no céu, manhã de março</b><span>o vento leva o que ficou</span></div>
   <div class="np-baixo"><span class="so-baixo">${ic("lyrics", 22)}</span><span>${ic("queue", 22)}</span><span>${ic("timer", 22)}</span><span>${ic("info", 22)}</span><span>${ic("more", 22)}</span></div></div>`;
 
-function aparelho({ tela = "biblioteca", tema = "escuro", rolado = false, modo = "b", tocando = false, nav = "gestos", imersivo = false, folha = false, puxada = null, dicas = [] }) {
+/* ---------- áudio: folha de baixo, avisos e cartão de trocas ---------- */
+const cartaoTrocas = (nota) => `<section class="soft-card" aria-label="Escolhas e trocas de áudio"><div class="sw-cab"><h3>Escolhas e trocas de áudio</h3><p class="num">${SW_TOTAIS}</p></div>
+  <div class="sw-acoes"><span class="chip">Cancelar as da fila</span><span class="chip">Limpar concluídas</span></div>
+  ${nota ? `<div class="sw-nota">${ic("info", 14, 2)}<span>${SW_NOTA}</span></div>` : ""}
+  <div class="sw-lista">${SW_LINHAS.slice(0, nota ? 4 : 5).map(swLinha).join("")}</div></section>`;
+const avisosHtml = (l) => `<div class="avs" role="region" aria-label="Trocas de áudio">${l.map(([k, ...a]) => AV[k](...a)).join("")}</div>`;
+
+const nomeS = (i) => S[i][1];
+function folhaAudio(a) {
+  const m = a.modo, cab = (t, sub) => `<div class="fa-cab"><div class="tt"><h2>${t}</h2>${sub ? `<div class="sub num">${sub}</div>` : ""}</div><div class="ibtn" data-fa="fecha" aria-label="Fechar">${ic("close", 22)}</div></div>`;
+  const song = (i, linha2, meta) => `<div class="fa-song"><div class="capa" style="${cv(i)}"></div><div class="txt"><div class="t1">${S[i][1]}</div><div class="t2 num">${linha2}</div>${meta ? `<div class="meta2 num">${meta}</div>` : ""}</div></div>`;
+  let h = "";
+  if (m === "conferir" || m === "revisar") {
+    const picks = a.picks || {}, n = Object.keys(picks).length, c = CONF[a.idx ?? 0];
+    if (m === "revisar") {
+      const linhas = CONF.filter((x) => picks[x.i]).map((x) => { const o = oaOpcoes(x.i, x.o).find((q) => q.id === picks[x.i]);
+        return `<div class="cl"><div class="capa" style="${cv(x.i)}"></div><div class="txt"><div class="t1">${S[x.i][1]}</div><div class="t2">Novo áudio: ${o.t} · ${o.s}</div><div class="t2 num n">${o.dur} · ${dtxt(o.d)}</div></div></div>`; }).join("");
+      h = `${cab("Revisar trocas", "Músicas com a duração diferente da origem")}<div class="fa-corpo" style="padding-top:12px"><div class="oa-sub">${n === 1 ? "1 áudio será trocado" : `${n} áudios serão trocados`}</div>${linhas}</div>
+        <div class="fa-pe"><div class="oa-aviso">${ic("alert", 16, 2)}<span>${AVISO_SUBST}</span></div><div class="linha"><span class="fa-btn" data-fa="voltar">Voltar</span><span class="fa-btn pri f2" data-fa="trocar">${ic("repeat", 18, 2.2)} ${n === 1 ? "Trocar 1 áudio" : `Trocar ${n} áudios`}</span></div></div>`;
+    } else {
+      const nav = `<div class="fa-nav"><span class="ibtn ${a.idx === 0 ? "off" : ""}" data-fa="ant" aria-label="Anterior">${ic("chevronLeft", 22)}</span><span class="pos num">${(a.idx ?? 0) + 1} de ${CONF.length}</span><span class="ibtn ${a.idx === CONF.length - 1 ? "off" : ""}" data-fa="prox" aria-label="Próxima">${ic("chevronRight", 22)}</span><span class="chip ${a.lista ? "on" : ""}" data-fa="lista">${ic("list", 16, 2)} Lista</span></div>`;
+      const dif = Math.abs(seg(c.f) - seg(c.o)) >= 10;
+      const corpo = a.lista ? `<div class="oa-sub">Músicas para conferir</div>${CONF.map((x, k) => `<div class="cl ${k === (a.idx ?? 0) ? "on" : ""}" data-fa="vai:${k}"><div class="capa" style="${cv(x.i)}"></div><div class="txt"><div class="t1">${S[x.i][1]}</div><div class="t2 num n">Origem ${x.o} · <span class="arq">Arquivo ${x.f}</span></div></div>${picks[x.i] ? `<span class="oa-chip ok">${ic("check", 11, 3)}&nbsp;Escolhida</span>` : (a.depois || []).includes(x.i) ? `<span class="oa-chip">Para depois</span>` : ""}</div>`).join("")}`
+        : oaCorpo({ i: c.i, dur: c.o, modo: "conferir", estado: a.estado || "ok", sel: picks[c.i], atualDur: c.f });
+      const cnt = `${n} ${n === 1 ? "escolhida" : "escolhidas"} de ${CONF.length}`;
+      h = `${cab("Conferir", "Músicas com a duração diferente da origem")}${song(c.i, S[c.i][2], `Origem ${c.o} · <span class="arq">Arquivo ${c.f}</span>`)}${nav}
+        <div class="fa-corpo">${corpo}</div>
+        <div class="fa-pe"><div class="cnt num">${cnt}</div><div class="linha"><span class="fa-btn">Decidir depois</span><span class="fa-btn">Está certa</span></div><span class="fa-btn pri ${n ? "" : "dis"}" data-fa="revisar">Revisar trocas${n ? ` · ${n}` : ""}</span></div>`;
+    }
+  } else if (m === "fila") {
+    const i = a.i, dur = a.dur;
+    const falta = a.estado === "nenhuma";
+    h = `${cab("Qual é o áudio certo?", a.pos || "1 de 3")}${song(i, `${S[i][2]} · ${dur}`)}
+      <div class="fa-corpo">${oaCorpo({ i, dur, modo: "fila", estado: a.estado || "ok", sel: a.sel, erroItem: a.erroItem })}</div>
+      <div class="fa-pe">${a.faixa ? `<div class="oa-strip tinta"><b>1 escolha enviada</b> · Mesa Para Dois baixando 46%<div class="barra3"><i></i></div></div>` : ""}<div class="linha"><span class="fa-btn">Decidir depois</span><span class="fa-btn pri f2 ${a.sel ? "" : "dis"}">${ic("check", 18, 2.4)} Usar este áudio</span></div></div>`;
+  } else if (m === "troca") {
+    const i = a.i, dur = a.dur;
+    const corpo = a.estado === "carregando" || a.estado === "erro" ? oaCorpo({ i, dur, modo: "troca", estado: a.estado }) : oaCorpo({ i, dur, modo: "troca", estado: a.estado || "ok", sel: a.sel, atualDur: a.atualDur });
+    const pe = a.estado === "erro" ? `<div class="linha"><span class="fa-btn">Fechar</span><span class="fa-btn pri f2">Tentar de novo</span></div>`
+      : a.estado === "carregando" ? `<div class="linha"><span class="fa-btn">Cancelar</span><span class="fa-btn pri f2 dis">${ic("repeat", 18, 2.2)} Trocar áudio</span></div>`
+      : `${a.sel ? oaAviso() : ""}${a.tocando ? `<div class="oa-dica" style="margin:0">Esta música está tocando: o player vai parar para a troca.</div>` : ""}<div class="linha"><span class="fa-btn">Cancelar</span><span class="fa-btn pri f2 ${a.sel ? "" : "dis"}">${ic("repeat", 18, 2.2)} Trocar áudio</span></div>`;
+    h = `${cab("Trocar áudio", S[i][1])}${song(i, `${S[i][2]} · ${dur}`)}<div class="fa-corpo">${corpo}</div><div class="fa-pe">${pe}</div>`;
+  } else {
+    const i = a.i, dur = a.dur, ok = m === "pronto";
+    const meio = m === "andamento" ? `<div class="oa-final"><div class="gr" style="color:var(--text)">${ic("loader", 22, 2.4)} Trocando o áudio…</div></div><div class="oa-barra"><i></i></div>
+        <div class="oa-dica" style="margin-top:12px">Você pode fechar esta janela: a troca continua. A música não toca até terminar.</div>`
+      : ok ? `<div class="oa-final"><div class="gr ok">${ic("check", 22, 2.4)} Áudio trocado</div><p>O novo áudio já está na biblioteca. Toque a música para ouvi-lo.</p><p>Trocado em: Noites de Galeria.</p></div>`
+      : `<div class="oa-final"><div class="gr mal">${ic("alert", 22, 2.2)} Não consegui trocar o áudio</div><p style="color:var(--text)">A música estava tocando.</p><p>Pare a música em todos os lugares onde ela toca e tente de novo.</p></div><div class="oa-links" style="padding:0 6px"><span class="oa-link">Escolher outro áudio</span></div>`;
+    const pe = m === "andamento" ? `<div class="linha"><span class="fa-btn">Fechar</span></div>` : ok ? `<div class="linha"><span class="fa-btn pri">Fechar</span></div>` : `<div class="linha"><span class="fa-btn">Fechar</span><span class="fa-btn pri f2">${ic("repeat", 18, 2.2)} Tentar de novo</span></div>`;
+    h = `${cab("Trocar áudio", S[i][1])}${song(i, `${S[i][2]} · ${dur}`)}<div class="fa-corpo">${meio}</div><div class="fa-pe">${pe}</div>`;
+  }
+  return `<div class="fa vidro ${a.fechada ? "fechada" : ""}" role="dialog" aria-label="${m === "fila" ? "Qual é o áudio certo?" : m === "conferir" || m === "revisar" ? "Conferir" : "Trocar áudio"}"><div class="alca"></div>${h}</div>`;
+}
+/* toques do protótipo: escolher uma opção, trocar de música, lista, revisar, fechar */
+function gestosAudio(el) {
+  const veu = el.querySelector(".veu"), cfg = el._audio; if (!cfg) return;
+  const redesenhar = () => { const f = el.querySelector(".fa"); f.outerHTML = folhaAudio({ ...cfg }); };
+  const fechar = () => { const f = el.querySelector(".fa"); f.style.transform = ""; f.classList.add("fechada"); veu.classList.add("fechado"); };
+  el.addEventListener("click", (e) => {
+    const fa = e.target.closest("[data-fa]"), oa = e.target.closest(".oa:not(.atual)");
+    if (e.target === veu && cfg) return fechar();
+    if (!e.target.closest(".fa")) return;
+    if (oa) { const id = oa.dataset.oa; if (cfg.modo === "conferir") { const c = CONF[cfg.idx ?? 0]; cfg.picks = { ...(cfg.picks || {}) }; if (cfg.picks[c.i] === id) delete cfg.picks[c.i]; else cfg.picks[c.i] = id; } else cfg.sel = cfg.sel === id ? "" : id; return redesenhar(); }
+    if (!fa) return;
+    const k = fa.dataset.fa;
+    if (k === "fecha") fechar();
+    else if (k === "prox") { cfg.idx = Math.min(CONF.length - 1, (cfg.idx ?? 0) + 1); redesenhar(); }
+    else if (k === "ant") { cfg.idx = Math.max(0, (cfg.idx ?? 0) - 1); redesenhar(); }
+    else if (k === "lista") { cfg.lista = !cfg.lista; redesenhar(); }
+    else if (k.startsWith("vai:")) { cfg.idx = +k.slice(4); cfg.lista = false; redesenhar(); }
+    else if (k === "revisar" && Object.keys(cfg.picks || {}).length) { cfg.modo = "revisar"; redesenhar(); }
+    else if (k === "voltar") { cfg.modo = "conferir"; redesenhar(); }
+    else if (k === "trocar") fechar();
+  });
+  arrasto(el.querySelector(".fa"), {
+    move: (dx, dy, eixo) => { const f = el.querySelector(".fa"); if (eixo === "y" && dy > 0) { f.style.transition = "none"; f.style.transform = `translateY(${dy}px)`; veu.style.opacity = Math.max(0, 1 - dy / 400); } },
+    fim: (eixo, dx, dy, vx, vy) => { const f = el.querySelector(".fa"); f.style.transition = ""; if (eixo === "y" && (dy > 110 || vy > .5)) { veu.style.opacity = ""; fechar(); } else { f.style.transform = ""; veu.style.opacity = ""; } },
+  }, el);
+}
+
+function aparelho({ tela = "biblioteca", tema = "escuro", rolado = false, modo = "b", tocando = false, nav = "gestos", imersivo = false, folha = false, puxada = null, dicas = [], audio = null, avisos = [] }) {
   const t = TELAS[tela], on = ABA_DE[tela];
   const el = document.createElement("div");
   el.className = `phone ${tema === "claro" ? "claro" : ""} ${modo === "c" ? "modo-c" : ""} ${nav === "botoes" ? "botoes" : ""} ${imersivo ? "imersivo" : ""}`;
@@ -431,7 +521,7 @@ function aparelho({ tela = "biblioteca", tema = "escuro", rolado = false, modo =
       <div class="capsula vidro" data-abre-np><div class="capa" style="${cv(0)}"></div><div class="txt"><div class="t1">Manhã Vermelha</div><div class="t2">Kaio Nami</div></div><div class="play">${ic("pause", 20, 2.6)}</div><div class="fio" style="left:28px;right:28px;bottom:5px"><i></i></div></div>
       <div class="bolha vidro">${ic("search", 24)}</div></div>
     ${np(tocando)}
-    <div class="veu ${folha ? "" : "fechado"}"></div>
+    <div class="veu ${folha || audio ? "" : "fechado"}"></div>
     <div class="folha vidro ${folha ? "" : "fechada"}"><div class="alca"></div>
       <div class="folha-cab"><div class="capa" style="${cv(2)}"></div><div class="txt"><div class="t1">Mesa Para Dois</div><div class="t2 num">Os Lampiões · 3:07</div></div></div>
       <div class="fop" data-av="Vai tocar a seguir">${ic("queue", 22)}Tocar a seguir</div>
@@ -440,10 +530,12 @@ function aparelho({ tela = "biblioteca", tema = "escuro", rolado = false, modo =
       <div class="fop" data-av="">${ic("info", 22)}Detalhes do arquivo</div>
       <div class="fop perigo" data-av="Apagada">${ic("trash", 22)}Apagar do aparelho</div></div>
     <div class="aviso vidro">${ic("check", 17, 2.4)}<span></span></div>
+    ${audio ? folhaAudio(audio) : ""}${avisos.length ? avisosHtml(avisos) : ""}
     <div class="navbar">${ic("nback", 19, 2)}${ic("nhome", 21, 2)}${ic("nrec", 18, 2)}</div><div class="indicador"></div>`;
   if (puxada != null) { const a = el.querySelectorAll(".lista .arr")[puxada]; a.classList.add("puxando"); a.querySelector(".row").style.transform = "translateX(156px)"; }
   for (const [t, css] of dicas) el.insertAdjacentHTML("beforeend", `<div class="dica" style="${css}">${t}</div>`);
   gestos(el);
+  if (audio) { el._audio = { ...audio }; gestosAudio(el); }
   if (+prm.get("h") && +prm.get("h") < 820) el.classList.add("baixo");
   const rola = el.querySelector(".rola");
   rola.addEventListener("scroll", () => el.classList.toggle("rolou", rola.scrollTop > 56));
@@ -454,7 +546,7 @@ function aparelho({ tela = "biblioteca", tema = "escuro", rolado = false, modo =
 /* ---------- gestos: enquanto o dedo está na tela o elemento segue 1:1; ao soltar, transição ---------- */
 function arrasto(alvo, { inicio, move, fim }, el) {
   alvo.addEventListener("pointerdown", (e) => {
-    if (e.button > 0 || e.target.closest(".play,.ib,.ibtn,.mais,.fop")) return;
+    if (e.button > 0 || e.target.closest(".play,.ib,.ibtn,.mais,.fop,.oa,.cl,.fa-btn,.oa-link,.oa-btn,.chip,.ab,.av")) return;
     delete el.dataset.arrastou;
     if (inicio) inicio(e);
     const x0 = e.clientX, y0 = e.clientY; let ult = [x0, y0, e.timeStamp], vx = 0, vy = 0, eixo = null, dx = 0, dy = 0;
@@ -543,6 +635,31 @@ QUADROS.android = [
   ["Navegação com 3 botões", "barra transparente; o vidro sobe 34 px", { tela: "biblioteca", nav: "botoes" }],
   ["Tocando agora em tela cheia", "barras somem; deslizar da borda mostra", { tela: "biblioteca", tocando: true, nav: "botoes", imersivo: true, dicas: [["deslize da borda: as barras voltam", "left:50%;transform:translateX(-50%);bottom:10px"]] }],
 ];
+QUADROS.conferir = [
+  ["Escolhendo", "2 de 5; o áudio certo marcado, o botão final só depois", { tela: "downloads", audio: { modo: "conferir", idx: 1, picks: { 2: "a", 3: "a" }, depois: [4] } }],
+  ["Lista de músicas", "escolhidas e para depois à vista", { tela: "downloads", audio: { modo: "conferir", idx: 1, lista: true, picks: { 2: "a", 3: "a" }, depois: [4] } }],
+  ["Revisar trocas", "o botão final fica fixo embaixo", { tela: "downloads", audio: { modo: "revisar", picks: { 2: "a", 3: "a" } } }],
+  ["Claro, sem escolha ainda", "nada vem marcado; o botão espera", { tela: "downloads", tema: "claro", audio: { modo: "conferir", idx: 3, picks: { 2: "a" } } }],
+];
+QUADROS["audio-certo"] = [
+  ["Qual é o áudio certo?", "uma música por vez; escolhas enviadas na faixa", { tela: "downloads", audio: { modo: "fila", i: 4, dur: "4:22", sel: "a", faixa: true, pos: "1 de 3" } }],
+  ["Nenhuma opção boa", "busca e link à mão; nada para usar ainda", { tela: "downloads", audio: { modo: "fila", i: 5, dur: "4:36", estado: "nenhuma", erroItem: true, pos: "2 de 3" } }],
+  ["Trocar áudio, claro", "o atual aparece sem poder ser escolhido", { tela: "biblioteca", tema: "claro", audio: { modo: "troca", i: 3, dur: "4:03", atualDur: "4:18", sel: "a" } }],
+  ["Carregando opções", "", { tela: "biblioteca", audio: { modo: "troca", i: 3, dur: "4:03", estado: "carregando" } }],
+  ["Erro ao buscar", "", { tela: "biblioteca", audio: { modo: "troca", i: 3, dur: "4:03", estado: "erro" } }],
+];
+QUADROS["audio-andamento"] = [
+  ["Trocando", "a janela pode fechar: a troca continua", { tela: "biblioteca", audio: { modo: "andamento", i: 2, dur: "3:07" } }],
+  ["Áudio trocado", "", { tela: "biblioteca", tema: "claro", audio: { modo: "pronto", i: 2, dur: "3:07" } }],
+  ["Não consegui trocar", "motivo e saída", { tela: "biblioteca", audio: { modo: "falhou", i: 2, dur: "3:07" } }],
+];
+QUADROS.trocas = [
+  ["Trocando (aviso)", "mesmo vidro da barra; barra de 3 px", { tela: "biblioteca", avisos: [["andamento", "Mesa Para Dois", 62]] }],
+  ["Resultados empilhados", "resultado de cada troca, uma sobre a outra", { tela: "biblioteca", avisos: [["pronto", "Noite Sem Fim"], ["falhou", "Ilha Quieta"]] }],
+  ["Várias trocas, claro", "um aviso só, o detalhe fica em Downloads", { tela: "biblioteca", tema: "claro", avisos: [["lote"]] }],
+  ["Cartão em Downloads", "totais e ações como chips", { tela: "downloads-trocas" }],
+  ["Cartão, claro", "com o aviso de lista aparada, claro", { tela: "downloads-trocas", tema: "claro", nota: true }],
+];
 const prm = new URLSearchParams(location.search), q = prm.get("tela");
 if (prm.get("w")) document.documentElement.style.setProperty("--w", prm.get("w") + "px");
 if (prm.get("h")) document.documentElement.style.setProperty("--h", prm.get("h") + "px");
@@ -551,7 +668,7 @@ if (q) {
   const b = document.createElement("div"); b.className = "board"; b.dataset.tela = q; app.append(b);
   for (const [rot, sub, op] of QUADROS[q]) {
     const c = document.createElement("div"); c.className = "col"; c.innerHTML = `<div class="rotulo">${rot}<small>${sub || "&nbsp;"}</small></div>`;
-    const ph = aparelho(op); c.append(ph); b.append(c);
+    window.__nota = !!op.nota; const ph = aparelho(op); c.append(ph); b.append(c);
   }
   requestAnimationFrame(() => document.querySelectorAll(".phone").forEach(rolar));
 } else {
@@ -560,13 +677,14 @@ if (q) {
   app.innerHTML = `<div class="proto"><div class="painel"><b>TrackPort · mockup v3</b>
     <p>Role a lista, toque nas abas e no mini player. Gestos: mini player para o lado troca a música, para cima abre; música para a direita = tocar a seguir; segurar = menu; Tocando agora arrasta para baixo; Esc = voltar. Seda e CD do app; vidro aproximado.</p>
     <button data-tema>Tema claro</button><button data-nav>Android com 3 botões</button><button data-modo>Modo C: abas encolhem ao rolar</button>
-    <p>Telas extras:</p><button data-ir="downloads-vazio">Downloads vazio</button><button data-ir="ajustes-cores">Ajustes · Cores do fundo</button><button data-ir="ajustes-player">Ajustes · Player</button></div><div id="slot"></div></div>`;
+    <p>Telas extras:</p><button data-ir="downloads-vazio">Downloads vazio</button><button data-ir="ajustes-cores">Ajustes · Cores do fundo</button><button data-ir="ajustes-player">Ajustes · Player</button>
+    <p>Áudio:</p><button data-au="conferir">Conferir áudios</button><button data-au="fila">Qual é o áudio certo?</button><button data-au="troca">Trocar áudio</button><button data-au="carregando">Trocar: carregando</button><button data-au="andamento">Trocar: andamento</button><button data-au="avisos">Avisos de troca</button><button data-ir="downloads-trocas">Downloads · cartão de trocas</button></div><div id="slot"></div></div>`;
   const slot = document.getElementById("slot");
   addEventListener("keydown", (e) => { if (e.key === "Escape") slot.querySelector(".phone")?._fechar(); });
   const montar = () => { slot.replaceChildren(aparelho(st)); };
   montar();
   app.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-aba],[data-abre-np],[data-fecha-np],[data-tema],[data-modo],[data-ir],[data-nav]"); if (!t) return;
+    const t = e.target.closest("[data-aba],[data-abre-np],[data-fecha-np],[data-tema],[data-modo],[data-ir],[data-nav],[data-au]"); if (!t) return;
     const ph = slot.querySelector(".phone");
     if (ph.dataset.arrastou) { delete ph.dataset.arrastou; return; }
     if (t.dataset.aba) { st.tela = t.dataset.aba; montar(); }
@@ -574,6 +692,12 @@ if (q) {
     else if (t.hasAttribute("data-fecha-np")) ph.querySelector(".np").classList.add("fechado");
     else if (t.hasAttribute("data-tema")) { st.tema = st.tema === "escuro" ? "claro" : "escuro"; t.setAttribute("aria-pressed", st.tema === "claro"); montar(); }
     else if (t.hasAttribute("data-modo")) { st.modo = st.modo === "b" ? "c" : "b"; t.setAttribute("aria-pressed", st.modo === "c"); montar(); }
+    else if (t.dataset.au) {
+      const AU = { conferir: { audio: { modo: "conferir", idx: 1, picks: { 2: "a" } } }, fila: { audio: { modo: "fila", i: 4, dur: "4:22", pos: "1 de 3", faixa: true } },
+        troca: { audio: { modo: "troca", i: 3, dur: "4:03", atualDur: "4:18" } }, carregando: { audio: { modo: "troca", i: 3, dur: "4:03", estado: "carregando" } },
+        andamento: { audio: { modo: "andamento", i: 2, dur: "3:07" } }, avisos: { avisos: [["pronto", "Noite Sem Fim"], ["andamento", "Mesa Para Dois", 62]] } };
+      slot.replaceChildren(aparelho({ ...st, ...AU[t.dataset.au] }));
+    }
     else if (t.dataset.ir) { st.tela = t.dataset.ir; montar(); }
     else if (t.hasAttribute("data-nav")) { st.nav = st.nav === "botoes" ? "gestos" : "botoes"; t.setAttribute("aria-pressed", st.nav === "botoes"); montar(); }
   });

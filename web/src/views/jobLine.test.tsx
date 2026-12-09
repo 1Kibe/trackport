@@ -13,13 +13,13 @@ const job = (status: Job["status"], s: Partial<Job["summary"]>): Job =>
   }) as Job;
 
 it("job andando: prontas, falhas e fila", () => {
-  const j = job("running", { total: 40, done: 12, failed: 1, speed: 2.4 * 1024 ** 2, eta: 180 });
+  const j = job("running", { total: 40, done: 12, failed: 1, speed: 2.4 * 1024 ** 2, eta: 180, queued: 26, active: 1 });
   expect(jobCounts(j)).toEqual({ done: 12, failed: 1, queued: 27 });
   expect(jobLine(j)).toBe("12 de 40 · 2,4 MB/s · ~3 min");
 });
 
 it("não encontradas contam como falha", () => {
-  expect(jobCounts(job("running", { total: 10, done: 2, failed: 1, not_found: 2 }))).toEqual({ done: 2, failed: 3, queued: 5 });
+  expect(jobCounts(job("running", { total: 10, done: 2, failed: 1, not_found: 2, queued: 5 }))).toEqual({ done: 2, failed: 3, queued: 5 });
 });
 
 it("job terminado: sem velocidade nem tempo", () => {
@@ -34,8 +34,19 @@ it("job sem música ainda: 0 de 0", () => {
   expect(jobCounts(j)).toEqual({ done: 0, failed: 0, queued: 0 });
 });
 
-it("fila nunca fica negativa", () => {
-  expect(jobCounts(job("running", { total: 3, done: 3, failed: 2 })).queued).toBe(0);
+it("job terminado com músicas para conferir: fila 0", () => {
+  expect(jobCounts(job("done", { total: 10, done: 7, review: 3 })).queued).toBe(0);
+});
+
+it("job cancelado: fila 0", () => {
+  expect(jobCounts(job("cancelled", { total: 10, done: 4, cancelled: 6 })).queued).toBe(0);
+});
+
+it("andando sem eta (0, null ou ausente): sem tempo", () => {
+  const base = { total: 10, done: 1, speed: 1024 ** 2 };
+  expect(jobLine(job("running", { ...base, eta: 0 }))).toBe("1 de 10 · 1 MB/s");
+  expect(jobLine(job("running", { ...base, eta: null }))).toBe("1 de 10 · 1 MB/s");
+  expect(jobLine(job("running", { ...base, eta: undefined }))).toBe("1 de 10 · 1 MB/s");
 });
 
 const missing = { index: 1, title: "Ilha Quieta", artist: "X", album: "", duration: 0, status: "not_found", progress: 0, error: "", cover_url: "" } as unknown as TrackState;

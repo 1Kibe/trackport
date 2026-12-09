@@ -5,7 +5,7 @@ import type { Job } from "../types";
 export function jobCounts(job: Job): { done: number; failed: number; queued: number } {
   const s = job.summary;
   const failed = s.failed + s.not_found;
-  return { done: s.done, failed, queued: Math.max(0, s.total - s.done - failed) };
+  return { done: s.done, failed, queued: Math.max(0, s.queued + s.active) };
 }
 
 /** "12 de 40 · 2,4 MB/s · ~3 min": velocidade e tempo só enquanto baixa e quando há valor. */

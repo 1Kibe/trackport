@@ -173,8 +173,9 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
     s.not_found ? `${plural(s.not_found, "não encontrada", "não encontradas")}` : "",
     s.review ? `${s.review} para conferir` : "",
   ].filter(Boolean);
-  const counts = countLabels(jobCounts(job));
-  const failedCount = jobCounts(job).failed;
+  const jc = jobCounts(job);
+  const counts = countLabels(jc);
+  const failedCount = jc.failed;
 
   return (
     <div className="downloads">

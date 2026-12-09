@@ -243,7 +243,7 @@ export function App() {
         </main>
       </div>
       <ControlBar job={showControls ? current : null} />
-      <PlayerBar hideSide={view === "downloads"} hideBar={showControls} />
+      <PlayerBar hideBar={showControls} narrow={narrow} />
       {phone && <div className="top-slot" ref={setTopSlot} />}
       {phone && <PhoneDock view={view} onNavigate={navigate} activeCount={activeCount} setDock={setDock} />}
       <UpdateToast downloads={activeCount} local={health?.local ?? false} />

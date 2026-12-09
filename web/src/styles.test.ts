@@ -885,7 +885,6 @@ describe("três vidros no desktop", () => {
     "./components/NowPlaying.tsx",
   ];
   const TEMPORARY = [
-    "./components/PlayerBar.tsx", // sai na Task 3
     "./components/ControlBar.tsx", // sai na Task 6
     "./components/ProgressPanel.tsx", // sai na Task 6
   ];
@@ -971,7 +970,6 @@ describe("desktop: casca", () => {
   it("o painel tem 340 px e a coluna dele só é reservada a partir de 1200 px", () => {
     expect(decl(find(panel(), ":root[data-side] .now-side"), "width")).toBe("340px");
     expect(decl(find(panel(), ':root[data-side="on"] .main'), "margin-right")).toBe("354px"); // 340 + o vão
-    expect(decl(find(panel(), ".side-toggle"), "display")).toBe("grid");
     expect(wide()).not.toContain("margin-right: 354px");
   });
 });
@@ -1000,5 +998,46 @@ describe("desktop: barra lateral", () => {
     expect(decl(warn, "background")).toBe("var(--aviso-bg)");
     expect(decl(warn, "color")).toBe("var(--aviso-t)");
     expect(decl(warn, "border")).toBe("1px solid var(--aviso-b)");
+  });
+});
+
+describe("desktop: player no painel e mini na base", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const ellipsis = (selector: string) => {
+    const hit = rules(wide()).find((r) => r.prelude.split(",").some((p) => p.trim() === selector));
+    if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+    expect(decl(hit.body, "white-space")).toBe("nowrap");
+    expect(decl(hit.body, "overflow")).toBe("hidden");
+    expect(decl(hit.body, "text-overflow")).toBe("ellipsis");
+  };
+  it("título e artista do painel em uma linha, com reticências", () => {
+    ellipsis(".ns-title");
+    ellipsis(".ns-artist");
+    expect(decl(block(wide(), ".ns-track-text"), "min-width")).toBe("0");
+  });
+  it("título e artista do mini em uma linha, com reticências", () => {
+    ellipsis(".desk-mini-title");
+    ellipsis(".desk-mini-artist");
+    expect(decl(block(wide(), ".desk-mini-text"), "min-width")).toBe("0");
+    expect(decl(block(wide(), ".desk-mini-open"), "min-width")).toBe("0");
+  });
+  it("medidas do mockup: mini de 64 com capa de 44, tocar de 60 no painel, capa de 18 de canto", () => {
+    expect(decl(block(wide(), ".desk-mini"), "height")).toBe("64px");
+    expect(decl(block(wide(), ".desk-mini-cover"), "width")).toBe("44px");
+    expect(decl(block(wide(), ".now-side .player-btn.play-btn"), "width")).toBe("60px");
+    expect(decl(block(wide(), ".now-side .ns-cover"), "border-radius")).toBe("18px");
+    expect(decl(block(wide(), ".ns-title"), "font-size")).toBe("23px");
+  });
+  it("em janela baixa a capa encolhe e, se faltar, o painel rola sem espremer o resto", () => {
+    expect(decl(block(wide(), ".now-side .ns-cover"), "width")).toContain("100dvh");
+    const panel = media(desk, "(min-width: 861px) and (min-width: 1200px)");
+    expect(decl(rules(panel).find((r) => r.prelude === ":root[data-side] .now-side")!.body, "overflow-y")).toBe("auto");
+    expect(decl(rules(panel).find((r) => r.prelude === ".now-side > *")!.body, "flex")).toBe("none");
+  });
+  it("não sobra regra da barra antiga nem do cartão lateral antigo", () => {
+    expect(styles).not.toMatch(/\.player-(bar|cover|main|top|info|title|artist|controls|volume|tools|extra)/);
+    // `.ns-next-row` continua nas listas do bloco "toque" (afundar no clique, não selecionar o texto)
+    expect(styles).not.toMatch(/\.ns-(head|context|cover|track|title|lyrics|next(?!-row))|\.side-toggle/);
+    expect(medias(styles, "(min-width: 1280px)")).toEqual([]);
   });
 });

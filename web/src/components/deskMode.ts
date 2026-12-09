@@ -20,3 +20,13 @@ export function deskMode(width: number): DeskMode {
 export function shownSideMode(mode: SideMode, narrow: boolean): SideMode {
   return narrow && mode !== "hidden" ? "compact" : mode;
 }
+
+/**
+ * Onde o player aparece no desktop: inteiro no painel da direita ou, com o painel fechado (ou sem espaço
+ * para ele, na janela estreita), o mini na base da área principal. No celular quem cuida é a barra de baixo.
+ * `side` é a escolha guardada, que a janela estreita não muda.
+ */
+export function deskPlayerView(o: { phone: boolean; narrow: boolean; side: boolean; song: boolean }): "panel" | "mini" | "none" {
+  if (o.phone || !o.song) return "none";
+  return o.side && !o.narrow ? "panel" : "mini";
+}

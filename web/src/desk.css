@@ -446,6 +446,410 @@
     border: 1px solid var(--tinta-b);
     border-radius: 18px;
   }
+
+  /* ───────────── painel da direita: o player inteiro ───────────── */
+  .ns-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: -6px;
+  }
+  .ns-from {
+    flex: 1;
+    min-width: 0;
+  }
+  .ns-from small,
+  .ns-next-title,
+  .ns-lyrics-title {
+    color: var(--faint);
+    font-size: 11px;
+    font-weight: 620;
+    line-height: 1.2;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+  .ns-from small {
+    display: block;
+  }
+  .ns-context,
+  .ns-title,
+  .ns-artist,
+  .ns-lyrics-now,
+  .ns-lyrics-after,
+  .ns-next-text > span {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .ns-context {
+    margin-top: 3px;
+    font-size: 14.5px;
+    font-weight: 620;
+    line-height: 1.3;
+  }
+  .now-side .ns-head .player-btn,
+  .now-side .ns-track .player-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+  }
+  .now-side .ns-head .player-btn {
+    color: var(--muted);
+  }
+  /* a capa encolhe com a altura da janela (o resto do painel soma uns 600 px), para ele caber em 800 sem
+     rolar; em janela mais baixa que isso ela para em 150 px e o painel rola */
+  .now-side .ns-cover {
+    align-self: center;
+    width: min(100%, max(150px, calc(100dvh - 604px)));
+    aspect-ratio: 1;
+    margin-top: 14px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 18px;
+    background: none;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, .35);
+    cursor: pointer;
+  }
+  .ns-cover img,
+  .ns-cover span {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .ns-cover:focus-visible,
+  .ns-lyrics:focus-visible,
+  .ns-next-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .ns-track {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .ns-track-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .ns-title {
+    font-size: 23px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -.022em;
+  }
+  .ns-artist {
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 15.5px;
+    line-height: 1.3;
+  }
+  .ns-badge {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    margin-top: 8px;
+    padding: 0 8px;
+    border-radius: 7px;
+    background: var(--tinta);
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: .02em;
+  }
+
+  /* a barra em cima, na largura toda, e os dois tempos embaixo */
+  .ns-progress {
+    margin-top: 16px;
+  }
+  .ns-progress .player-progress {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 3px 0;
+  }
+  .ns-progress .player-progress .player-range {
+    order: -1;
+    flex: 0 0 100%;
+  }
+  .ns-progress .player-progress .num {
+    min-width: 0;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .ns-progress .player-range::-webkit-slider-runnable-track {
+    height: 5px;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--text) var(--fill, 0%), var(--linha) var(--fill, 0%));
+  }
+  .ns-progress .player-range::-moz-range-track {
+    height: 5px;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--text) var(--fill, 0%), var(--linha) var(--fill, 0%));
+  }
+  .ns-progress .player-range::-webkit-slider-thumb {
+    width: 14px;
+    height: 14px;
+    margin-top: -4.5px;
+  }
+  .ns-progress .player-range::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+  }
+
+  .ns-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+  }
+  .ns-controls .player-btn:not(.play-btn) {
+    --press-scale: 0.9;
+  }
+  .now-side .ns-soft {
+    width: 40px;
+    height: 40px;
+    color: var(--muted);
+  }
+  .now-side .ns-skip {
+    width: 46px;
+    height: 46px;
+  }
+  .now-side .player-btn.play-btn {
+    width: 60px;
+    height: 60px;
+    box-shadow: 0 8px 24px rgba(255, 201, 77, .28);
+  }
+  .now-side .play-btn .icon {
+    stroke-width: 2.8;
+  }
+  /* depois das cores de cima: o que está ligado continua em destaque */
+  .now-side .player-btn.is-on {
+    color: var(--accent-text);
+  }
+
+  .ns-volume {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 8px -6px 0;
+  }
+  .now-side .ns-volume .player-btn {
+    width: 34px;
+    height: 34px;
+    color: var(--muted);
+  }
+  .now-side .ns-volume .player-btn.is-on {
+    color: var(--accent-text);
+  }
+  .ns-volume > .player-range {
+    flex: 1;
+    min-width: 0;
+  }
+  .ns-volume > .player-range::-webkit-slider-runnable-track {
+    background: linear-gradient(to right, var(--muted) var(--fill, 0%), var(--linha) var(--fill, 0%));
+  }
+  .ns-volume > .player-range::-moz-range-track {
+    background: linear-gradient(to right, var(--muted) var(--fill, 0%), var(--linha) var(--fill, 0%));
+  }
+  .ns-tools {
+    display: flex;
+    gap: 2px;
+  }
+
+  /* cartão da letra: tinta, com a caixa de duas linhas sempre do mesmo tamanho (trocar de linha ou de
+     música não empurra o que vem embaixo) */
+  .ns-lyrics {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+    background: var(--tinta);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .ns-lyrics-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 11px;
+  }
+  /* o conjunto que sai e o que entra ficam na mesma célula durante o crossfade (NowSide.tsx) */
+  .ns-lyrics-lines {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    height: calc(1.3 * 16px + 2px + 1.3 * 14.5px);
+    overflow: hidden;
+  }
+  .ns-lyrics-set {
+    grid-area: 1 / 1;
+    display: block;
+    min-width: 0;
+  }
+  .ns-lyrics-now {
+    font-size: 16px;
+    font-weight: 650;
+    line-height: 1.3;
+  }
+  .ns-lyrics-after {
+    margin-top: 2px;
+    color: var(--faint);
+    font-size: 14.5px;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .ns-next {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 14px;
+  }
+  .ns-next-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 -6px;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .ns-next-row img,
+  .ns-next-row > span:first-child {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    object-fit: cover;
+  }
+  .ns-next-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .ns-next-text > span {
+    font-size: 14px;
+    font-weight: 560;
+    line-height: 1.3;
+  }
+  .ns-next-text > span + span {
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 400;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ns-lyrics:hover,
+    .ns-next-row:hover {
+      background: var(--tinta-2);
+    }
+  }
+
+  /* ───────────── mini player na base da área principal ───────────── */
+  /* tinta com o tom da cor da capa (--glow, DeskMini.tsx) */
+  .desk-mini {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 64px;
+    padding: 0 10px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 20px;
+    background:
+      linear-gradient(90deg, color-mix(in srgb, var(--glow, transparent) 38%, transparent), transparent 60%),
+      var(--tinta);
+  }
+  .desk-mini-open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .desk-mini-cover {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+    object-fit: cover;
+  }
+  .desk-mini-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .desk-mini-title,
+  .desk-mini-artist {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .desk-mini-title {
+    font-size: 15px;
+    font-weight: 560;
+    line-height: 1.25;
+  }
+  .desk-mini-artist {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 13.5px;
+    line-height: 1.3;
+  }
+  .desk-mini-controls {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .desk-mini .player-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .desk-mini .player-btn.play-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .desk-mini .play-btn .icon {
+    stroke-width: 2.6;
+  }
+  .desk-mini .desk-mini-soft {
+    color: var(--muted);
+  }
+  .desk-mini .player-btn.is-on {
+    color: var(--accent-text);
+  }
+  /* o fio de progresso: a parte tocada cresce por transform */
+  .desk-mini-progress {
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    bottom: 0;
+    height: 2px;
+    overflow: hidden;
+    border-radius: 1px;
+    background: var(--linha);
+  }
+  .desk-mini-progress > span {
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    transform-origin: left;
+  }
 }
 
 /* escondendo o menu, o vão fecha junto com a largura dele */
@@ -468,12 +872,16 @@
     width: 340px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
     padding: 16px 20px 18px;
     border-radius: 24px;
+    overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
+  }
+  /* nada encolhe para caber: quem cede é a capa e, no fim, o painel rola */
+  .now-side > * {
+    flex: none;
   }
   /* a área devolve o espaço junto com a saída do painel ("leaving"), mais rápido que a entrada */
   .main {
@@ -490,9 +898,6 @@
       background-color 0.5s,
       border-color 0.5s,
       color 0.5s;
-  }
-  .side-toggle {
-    display: grid;
   }
 }
 @media (min-width: 861px) and (prefers-reduced-motion: reduce) {

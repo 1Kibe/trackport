@@ -7,7 +7,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Mudado
 
-- Interface com cara de app, primeira parte (vale no navegador, no Windows e no Android): títulos de tela maiores (**Biblioteca**, **Downloads** e **Ajustes**, que antes se chamava Configurações), tempos, tamanhos e contagens na fonte normal com algarismos de mesma largura, e uma linha de música mais alta, sem o número da faixa: a capa é maior, a música que toca ganha fundo suave e barras sobre a capa (paradas quando pausa) e o ⋮ tem 44 px. Os filtros viram chips de 34 px com o escolhido claro sobre escuro, no lugar do amarelo, e a contagem aparece depois do nome ("Todas 8"). No tema claro, o texto de destaque fica mais escuro (`#8a5a00`) para ler melhor sobre o vidro.
+- Interface com cara de app, primeira parte (vale no navegador, no Windows e no Android): títulos de tela maiores (**Biblioteca**, **Downloads** e **Ajustes**, que antes se chamava Configurações), tempos, tamanhos e contagens na fonte normal com algarismos de mesma largura, e uma linha de música mais alta, sem o número da faixa: a capa é maior, a música que toca ganha fundo suave e barras sobre a capa (paradas quando pausa) e o ⋮ tem 44 px. Os filtros viram chips de 34 px com o escolhido em contraste forte (claro no tema escuro, escuro no tema claro), no lugar do amarelo, e a contagem aparece depois do nome ("Todas 8"). No tema claro, o texto de destaque passa a ser um âmbar fixo (`#8a5a00`), com contraste de 5,2:1 sobre o fundo claro.
 
 ## [0.3.3] - 2026-12-08
 

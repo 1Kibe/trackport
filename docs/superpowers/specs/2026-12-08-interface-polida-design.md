@@ -15,6 +15,7 @@ Os mockups são a fonte da verdade visual. Cada imagem põe o app de hoje ao lad
 - Celular: `docs/superpowers/mockups/interface-polida/celular.html`, que é clicável e tem gestos, e as fotos em `fotos-celular/`.
 - Desktop: `docs/superpowers/mockups/interface-polida/desktop.html`, que é clicável, e as fotos em `fotos-desktop/`.
 - Os mockups abrem direto no navegador; `?tela=` e `?tema=claro` escolhem a tela e o tema. As capturas do app de hoje ficam em `hoje/`.
+- Conferir e trocar áudio (aprovado em 09/12): as mesmas duas páginas, com o painel "Áudio:", e as fotos `conferir`, `audio-certo`, `trocas` e `audio-andamento` (celular) e `conferir`, `audio-certo`, `audio-estados` e `trocas` (desktop).
 - Pesquisa de referências (Mochy, Metrolist, Auxio, Gramophone, Apple Music iOS 26 e outros): `plans/referencias-interface.md`, que fica fora do git, no computador de quem desenhou.
 
 O vidro dos mockups é CSS aproximado. No app, o vidro continua sendo o shader de hoje (`silk/glass.wgsl` em WebGPU, WebGL2 no toque). Seda e CD também continuam os mesmos.
@@ -226,6 +227,20 @@ A barra de player de baixo (`PlayerBar`) sai enquanto o painel da direita está 
 - **Atalhos:** espaço toca e pausa, ←/→ trocam a música, Esc fecha (tela cheia, menu, busca).
 - **Arrastar** um link ou uma lista de texto para a janela mostra "Solte para baixar" e começa o mesmo fluxo do campo. É novo.
 
+## Conferir e trocar áudio (celular e desktop)
+
+São as janelas de hoje com o visual novo: "Conferir" (`AudioBatch`), "Qual é o áudio certo?" e "Trocar áudio" (`AudioChoice`), os avisos de troca (`SwapNotices`) e o cartão "Escolhas e trocas de áudio" (`SwapQueueCard`). Os fluxos, os textos e as proteções continuam os de hoje: nada vem marcado, nada baixa antes de a pessoa confirmar e "Trocar N áudios" só aparece na etapa de revisar.
+
+- **No celular, folha de baixo.** "Conferir", "Qual é o áudio certo?" e "Trocar áudio" abrem na folha da parte 2 (o mesmo vidro da barra de baixo, alça, X, véu), uma por vez.
+  - **Topo:** capa, título e artista, e "Origem 4:03 · Arquivo 4:18", com a duração que foge em âmbar.
+  - **Opções:** cada áudio é uma linha com fonte e canal, duração e a diferença para a origem ("38 s a mais"), os selos de hoje ("Parece ser o certo", "Versão diferente", "Faixa do catálogo", "Áudio atual"), o botão "Ouvir" de 44 px e um círculo que vira check na escolhida. A escolhida ganha o fundo `--row-on`. As rejeitadas ficam em vermelho, com a nota de hoje.
+  - **Conferir:** "2 de 5" com anterior e próxima, e o botão "Lista", que troca as opções pela lista das músicas ("Escolhida", "Para depois"). Embaixo, fixos: "N escolhidas de M", "Decidir depois", "Está certa" e "Revisar trocas · N". A etapa "Revisar trocas" lista o que vai mudar, avisa que o áudio atual será apagado e tem "Voltar" e "Trocar N áudios".
+  - **Estados:** carregando (linhas-esqueleto e "Procurando opções de áudio…"), nenhuma opção boa (com "Buscar com outras palavras" e "Colar outro link"), erro com "Tentar de novo", e a faixa "N escolhas enviadas" com a barra de progresso.
+- **No desktop, janela de vidro no centro.** As mesmas linhas, selos e botões. No "Conferir" a lista das músicas fica à esquerda e as opções à direita, numa janela só, para pular de música e ver o que falta.
+- **Avisos de troca:** a mesma família do aviso de versão nova. No celular, o vidro da barra de baixo, raio `--card-r`, as margens da barra, logo acima dela; no desktop, o canto de baixo à direita. "Trocando o áudio de X" com 3 px de progresso; o resultado ("Áudio trocado: X", "Não consegui trocar o áudio de X") com "Ver" e o X; vários resultados empilham; várias trocas ao mesmo tempo viram um aviso só, com "Ver em Downloads".
+- **Cartão de trocas em Downloads:** no celular, `soft-card` (translúcido, sem desfoque); no desktop, o cartão do desktop. Totais numa linha ("2 na fila · 1 baixando · 6 concluídas · 1 com erro"), ações como chips ("Cancelar as da fila", "Limpar concluídas"), cada música numa linha com o estado e "Tentar de novo" na que deu erro.
+- **Fora do mockup, mesmo padrão:** "Descartar N escolhas?", o aviso de que mais músicas podem existir e o erro ao reconferir usam o diálogo do mesmo vidro.
+
 ## Dados
 
 - Já existem:
@@ -292,3 +307,4 @@ A barra de player de baixo (`PlayerBar`) sai enquanto o painel da direita está 
 12. **Sem vidro de shader no Tocando agora** do celular, e no máximo uma folha aberta por vez.
 13. **Borda de 24 px** fica para o "voltar" do Android.
 14. **Versão nova** só quando celular e desktop estiverem prontos.
+15. **Avisos de troca no celular** seguem o aviso de versão nova já feito (raio `--card-r` e as margens da barra), e não os 22 px de raio e 10 px de margem do mockup, para os avisos de baixo serem um só desenho.

@@ -1,0 +1,200 @@
+/* telas de áudio: conferir, qual é o áudio certo, trocar áudio, avisos e cartão de trocas (celular e desktop) */
+.phone, .win { --row-on: rgba(255,255,255,.14); --warn: #ffc46b; --warn-b: rgba(255,196,107,.16); --ok-b: rgba(110,231,168,.15); --danger-b: rgba(255,138,138,.16); --acc-b: rgba(255,201,77,.17); }
+.phone.claro, .win.claro { --row-on: rgba(255,255,255,.9); --warn: #8a5a00; --warn-b: rgba(190,120,0,.14); --ok-b: rgba(19,119,74,.12); --danger-b: rgba(180,35,24,.1); --acc-b: rgba(190,120,0,.14); }
+
+/* ---------- uma opção de áudio ---------- */
+.oa { display: flex; align-items: center; gap: 12px; padding: 10px 8px 10px 12px; border-radius: 16px; min-height: 56px; cursor: pointer; }
+.oa + .oa { margin-top: 2px; }
+.oa.sel { background: var(--row-on); box-shadow: inset 0 0 0 1px var(--vidro-b); }
+.oa-mark { width: 24px; height: 24px; border-radius: 50%; border: 1.6px solid var(--faint); flex: none; display: grid; place-items: center; color: transparent; align-self: flex-start; margin-top: 1px; }
+.oa.sel .oa-mark { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.oa.atual .oa-mark { border-color: transparent; background: var(--tinta-2); color: var(--muted); }
+.oa-txt { flex: 1; min-width: 0; }
+.oa-t { font: 560 16px/1.25 "Geist"; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oa-s { font: 400 14px/1.3 "Geist"; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oa-d { font: 450 14px/1.3 "Geist"; color: var(--muted); margin-top: 2px; }
+.dif.warn { color: var(--warn); font-weight: 640; }
+.oa-l3 { display: flex; flex-wrap: wrap; gap: 5px 10px; align-items: center; margin-top: 3px; }
+.oa-l3 .oa-d { margin-top: 0; }
+.oa-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.oa-chip { height: 22px; padding: 0 8px; border-radius: 11px; display: inline-flex; align-items: center; font: 600 12px/1 "Geist"; background: var(--tinta-2); color: var(--muted); }
+.oa-chip.ok { background: var(--ok-b); color: var(--ok); } .oa-chip.warn { background: var(--warn-b); color: var(--warn); }
+.oa-chip.danger { background: var(--danger-b); color: var(--danger); } .oa-chip.acc { background: var(--acc-b); color: var(--acc-txt); }
+.oa.rej .oa-t { color: var(--muted); }
+.oa-rej { margin-top: 6px; display: flex; gap: 6px; align-items: center; font: 500 13px/1.3 "Geist"; color: var(--danger); }
+.oa-ouvir { height: 44px; min-width: 44px; padding: 0 14px; border-radius: 22px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--tinta-2); box-shadow: inset 0 0 0 1px var(--tinta-b); font: 620 14px/1 "Geist"; flex: none; color: var(--text); cursor: pointer; }
+.oa-sub { font: 660 17px/1.25 "Geist"; letter-spacing: -.01em; margin: 6px 12px 8px; }
+.oa-dica { font: 400 14.5px/1.4 "Geist"; color: var(--muted); margin: 0 12px 8px; }
+.oa-erro { display: flex; gap: 8px; align-items: flex-start; color: var(--danger); font: 500 14.5px/1.35 "Geist"; margin: 4px 12px 8px; }
+.oa-erro svg { flex: none; margin-top: 1px; }
+.oa-estado { display: flex; gap: 10px; align-items: center; margin: 10px 12px 12px; font: 600 16px/1.2 "Geist"; }
+.oa-estado svg { color: var(--accent); animation: giro 1s linear infinite; }
+.claro .oa-estado svg { color: var(--acc-txt); }
+@keyframes giro { to { transform: rotate(360deg); } }
+.oa-skel { display: flex; gap: 12px; padding: 12px; }
+.oa-skel i { width: 24px; height: 24px; border-radius: 50%; background: var(--tinta-2); flex: none; }
+.oa-skel div { flex: 1; display: grid; gap: 8px; }
+.oa-skel b { display: block; height: 12px; border-radius: 6px; background: var(--tinta-2); }
+.oa-aviso { display: flex; gap: 8px; font: 450 13.5px/1.4 "Geist"; color: var(--warn); }
+.oa-aviso svg { flex: none; margin-top: 1px; }
+.oa-finder { padding: 4px 6px 2px; }
+.oa-links { display: flex; gap: 4px 14px; flex-wrap: wrap; }
+.oa-link { height: 44px; padding: 0 6px; display: inline-flex; align-items: center; color: var(--acc-txt); font: 610 14.5px/1 "Geist"; cursor: pointer; }
+.oa-form { display: flex; gap: 8px; margin-top: 4px; }
+.oa-input { flex: 1; min-width: 0; height: 44px; border-radius: 14px; padding: 0 14px; background: var(--tinta); border: 1px solid var(--tinta-b); font: 450 15px/42px "Geist"; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oa-input.ph { color: var(--faint); }
+.oa-btn { height: 44px; padding: 0 14px; border-radius: 14px; display: inline-flex; align-items: center; gap: 6px; background: var(--tinta-2); font: 620 14.5px/1 "Geist"; flex: none; cursor: pointer; }
+.oa-btn.pri { background: var(--accent); color: var(--on-accent); }
+.oa-btn.dis { opacity: .45; }
+.oa-strip { margin: 8px 6px 0; padding: 10px 12px; border-radius: 14px; font: 500 13.5px/1.3 "Geist"; color: var(--muted); }
+.oa-strip b { color: var(--text); font-weight: 620; }
+.oa-strip .barra3 { margin-top: 8px; height: 3px; border-radius: 2px; background: var(--linha); overflow: hidden; }
+.oa-strip .barra3 i { display: block; height: 100%; width: 46%; background: var(--accent); }
+.oa-final { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 12px; }
+.oa-final .gr { display: flex; gap: 10px; align-items: center; font: 650 20px/1.2 "Geist"; }
+.oa-final .gr.ok { color: var(--ok); } .oa-final .gr.mal { color: var(--danger); } .oa-final .gr svg { flex: none; }
+.oa-final p { font: 400 14.5px/1.4 "Geist"; color: var(--muted); }
+.oa-barra { margin: 10px 12px 4px; height: 6px; border-radius: 3px; background: var(--linha); overflow: hidden; }
+.oa-barra i { display: block; height: 100%; width: 62%; background: var(--accent); border-radius: 3px; }
+
+/* linhas de música (lista do Conferir e Revisar trocas) */
+.cl { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 10px 6px 12px; border-radius: 16px; cursor: pointer; }
+.cl + .cl { margin-top: 2px; }
+.cl.on { background: var(--row-on); box-shadow: inset 0 0 0 1px var(--vidro-b); }
+.cl .capa { width: 44px; height: 44px; border-radius: 10px; }
+.cl .t1 { font: 560 16px/1.25 "Geist"; }
+.cl .t2 { font: 400 14px/1.3 "Geist"; color: var(--muted); white-space: normal; }
+.cl .t2.n { white-space: nowrap; }
+.cl .oa-chip { flex: none; }
+.cl .arq { color: var(--warn); font-weight: 600; }
+
+/* ---------- celular: a folha de áudio ---------- */
+.phone .fa { position: absolute; left: 8px; right: 8px; top: 54px; bottom: calc(8px + var(--nav)); z-index: 11; border-radius: 30px; display: flex; flex-direction: column; overflow: hidden; transition: transform .5s cubic-bezier(.32,.72,0,1); touch-action: none; }
+.phone .fa.fechada { transform: translateY(112%); }
+.phone .fa .alca { margin: 8px auto 0; }
+.fa-cab { display: flex; align-items: center; gap: 8px; padding: 4px 6px 0 18px; flex: none; }
+.fa-cab .tt { flex: 1; min-width: 0; }
+.fa-cab h2 { font: 700 21px/1.2 "Geist"; letter-spacing: -.02em; }
+.fa-cab .sub { font: 400 14px/1.3 "Geist"; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fa-cab .ibtn { width: 44px; height: 44px; }
+.fa-song { display: flex; align-items: center; gap: 12px; padding: 8px 18px 12px; border-bottom: 1px solid var(--linha); flex: none; }
+.fa-song .capa { width: 44px; height: 44px; border-radius: 10px; }
+.fa-song .t1 { font: 600 16px/1.25 "Geist"; }
+.fa-song .t2 { font: 400 14px/1.3 "Geist"; color: var(--muted); }
+.fa-song .meta2 { font: 450 13.5px/1.3 "Geist"; color: var(--muted); margin-top: 1px; }
+.fa-song .meta2 .arq { color: var(--warn); font-weight: 620; }
+.fa-nav { display: flex; align-items: center; gap: 2px; padding: 6px 10px 2px; flex: none; }
+.fa-nav .ibtn { width: 44px; height: 44px; background: var(--tinta); }
+.fa-nav .ibtn.off { opacity: .35; }
+.fa-nav .pos { font: 600 15px/1 "Geist"; padding: 0 12px; min-width: 66px; text-align: center; }
+.fa-nav .chip { margin-left: auto; height: 40px; border-radius: 20px; padding: 0 14px; }
+.fa-corpo { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 8px 8px 14px; -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent); }
+.fa-corpo::-webkit-scrollbar { display: none; }
+.fa-pe { padding: 10px 14px 14px; border-top: 1px solid var(--linha); display: flex; flex-direction: column; gap: 10px; flex: none; }
+.fa-pe .linha { display: flex; gap: 10px; }
+.fa-pe > .fa-btn { flex: none; width: 100%; }
+.fa-pe .cnt { font: 500 13.5px/1 "Geist"; color: var(--muted); text-align: center; }
+.fa-btn { flex: 1; height: 48px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--tinta-2); font: 630 15.5px/1 "Geist"; cursor: pointer; }
+.fa-btn.pri { height: 52px; border-radius: 17px; background: var(--accent); color: var(--on-accent); font-weight: 660; font-size: 16px; }
+.fa-btn.dis { opacity: .4; }
+.fa-btn.f2 { flex: 1.6; }
+
+/* ---------- celular: avisos de troca (mesma família do aviso de versão nova) ---------- */
+.phone .avs { position: absolute; left: 10px; right: 10px; bottom: calc(156px + var(--nav)); z-index: 8; display: flex; flex-direction: column-reverse; gap: 8px; }
+.av { border-radius: 22px; padding: 10px 6px 10px 16px; display: flex; align-items: center; gap: 10px; position: relative; min-height: 64px; }
+.av > svg { flex: none; }
+.av .tx { flex: 1; min-width: 0; font: 600 14.5px/1.3 "Geist"; }
+.av .tx small { display: block; font: 400 13px/1.3 "Geist"; color: var(--muted); margin-top: 1px; }
+.av .pc { font: 600 13.5px/1 "Geist"; color: var(--muted); }
+.av .ab { height: 44px; min-width: 44px; padding: 0 10px; display: grid; place-items: center; color: var(--acc-txt); font: 640 14.5px/1 "Geist"; flex: none; cursor: pointer; }
+.av .ab.x { color: var(--muted); padding: 0; }
+.av.run .ic { color: var(--accent); animation: giro 1.1s linear infinite; }
+.claro .av.run .ic { color: var(--acc-txt); }
+.av.ok .ic { color: var(--ok); } .av.mal .ic { color: var(--danger); }
+.av-bar { position: absolute; left: 16px; right: 16px; bottom: 8px; height: 3px; border-radius: 2px; background: var(--linha); overflow: hidden; }
+.av-bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.av.run { padding-bottom: 18px; }
+
+/* ---------- cartão "Escolhas e trocas de áudio" ---------- */
+.soft-card { border-radius: 20px; background: var(--tinta); border: 1px solid var(--tinta-b); }
+.phone .soft-card { margin: 12px 16px 0; padding: 14px 6px 6px; }
+.sw-cab { padding: 0 10px; }
+.sw-cab h3 { font: 680 17px/1.25 "Geist"; letter-spacing: -.012em; }
+.sw-cab p { margin-top: 3px; font: 400 14px/1.35 "Geist"; color: var(--muted); }
+.sw-acoes { display: flex; gap: 8px; padding: 12px 10px 4px; flex-wrap: wrap; }
+.sw-acoes .chip { height: 40px; border-radius: 20px; padding: 0 14px; }
+.sw-acoes .chip.off { opacity: .4; }
+.sw-nota { margin: 8px 12px 0; display: flex; gap: 8px; font: 400 13px/1.4 "Geist"; color: var(--faint); }
+.sw-nota svg { flex: none; margin-top: 1px; }
+.sw-lista { margin-top: 6px; }
+.sw-row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 8px 6px 10px; border-radius: 14px; }
+.sw-row .capa { width: 44px; height: 44px; border-radius: 10px; }
+.sw-row .t2 { white-space: normal; }
+.sw-row .t1 { font: 560 16px/1.25 "Geist"; }
+.sw-st { display: flex; gap: 5px; align-items: center; font: 450 14px/1.3 "Geist"; }
+.sw-st .sw-i { display: grid; flex: none; }
+.sw-st.ok { color: var(--ok); } .sw-st.mal { color: var(--danger); } .sw-st.vai { color: var(--acc-txt); }
+.sw-chip { height: 40px; padding: 0 12px; border-radius: 20px; display: inline-flex; align-items: center; background: var(--tinta-2); font: 620 13.5px/1 "Geist"; flex: none; cursor: pointer; }
+.sw-bar { position: absolute; left: 66px; right: 12px; bottom: 3px; height: 3px; border-radius: 2px; background: var(--linha); overflow: hidden; }
+.sw-bar i { display: block; height: 100%; background: var(--accent); }
+.sw-row:has(.sw-bar) { padding-bottom: 12px; }
+
+/* ---------- desktop: janela de vidro central ---------- */
+.win .veu.a { z-index: 18; }
+.win .dlg { position: absolute; inset: 0; z-index: 19; display: grid; place-items: center; pointer-events: none; }
+.win .dlg-box { pointer-events: auto; border-radius: 26px; display: flex; flex-direction: column; overflow: hidden; width: var(--dw, 680px); max-height: calc(100% - 64px); }
+.dlg-cab { display: flex; align-items: center; gap: 10px; padding: 20px 20px 14px 26px; flex: none; }
+.dlg-cab .tt { flex: 1; min-width: 0; }
+.dlg-cab h2 { font: 700 22px/1.2 "Geist"; letter-spacing: -.022em; }
+.dlg-cab .sub { font: 400 14px/1.3 "Geist"; color: var(--muted); margin-top: 3px; }
+.dlg-cab .ibtn { color: var(--muted); }
+.dlg-song { display: flex; align-items: center; gap: 14px; padding: 4px 26px 16px; border-bottom: 1px solid var(--linha); flex: none; }
+.dlg-song .capa { width: 52px; height: 52px; border-radius: 12px; }
+.dlg-song .t1 { font: 640 17px/1.25 "Geist"; }
+.dlg-song .t2 { font: 400 14px/1.3 "Geist"; color: var(--muted); }
+.dlg-song .meta2 { font: 450 13.5px/1.3 "Geist"; color: var(--muted); margin-top: 2px; }
+.dlg-song .meta2 .arq { color: var(--warn); font-weight: 620; }
+.dlg-corpo { padding: 8px 14px 12px; overflow: hidden; min-height: 0; flex: 1; }
+.dlg-pe { display: flex; align-items: center; gap: 10px; padding: 14px 20px 18px 26px; border-top: 1px solid var(--linha); flex: none; }
+.dlg-pe .esp { flex: 1; min-width: 0; font: 450 13.5px/1.35 "Geist"; color: var(--muted); }
+.dlg-pe .esp.aviso { color: var(--warn); display: flex; gap: 8px; }
+.dlg-pe .esp.aviso svg { flex: none; margin-top: 1px; }
+.dlg-btn { height: 42px; padding: 0 18px; border-radius: 14px; display: inline-flex; align-items: center; gap: 8px; background: var(--tinta-2); font: 630 14.5px/1 "Geist"; cursor: pointer; flex: none; }
+.dlg-btn.pri { background: var(--accent); color: var(--on-accent); font-weight: 660; }
+.dlg-btn.dis { opacity: .4; }
+.dlg-btn .kbd { background: rgba(0,0,0,.14); color: inherit; opacity: .75; }
+.win .oa { min-height: 64px; padding: 10px 10px 10px 14px; }
+.win .oa-t { font-size: 15.5px; }
+.win .oa-ouvir { height: 36px; border-radius: 12px; padding: 0 13px; font-size: 14px; }
+.win .oa-link, .win .oa-input, .win .oa-btn { height: 40px; }
+.win .oa-input { line-height: 38px; }
+.win .oa-sub { margin: 8px 14px 8px; }
+.win .cl { padding-left: 14px; }
+.dlg-2 { display: grid; grid-template-columns: 330px minmax(0, 1fr); flex: 1; min-height: 0; }
+.dlg-2 .esq { border-right: 1px solid var(--linha); padding: 10px 10px 12px; overflow: hidden; }
+.dlg-2 .esq .rot { padding: 4px 10px 8px; font: 620 11.5px/1 "Geist"; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
+.dlg-2 .esq .cl { min-height: 60px; }
+.dlg-2 .dir { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.dlg-nav { display: flex; align-items: center; gap: 8px; padding: 10px 14px 0 20px; font: 600 14.5px/1 "Geist"; color: var(--muted); flex: none; }
+.dlg-nav .ibtn { width: 34px; height: 34px; background: var(--tinta); border-radius: 11px; }
+.dlg-nav .ibtn.off { opacity: .35; }
+.dlg-nav .pos { color: var(--text); min-width: 54px; text-align: center; }
+.win .toasts { position: absolute; right: 24px; bottom: 24px; z-index: 17; width: 330px; display: flex; flex-direction: column-reverse; gap: 10px; }
+.win .av { border-radius: 16px; padding: 12px 8px 12px 14px; min-height: 0; align-items: flex-start; }
+.win .av .tx { font-size: 14px; padding-top: 1px; }
+.win .av.run { padding-bottom: 20px; }
+.win .av .ab { height: 32px; min-width: 32px; padding: 0 8px; font-size: 13.5px; }
+.win .av-bar { left: 14px; right: 14px; }
+.win .soft-card { margin-top: 16px; padding: 16px 10px 8px; }
+.win .sw-cab { padding: 0 8px; display: flex; gap: 14px; align-items: flex-start; }
+.win .sw-cab > div:first-child { flex: 1; }
+.win .sw-acoes { padding: 0; flex-wrap: nowrap; }
+.win .sw-acoes .chip { height: 34px; }
+.win .sw-row { min-height: 58px; padding: 6px 10px 6px 10px; }
+.win .sw-row .capa { width: 40px; height: 40px; }
+.win .sw-bar { left: 62px; right: 12px; }
+.win .sw-row.d { display: grid; grid-template-columns: 40px minmax(0, 1.6fr) minmax(0, 1.3fr) 130px; gap: 14px; align-items: center; }
+.win .sw-row.d .sw-ac { display: flex; justify-content: flex-end; }
+.win .sw-row.d:has(.sw-bar) { padding-bottom: 6px; }
+.win .sw-bar { left: 64px; right: 14px; bottom: 2px; }
+.win .sw-chip { height: 32px; }

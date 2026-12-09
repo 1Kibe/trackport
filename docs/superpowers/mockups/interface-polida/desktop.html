@@ -281,10 +281,12 @@ body { background: #0b0a10; color: #f4f3f8; font-family: "Geist", system-ui, san
 .npf .letra b { font-size: 21px; }
 .npf .letra span { font-size: 17px; }
 </style>
+<link rel="stylesheet" href="assets/audio.css">
 </head>
 <body>
 <div id="app"></div>
 <script src="assets/comum.js"></script>
+<script src="assets/audio-dados.js"></script>
 <script>
 Object.assign(P, {
   volume: "M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12", expand: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
@@ -292,6 +294,7 @@ Object.assign(P, {
   help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01", refresh: "M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4",
   playCircle: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM10 8.5v7l5.5-3.5z", ext: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
 });
+Object.assign(P, ICONES_AUDIO);
 const DUR = ["3:19", "3:34", "3:07", "4:03", "4:22", "4:36", "3:25", "3:51"];
 const PL = ["Noites de Galeria", "Noites de Galeria", "Noites de Galeria", "Noites de Galeria", "—", "Órbita Lenta", "Noites de Galeria", "—"];
 const QUANDO = ["hoje", "ontem", "ontem", "ontem", "3 dias", "5 dias", "1 semana", "1 semana"];
@@ -369,7 +372,7 @@ const TELAS = {
       <div class="ladrilho tinta"><div class="ico" style="color:#1ed760">${ic("list", 20)}</div><div class="txt"><div class="t1">Playlist grande ou privada</div><div class="t2">Mais de 100 músicas ou não pública</div></div><span class="seta">${ic("chevronRight", 18)}</span></div>
       <div class="ladrilho tinta"><div class="ico" style="color:#b986ff">${ic("heart", 20)}</div><div class="txt"><div class="t1">Favoritas do Deezer</div><div class="t2">Pelo link do seu perfil público</div></div><span class="seta">${ic("chevronRight", 18)}</span></div>
     </div>`,
-  downloads: () => `
+  downloads: (o) => `
     <div class="h1">Downloads</div>
     <div class="campo-m tinta">${ic("link", 19)}<span>Link de playlist, álbum ou faixa</span><span class="ir">Baixar ${ic("arrowRight", 16, 2.2)}</span></div>
     <div class="chips"><span class="chip on">Noites de Galeria <span class="n num">12/40</span></span><span class="chip">${ic("check", 15, 2.4)} Doze Casas</span><span class="chip">${ic("check", 15, 2.4)} Órbita Lenta</span></div>
@@ -378,6 +381,7 @@ const TELAS = {
       <span class="bt-sec">${ic("pause", 16, 2.4)} Pausar</span><span class="bt-sec">${ic("close", 16, 2.2)} Cancelar</span></div>
       <div class="barra"><i></i></div><div class="barra-txt num"><span>12 de 40</span><span>2,4 MB/s · ~3 min</span></div>
       <div class="cont num"><span><i class="d" style="background:var(--ok)"></i>11 prontas</span><span><i class="d" style="background:var(--danger)"></i>1 falha</span><span><i class="d" style="background:var(--faint)"></i>28 na fila</span></div></div>
+    ${o.trocas ? cartaoTrocasD(o.nota) : ""}
     <div class="sec" style="margin-top:22px"><h4>Músicas</h4><span>Só falhas</span></div>
     <div class="tab-cab dl"><span>Título</span><span>Situação</span><span class="d"></span></div>
     <div class="tr dl"><div class="tit"><div class="capa" style="${cv(4)}"></div><div class="txt"><div class="t1 cor">Ilha Quieta</div><div class="t2">Cipreste</div></div></div><div class="err">Não encontrada</div><div class="st"><span class="bt-sec">Escolher áudio</span></div></div>
@@ -437,6 +441,57 @@ const paleta = `<div class="veu" data-fecha></div><div class="paleta vidro">
   <div class="pe2"><span><span class="kbd">↑</span><span class="kbd">↓</span> navegar</span><span><span class="kbd">Enter</span> abrir</span><span><span class="kbd">Esc</span> fechar</span></div></div>`;
 const solta = `<div class="solta"><div><div class="circ">${ic("download", 34, 2.2)}</div><b>Solte para baixar</b><span>Link do Spotify, Deezer ou YouTube Music, ou uma lista de músicas</span></div></div>`;
 
+/* ---------- áudio: cartão, janelas de vidro e avisos ---------- */
+const swLinhaD = ([i, s, txt, p]) => `<div class="sw-row d"><div class="capa" style="${cv(i)}"></div><div class="txt"><div class="t1">${S[i][1]}</div><div class="t2">${S[i][2]}</div></div>
+  <div class="sw-st ${swTom[s]}"><span class="sw-i">${swIcone(s)}</span><span class="num">${txt}</span></div><div class="sw-ac">${s === "error" ? `<span class="sw-chip">Tentar de novo</span>` : ""}</div>${p ? `<div class="sw-bar"><i style="width:${p}%"></i></div>` : ""}</div>`;
+const cartaoTrocasD = (nota) => `<section class="soft-card" aria-label="Escolhas e trocas de áudio"><div class="sw-cab"><div><h3>Escolhas e trocas de áudio</h3><p class="num">${SW_TOTAIS}</p></div>
+  <div class="sw-acoes"><span class="chip">Cancelar as da fila</span><span class="chip">Limpar concluídas</span></div></div>
+  ${nota ? `<div class="sw-nota">${ic("info", 14, 2)}<span>${SW_NOTA}</span></div>` : ""}
+  <div class="sw-lista">${SW_LINHAS.map(swLinhaD).join("")}</div></section>`;
+const toastsHtml = (l) => `<div class="toasts" role="region" aria-label="Trocas de áudio">${l.map(([k, ...a]) => AV[k](...a)).join("")}</div>`;
+const kbdEsc = `<span class="kbd">Esc</span>`;
+function dialogoAudio(a) {
+  const m = a.modo, picks = a.picks || {}, n = Object.keys(picks).length;
+  const cab = (t, sub) => `<div class="dlg-cab"><div class="tt"><h2>${t}</h2>${sub ? `<div class="sub num">${sub}</div>` : ""}</div>${kbdEsc}<div class="ibtn" data-fa="fecha" aria-label="Fechar">${ic("close", 20)}</div></div>`;
+  const song = (i, l2, meta, ouvir) => `<div class="dlg-song"><div class="capa" style="${cv(i)}"></div><div class="txt"><div class="t1">${S[i][1]}</div><div class="t2 num">${l2}</div>${meta ? `<div class="meta2 num">${meta}</div>` : ""}</div>${ouvir ? `<span class="oa-ouvir">${ic("play", 13)} Ouvir o arquivo</span>` : ""}</div>`;
+  const btn = (t, c = "", d = "") => `<span class="dlg-btn ${c}" ${d ? `data-fa="${d}"` : ""}>${t}</span>`;
+  let box = "", w = 700;
+  if (m === "conferir") {
+    w = 1000; const idx = a.idx ?? 0, c = CONF[idx];
+    const lista = CONF.map((x, k) => `<div class="cl ${k === idx ? "on" : ""}" data-fa="vai:${k}"><div class="capa" style="${cv(x.i)}"></div><div class="txt"><div class="t1">${S[x.i][1]}</div><div class="t2 num n">${x.o} · <span class="arq">${x.f}</span></div></div>${picks[x.i] ? `<span class="oa-chip ok">${ic("check", 11, 3)}&nbsp;Escolhida</span>` : (a.depois || []).includes(x.i) ? `<span class="oa-chip">Para depois</span>` : ""}</div>`).join("");
+    box = `${cab("Conferir áudios", "Músicas com a duração diferente da origem")}
+      <div class="dlg-2"><div class="esq"><div class="rot">Músicas · origem e arquivo</div>${lista}</div>
+      <div class="dir"><div class="dlg-nav"><span class="ibtn ${idx === 0 ? "off" : ""}" data-fa="ant">${ic("chevronLeft", 18)}</span><span class="pos num">${idx + 1} de ${CONF.length}</span><span class="ibtn ${idx === CONF.length - 1 ? "off" : ""}" data-fa="prox">${ic("chevronRight", 18)}</span></div>
+        ${song(c.i, S[c.i][2], `Origem ${c.o} · <span class="arq">Arquivo ${c.f}</span>`, true)}
+        <div class="dlg-corpo">${oaCorpo({ i: c.i, dur: c.o, modo: "conferir", estado: a.estado || "ok", sel: picks[c.i] })}</div></div></div>
+      <div class="dlg-pe"><div class="esp num">${n} ${n === 1 ? "escolhida" : "escolhidas"} de ${CONF.length}</div>${btn("Decidir depois")}${btn("Está certa")}${btn(`Revisar trocas${n ? ` · ${n}` : ""}`, `pri ${n ? "" : "dis"}`, "revisar")}</div>`;
+  } else if (m === "revisar") {
+    w = 760;
+    const linhas = CONF.filter((x) => picks[x.i]).map((x) => { const o = oaOpcoes(x.i, x.o).find((q) => q.id === picks[x.i]);
+      return `<div class="cl"><div class="capa" style="${cv(x.i)}"></div><div class="txt"><div class="t1">${S[x.i][1]}</div><div class="t2">Novo áudio: ${o.t} · ${o.s}</div><div class="t2 num n">${o.dur} · ${dtxt(o.d)}</div></div></div>`; }).join("");
+    box = `${cab("Revisar trocas", "Músicas com a duração diferente da origem")}<div class="dlg-corpo" style="padding-top:14px"><div class="oa-sub">${n === 1 ? "1 áudio será trocado" : `${n} áudios serão trocados`}</div>${linhas}</div>
+      <div class="dlg-pe"><div class="esp aviso">${ic("alert", 16, 2)}<span>${AVISO_SUBST}</span></div>${btn("Voltar", "", "voltar")}${btn(`${ic("repeat", 16, 2.2)} ${n === 1 ? "Trocar 1 áudio" : `Trocar ${n} áudios`} <span class="kbd">Enter</span>`, "pri", "trocar")}</div>`;
+  } else if (m === "fila") {
+    const i = a.i, dur = a.dur;
+    box = `${cab("Qual é o áudio certo?", a.pos || "1 de 3")}${song(i, `${S[i][2]} · ${dur}`)}
+      <div class="dlg-corpo">${oaCorpo({ i, dur, modo: "fila", estado: a.estado || "ok", sel: a.sel, erroItem: a.erroItem })}${a.faixa ? `<div class="oa-strip tinta" style="margin:8px 8px 0"><b>1 escolha enviada</b> · Mesa Para Dois baixando 46%<div class="barra3"><i></i></div></div>` : ""}</div>
+      <div class="dlg-pe"><div class="esp"></div>${btn("Decidir depois")}${btn(`${ic("check", 16, 2.4)} Usar este áudio <span class="kbd">Enter</span>`, `pri ${a.sel ? "" : "dis"}`)}</div>`;
+  } else if (m === "troca") {
+    const i = a.i, dur = a.dur, ld = a.estado === "carregando", er = a.estado === "erro";
+    box = `${cab("Trocar áudio", S[i][1])}${song(i, `${S[i][2]} · ${dur}`, "", !ld && !er)}
+      <div class="dlg-corpo">${oaCorpo({ i, dur, modo: "troca", estado: a.estado || "ok", sel: a.sel, atualDur: a.atualDur })}${a.tocando ? `<div class="oa-dica" style="margin:8px 14px 0">Esta música está tocando: o player vai parar para a troca.</div>` : ""}</div>
+      <div class="dlg-pe">${a.sel ? `<div class="esp aviso">${ic("alert", 16, 2)}<span>${AVISO_SUBST}</span></div>` : `<div class="esp"></div>`}${er ? btn("Fechar") + btn("Tentar de novo", "pri") : btn("Cancelar") + btn(`${ic("repeat", 16, 2.2)} Trocar áudio`, `pri ${a.sel ? "" : "dis"}`)}</div>`;
+  } else {
+    const i = a.i, dur = a.dur, ok = m === "pronto";
+    const meio = m === "andamento" ? `<div class="oa-final"><div class="gr" style="color:var(--text)">${ic("loader", 22, 2.4)} Trocando o áudio…</div></div><div class="oa-barra"><i></i></div><div class="oa-dica" style="margin-top:12px">Você pode fechar esta janela: a troca continua. A música não toca até terminar.</div>`
+      : ok ? `<div class="oa-final"><div class="gr ok">${ic("check", 22, 2.4)} Áudio trocado</div><p>O novo áudio já está na biblioteca. Toque a música para ouvi-lo.</p><p>Trocado em: Noites de Galeria.</p></div>`
+      : `<div class="oa-final"><div class="gr mal">${ic("alert", 22, 2.2)} Não consegui trocar o áudio</div><p style="color:var(--text)">A música estava tocando.</p><p>Pare a música em todos os lugares onde ela toca e tente de novo.</p></div><div class="oa-links" style="padding:0 14px"><span class="oa-link">Escolher outro áudio</span></div>`;
+    box = `${cab("Trocar áudio", S[i][1])}${song(i, `${S[i][2]} · ${dur}`)}<div class="dlg-corpo" style="padding-bottom:18px">${meio}</div>
+      <div class="dlg-pe"><div class="esp"></div>${m === "andamento" ? btn("Fechar") : ok ? btn("Fechar", "pri") : btn("Fechar") + btn(`${ic("repeat", 16, 2.2)} Tentar de novo`, "pri")}</div>`;
+  }
+  return `<div class="veu a" data-fa="fecha"></div><div class="dlg"><div class="dlg-box vidro" role="dialog" style="--dw:${w}px">${box}</div></div>`;
+}
+
 function janela(o = {}) {
   const { tela = "biblioteca", tema = "escuro", compacto = false, extra = "" } = o;
   const el = document.createElement("div");
@@ -444,7 +499,7 @@ function janela(o = {}) {
   if (compacto) { el.style.setProperty("--W", "1024px"); el.style.setProperty("--H", "700px"); }
   el.innerHTML = `<div class="bg"></div><div class="scrim"></div>${lado(tela, true)}
     <main class="principal vidro"><div class="rola-p">${TELAS[tela](o)}</div>${compacto ? miniD : ""}</main>
-    ${direita}${o.np ? npf : ""}${o.menu ? menuRow(o.menu[0], o.menu[1]) : ""}${o.paleta ? paleta : ""}${o.solta ? solta : ""}${extra}`;
+    ${direita}${o.toasts ? toastsHtml(o.toasts) : ""}${o.np ? npf : ""}${o.audio ? dialogoAudio(o.audio) : ""}${o.menu ? menuRow(o.menu[0], o.menu[1]) : ""}${o.paleta ? paleta : ""}${o.solta ? solta : ""}${extra}`;
   return el;
 }
 
@@ -461,6 +516,25 @@ const QUADROS = {
   arrastar: [["Arrastar um link para a janela", "", { tela: "inicio", solta: true }]],
 };
 
+QUADROS.conferir = [
+  ["Escolhendo (lista à esquerda, opções à direita)", "uma janela só: dá para pular entre as músicas e ver o que falta", { tela: "downloads", audio: { modo: "conferir", idx: 1, picks: { 2: "a", 3: "a" }, depois: [4] } }],
+  ["Revisar trocas, claro", "o botão final com o número de trocas", { tela: "downloads", tema: "claro", audio: { modo: "revisar", picks: { 2: "a", 3: "a" } } }],
+];
+QUADROS["audio-certo"] = [
+  ["Qual é o áudio certo?", "uma música por vez; escolhas enviadas na faixa", { tela: "downloads", audio: { modo: "fila", i: 4, dur: "4:22", sel: "a", faixa: true, pos: "1 de 3" } }],
+  ["Nenhuma opção boa, claro", "busca e link à mão", { tela: "downloads", tema: "claro", audio: { modo: "fila", i: 5, dur: "4:36", estado: "nenhuma", erroItem: true, pos: "2 de 3" } }],
+  ["Trocar áudio", "o atual aparece sem poder ser escolhido", { tela: "biblioteca", audio: { modo: "troca", i: 3, dur: "4:03", atualDur: "4:18", sel: "a" } }],
+];
+QUADROS["audio-estados"] = [
+  ["Carregando opções", "", { tela: "biblioteca", audio: { modo: "troca", i: 3, dur: "4:03", estado: "carregando" } }],
+  ["Trocando, claro", "a janela pode fechar: a troca continua", { tela: "biblioteca", tema: "claro", audio: { modo: "andamento", i: 2, dur: "3:07" } }],
+  ["Não consegui trocar", "motivo e saída", { tela: "biblioteca", audio: { modo: "falhou", i: 2, dur: "3:07" } }],
+];
+QUADROS.trocas = [
+  ["Downloads com o cartão e avisos no canto", "o cartão é translúcido, sem desfoque", { tela: "downloads", trocas: true, toasts: [["andamento", "Mesa Para Dois", 62]] }],
+  ["Resultados e lista aparada, claro", "avisos no canto de baixo à direita, como o de versão nova", { tela: "downloads", tema: "claro", trocas: true, nota: true, toasts: [["pronto", "Noite Sem Fim"], ["falhou", "Ilha Quieta"]] }],
+  ["Várias trocas, na Biblioteca", "um aviso só; o detalhe fica em Downloads", { tela: "biblioteca", hover: -1, toasts: [["lote"]] }],
+];
 const prm = new URLSearchParams(location.search), q = prm.get("tela");
 const app = document.getElementById("app");
 if (q) {
@@ -475,16 +549,33 @@ if (q) {
   const st = { tela: "biblioteca", tema: "escuro", compacto: false };
   app.innerHTML = `<div class="proto"><div class="painel"><b>TrackPort · desktop v3</b>
     <p>Clique na barra lateral. Botão direito numa música abre o menu. Ctrl+K abre a busca. O ícone de tela cheia abre o Tocando agora. Esc fecha.</p>
-    <button data-t>Tema claro</button><button data-c>Janela pequena (1024)</button><button data-s>Arrastar um link</button></div><div id="slot"></div></div>`;
+    <button data-t>Tema claro</button><button data-c>Janela pequena (1024)</button><button data-s>Arrastar um link</button>
+    <p>Áudio:</p><button data-au="conferir">Conferir áudios</button><button data-au="fila">Qual é o áudio certo?</button><button data-au="troca">Trocar áudio</button><button data-au="carregando">Trocar: carregando</button><button data-au="andamento">Trocar: andamento</button><button data-au="avisos">Avisos de troca</button></div><div id="slot"></div></div>`;
   const slot = document.getElementById("slot");
   let win;
   const fit = () => { const w = win.offsetWidth, h = win.offsetHeight, k = Math.min(1, (innerWidth - 270) / w, (innerHeight - 40) / h); slot.style.width = w * k + "px"; slot.style.height = h * k + "px"; win.style.transform = `scale(${k})`; win.style.transformOrigin = "top left"; };
+  let cfgAudio = null;
+  const redesenhar = () => { win.querySelector(".veu.a")?.remove(); win.querySelector(".dlg")?.remove(); win.insertAdjacentHTML("beforeend", dialogoAudio(cfgAudio)); };
+  const fechaAudio = () => { win.querySelector(".veu.a")?.remove(); win.querySelector(".dlg")?.remove(); cfgAudio = null; };
+  app.addEventListener("click", (e) => {
+    if (!cfgAudio || !e.target.closest(".dlg, .veu.a")) return;
+    const fa = e.target.closest("[data-fa]"), oa = e.target.closest(".oa:not(.atual)");
+    if (oa) { const id = oa.dataset.oa; if (cfgAudio.modo === "conferir") { const c = CONF[cfgAudio.idx ?? 0]; cfgAudio.picks = { ...(cfgAudio.picks || {}) }; if (cfgAudio.picks[c.i] === id) delete cfgAudio.picks[c.i]; else cfgAudio.picks[c.i] = id; } else cfgAudio.sel = cfgAudio.sel === id ? "" : id; return redesenhar(); }
+    if (!fa) return;
+    const k = fa.dataset.fa;
+    if (k === "fecha" || k === "trocar") fechaAudio();
+    else if (k === "prox") { cfgAudio.idx = Math.min(CONF.length - 1, (cfgAudio.idx ?? 0) + 1); redesenhar(); }
+    else if (k === "ant") { cfgAudio.idx = Math.max(0, (cfgAudio.idx ?? 0) - 1); redesenhar(); }
+    else if (k.startsWith("vai:")) { cfgAudio.idx = +k.slice(4); redesenhar(); }
+    else if (k === "revisar" && Object.keys(cfgAudio.picks || {}).length) { cfgAudio.modo = "revisar"; redesenhar(); }
+    else if (k === "voltar") { cfgAudio.modo = "conferir"; redesenhar(); }
+  });
   const montar = (extra = {}) => { win = janela({ ...st, hover: -1, ...extra }); slot.replaceChildren(win); fit(); };
   addEventListener("resize", () => win && fit());
   montar();
   const pos = (e) => { const r = win.getBoundingClientRect(), k = r.width / win.offsetWidth; return [(e.clientX - r.left) / k, (e.clientY - r.top) / k]; };
   app.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-nav],[data-tema],[data-t],[data-c],[data-s],[data-np],[data-fecha],[data-k],.mi,.tr");
+    const t = e.target.closest("[data-nav],[data-tema],[data-t],[data-c],[data-s],[data-np],[data-fecha],[data-k],[data-au],.mi,.tr");
     if (win.querySelector(".menu") && !e.target.closest(".menu")) { win.querySelector(".menu").remove(); if (!t) return; }
     if (!t) return;
     if (t.dataset.nav) { st.tela = t.dataset.nav; montar(); }
@@ -493,6 +584,12 @@ if (q) {
     else if (t.hasAttribute("data-s")) { montar({ solta: true }); setTimeout(() => win.querySelector(".solta")?.remove(), 1800); }
     else if (t.hasAttribute("data-np")) montar({ np: true });
     else if (t.hasAttribute("data-fecha")) montar();
+    else if (t.dataset.au) {
+      const AU = { conferir: { audio: { modo: "conferir", idx: 1, picks: { 2: "a" } } }, fila: { audio: { modo: "fila", i: 4, dur: "4:22", pos: "1 de 3", faixa: true } },
+        troca: { audio: { modo: "troca", i: 3, dur: "4:03", atualDur: "4:18" } }, carregando: { audio: { modo: "troca", i: 3, dur: "4:03", estado: "carregando" } },
+        andamento: { audio: { modo: "andamento", i: 2, dur: "3:07" } }, avisos: { tela: "downloads", trocas: true, toasts: [["pronto", "Noite Sem Fim"], ["andamento", "Mesa Para Dois", 62]] } };
+      cfgAudio = AU[t.dataset.au].audio ? { ...AU[t.dataset.au].audio } : null; montar({ ...AU[t.dataset.au], audio: cfgAudio });
+    }
     else if (t.hasAttribute("data-k")) montar({ paleta: true });
     else if (t.classList.contains("mi")) t.closest(".menu").remove();
   });
@@ -503,7 +600,7 @@ if (q) {
   });
   app.addEventListener("mouseover", (e) => { const r = e.target.closest(".tr"); if (!r || win.querySelector(".menu")) return; win.querySelectorAll(".tr.hover").forEach((x) => x !== r && x.classList.remove("hover")); r.classList.add("hover"); });
   addEventListener("keydown", (e) => {
-    if (e.key === "Escape") montar();
+    if (e.key === "Escape") { cfgAudio = null; montar(); }
     else if (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); montar({ paleta: true }); }
   });
 }

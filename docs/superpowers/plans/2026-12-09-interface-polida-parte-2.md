@@ -11,7 +11,7 @@
 - **As folhas** são um componente `Sheet` com um registro que garante uma folha aberta por vez.
 - **Dois PRs:**
   - **2a (estrutura):** tarefas 1 a 5;
-  - **2b (telas):** tarefas 6 a 11, que dependem da 2a.
+  - **2b (telas):** tarefas 6 a 15, que dependem da 2a. As tarefas 6, 7, 13 e 14 entraram depois da 2a (registro da 2a e mockup de áudio do #95).
 - **Desktop:** não muda. Tudo novo fica atrás de `PhoneContext` ou de `@media (max-width: 860px)`.
 
 **Tech Stack:** React 19, TypeScript, Vite 8, vitest 5 (ambiente `node`; componentes com `react-dom/server` `renderToStaticMarkup`; portal não renderiza no servidor, então o teste é sempre do conteúdo, não do wrapper com `createPortal`), CSS em `web/src/styles.css` e `web/src/layout.css`, `motion` 15.
@@ -23,8 +23,8 @@
 - Estrutura do celular só até 860 px (`PHONE_QUERY = "(max-width: 860px)"`). Desktop igual ao de hoje.
 - **Vidro do shader no celular:**
   - a barra de baixo (um `.pane`);
-  - a folha aberta (no máximo uma);
   - nada mais.
+  - Folhas (no máximo uma aberta) e avisos de baixo usam o vidro de CSS, com desfoque de 30 px (decisão 16 do design): o shader desenha atrás do DOM e não cobre a lista.
   - O Tocando agora não usa `.pane`. Com ele aberto, a barra de baixo some (`opacity: 0`, que o `collectPanes` já ignora).
 - Conteúdo sem cartão fica sobre a seda com o véu do mockup (`--scrim`, gradiente de `rgba(7,6,14,.50)` a `.84` no escuro e de `rgba(246,243,250,.42)` a `.84` no claro). Cartão que continua (job, grupos de Ajustes, letra) é `.soft-card`: fundo translúcido, sem `backdrop-filter`.
 - Alvos de toque de no mínimo 44×44 px. Use os tokens da parte 1 (`--row-h`, `--fs-*`, `--chip-*`, `--hit`).
@@ -38,9 +38,10 @@
 
 1. **Nada tocando** (biblioteca vazia ou player fechado): a barra de baixo mostra só as abas, e o esmaecimento da lista acompanha a altura menor (`--dock-h`). O teste fica na Tarefa 2.
 2. **Download em outra aba:** a aba Downloads ganha o ponto. Na aba Downloads, a linha de controle ocupa o lugar do mini player e devolve o lugar quando o job termina. O teste fica na Tarefa 2.
-3. **Nome comprido** (playlist ou música, inclusive título em dois idiomas): na barra fina, no cartão da estante e no mini player, fica numa linha só com reticências, e os botões continuam visíveis a 360 px. O teste fica nas Tarefas 2, 3 e 6.
-4. **Duas folhas:** abrir uma folha com outra aberta fecha a primeira. Com folha e Tocando agora abertos, o Esc fecha só a folha. O teste fica nas Tarefas 4 e 10.
-5. **Colar negado** (o WebView ou o navegador recusa `navigator.clipboard.readText`, ou a área de transferência está vazia): o botão põe o foco no campo, sem erro na tela. O teste fica na Tarefa 7.
+3. **Nome comprido** (playlist ou música, inclusive título em dois idiomas): na barra fina, no cartão da estante e no mini player, fica numa linha só com reticências, e os botões continuam visíveis a 360 px. O teste fica nas Tarefas 2, 3 e 8.
+4. **Duas folhas:** abrir uma folha com outra aberta fecha a primeira. Com folha e Tocando agora abertos, o Esc fecha só a folha. O teste fica nas Tarefas 4 e 12.
+5. **Colar negado** (o WebView ou o navegador recusa `navigator.clipboard.readText`, ou a área de transferência está vazia): o botão põe o foco no campo, sem erro na tela. O teste fica na Tarefa 9.
+6. **Conferir numa tela baixa** (360×640, várias opções): as ações de baixo continuam à vista, e as opções rolam por dentro da folha. O teste fica nas Tarefas 7 e 13.
 
 ---
 
@@ -288,7 +289,121 @@ it("SheetPanel: alça, capa e nome no topo, um vidro só", () => {
 
 **Branch:** `feat/interface-polida-celular-telas`, a partir da `main` com a 2a.
 
-### Task 6: Biblioteca (estante, cabeçalho, seção Músicas, rodapé)
+### Task 6: Barra fina com voltar e sobras da 2a
+
+Vem do registro da 2a: o voltar da barra fina, a regra da barra de baixo e os menores que a revisão deixou para a 2b.
+
+**Files:**
+- Modify:
+  - `web/src/components/TopBar.tsx` e `web/src/components/PageHead.tsx:221`;
+  - `web/src/components/dockLogic.ts`, `web/src/App.tsx:141`;
+  - `web/src/components/Sheet.tsx` (`.sheet-title`);
+  - `web/src/layout.css` (clamp de `.head-title`, grade do Downloads deitado).
+- Test: `TopBar.test.tsx` (criar), `dockLogic.test.ts`, `Sheet.test.tsx`, `sheetLife.test.ts`, `ToastCard.test.tsx`, `styles.test.ts`.
+
+**Interfaces:**
+- Consumes: `PageHead` `back?: { label: string; onClick: () => void }` (PageHead.tsx:33), que já existe.
+- Produces:
+  - `TopBar({ title, onSearch?, back? })`. Com `back`, o lado esquerdo mostra um botão de 44 px com a seta de voltar e `aria-label={`Voltar para ${back.label}`}`. O `PageHead` passa o mesmo `back` que já recebe.
+  - `showControlRow(view: View, hasJob: boolean): boolean`, que devolve `hasJob && view === "downloads"`. Substitui `dockRow`: os casos `"mini"` e `"none"` não eram usados, porque a `PlayerBar` decide sozinha.
+
+- [ ] **Step 1: Write the failing tests**
+
+```tsx
+it("barra fina com voltar: botão de 44 px com o destino no nome", () => {
+  const html = renderToStaticMarkup(<TopBar title="Noites de Galeria" back={{ label: "Biblioteca", onClick: () => {} }} />);
+  expect(html).toContain('aria-label="Voltar para Biblioteca"');
+});
+it("sem voltar: lado esquerdo vazio", () => expect(renderToStaticMarkup(<TopBar title="Biblioteca" />)).not.toContain("Voltar"));
+```
+
+```ts
+it("linha de controle só na aba Downloads com job", () => {
+  expect(showControlRow("downloads", true)).toBe(true);
+  expect(showControlRow("library", true)).toBe(false);
+  expect(showControlRow("downloads", false)).toBe(false);
+});
+```
+
+Somar a esses:
+- `Sheet.test.tsx`: `.sheet-title` leva `title` com o nome inteiro.
+- `sheetLife.test.ts`: `closeMs()` devolve 120 com movimento reduzido.
+- `ToastCard.test.tsx`: os modos `installing` e `closable`.
+- `styles.test.ts`:
+  - no celular, nenhuma regra de `.head-title` com `line-clamp`;
+  - na grade do Downloads deitado (`max-height: 500px`), a coluna do título tem `min-width: 0`.
+
+- [ ] **Step 2: Run** `npx vitest run src/components`. Esperado: FAIL.
+- [ ] **Step 3: Implementar.**
+  - **Voltar:** `TopBar` com `back`, e o `PageHead` repassa o `back`.
+  - **Uma barra só:** o `ViewFrame` lê `useIsPresent()` do `motion` e põe `present` no `ScrollContext` (`{ collapsed, toTop, present }`). O `PageHead` só faz o portal da barra fina com `present`. Assim, na troca de aba, a tela que sai não põe a barra dela, e nunca há duas `.top-bar` empilhadas.
+  - **Leitor de tela:** com o título encolhido, a lupa do cabeçalho grande sai da árvore de acessibilidade (`aria-hidden` e `tabIndex={-1}`). Fica um "Buscar" só, o da barra fina.
+  - **Regra da barra de baixo:** `dockRow` sai, e o `App` usa `showControlRow`.
+  - **CSS:**
+    - o clamp de 1 linha de `.head-title` (layout.css:808, `max-height: 700px`) deixa de valer no celular;
+    - a coluna do título na grade do Downloads deitado ganha `min-width: 0`, para o título com reticências não apertar o campo do link.
+  - **Fica de fora (ruling da 2a):** medir o `--dock-h` por `requestAnimationFrame`. A medida no Redmi não pediu.
+- [ ] **Step 4: Run** `npx vitest run`. Esperado: PASS.
+- [ ] **Step 5: Commit** `Celular: voltar na barra fina, uma barra por vez e sobras da 2a`
+
+### Task 7: Folha alta e janelas em folha
+
+As janelas de conferir e trocar áudio (Task 13) e a de detalhes (Task 12) passam a abrir na folha no celular. Para isso, a folha precisa caber conteúdo alto, com as ações sempre à vista.
+
+**Files:**
+- Modify:
+  - `web/src/components/Sheet.tsx` (`Props`, `SheetPanel`);
+  - `web/src/components/AudioChoice.tsx:43-100` (`ShellProps`, `DialogShell`);
+  - `web/src/layout.css` (bloco da folha).
+- Test: `Sheet.test.tsx`, `AudioChoice.test.tsx` (criar), `styles.test.ts`.
+
+**Interfaces:**
+- Consumes: `Sheet`, `SheetPanel`, `closeMs` (2a); `usePhone`.
+- Produces:
+  - `Sheet` e `SheetPanel` ganham `sub?: string` (embaixo do título, `small muted`), `tall?: boolean` (classe `sheet-tall`) e, no `SheetPanel`, `onClose?: () => void`. Com `onClose`, o cabeçalho mostra o X (`aria-label="Fechar"`, 44 px), como pede o design (alça, X, véu).
+  - `shellMode(phone: boolean, sheet?: string): "sheet" | "modal"`, em `AudioChoice.tsx`: devolve `"sheet"` só com `phone` e `sheet` juntos.
+  - `DialogShell` ganha `sheet?: string`, o id da folha na loja. Em modo `"sheet"`, ele renderiza `<Sheet id={sheet} open={isPresent} tall title sub opener onClose>`, com o `<p class="sr-only" role="status">` do anúncio dentro.
+  - A saída usa `usePresence()` do `motion`: quando sai, a folha recebe `open={false}` e chama `safeToRemove` depois de `closeMs()`.
+  - Sem `sheet`, e no desktop, o `DialogShell` continua igual. As outras janelas (excluir playlist, colar lista, atualizar playlist) não mudam nesta parte.
+
+- [ ] **Step 1: Write the failing tests**
+
+```tsx
+it("folha alta com subtítulo e X", () => {
+  const html = renderPhone(
+    <SheetPanel tall title="Trocar áudio" sub="Noite Sem Fim" onClose={() => {}}>
+      <p>opções</p>
+      <div className="modal-actions"><button>Trocar</button></div>
+    </SheetPanel>,
+  );
+  expect(html).toContain("sheet-tall");
+  expect(html).toContain("Noite Sem Fim");
+  expect(html).toContain('aria-label="Fechar"');
+});
+it("janela vira folha só no celular e só quando pede", () => {
+  expect(shellMode(true, "audio")).toBe("sheet");
+  expect(shellMode(true)).toBe("modal");
+  expect(shellMode(false, "audio")).toBe("modal");
+});
+```
+
+Em `styles.test.ts`:
+- `.sheet-tall` tem `max-height: calc(100dvh - var(--safe-t) - 24px)`;
+- `.sheet-tall .sheet-body` tem `overflow-y: auto`, `overscroll-behavior: contain` e `min-height: 0`;
+- `.sheet-tall .modal-actions` tem `position: sticky`, `bottom: 0` e nenhum `backdrop-filter`.
+
+- [ ] **Step 2: Run** `npx vitest run src/components/Sheet.test.tsx src/components/AudioChoice.test.tsx src/styles.test.ts`. Esperado: FAIL.
+- [ ] **Step 3: Implementar.**
+  - **A folha alta** é uma coluna. A alça e o cabeçalho ficam fixos, e o `.sheet-body` rola por dentro.
+  - **As ações de baixo:** o `.modal-actions`, em qualquer profundidade dentro da folha alta, gruda embaixo (`sticky`). Ele ganha:
+    - um fundo da cor do vidro da folha a 92% de opacidade, sem desfoque próprio;
+    - uma linha de 1 px `var(--line)` em cima;
+    - `padding-bottom: calc(12px + var(--safe-b))`.
+  - **Rolagem dentro dos corpos:** nenhuma área dentro do corpo pode ter rolagem própria no celular, senão o `sticky` não funciona. Conferir `.ac-body` e a lista do Conferir.
+- [ ] **Step 4: Run** `npx vitest run`. Esperado: PASS.
+- [ ] **Step 5: Commit** `Celular: folha alta com ações fixas; janelas de áudio podem abrir em folha`
+
+### Task 8: Biblioteca (estante, cabeçalho, seção Músicas, rodapé)
 
 **Files:**
 - Create: `web/src/components/Shelf.tsx`, `web/src/views/libraryLine.ts`, testes `web/src/views/libraryLine.test.ts`, `web/src/components/Shelf.test.tsx`
@@ -335,11 +450,11 @@ Em `styles.test.ts`: `.shelf-title` fica numa linha com reticências, e `.shelf-
     - à direita, um botão com o nome do filtro atual ("Todas", "Favoritas", nome da playlist…) que abre o menu Filtrar de hoje;
     - os chips saem do celular. Esta é a decisão do plano: o mockup não tem chips, e a estante mais esse botão cobrem os mesmos filtros.
   - **Rodapé:** depois da lista, `libraryLine` das músicas filtradas, centralizado e `faint`.
-  - **Playlist aberta:** sem estante. Título é o nome da playlist e há voltar.
+  - **Playlist aberta:** sem estante. Título é o nome da playlist, e o voltar aparece também na barra fina (Task 6).
 - [ ] **Step 4: Run** `npx vitest run`. Esperado: PASS.
 - [ ] **Step 5: Commit** `Celular: Biblioteca com estante de playlists, seção Músicas e rodapé`
 
-### Task 7: Início
+### Task 9: Início
 
 **Files:**
 - Create: `web/src/components/pasteLogic.ts` e o teste dele
@@ -381,7 +496,7 @@ Em `android.test.ts`: `deviceWord()` devolve `"aparelho"` com `?android=1`.
 - [ ] **Step 4: Run** `npx vitest run`. Esperado: PASS.
 - [ ] **Step 5: Commit** `Celular: Início com botão Colar, baixadas há pouco e opções em lista`
 
-### Task 8: Downloads
+### Task 10: Downloads
 
 **Files:**
 - Create: `web/src/views/jobLine.ts` e o teste dele
@@ -410,7 +525,7 @@ Escrever `jobCounts` e `jobLine` para três casos:
 - [ ] **Step 4: Run** `npx vitest run`. Esperado: PASS.
 - [ ] **Step 5: Commit** `Celular: Downloads com contagens do job e estado vazio pequeno`
 
-### Task 9: Ajustes
+### Task 11: Ajustes
 
 **Files:**
 - Create: `web/src/components/SettingGroup.tsx` e o teste dele
@@ -436,14 +551,14 @@ Escrever `jobCounts` e `jobLine` para três casos:
 - [ ] **Step 4: Run** `npx vitest run`. Esperado: PASS.
 - [ ] **Step 5: Commit** `Celular: Ajustes em grupos, cores em amostras e Sobre com Novidades`
 
-### Task 10: Tocando agora no celular e as folhas dele
+### Task 12: Tocando agora no celular e as folhas dele
 
 **Files:**
 - Create: `web/src/nowplaying/npLogic.ts` e o teste dele
 - Modify:
   - `web/src/components/NowPlaying.tsx` (toolbar, `np-card` 338-349, `Info`);
   - `web/src/components/NpExtras.tsx` (sem volume no celular);
-  - `web/src/components/QueuePanel.tsx`, o `SleepMenu` (QueuePanel.tsx:224) e `web/src/components/SongDetailsDialog.tsx`, que abrem em `Sheet` no celular;
+  - `web/src/components/QueuePanel.tsx`, o `SleepMenu` (QueuePanel.tsx:224) e `web/src/components/SongDetailsDialog.tsx`, que abrem em `Sheet` no celular. Detalhes vai pelo `DialogShell` com `sheet="details"`; fila e letra usam a folha alta (`tall`). Tudo isso vem da Task 7;
   - `web/src/components/LyricsView.tsx`, que abre inteira em `Sheet`;
   - CSS do celular (layout.css:1110-1175 passa a valer até 860 px).
 - Test: `web/src/components/NowPlaying.test.tsx` (somar casos)
@@ -497,12 +612,134 @@ it("tela baixa: sem cartão da letra, com ícone de letra na linha de baixo", ()
 - [ ] **Step 4: Run** `npx vitest run`. Esperado: PASS.
 - [ ] **Step 5: Commit** `Celular: Tocando agora novo, com selo, cartão da letra e folhas`
 
-### Task 11: Conferência da 2b e PR
+### Task 13: Conferir e trocar áudio em folha
+
+O design está na seção "Conferir e trocar áudio" e as fotos em `fotos-celular/` (`audio-certo`, `conferir`, `audio-andamento`). O mockup é o `celular.html`, nos botões "Áudio:" do painel. Os fluxos, os textos e as proteções continuam os de hoje: nada vem marcado, nada baixa antes da confirmação, e "Trocar N áudios" só aparece na etapa de revisar. Esta tarefa muda a apresentação no celular. O desktop fica para a parte 5.
+
+**Files:**
+- Create: `web/src/review/durationLook.ts` e o teste dele
+- Modify:
+  - `web/src/components/AudioChoice.tsx` (`SongBox` 102, `AudioChoice` 684-717);
+  - `web/src/components/AudioOptions.tsx` (as linhas de opção: `.ac-options` com `role="radiogroup"`, `.ac-opt` com rádio nativo, `.ac-listen`);
+  - `web/src/components/AudioBatch.tsx` (`SongPanel` 74, chamadas de `DialogShell` 335/358/398/459, barra "Anterior / Próxima / Lista" 481-490);
+  - CSS do celular.
+- Test: `AudioBatch.test.tsx` (somar casos), `durationLook.test.ts`, `styles.test.ts`.
+
+**Interfaces:**
+- Consumes: `DialogShell` com `sheet` (Task 7); `diffLabel` e `durationLine` (review/logic.ts:107-125); `counterLabel` (review/batch.ts:65).
+- Produces:
+  - `TOLERANCE_S = 5`: o mesmo valor do `TOLERANCE` de `src/trackport/identity.py:23`, com um comentário apontando para lá;
+  - `durationOff(origin: number, file: number): boolean`: devolve `true` quando as duas durações são maiores que 0 e diferem em mais de `TOLERANCE_S`;
+  - `originFileLine(origin: number, file: number): string`: devolve `"Origem 4:03 · Arquivo 4:18"`; com o arquivo sem duração, só `"Origem 4:03"`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+it("foge da origem acima de 5 s", () => {
+  expect(durationOff(243, 258)).toBe(true);
+  expect(durationOff(243, 248)).toBe(false);
+  expect(durationOff(243, 0)).toBe(false);
+});
+it("linha origem e arquivo", () => {
+  expect(originFileLine(243, 258)).toBe("Origem 4:03 · Arquivo 4:18");
+  expect(originFileLine(243, 0)).toBe("Origem 4:03");
+});
+```
+
+Em `AudioBatch.test.tsx`, renderizando o `SongPanel` com `renderPhone`:
+- a opção escolhida tem o rádio `checked` e a classe `is-selected`, que já existem hoje;
+- cada opção tem um "Ouvir" com `aria-label` que leva o nome da fonte;
+- nenhuma classe `pane` nem `glass` aparece dentro do painel;
+- com `load` carregando, saem 3 linhas-esqueleto (`ac-skel`) e o texto "Procurando opções de áudio…".
+
+Em `styles.test.ts`, no celular:
+- `.ac-opt` tem `min-height: 64px`;
+- o "Ouvir" (`.ac-listen`) tem 44×44 px;
+- `.ac-opt.is-selected` usa `var(--row-on)`;
+- `.ac-dur.is-off` usa `var(--warn)`.
+
+- [ ] **Step 2: Run.** Esperado: FAIL.
+- [ ] **Step 3: Implementar** no celular.
+  - **Folha:** `AudioChoice` e `AudioBatch` passam `sheet="audio"` ao `DialogShell`, com o nome da música como `sub`. Abrir a janela fecha a folha que estiver aberta (a loja da 2a).
+  - **Topo** (`SongBox`): capa de 48 px, título e artista com reticências, e `originFileLine`. Na parte do arquivo vai `.ac-dur.is-off` quando `durationOff`.
+  - **Opção:** cada opção é uma linha de 64 px com:
+    - fonte e canal;
+    - duração com `diffLabel`;
+    - os selos de hoje;
+    - "Ouvir" de 44 px;
+    - à direita, o rádio nativo de hoje, desenhado como um círculo que vira check na escolhida.
+  - **Escolhida e rejeitada:** a escolhida ganha o fundo `--row-on`. As rejeitadas ficam em `--danger`, com a nota de hoje.
+  - **Conferir:**
+    - "2 de 5", com "Anterior" e "Próxima", fica no topo do corpo;
+    - "Lista" troca as opções pela lista das músicas, com os chips "Escolhida" e "Para depois";
+    - as ações de baixo são as de hoje (contador, "Decidir depois", "Está certa", "Revisar trocas"), no `.modal-actions` fixo da Task 7.
+  - **Revisar trocas:** igual a hoje, na mesma folha.
+  - **Descartar N escolhas?** Continua como diálogo por cima da folha (o modal fica na camada 40, acima da folha 38/39), com o vidro de CSS.
+  - **Estados:** os de hoje (carregando, nenhuma opção boa, erro com "Tentar de novo", "N escolhas enviadas" com a barra), com o visual do mockup.
+- [ ] **Step 4: Run** `npx vitest run`. Esperado: PASS.
+- [ ] **Step 5: Commit** `Celular: conferir e trocar áudio na folha, com linhas de opção do mockup`
+
+### Task 14: Avisos de troca e cartão de trocas
+
+**Files:**
+- Modify:
+  - `web/src/components/SwapNotices.tsx` (`swap-notice glass` 45 e 63);
+  - `web/src/components/SwapQueueCard.tsx:36`;
+  - `web/src/review/swapCard.ts`;
+  - CSS (o bloco do celular de `.update-toast`, styles.css:4796-4840).
+- Test: `SwapQueueCard.test.tsx`, `swapCard.test.ts`, `styles.test.ts`.
+
+**Interfaces:**
+- Consumes:
+  - `cardTotals` (review/swapCard.ts:26);
+  - `glass(phone, "soft")` (2a);
+  - o vidro do aviso de versão do celular (decisão 16).
+- Produces: `totalsLine(t: ReviewTotals): string`, que devolve `"2 na fila · 1 baixando · 6 concluídas · 1 com erro"`, pulando as partes zeradas, e `""` quando tudo é zero.
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+it("totais numa linha, sem os zeros", () => {
+  expect(totalsLine({ queued: 2, downloading: 1, done: 6, cancelled: 0, error: 1 })).toBe("2 na fila · 1 baixando · 6 concluídas · 1 com erro");
+  expect(totalsLine({ queued: 0, downloading: 0, done: 1, cancelled: 0, error: 0 })).toBe("1 concluída");
+});
+```
+
+`cancelled` não entra na linha: as canceladas não aparecem no cartão.
+
+Em `SwapQueueCard.test.tsx`, com `renderPhone`, o cartão:
+- tem `soft-card`;
+- não tem `pane` nem `glass`;
+- mostra `totalsLine`;
+- mostra as ações como chips (`chip`).
+
+Em `styles.test.ts`, no celular, `.swap-notice` e `.update-toast` saem do mesmo bloco: mesmo `background`, `backdrop-filter: blur(30px) saturate(160%)` e raio `var(--card-r)`.
+
+- [ ] **Step 2: Run.** Esperado: FAIL.
+- [ ] **Step 3: Implementar** no celular.
+  - **Avisos de troca:**
+    - o mesmo vidro e as mesmas margens do aviso de versão (os seletores entram no mesmo bloco de CSS);
+    - "Trocando o áudio de X" ganha 3 px de progresso embaixo;
+    - o resultado tem "Ver" e o X, cada um com 44 px de alvo.
+  - **Pilha:** os avisos de troca ficam logo acima da barra de baixo. Com o aviso de versão à mostra, sobem a altura dele mais 8 px. A altura vem de `--update-h`, medida por `ResizeObserver` como o `--dock-h`.
+  - **Tocando agora:** os avisos de troca somem atrás dele, como o aviso de versão (`:root[data-nowplaying]`).
+  - **Cartão de trocas:** passa a `glass(phone, "soft")`.
+    - Os totais saem de `totalsLine`.
+    - "Cancelar as da fila" e "Limpar concluídas" viram chips.
+    - Cada música é uma linha com o estado de hoje e "Tentar de novo" na que deu erro.
+- [ ] **Step 4: Run** `npx vitest run`. Esperado: PASS.
+- [ ] **Step 5: Commit** `Celular: avisos de troca no vidro do aviso de versão e cartão de trocas soft`
+
+### Task 15: Conferência da 2b e PR
 
 - [ ] `npm test && npm run build`: tudo passa.
 - [ ] **Fotos.**
-  - Telas Biblioteca, Início, Downloads (vazio e com job, usando o mock de download das ferramentas), Ajustes (as quatro abas) e Tocando agora (com e sem letra).
+  - Telas Biblioteca (e playlist aberta, rolada, com o voltar na barra fina), Início, Downloads (vazio e com job, usando o mock de download das ferramentas), Ajustes (as quatro abas) e Tocando agora (com e sem letra).
+  - Áudio: "Qual é o áudio certo?", "Trocar áudio" (com opções e carregando), Conferir (opções, Lista e Revisar trocas), avisos de troca (andamento e resultado, com e sem o aviso de versão) e cartão de trocas em Downloads. Conferir também a 360×640, com as ações de baixo à vista.
   - Em 390×844 e 360×780, nos dois temas.
-  - Comparar com cada foto de `fotos-celular/`. Conferir cantos e lados de cada cartão, e que nada corta a 360 px.
-- [ ] **Medida no Redmi:** rolar a Biblioteca (com a estante) e abrir o Tocando agora. Igual ou melhor que a `main` antes da 2a.
+  - Comparar com cada foto de `fotos-celular/` (inclusive `audio-certo`, `conferir`, `audio-andamento` e `trocas`). Conferir cantos e lados de cada cartão e de cada folha, e que nada corta a 360 px.
+  - Desktop a 1440×900 igual à `main`.
+- [ ] **Medida no Redmi:** rolar a Biblioteca (com a estante), abrir o Tocando agora e abrir uma folha de áudio alta. Igual ou melhor que a `main` antes da 2a.
+  - Use `plans/ferramentas-perf/app/medir-app.mjs` com `LINHA=1 CEL=1`: a mídia sai forçada em mudo, para não tirar o foco de áudio do app de música de quem usa o celular.
+  - Rode com uma vigia do estado do `app.trackport` no `dumpsys media_session`, como na 2a.
 - [ ] **PR:** "Interface polida 2b/6: celular, telas", com fotos e números.

@@ -1,0 +1,45 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { SheetPanel } from "./Sheet";
+import { SongMenuList, songMenuItems } from "./SongMenu";
+import type { LibrarySong } from "../types";
+
+const song = { id: "abcd1234", title: "Mesa Para Dois", artist: "Os Lampiões", has_cover: false } as LibrarySong;
+const noop = () => {};
+
+describe("Sheet", () => {
+  it("SheetPanel: alça, capa e nome no topo, um vidro só", () => {
+    const html = renderToStaticMarkup(
+      <SheetPanel title="Manhã Vermelha" art={<img alt="" />}>
+        <button>Tocar a seguir</button>
+      </SheetPanel>,
+    );
+    expect(html.match(/\bpane\b/g)).toHaveLength(1);
+    expect(html).toContain("sheet-handle");
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-modal="true"');
+    expect(html).toContain("Manhã Vermelha");
+  });
+
+  it("menu da música no celular lista as ações de hoje", () => {
+    const items = songMenuItems({
+      song,
+      fav: false,
+      canSwap: true,
+      playNext: noop,
+      addToQueue: noop,
+      toggleFavorite: noop,
+      openSwap: noop,
+      openDetails: noop,
+    });
+    expect(items.map((i) => i.label)).toEqual(["Tocar a seguir", "Adicionar à fila", "Adicionar às favoritas", "Trocar áudio", "Detalhes"]);
+    const html = renderToStaticMarkup(<SongMenuList items={items} onPick={noop} />);
+    for (const i of items) expect(html).toContain(i.label);
+    expect(html).toContain("sheet-op");
+  });
+
+  it("sem trocar de áudio a ação some e favorita vira tirar", () => {
+    const items = songMenuItems({ song, fav: true, canSwap: false, playNext: noop, addToQueue: noop, toggleFavorite: noop, openSwap: noop, openDetails: noop });
+    expect(items.map((i) => i.label)).toEqual(["Tocar a seguir", "Adicionar à fila", "Tirar das favoritas", "Detalhes"]);
+  });
+});

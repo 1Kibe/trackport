@@ -1519,3 +1519,120 @@ body {
     transition: none;
   }
 }
+
+/* ───────────── folha de baixo (components/Sheet.tsx) ─────────────
+   Flutua com 8 px de margem e cobre a barra de baixo; o véu escurece tudo atrás. Raio único (o shader usa
+   um só). Só transform e opacity; transições de CSS, para poderem ser interrompidas no meio. */
+.sheet-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+.sheet-veil.is-on {
+  opacity: 1;
+  transition-duration: 320ms;
+}
+.sheet {
+  position: fixed;
+  z-index: 41;
+  left: calc(8px + var(--safe-l));
+  right: calc(8px + var(--safe-r));
+  bottom: calc(8px + var(--safe-b));
+  max-height: calc(100dvh - 64px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 30px;
+  padding: 8px 8px 10px;
+  transform: translateY(calc(100% + 16px));
+  transition: transform 200ms ease-in;
+}
+.sheet.is-on {
+  transform: none;
+  transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.sheet-handle {
+  flex: none;
+  width: 36px;
+  height: 5px;
+  margin: 2px auto 0;
+  border-radius: 3px;
+  background: var(--line-2);
+}
+.sheet-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.sheet-art {
+  flex: none;
+  display: flex;
+}
+.sheet-cover {
+  display: block;
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+.sheet-title {
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sheet-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sheet-op {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 560;
+  text-align: left;
+  cursor: pointer;
+}
+.sheet-op svg {
+  flex: none;
+  color: var(--muted);
+}
+.sheet-op:active,
+.sheet-op:focus-visible {
+  background: var(--glass-2);
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .sheet.is-on {
+    transform: none;
+    opacity: 0;
+    transition: opacity 120ms linear;
+  }
+  .sheet.is-on {
+    opacity: 1;
+  }
+  .sheet-veil,
+  .sheet-veil.is-on {
+    transition-duration: 120ms;
+  }
+}

@@ -46,6 +46,22 @@ def test_a_list_gives_the_file_to_every_track_of_that_song(tmp_path):
     assert naming.plan_names([other, same, same], tmp_path) == ["A - U", "A - T", "A - T"]
 
 
+def aged(folder, seconds=60):
+    """A pasta como se tivesse sido mexida há um tempo: a data dela vale como está."""
+    then = time.time() - seconds
+    os.utime(folder, (then, then))
+
+
+def test_a_file_that_enters_without_changing_the_folder_date_is_found(tmp_path):
+    # no Windows, o que entra no mesmo tique do relógio não muda a data da pasta
+    wanted = track("Novo", sid="s1", dur=200)
+    before = os.stat(tmp_path)
+    assert codeindex.find(tmp_path, wanted) == []
+    tagged(tmp_path / "A - Velho.mp3", track("Velho", sid="s1", dur=200))
+    os.utime(tmp_path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert codeindex.find(tmp_path, wanted) == ["A - Velho"]
+
+
 def test_the_index_follows_what_enters_and_leaves_the_folder(tmp_path):
     wanted = track("Novo", sid="s1", dur=200)
     assert codeindex.find(tmp_path, wanted) == []
@@ -59,6 +75,7 @@ def test_the_index_follows_what_enters_and_leaves_the_folder(tmp_path):
 def test_a_file_whose_tags_changed_is_not_offered_for_the_old_code(tmp_path):
     path = tagged(tmp_path / "A - Velho.mp3", track("Velho", sid="s1", dur=200))
     wanted = track("Novo", sid="s1", dur=200)
+    aged(tmp_path)
     assert codeindex.find(tmp_path, wanted) == ["A - Velho"]
     before = os.stat(tmp_path)
     tagged(path, track("Velho", sid="outro-codigo-bem-maior", dur=200))
@@ -76,6 +93,7 @@ def test_tracks_without_codes_do_not_open_the_folder(tmp_path, monkeypatch):
 
 def test_an_unchanged_folder_is_listed_once(tmp_path, monkeypatch):
     tagged(tmp_path / "A - Outra.mp3", track("Outra", sid="s0"))
+    aged(tmp_path)
     reads: list[str] = []
     real = os.scandir
 

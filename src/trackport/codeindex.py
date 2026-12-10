@@ -9,11 +9,16 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from trackport import identity
 from trackport.models import Track
+
+# Uma pasta mexida há menos que isto é sempre listada de novo: a data dela não muda quando um arquivo
+# entra no mesmo tique do relógio (cerca de 15 ms no Windows, 2 s num pendrive em FAT)
+_SETTLED_NS = 3_000_000_000
 
 
 @dataclass
@@ -46,7 +51,8 @@ def _refresh(folder: Path) -> _Folder:
             old = known.files.get(entry.name)
             unchanged = old is not None and old[0] == key
             files[entry.name] = old if unchanged else (key, identity.file_codes(folder / entry.name))
-    known.files, known.stamp = files, stamp
+    known.files = files
+    known.stamp = stamp if time.time_ns() - stamp > _SETTLED_NS else -1
     return known
 
 

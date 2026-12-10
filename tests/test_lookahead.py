@@ -78,7 +78,8 @@ def fake(monkeypatch):
 
 
 def start(fake, tmp_path: Path, tracks, **kw) -> tuple[JobManager, str]:
-    manager = JobManager(tmp_path, resolver=lambda link: Collection("L", list(tracks)), cover=lambda s: "", **kw)
+    col = Collection("L", list(tracks))
+    manager = JobManager(tmp_path, resolver=lambda link: col, cover=lambda s: "", **kw)
     job = manager.create("fake://lista").id
     fake.jobs.append((manager, job))
     return manager, job

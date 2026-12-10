@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import concurrent.futures as cf
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 
 from trackport import matcher
 from trackport.downloader import Cancelled

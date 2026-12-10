@@ -7,7 +7,7 @@ import type { ReviewOption } from "../types";
 import { renderPhone } from "./phoneTest";
 import { ListenCurrent } from "./PreviewControl";
 
-const { AudioBatch, SongPanel, BatchNav } = await import("./AudioBatch");
+const { AudioBatch, SongPanel, BatchNav, SummaryRows } = await import("./AudioBatch");
 
 // a janela vai por portal para o body, que não existe aqui: o portal devolve o próprio conteúdo
 vi.mock("react-dom", async (orig) => ({
@@ -235,6 +235,10 @@ describe("desktop: janela Conferir", () => {
     expect(list).toContain('4:22 · <span class="ac-dur is-off">4:10</span>');
     expect(list).toContain("4:22 · <span>4:22</span>");
   });
+  it("as durações da lista são números alinhados", () => {
+    const html = conferir();
+    expect(html.match(/class="small muted ab-item-times num"/g)).toHaveLength(5);
+  });
   it("o rodapé diz quantas foram escolhidas e tem as três ações", () => {
     const html = conferir();
     const foot = html.slice(html.indexOf("ab-actions"));
@@ -253,5 +257,25 @@ describe("desktop: janela Conferir", () => {
     expect(head).toBeGreaterThan(-1);
     expect(scroll).toBeGreaterThan(head);
     expect(html.indexOf("ab-actions")).toBeGreaterThan(scroll);
+  });
+});
+
+// ───────────── "Revisar trocas": uma linha por música ─────────────
+
+const ROWS = [{ song: SONGS[0], pick: { videoId: "aaaaaaaaaaa", title: "Opção A", channel: "Canal A", duration: 262, diff: 0 } }];
+
+describe("Revisar trocas", () => {
+  it("no desktop cada linha tem a capa da música e o texto ao lado", () => {
+    const html = renderToStaticMarkup(<SummaryRows rows={ROWS as never} phone={false} />);
+    expect(html).toMatch(/<li><img class="ac-cover"[^>]*><span class="ab-sum-text">/);
+    expect(html).toContain("Artista Falso - Faixa 1");
+    expect(html).toContain("Novo áudio: Opção A");
+  });
+  it("no celular a linha continua só com o texto", () => {
+    const html = renderPhone(<SummaryRows rows={ROWS as never} phone />);
+    expect(html).not.toContain("ac-cover");
+    expect(html).not.toContain("ab-sum-text");
+    expect(html).toContain("<li><strong");
+    expect(html).toContain("Novo áudio: Opção A");
   });
 });

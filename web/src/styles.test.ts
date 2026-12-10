@@ -1060,6 +1060,11 @@ describe("desktop: Biblioteca", () => {
     expect(decl(block(narrow, ".library-list .track"), "grid-template-columns")).toBe("minmax(0, 1fr) 112px 72px 40px");
     expect(decl(block(narrow, ".library-list .track-playlist"), "display")).toBe("none");
   });
+  it("área ainda mais estreita (janela de 1200 px com o painel): a data também cede o lugar ao título", () => {
+    const tiny = find("@container libtable (max-width: 520px)");
+    expect(decl(block(tiny, ".library-list .track"), "grid-template-columns")).toBe("minmax(0, 1fr) 72px 40px");
+    expect(decl(block(tiny, ".library-list .track-added"), "display")).toBe("none");
+  });
   it("o cabeçalho das colunas fica visível em janela baixa", () => {
     // layout.css esconde `.track-head` até 700 e 500 px de altura (o cartão que rola sozinho)
     expect(decl(find(".view .library-list .track-head"), "display")).toBe("grid");
@@ -1149,8 +1154,10 @@ describe("desktop: Início", () => {
   });
   it("área estreita: o Colar vira só o ícone e, mais estreita, o Continuar desce", () => {
     expect(decl(find(".view .hero-body"), "container")).toBe("home / inline-size");
-    const tight = find("@container home (max-width: 640px)");
+    // abaixo de 560 o Continuar desce, o campo ocupa a linha e o rótulo do Colar volta a caber
+    const tight = find("@container home (min-width: 560.02px) and (max-width: 640px)");
     expect(decl(block(tight, ".view .paste-btn > span, .view .paste-btn .kbd"), "display")).toBe("none");
+    expect(rules(desk).some((r) => r.prelude === "@container home (max-width: 640px)")).toBe(false);
     const stacked = find("@container home (max-width: 560px)");
     expect(decl(block(stacked, ".view .hero .paste-form"), "grid-template-columns")).toBe("minmax(0, 1fr)");
   });
@@ -1194,6 +1201,16 @@ describe("desktop: Downloads", () => {
     expect(decl(field, "border-radius")).toBe("16px");
     expect(decl(field, "background")).toBe("var(--tinta)");
     expect(decl(find(".view .downloads .link-form.inline .btn-primary"), "height")).toBe("38px");
+  });
+  it("o cartão, os avisos e a lista de músicas não se encostam", () => {
+    const notes = find(".view .downloads > .notes");
+    // o vão de cima é o do ::before de layout.css: sem margem negativa, o primeiro aviso fica a 16 px do cartão
+    expect(decl(notes, "margin-top")).toBe("0");
+    expect(decl(notes, "gap")).toBe("16px");
+    expect(decl(find(".view .dl-songs"), "margin-top")).toBe("30px");
+  });
+  it("a linha da origem quebra em vez de cortar o horário", () => {
+    expect(decl(find(".view .dl-origin"), "white-space")).toBe("normal");
   });
   it("cartão do download: tinta com cantos de 20, mosaico de 64, nome de 19 px numa linha, barra de 6", () => {
     const card = find(".view .job-card");
@@ -1248,6 +1265,10 @@ describe("desktop: Ajustes", () => {
     expect(small).toBeDefined();
     expect(decl(block(small!.body, ".view .setting-cols"), "grid-template-columns")).toBe("minmax(0, 1fr)");
   });
+  it("pasta: o vão curto é só da linha parada; o formulário de trocar a pasta mantém o dele", () => {
+    expect(decl(find(".view .setting-folder div.folder-setting"), "gap")).toBe("4px");
+    expect(rules(wide()).some((r) => r.prelude === ".view .setting-folder .folder-setting" && decl(r.body, "gap") !== undefined)).toBe(false);
+  });
   it("grupos de tinta com linhas de 58 px, ícone de 32 e divisória de 1 px", () => {
     expect(decl(find(".view .setting-row-ph, .view .setting-card > :is(.kv, .setting-row)"), "min-height")).toBe("58px");
     const ico = find(".view .setting-ico");
@@ -1301,7 +1322,10 @@ describe("desktop: Tocando agora em tela cheia", () => {
     expect(decl(cols, "padding")).toBe("70px 90px 60px");
     expect(decl(cols, "gap")).toBe("70px");
     expect(decl(block(wide(), ".np-full .np-info"), "max-width")).toBe("520px");
-    expect(decl(block(wide(), ".np-full .np-stage"), "width")).toBe("min(100%, 470px, calc(100dvh - 160px))");
+    // o disco desenhado ocupa 80% da caixa: 590 de caixa dá o disco de 470 px do mockup, com a borda no fim da coluna
+    const stage = block(wide(), ".np-full .np-stage");
+    expect(decl(stage, "width")).toBe("min(100%, 590px, calc(100dvh - 160px))");
+    expect(decl(stage, "margin-right")).toBe("max(-8%, -48px)");
   });
   it("título de 50 px em até duas linhas, artista de 21 px numa só e tocar de 72 px", () => {
     expect(decl(block(wide(), ".np-full .np-title"), "font-size")).toBe("50px");
@@ -1354,6 +1378,23 @@ describe("desktop: janelas de áudio, avisos e menus", () => {
     expect(decl(rule(".au-modal .ac-scroll"), "overflow-y")).toBe("auto");
     expect(decl(rule(".au-modal .modal-actions"), "position")).toBe("static");
     expect(decl(rule(".au-modal .ab-layout"), "grid-template-columns")).toBe("320px minmax(0, 1fr)");
+  });
+  it("o Esc fica na altura do X, com ou sem subtítulo", () => {
+    expect(decl(rule(".ac-head"), "align-items")).toBe("center");
+    expect(decl(rule(".ac-esc"), "align-self")).toBe("center");
+  });
+  it("janela baixa (Android deitado): a janela inteira rola, sem parte espremida", () => {
+    const low = rules(wide()).find((r) => r.prelude === "@media (max-height: 560px)" && r.body.includes(".au-modal"));
+    expect(low).toBeDefined();
+    expect(decl(block(low!.body, ".modal.ac-modal.au-modal"), "overflow-y")).toBe("auto");
+    const parts = block(low!.body, ".au-modal :is(.ac-screens, .ac-screen, .ac-body, .ac-scroll, .ab-layout, .ab-list, .ab-main, .ab-song)");
+    expect(decl(parts, "flex")).toBe("none");
+    expect(decl(parts, "overflow")).toBe("visible");
+  });
+  it("na capa como fundo, a letra do cartão também ganha a sombra de leitura", () => {
+    const veil = rules(background).find((r) => r.prelude.startsWith(":root[data-music-veil] .np-info > .eyebrow"));
+    expect(veil?.prelude).toContain(":root[data-music-veil] .np-info .np-letra-lines > *");
+    expect(veil?.prelude).toContain(":root[data-music-veil] .np-info .np-letra-head");
   });
   it("avisos embaixo à direita, acima do mini player e do aviso de versão, e somem no Tocando agora", () => {
     const box = rule(".swap-notices");

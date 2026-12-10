@@ -251,6 +251,37 @@ export function BatchNav({ phone, first, last, position, total, listOpen, onPrev
   );
 }
 
+/** As linhas de "Revisar trocas". No desktop, com a capa de cada música ao lado. */
+export function SummaryRows({ rows, phone }: { rows: ReturnType<typeof reviewList>; phone: boolean }) {
+  return (
+    <ul className="ab-summary">
+      {rows.map(({ song, pick }) => {
+        const text = (
+          <>
+            <strong className="small ac-wrap">{label(song)}</strong>
+            <span className="small muted ac-wrap">
+              Novo áudio: {pick.title || "sem título"} · {optionSource({ video_id: pick.videoId, channel: pick.channel })}
+            </span>
+            <span className="small muted">{durationLine(pick.duration, pick.diff)}</span>
+          </>
+        );
+        return (
+          <li key={song.id}>
+            {phone ? (
+              text
+            ) : (
+              <>
+                <AudioCover src={coverUrl(song.id)} />
+                <span className="ab-sum-text">{text}</span>
+              </>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 interface Props {
   songs: BatchSong[];
   options: BatchOptions;
@@ -464,19 +495,7 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
             <p className="ac-sub" data-autofocus="" tabIndex={-1}>
               {rows.length === 1 ? "1 áudio será trocado" : `${rows.length} áudios serão trocados`}
             </p>
-            <ul className="ab-summary">
-              {rows.map(({ song, pick }) => (
-                <li key={song.id}>
-                  <strong className="small ac-wrap">{label(song)}</strong>
-                  <span className="small muted ac-wrap">
-                    Novo áudio: {pick.title || "sem título"} · {optionSource({ video_id: pick.videoId, channel: pick.channel })}
-                  </span>
-                  <span className="small muted">
-                    {durationLine(pick.duration, pick.diff)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <SummaryRows rows={rows} phone={phone} />
           </DialogScroll>
           <div className="modal-actions">
             <p className="ac-foot ac-warning" role="note">
@@ -595,7 +614,7 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
                     <AudioCover src={coverUrl(s.id)} />
                     <span className="ab-item-text">
                       {name}
-                      <span className="small muted ab-item-times">
+                      <span className="small muted ab-item-times num">
                         {durationOf(s.sourceDuration)} · <FileTime song={s} />
                       </span>
                     </span>

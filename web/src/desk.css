@@ -929,9 +929,9 @@
     color: var(--faint);
     font-size: 13.5px;
   }
-  /* até 640 px de área (perto dos 1200 com o painel aberto) o Colar fica só com o ícone, para o texto de
-     exemplo caber numa linha; abaixo de 560 o Continuar desce */
-  @container home (max-width: 640px) {
+  /* entre 560 e 640 px de área o Colar fica só com o ícone, para o texto de exemplo caber numa linha;
+     abaixo de 560 o Continuar desce, o campo ocupa a linha inteira e o rótulo volta a caber */
+  @container home (min-width: 560.02px) and (max-width: 640px) {
     .view .paste-btn > span,
     .view .paste-btn .kbd {
       display: none;
@@ -1376,6 +1376,15 @@
       display: none;
     }
   }
+  /* janela de 1200 px com o painel aberto: a data também sai, senão o título fica com uns 100 px */
+  @container libtable (max-width: 520px) {
+    .library-list .track {
+      grid-template-columns: minmax(0, 1fr) 72px 40px;
+    }
+    .library-list .track-added {
+      display: none;
+    }
+  }
   .view .library-foot {
     margin: 0;
     padding-top: 2px;
@@ -1547,6 +1556,7 @@
     margin-top: 2px;
     font-size: 13.5px;
     line-height: 1.3;
+    white-space: normal;
   }
   .view .job-actions {
     flex: none;
@@ -1656,14 +1666,16 @@
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   }
 
-  /* avisos entre o cartão e as músicas: o vão vem do ::before de layout.css, só quando há aviso */
+  /* avisos entre o cartão e as músicas: o vão vem do ::before de layout.css, só quando há aviso. A coluna
+     aqui não tem vão próprio, então a margem negativa de lá encostaria o aviso no cartão */
   .view .downloads > .notes {
+    margin-top: 0;
     gap: 16px;
   }
 
   /* as músicas em tabela */
   .view .dl-songs {
-    margin-top: 22px;
+    margin-top: 30px;
   }
   .view .dl-songs .sec-head {
     margin-bottom: 14px;
@@ -1934,7 +1946,7 @@
   }
 
   /* a pasta: o nome em cima, o caminho e o porquê embaixo, como nas outras linhas */
-  .view .setting-folder .folder-setting {
+  .view .setting-folder div.folder-setting {
     gap: 4px;
   }
   .view .setting-folder:has(form) {
@@ -2119,10 +2131,13 @@
     gap: 70px;
     padding: 70px 90px 60px;
   }
+  /* o disco desenhado ocupa 80% da caixa: com 590 ele fica com os 470 px do mockup, e a margem negativa
+     leva a borda dele até o fim da coluna (o que passa é só a parte transparente da caixa) */
   .np-full .np-stage {
     justify-self: end;
     align-self: center;
-    width: min(100%, 470px, calc(100dvh - 160px));
+    margin-right: max(-8%, -48px);
+    width: min(100%, 590px, calc(100dvh - 160px));
     min-height: 0;
     aspect-ratio: 1;
   }
@@ -2399,7 +2414,10 @@
   }
 
   /* ───────────── janelas ───────────── */
-  /* "Esc" ao lado do X, onde o Esc já fecha */
+  /* "Esc" ao lado do X, onde o Esc já fecha; os dois na mesma altura, com ou sem subtítulo */
+  .ac-head {
+    align-items: center;
+  }
   .ac-head > div {
     flex: 1;
     min-width: 0;
@@ -2730,6 +2748,24 @@
     cursor: default;
   }
 
+  /* "Revisar trocas": a capa de cada música ao lado do texto */
+  .au-modal .ab-summary li {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+  .au-modal .ab-sum-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .au-modal .ab-summary .ac-cover {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+  }
+
   /* Conferir: a lista de 320 px à esquerda; à direita a navegação, a música e as opções */
   .au-modal .ab-more {
     padding: 0 26px 8px;
@@ -2825,6 +2861,21 @@
     flex: 1 1 auto;
     min-height: 0;
     gap: 0;
+  }
+  /* janela baixa (Android deitado usa este layout): com topo e rodapé parados não sobrava miolo, então a
+     janela inteira rola */
+  @media (max-height: 560px) {
+    .modal.ac-modal.au-modal {
+      max-height: calc(100dvh - 24px);
+      overflow-y: auto;
+    }
+    .au-modal :is(.ac-screens, .ac-screen, .ac-body, .ac-scroll, .ab-layout, .ab-list, .ab-main, .ab-song) {
+      flex: none;
+      overflow: visible;
+    }
+    .au-modal .ab-layout {
+      grid-template-rows: auto;
+    }
   }
   @media (hover: hover) and (pointer: fine) {
     .au-modal .ac-opt .ac-listen:hover,

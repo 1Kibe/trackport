@@ -299,7 +299,9 @@
 :root[data-music-veil] .np-info > .np-artist,
 :root[data-music-veil] .np-info .player-progress > .num,
 :root[data-music-veil] .np-info .lyrics-line,
-:root[data-music-veil] .np-info .lyrics-empty {
+:root[data-music-veil] .np-info .lyrics-empty,
+:root[data-music-veil] .np-info .np-letra-head,
+:root[data-music-veil] .np-info .np-letra-lines > * {
   color: color-mix(in srgb, var(--text) 88%, var(--faint)); /* o cinza apagado perde para a capa clara: sobe para quase o branco */
   text-shadow:
     0 0 1px rgb(var(--glyph-shadow) / var(--glyph-a)),

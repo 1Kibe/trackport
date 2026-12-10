@@ -114,7 +114,9 @@ def start(
     try:
         # port=0: a porta de verdade é a do socket preso acima, que vai direto para o uvicorn
         prepared = prepare(out=Path(music_dir), port=0, android=True, token=token, data_dir=Path(data_dir))
-        server = uvicorn.Server(uvicorn.Config(prepared.app, log_level="warning"))
+        # sem WebSocket (a interface não usa) e direto no h11: o uvicorn não carrega o que não vai usar,
+        # e a abertura do app espera por esse import
+        server = uvicorn.Server(uvicorn.Config(prepared.app, log_level="warning", ws="none", http="h11"))
         thread = threading.Thread(
             target=_serve,
             kwargs={"server": server, "sockets": [sock], "port": port},

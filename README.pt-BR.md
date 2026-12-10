@@ -44,6 +44,13 @@ Livre, de código aberto, sem conta e sem servidor de ninguém no meio.
 2. Se aparecer **"O Windows protegeu o computador"**, clique em **Mais informações** e em **Executar assim mesmo**. O aviso aparece porque o instalador ainda não tem assinatura digital.
 3. Pronto. O TrackPort fica no menu Iniciar e já traz tudo junto: não precisa de administrador, Python nem ffmpeg.
 
+Ou pelo [Scoop](https://scoop.sh), que mantém atualizado com `scoop update trackport`:
+
+```powershell
+scoop bucket add 1kibe https://github.com/1Kibe/scoop-bucket
+scoop install 1kibe/trackport
+```
+
 ### Android
 
 1. No celular, abra a [última versão](https://github.com/1Kibe/trackport/releases/latest) e baixe o `TrackPort-<versão>-android.apk`.
@@ -67,6 +74,8 @@ irm https://1kibe.github.io/trackport/instalar.ps1 | iex
 ```
 
 A linha instala o que faltar (uv e ffmpeg), baixa o TrackPort da última versão e confere o SHA-256 antes de instalar. Depois, `trackport` abre a interface no navegador. Veja [o que a linha faz](docs/guia.md#instalação-com-uma-linha).
+
+O TrackPort também está no [PyPI](https://pypi.org/project/trackport/), para quem já tem o [uv](https://docs.astral.sh/uv/) e o ffmpeg: `uv tool install trackport --with "yt-dlp[deno]"`.
 
 ### Atualizar
 

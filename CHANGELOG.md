@@ -15,6 +15,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
   Ele começa desligado e muda na hora, sem recarregar. Vale no navegador, no Windows e no Android.
 
+### Mudado
+
+- Uma música que já está na biblioteca é reconhecida mesmo que o arquivo tenha outro nome, pelo código gravado nele (Spotify, ISRC ou vídeo do YouTube). Antes, se o título mudasse na origem (um "- Remaster" a mais, por exemplo) ou você renomeasse o arquivo, o TrackPort a procurava de novo e podia baixar outra cópia ou pedir para você conferir.
+
 ### Corrigido
 
 - Celular: a tela **Início** não corre mais para o lado ao arrastar o dedo na horizontal. A estante **Baixadas há pouco** passava 14 px da borda, e isso deixava a tela inteira deslizar.

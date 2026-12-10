@@ -2013,6 +2013,9 @@ body {
     padding: 0;
     align-items: stretch;
     gap: 0;
+    /* rola só na vertical: a estante de borda a borda (.home-recent) passa 14 px do card e, com o
+       eixo X em auto (efeito do overflow-y), deixava arrastar o Início inteiro para o lado */
+    overflow-x: hidden;
   }
   .home-brand {
     display: flex;

@@ -354,6 +354,18 @@ describe("celular: folha alta com ações fixas", () => {
   });
 });
 
+describe("celular: o Início não rola de lado", () => {
+  const phoneBlock = (selector: string) => {
+    const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));
+    if (!m) throw new Error(`regra não encontrada no celular: ${selector}`);
+    return block(m, selector);
+  };
+  it("a estante de borda a borda passa 14 px do card, e o card de cima não deixa arrastar de lado", () => {
+    expect(decl(phoneBlock(".home-recent"), "margin")).toBe("0 -14px");
+    expect(decl(phoneBlock(".hero-body"), "overflow-x")).toBe("hidden");
+  });
+});
+
 describe("celular: topo da música nas folhas de áudio", () => {
   const phoneBlock = (selector: string) => {
     const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));

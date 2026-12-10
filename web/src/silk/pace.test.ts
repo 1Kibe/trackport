@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createHandover, due, EARLY_MS, IDLE_AFTER_MS, movesPanes, nextFrameIn, onlyVarsChanged, PACE_STALE_MS, pacedTime, silkFps, silkTime, syncEq } from "./pace";
+import { createHandover, due, EARLY_MS, IDLE_AFTER_MS, movesPanes, nextFrameIn, noteVsync, onlyVarsChanged, PACE_STALE_MS, pacedTime, silkFps, silkTime, syncEq } from "./pace";
 
 const base = { reduced: false, focused: true, idleMs: 0, reacting: false, touch: false };
 
@@ -75,6 +75,48 @@ describe("quando o laço desenha de novo", () => {
 
   it("com a seda parada e nada mudando, só quando algo acordar o laço", () => {
     expect(nextFrameIn({ busy: false, now: 1000, last: 0, fps: 0 })).toBeNull();
+  });
+
+  it("sabendo o quadro da tela, acorda só no quadro do passo", () => {
+    // tela a `hz`, seda a `fps`; o pedido de quadro feito em `ask` é atendido no primeiro quadro depois dele
+    const run = (hz: number, fps: number, late = 0) => {
+      const v = 1000 / hz;
+      let last = -Infinity;
+      let steps = 0;
+      let wakes = 0;
+      let ask = -1;
+      for (let i = 0; i < hz * 2; i++) {
+        const t = i * v + (i % 2 ? 0.2 : -0.2); // o horário do quadro varia uns décimos de ms
+        if (t <= ask) continue;
+        wakes++;
+        if (due(t, last, fps)) {
+          last = t;
+          steps++;
+        }
+        const now = t + 2; // o quadro gastou 2 ms
+        ask = now + (nextFrameIn({ busy: false, now, last, fps, vsync: v - 0.3 }) ?? Infinity) + late;
+      }
+      return { steps: steps / 2, wakes: wakes / 2 };
+    };
+    for (const hz of [60, 90, 120]) {
+      expect(run(hz, 30)).toEqual({ steps: 30, wakes: 30 });
+      expect(run(hz, 20).wakes).toBe(run(hz, 20).steps);
+      expect(run(hz, 15).wakes).toBe(run(hz, 15).steps);
+    }
+    expect(run(120, 20).steps).toBe(20);
+    expect(run(120, 15).steps).toBe(15);
+    // timer atrasado ~3 ms: a 120 Hz ainda pega o quadro do passo
+    expect(run(120, 30, 3)).toEqual({ steps: 30, wakes: 30 });
+    // sem saber o quadro da tela, como antes: mais de um quadro da página por passo a 120 Hz
+    expect(nextFrameIn({ busy: false, now: 1010, last: 1000, fps: 30 })).toBe(1000 + 1000 / 30 - 4 - 12 - 1010);
+  });
+
+  it("o intervalo da tela é o menor entre quadros seguidos", () => {
+    expect(noteVsync(0, 8.4)).toBe(8.4);
+    expect(noteVsync(8.4, 16.7)).toBe(8.4);
+    expect(noteVsync(16.7, 8.3)).toBe(8.3);
+    expect(noteVsync(8.3, 33)).toBe(8.3); // dois ou mais quadros: não conta
+    expect(noteVsync(8.3, 1)).toBe(8.3);
   });
 
   it("acorda antes do compasso do `due`, nunca depois", () => {

@@ -12,7 +12,7 @@ import type { Theme } from "../theme";
 import { createBackdrop, type Look, veilAt } from "./backdrop";
 import { glassScale } from "./field";
 import { createFluid } from "./fluid";
-import { createHandover, due, MAX_STEP_MS, movesPanes, nextFrameIn, onlyVarsChanged, type PacedScene, pacedTime, silkFps, silkTime, syncEq, WAKE_MS } from "./pace";
+import { createHandover, due, MAX_STEP_MS, movesPanes, nextFrameIn, noteVsync, onlyVarsChanged, type PacedScene, pacedTime, silkFps, silkTime, syncEq, WAKE_MS } from "./pace";
 import { createRemoteRenderer, type RemoteRenderer } from "./remote";
 import { collectPanes, createScene, type Renderer, resetPaneCache } from "./scene";
 import { createWebGLRenderer } from "./webgl";
@@ -308,7 +308,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       if (stopped || !renderer || document.hidden || raf) return;
       clearTimeout(timer);
       timer = 0;
-      raf = requestAnimationFrame(frame);
+      raf = requestAnimationFrame(onRaf);
     }
     const onTimer = () => {
       timer = 0;
@@ -316,7 +316,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       // seda no worker: ele marca o compasso (no quadro do CD), e a página só manda a cena, sem pedir
       // quadro da tela
       if (route === "worker") frame(performance.now());
-      else raf = requestAnimationFrame(frame);
+      else raf = requestAnimationFrame(onRaf);
     };
     /** O próximo quadro: no próximo da tela se algo muda, no compasso da seda, ou quando acordarem. */
     const schedule = (now: number, fps: number, changing: boolean) => {
@@ -325,12 +325,12 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       // seda no worker e nada mudando: só o timer, perto do compasso (quem acerta o quadro da tela é o
       // worker). O setTimeout corta a espera para ms inteiros e dispararia antes: arredonda para cima
       const relaxed = route === "worker" && !busy;
-      const wait = nextFrameIn({ busy, now: performance.now(), last, fps, early: relaxed ? 0 : undefined });
+      const wait = nextFrameIn({ busy, now: performance.now(), last, fps, early: relaxed ? 0 : undefined, vsync });
       clearTimeout(timer);
       timer = 0;
       if (wait === null) return;
       if (relaxed) timer = window.setTimeout(onTimer, Math.ceil(wait) + 1);
-      else if (wait === 0) raf = requestAnimationFrame(frame);
+      else if (wait === 0) raf = requestAnimationFrame(onRaf);
       else timer = window.setTimeout(onTimer, wait);
     };
     const onChange = () => wake(0);
@@ -355,7 +355,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
         awakeUntil = performance.now() + WAKE_MS;
         // o tempo escondido não conta: a seda e o vidro seguem de onde estavam, sem salto
         prev = performance.now();
-        raf = requestAnimationFrame(frame);
+        raf = requestAnimationFrame(onRaf);
       }
     };
 
@@ -399,6 +399,14 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     // Lê os painéis a cada quadro da tela enquanto algo pode movê-los, para o vidro acompanhar
     // rolagem e animações; a seda em si avança no ritmo de `silkFps` (30, 20 no celular, 15 com a
     // pessoa parada, 0 sem foco). Entre um compasso e outro, com nada mudando, o laço dorme.
+    // o intervalo entre os quadros da tela, para o laço acordar só no quadro do compasso (nextFrameIn)
+    let vsync = 0;
+    let rafAt = Number.NaN;
+    const onRaf = (now: number) => {
+      vsync = noteVsync(vsync, now - rafAt);
+      rafAt = now;
+      frame(now);
+    };
     const frame = (now: number) => {
       raf = 0;
       if (stopped || document.hidden) return; // escondida: onVisibility religa o laço
@@ -498,7 +506,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       }
       dirty = false;
       awakeUntil = performance.now() + WAKE_MS;
-      if (!raf) raf = requestAnimationFrame(frame); // `fit` já pode ter acordado o laço
+      if (!raf) raf = requestAnimationFrame(onRaf); // `fit` já pode ter acordado o laço
       // no worker, o primeiro quadro chega depois: o canvas só aparece quando ele já foi desenhado
       await renderer.flush?.();
       if (stopped) return;

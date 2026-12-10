@@ -107,6 +107,10 @@ def test_search_engines():
     assert app["offers"]["price"] == "0"
     # nota inventada para ganhar estrelinha no Google é proibida pelas regras de dados estruturados
     assert "aggregateRating" not in app and "review" not in app
+    # prova ao Google Search Console que o site é do dono: o Google pede para nunca apagar
+    google = "googled74f23bec3258fd4.html"
+    assert (SITE / google).read_text(encoding="utf-8") == f"google-site-verification: {google}"
+    assert '<meta name="google-site-verification" content="4TZsp-ggOL1VjQ_qrHktOp2a2A7v_X8qToIJvfBc8xo">' in h
     sitemap = ElementTree.parse(SITE / "sitemap.xml").getroot()
     ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
     assert [loc.text for loc in sitemap.findall("s:url/s:loc", ns)] == [URL]

@@ -6,6 +6,9 @@ on:
     paths:
       - "site/**"
       - ".github/workflows/pages.yml"
+  schedule:
+    # o selo de downloads do README lê selos/downloads.json daqui: publicar de novo atualiza o número
+    - cron: "17 */6 * * *"
   workflow_dispatch:
 
 permissions:
@@ -28,6 +31,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Conta os downloads do instalador e do APK
+        # só o .exe e o .apk entram. O instalador de uma linha e o botão de atualizar baixam o
+        # SHA256SUMS.txt junto com o programa: somar os arquivos de hash contaria a mesma instalação duas vezes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          total=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq '.[].assets[] | select(.name | test("\\.(exe|apk)$")) | .download_count' \
+            | awk '{s += $1} END {print s + 0}')
+          mkdir -p site/selos
+          printf '{"schemaVersion":1,"label":"downloads","message":"%s"}\n' "$total" > site/selos/downloads.json
+          cat site/selos/downloads.json
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

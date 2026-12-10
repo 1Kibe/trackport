@@ -29,3 +29,24 @@ def test_permissions_triggers_and_target():
         assert line in text, line
     for bad in ("pull_request", "secrets.", "write-all"):
         assert bad not in text, bad
+
+
+def test_downloads_badge_counts_only_exe_and_apk():
+    # o selo do README lê o JSON que este workflow publica; o agendamento mantém o número em dia
+    text = WF.read_text(encoding="utf-8")
+    assert "schedule:" in text and "cron:" in text
+    assert "site/selos/downloads.json" in text
+    pattern = re.search(r'test\("(.+?)"\)', text).group(1).replace("\\\\", "\\")
+    names = [
+        "TrackPort-windows-x64.exe",
+        "TrackPort-0.4.0-windows-x64.exe",
+        "TrackPort-0.4.0-android.apk",
+        "TrackPort-0.4.0-android.apk.sha256",
+        "SHA256SUMS.txt",
+        "trackport-0.4.0-py3-none-any.whl",
+    ]
+    assert [n for n in names if re.search(pattern, n)] == names[:3]
+    readme = (WF.parents[2] / "README.md").read_text(encoding="utf-8")
+    json_url = "https%3A%2F%2F1kibe.github.io%2Ftrackport%2Fselos%2Fdownloads.json"
+    assert f"img.shields.io/endpoint?url={json_url}" in readme
+    assert "github/downloads/1Kibe/trackport/total" not in readme

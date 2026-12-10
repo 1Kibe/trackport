@@ -49,7 +49,30 @@
 
 /* Esmaece só o lado que ainda tem conteúdo. Uma máscara só para os dois lados e os dois eixos: quem rola
    para o lado (a linha das abas) troca --fade-dir para "to right". Cada área zera as variáveis, para uma
-   área dentro de outra não herdar o esmaecimento de fora. */
+   área dentro de outra não herdar o esmaecimento de fora.
+   As variáveis que mudam com a rolagem são registradas sem herança: herdadas, ligar ou desligar um lado
+   (sair do topo, fechar o Tocando agora) recalculava o estilo de tudo o que há dentro da área, até
+   centenas de linhas da Biblioteca; assim só a própria área. */
+@property --fade-c0 {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: #000;
+}
+@property --fade-c1 {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: #000;
+}
+@property --fade-s {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-e {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 [data-fade-start],
 [data-fade-end] {
   --fade-c0: #000;

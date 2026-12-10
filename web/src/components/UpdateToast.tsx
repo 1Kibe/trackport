@@ -18,7 +18,13 @@ function useLift(phone: boolean): number {
     };
     measure();
     if (!dock || typeof ResizeObserver !== "function") return;
-    const obs = new ResizeObserver(measure);
+    // a altura vem do próprio aviso: ler o layout aqui forçava um recálculo quando outro ResizeObserver
+    // tinha acabado de mexer na página (fechar o Tocando agora)
+    const obs = new ResizeObserver((entries) => {
+      const box = entries[0]?.borderBoxSize?.[0];
+      if (box) setLift(box.blockSize > 0 ? box.blockSize : 0);
+      else measure();
+    });
     obs.observe(dock);
     return () => obs.disconnect();
   }, [phone]);

@@ -19,7 +19,10 @@ export const WAKE_MS = 250;
  * dormir, o primeiro quadro anda como um quadro comum, sem pular para o fim.
  */
 export const MAX_STEP_MS = 1000 / 60;
-/** Quanto antes do compasso da seda o laço acorda (mais que um quadro da tela a 90 ou 120 Hz). */
+/**
+ * Quanto antes do compasso da seda o laço acorda (mais que um quadro da tela a 90 ou 120 Hz), enquanto
+ * o intervalo entre os quadros da tela não é conhecido.
+ */
 export const EARLY_MS = 12;
 
 export interface PaceInput {
@@ -51,17 +54,37 @@ export function due(now: number, last: number, fps: number): boolean {
  * Daqui a quanto o laço desenha de novo: 0 = no próximo quadro da tela (algo está mudando); um
  * número = em tantos ms, no compasso da seda; null = só quando algo acordar o laço (seda parada e
  * nada mudando). Assim a página não acorda a cada quadro da tela (120 por segundo num celular)
- * só para conferir que nada mudou: isso gastava mais que desenhar a seda. O laço acorda `EARLY_MS`
- * antes do compasso e segue quadro a quadro da tela até ele: o relógio do navegador atrasa um pouco,
- * e sem essa folga a seda perderia quadros. Com a seda no worker (`early` 0), quem acerta o quadro da
- * tela é o worker: a página acorda no compasso, sem os quadros de espera.
+ * só para conferir que nada mudou: isso gastava mais que desenhar a seda.
+ *
+ * Com o intervalo entre os quadros da tela (`vsync`) conhecido, o laço acorda meio quadro antes do quadro
+ * da tela em que o compasso cai: o pedido sai depois do quadro anterior e o próximo quadro já é o do
+ * passo. Sem ele, acorda `EARLY_MS` antes e segue quadro a quadro da tela até o compasso (o relógio do
+ * navegador atrasa um pouco, e sem essa folga a seda perderia quadros), o que a 120 Hz dava dois ou três
+ * quadros da página por passo; cada um relê os painéis e atualiza a página inteira. Com a seda no worker
+ * (`early` 0), quem acerta o quadro da tela é o worker: a página acorda no compasso, sem os quadros de espera.
  */
-export function nextFrameIn(o: { busy: boolean; now: number; last: number; fps: number; early?: number }): number | null {
+export function nextFrameIn(o: { busy: boolean; now: number; last: number; fps: number; early?: number; vsync?: number }): number | null {
   if (o.busy) return 0;
   if (o.fps <= 0) return null;
+  const at = o.last + 1000 / o.fps - SLACK_MS;
+  if (o.early === undefined && o.vsync && o.vsync > 0) {
+    const frame = o.last + Math.ceil((at - o.last) / o.vsync) * o.vsync;
+    const wait = frame - o.vsync / 2 - o.now;
+    return wait <= 0 ? 0 : wait;
+  }
   const early = o.early ?? EARLY_MS;
-  const wait = o.last + 1000 / o.fps - SLACK_MS - o.now;
+  const wait = at - o.now;
   return wait <= early ? 0 : wait - early;
+}
+
+/**
+ * O intervalo entre os quadros da tela, pelo horário de dois quadros seguidos do laço: fica o menor
+ * visto (a tela pode baixar para 60 Hz, e os quadros dela continuam na grade de 120). Intervalos fora
+ * de 3–25 ms não são de quadros seguidos.
+ */
+export function noteVsync(vsync: number, gap: number): number {
+  if (!(gap > 3 && gap < 25)) return vsync;
+  return vsync > 0 ? Math.min(vsync, gap) : gap;
 }
 
 /**

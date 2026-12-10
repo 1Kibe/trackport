@@ -106,7 +106,10 @@ describe("Info (Tocando agora)", () => {
 // troca de faixa isso levava 245 a 514 ms. A capa é reduzida a 12×12 antes e lida de um canvas na memória.
 describe("cor da capa sem esperar a GPU", () => {
   it("reduz a capa com createImageBitmap e lê de um canvas na memória", () => {
-    expect(source).toContain("createImageBitmap(img, { resizeWidth: 12, resizeHeight: 12");
+    // decodificada fora da thread principal (por Blob), não de um <img> desenhado na hora
+    expect(source).toContain("await decodeCover(coverUrl(song.id))");
+    expect(source).not.toContain("new Image()");
+    expect(source).toContain("createImageBitmap(full, { resizeWidth: 12, resizeHeight: 12");
     expect(source).toContain('getContext("2d", { willReadFrequently: true })');
     expect(source).toContain("drawImage(bmp, 0, 0, 12, 12)");
   });

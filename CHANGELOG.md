@@ -22,6 +22,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - No computador, o TrackPort agora baixa até 8 músicas ao mesmo tempo (eram 4), conforme o processador. Num PC de 22 processadores, uma lista de 12 músicas levou cerca de 3/4 do tempo. No Android continuam 4, e a opção `-j` segue valendo.
 - Enquanto umas músicas baixam, o TrackPort já procura as próximas, em vez de procurar cada uma só quando chega a vez dela. As listas terminam um pouco antes (de 2 a 4% nas medidas), com o mesmo áudio de antes.
 - Uma música que já está na biblioteca é reconhecida mesmo que o arquivo tenha outro nome, pelo código gravado nele (Spotify, ISRC ou vídeo do YouTube). Antes, se o título mudasse na origem (um "- Remaster" a mais, por exemplo) ou você renomeasse o arquivo, o TrackPort a procurava de novo e podia baixar outra cópia ou pedir para você conferir.
+- O app gasta menos e trava menos ao tocar, rolar e abrir o **Tocando agora**, principalmente no celular:
+  - o fundo em movimento deixa de atualizar a página entre um passo e outro da seda. No celular, com a música pausada, a página passou de 41 para 20 atualizações por segundo;
+  - na troca de música, a capa é preparada em segundo plano, sem travar a tela. Com o **Tocando agora** aberto, a próxima música aparece em 66 ms em vez de 137 ms no celular;
+  - rolar a **Biblioteca** e sair do topo de uma lista não recalcula mais a lista inteira. Com o processador desacelerado 4×, sair do topo caiu de 19–32 ms para 1–3 ms, e a rolagem ficou sem quadros travados;
+  - abrir e fechar o **Tocando agora** não mede mais a página no meio da animação, o que forçava a página a se recalcular duas vezes.
 - O README ganhou uma versão em inglês, que é a que o GitHub mostra primeiro, com um seletor de idioma no topo. A **Ajuda** do app e o link do site continuam abrindo a versão em português.
 
 ### Corrigido

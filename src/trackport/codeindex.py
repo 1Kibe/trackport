@@ -36,7 +36,10 @@ def _refresh(folder: Path) -> _Folder:
     files = {}
     with os.scandir(folder) as entries:
         for entry in entries:
-            if not entry.name.endswith(".mp3") or entry.is_symlink() or not entry.is_file():
+            # oculto: a sobra de uma cópia que não terminou (`.trackport-novo-*`) não é música
+            if entry.name.startswith(".") or not entry.name.endswith(".mp3"):
+                continue
+            if entry.is_symlink() or not entry.is_file():
                 continue
             st = entry.stat()
             key = (st.st_mtime_ns, st.st_size)

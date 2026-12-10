@@ -1,12 +1,13 @@
 [build-system]
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.27", "hatch-fancy-pypi-readme>=24.1"]
 build-backend = "hatchling.build"
 
 [project]
 name = "trackport"
 version = "0.4.0"
-description = "Baixe playlists do Spotify, Deezer e YouTube Music em MP3 com tags e capa."
-readme = "README.md"
+description = "Download Spotify, Deezer and YouTube Music playlists to MP3 with cover art and tags."
+# o README vai para a página do PyPI pelo fancy-pypi-readme, com os caminhos relativos trocados por links
+dynamic = ["readme"]
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
@@ -36,7 +37,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/1Kibe/trackport"
+Homepage = "https://1kibe.github.io/trackport/"
+Source = "https://github.com/1Kibe/trackport"
+Documentation = "https://github.com/1Kibe/trackport/blob/main/docs/guia.md"
 Issues = "https://github.com/1Kibe/trackport/issues"
 Changelog = "https://github.com/1Kibe/trackport/blob/main/CHANGELOG.md"
 
@@ -57,6 +60,25 @@ dev = [
     "pytest>=8.3",
     "ruff>=0.8",
 ]
+
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+# no PyPI, caminho relativo não abre: imagens vêm do raw do GitHub, e os outros links, da página dele
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = 'src="(?!https?://)([^"]+)"'
+replacement = 'src="https://raw.githubusercontent.com/1Kibe/trackport/main/\g<1>"'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = 'href="(?!https?://|#)([^"]+)"'
+replacement = 'href="https://github.com/1Kibe/trackport/blob/main/\g<1>"'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?://|#)([^)]+)\)'
+replacement = '](https://github.com/1Kibe/trackport/blob/main/\g<1>)'
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/trackport"]

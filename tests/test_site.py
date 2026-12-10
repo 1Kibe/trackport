@@ -93,6 +93,12 @@ def test_no_external_loads():
 def test_search_engines():
     h = page()
     assert f'<link rel="canonical" href="{URL}">' in h
+    # o título é o que o Google mais usa e mostra no resultado: as palavras que as pessoas buscam, curto
+    # o bastante para não ser cortado (~60 caracteres). O slogan fica no og:title e no h1
+    title = re.search(r"<title>(.+?)</title>", h).group(1)
+    assert all(word in title for word in ("TrackPort", "playlists", "Spotify", "Deezer", "YouTube", "MP3"))
+    assert len(title) <= 65, len(title)
+    assert '<meta property="og:title" content="TrackPort — sua música, de volta pra você">' in h
     assert '<link rel="sitemap" type="application/xml" href="sitemap.xml">' in h
     blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', h, re.S)
     assert len(blocks) == 1

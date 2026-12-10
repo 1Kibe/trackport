@@ -5,6 +5,16 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Modo economia** em **Ajustes > Geral**, para gastar menos bateria no celular e no notebook. Com ele ligado:
+  - o fundo fica parado nas cores do tema, sem a seda em movimento;
+  - o **Tocando agora** e o mini player mostram a capa quadrada e parada no lugar do CD;
+  - os cartões perdem o desfoque do vidro e ganham um fundo translúcido simples;
+  - o fundo que reage à música fica desligado.
+
+  Ele começa desligado e muda na hora, sem recarregar. Vale no navegador, no Windows e no Android.
+
 ### Mudado
 
 - Uma música que já está na biblioteca é reconhecida mesmo que o arquivo tenha outro nome, pelo código gravado nele (Spotify, ISRC ou vídeo do YouTube). Antes, se o título mudasse na origem (um "- Remaster" a mais, por exemplo) ou você renomeasse o arquivo, o TrackPort a procurava de novo e podia baixar outra cópia ou pedir para você conferir.

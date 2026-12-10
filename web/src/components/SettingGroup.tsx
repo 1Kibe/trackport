@@ -14,17 +14,29 @@ export function SettingGroup({ title, children }: { title: string; children: Rea
   );
 }
 
-/** Uma linha do grupo: ícone de 32 px, nome (e um apoio opcional) e, à direita, o valor ou controle. */
-export function SettingRow({ icon, label, hint, children }: { icon: IconName; label: string; hint?: ReactNode; children?: ReactNode }) {
+/**
+ * Uma linha do grupo: ícone de 32 px, nome (e um apoio opcional) e, à direita, o valor ou controle. Com
+ * `labelFor`, o nome é o rótulo do controle: tocar nele liga e desliga um interruptor.
+ */
+export function SettingRow({ icon, label, hint, labelFor, children }: { icon: IconName; label: string; hint?: ReactNode; labelFor?: string; children?: ReactNode }) {
+  const name = (
+    <>
+      <span className="setting-label">{label}</span>
+      {hint && <span className="setting-hint small muted">{hint}</span>}
+    </>
+  );
   return (
     <div className="setting-row-ph">
       <span className="setting-ico" aria-hidden="true">
         <Icon name={icon} size={18} />
       </span>
-      <span className="setting-name">
-        <span className="setting-label">{label}</span>
-        {hint && <span className="setting-hint small muted">{hint}</span>}
-      </span>
+      {labelFor ? (
+        <label htmlFor={labelFor} className="setting-name">
+          {name}
+        </label>
+      ) : (
+        <span className="setting-name">{name}</span>
+      )}
       {children !== undefined && <span className="setting-val">{children}</span>}
     </div>
   );

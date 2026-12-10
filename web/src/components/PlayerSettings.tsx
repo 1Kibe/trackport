@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { ANDROID } from "../android";
 import { api } from "../api";
+import { useEconomy } from "../economy";
 import { EQ_PRESETS, usePlayer } from "../player";
 import { EqGraph } from "./EqGraph";
 import type { LoudnessStatus } from "../types";
@@ -113,6 +114,7 @@ export function PlayerSettings({ local }: { local: boolean }) {
   const s = p.settings;
   const off = !p.webAudio;
   const phone = usePhone();
+  const [saving] = useEconomy();
 
   const note = off && (
     <p className="note small">
@@ -161,12 +163,13 @@ export function PlayerSettings({ local }: { local: boolean }) {
       </div>
     </>
   );
+  // no modo economia a seda fica parada: o interruptor aparece desligado, e a escolha volta quando ele sair
   const reactive = (
     <Toggle
       label="Fundo reage à música"
-      hint="A seda corre mais rápido no grave. Desligado com movimento reduzido."
-      checked={s.reactive}
-      disabled={off}
+      hint={saving ? "Desligado no modo economia (Ajustes > Geral)." : "A seda corre mais rápido no grave. Desligado com movimento reduzido."}
+      checked={s.reactive && !saving}
+      disabled={off || saving}
       onChange={(v) => p.setSettings({ reactive: v })}
     />
   );

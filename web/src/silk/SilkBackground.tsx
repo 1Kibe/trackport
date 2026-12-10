@@ -4,6 +4,7 @@ import { musicBackground, pickBackdrop } from "../background/music";
 import { background, type ShaderPalette } from "../background/store";
 import { useLibrary } from "../library";
 import { canTransfer, drawClient } from "../draw/client";
+import { useEconomy } from "../economy";
 import { coverUrl, usePlayer } from "../player";
 import { chooseRender, type RenderMode } from "../renderBackend";
 import { isRevealed, reveal } from "../reveal";
@@ -37,7 +38,7 @@ function initialMode(): Mode {
 /**
  * Seda em movimento lento atrás da interface, com o vidro líquido dos painéis (`.pane`)
  * desenhado no mesmo shader. Tenta vgpu (WebGPU), cai para WebGL e, sem nenhum dos dois,
- * ficam o degradê e o vidro do CSS. Com a pessoa parada, a seda anda com menos quadros (no
+ * ficam o degradê e o vidro do CSS (também o caminho do modo economia). Com a pessoa parada, a seda anda com menos quadros (no
  * mesmo ritmo); com a janela sem foco ou movimento reduzido, ela fica parada e só redesenha
  * quando um painel se move ou o tema muda (ver `pace.ts`).
  * Cada modo usa um canvas próprio: um canvas que pegou contexto WebGPU não aceita WebGL.
@@ -48,7 +49,10 @@ function initialMode(): Mode {
  * parecido, venha da página ou do worker; o worker só compensa quando a página deixa de entregar quadros.
  */
 export function SilkBackground({ theme }: { theme: Theme }) {
-  const [mode, setMode] = useState<Mode>(initialMode);
+  const [gpuMode, setMode] = useState<Mode>(initialMode);
+  // modo economia (Ajustes > Geral): o mesmo caminho de quando não há GPU, com a seda parada nas cores do tema
+  const [saving] = useEconomy();
+  const mode: Mode = saving ? "css" : gpuMode;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // o canvas do worker: só em WebGL e com OffscreenCanvas (nasce uma vez; transferido, não serve de novo)
   const [twin] = useState(canTransfer);

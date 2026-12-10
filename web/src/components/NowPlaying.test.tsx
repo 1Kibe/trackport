@@ -49,6 +49,9 @@ vi.mock("./QueuePanel", () => ({ QueuePanel: () => null, SleepMenu: () => null, 
 vi.mock("../library", () => ({ useLibrary: () => ({ favorites: new Set<string>() }) }));
 vi.mock("../review/context", () => ({ useReview: () => ({}) }));
 vi.mock("./TrackList", () => ({ COVERS: [["#111111", "#222222"]] }));
+/** Ajustes > Geral > Modo economia */
+const saving = vi.hoisted(() => ({ on: false }));
+vi.mock("../economy", () => ({ useEconomy: () => [saving.on, () => {}] }));
 
 const { Info, NowPlayingBody, NpFechar, NpMoreMenu } = await import("./NowPlaying");
 
@@ -68,6 +71,7 @@ const info = (over: Partial<LibrarySong> = {}) =>
   renderToStaticMarkup(<Info song={{ ...song, ...over }} context="Noites de Galeria" lyrics={false} focusLyrics={false} onLyrics={noop} onQueue={noop} />);
 
 beforeEach(() => {
+  saving.on = false;
   Object.assign(state, { current: song, queue: [song], index: 0, playing: false, volume: 0.7, sleep: null });
   letra.state = { status: "none", message: "Letra não encontrada." };
   letra.at = -1;
@@ -247,5 +251,42 @@ describe("Tocando agora: Esc e redesenho", () => {
     for (const body of ["export function NowPlayingBody", "function PhoneBody", "function DesktopBody", "export function Info", "function NowPlayingView"]) {
       expect(part(body)).not.toContain("usePlayerTime");
     }
+  });
+});
+
+describe("modo economia: a capa no lugar do CD", () => {
+  const withCover = { ...song, has_cover: true } as LibrarySong;
+
+  it("desktop e celular: a capa quadrada e parada, sem canvas nem CD em CSS", () => {
+    saving.on = true;
+    const desk = renderToStaticMarkup(<NowPlayingBody song={withCover} context="x" short={false} />);
+    const phone = renderPhone(<NowPlayingBody song={withCover} context="x" short={false} />);
+    for (const html of [desk, phone]) {
+      expect(html).toContain('class="still-cover"');
+      expect(html).toContain(`src="/api/library/cover/${song.id}"`);
+      expect(html).toContain(`alt="Capa de ${song.title}"`);
+      expect(html).not.toContain("holo-disc");
+      expect(html).not.toContain("css-disc");
+    }
+  });
+
+  it("sem capa, o degradê das cores da música no lugar da imagem", () => {
+    saving.on = true;
+    const html = renderToStaticMarkup(<NowPlayingBody song={song} context="x" short={false} />);
+    expect(html).toMatch(/class="still-cover" style="background:linear-gradient\(135deg, #[0-9a-f]{6}, #[0-9a-f]{6}\)"/i);
+    expect(html).not.toContain("<img");
+  });
+
+  it("desligado, volta o CD (aqui o de CSS, sem GPU no teste)", () => {
+    const html = renderToStaticMarkup(<NowPlayingBody song={withCover} context="x" short={false} />);
+    expect(html).toContain("css-disc");
+    expect(html).not.toContain("still-cover");
+  });
+
+  it("a capa desliza com o dedo como o CD: o mesmo gesto nos dois", () => {
+    const at = source.indexOf("function StillCover");
+    expect(source.slice(at, source.indexOf("\n}\n", at))).toContain("useArtSwipe(host, song.id)");
+    const holo = source.indexOf("function HoloDiscView");
+    expect(source.slice(holo, source.indexOf("\n}\n", holo))).toContain("useArtSwipe(host, song.id)");
   });
 });

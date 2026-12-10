@@ -7,12 +7,20 @@ enquanto espera uma vaga (ver `songlock.hold_all`)."""
 
 from __future__ import annotations
 
+import os
 import threading
 from collections.abc import Callable
 
 from trackport.downloader import Cancelled
 
 POLL = 0.2  # segundos entre uma olhada e outra em should_cancel enquanto espera
+
+
+def default_workers() -> int:
+    """Vagas no computador quando ninguém disse quantas: metade dos processadores, entre 4 e 8 (cada vaga
+    converte com um ffmpeg). Num PC de 22 processadores, 8 vagas baixaram 12 músicas em cerca de 3/4 do
+    tempo de 4. No Android continuam 4."""
+    return max(4, min(8, (os.cpu_count() or 8) // 2))
 
 
 class _Waiter:

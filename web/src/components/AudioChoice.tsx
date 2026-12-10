@@ -125,12 +125,12 @@ export function DialogShell({ title, sub, opener, onClose, announce, children, c
             {sub && <span className="small muted">{sub}</span>}
           </div>
           {/* só a dica: o Esc já fecha a janela (useDialog) */}
-          {!phone && (
+          {!phone && !ANDROID && (
             <kbd className="ac-esc" aria-hidden="true">
               Esc
             </kbd>
           )}
-          <button type="button" className="btn-ghost icon-only" aria-label="Fechar" title="Fechar (Esc)" onClick={onClose}>
+          <button type="button" className="btn-ghost icon-only" aria-label="Fechar" title={ANDROID ? "Fechar" : "Fechar (Esc)"} onClick={onClose}>
             <Icon name="close" size={16} />
           </button>
         </header>

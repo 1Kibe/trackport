@@ -146,18 +146,20 @@ export function PaletteView({ query, groups, active, error, theme, onQuery, onKe
           {error}
         </p>
       )}
-      <div className="palette-foot">
-        <span>
-          <span className="kbd">↑</span>
-          <span className="kbd">↓</span> navegar
-        </span>
-        <span>
-          <span className="kbd">Enter</span> abrir
-        </span>
-        <span>
-          <span className="kbd">Esc</span> fechar
-        </span>
-      </div>
+      {!ANDROID && (
+        <div className="palette-foot">
+          <span>
+            <span className="kbd">↑</span>
+            <span className="kbd">↓</span> navegar
+          </span>
+          <span>
+            <span className="kbd">Enter</span> abrir
+          </span>
+          <span>
+            <span className="kbd">Esc</span> fechar
+          </span>
+        </div>
+      )}
     </>
   );
 }

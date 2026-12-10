@@ -243,10 +243,10 @@ function NpControls({ children }: { children?: React.ReactNode }) {
 /** Fechar a tela cheia, com o Esc à vista (sem estado, para o teste). */
 export function NpFechar({ onClose }: { onClose?: () => void }) {
   return (
-    <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" aria-keyshortcuts="Escape" title="Fechar (Esc)" onClick={onClose}>
+    <button type="button" className="player-btn np-close" aria-label="Fechar Tocando agora" aria-keyshortcuts="Escape" title={ANDROID ? "Fechar" : "Fechar (Esc)"} onClick={onClose}>
       <Icon name="chevronDown" size={22} />
       <span>Fechar</span>
-      <kbd>Esc</kbd>
+      {!ANDROID && <kbd>Esc</kbd>}
     </button>
   );
 }

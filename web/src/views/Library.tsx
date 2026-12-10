@@ -16,7 +16,7 @@ import { RefreshCard } from "../components/RefreshCard";
 import { ReviewNotice } from "../components/ReviewNotice";
 import { SHORT_SCREEN, useScrollFade } from "../components/scrollFade";
 import { Shelf, type ShelfItem } from "../components/Shelf";
-import { useSongMenu } from "../components/SongMenu";
+import { menuSpot, useSongMenu } from "../components/SongMenu";
 import { releaseDecision, rubberBand } from "../components/gesture";
 import { showTopNotice } from "../components/topNotice";
 import { useDrag } from "../components/useDrag";
@@ -429,6 +429,7 @@ function PlaylistMenu({
   onOpenFolder: () => void;
   onDelete: (opener: HTMLElement | null) => void;
 }) {
+  const phone = usePhone();
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setAt(null), []);
@@ -467,7 +468,8 @@ function PlaylistMenu({
         title="Mais opções"
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
-          setAt({ x: Math.max(8, Math.min(r.right - 230, window.innerWidth - 238)), y: r.bottom + 6 });
+          // a direita do menu fica sob a do botão (no desktop ele tem 260 px, ver menuSpot)
+          setAt({ x: phone ? Math.max(8, Math.min(r.right - 230, window.innerWidth - 238)) : r.right - 260, y: r.bottom + 6 });
         }}
       >
         <Icon name="more" size={18} />
@@ -491,7 +493,8 @@ function PlaylistMenu({
                 className="song-menu glass"
                 role="menu"
                 aria-label={`Opções de ${name}`}
-                style={{ left: at.x, top: Math.min(at.y, window.innerHeight - 140) }}
+                // a linha a mais é o traço antes de Excluir
+                style={phone ? { left: at.x, top: Math.min(at.y, window.innerHeight - 140) } : menuSpot(at.x, at.y, items.length + (canDelete ? 1 : 0))}
                 initial={{ opacity: 0, scale: 0.96 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.96 }}

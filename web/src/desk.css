@@ -2105,8 +2105,8 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    width: 230px;
-    padding: 8px;
+    width: 260px;
+    padding: 6px;
     border-radius: 16px;
   }
 
@@ -2395,6 +2395,711 @@
     .np-full .np-info > .np-lyrics {
       margin-top: 10px;
       min-height: 160px;
+    }
+  }
+
+  /* ───────────── janelas ───────────── */
+  /* "Esc" ao lado do X, onde o Esc já fecha */
+  .ac-head > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .ac-esc {
+    align-self: center;
+    padding: 4px 6px;
+    border-radius: 6px;
+    background: var(--tinta-2);
+    color: var(--muted);
+    font: 600 11.5px/1 var(--font);
+    letter-spacing: .02em;
+  }
+
+  /* ───────────── janelas de áudio ───────────── */
+  /* vidro de CSS no centro: o topo e o rodapé ficam parados e só o miolo rola. As telas de dentro
+     (DialogScreens) repassam a altura até o bloco que rola */
+  .modal.ac-modal.au-modal {
+    width: min(700px, 100%);
+    max-height: calc(100dvh - 64px);
+    overflow: hidden;
+    gap: 0;
+    padding: 0;
+    border-radius: 22px;
+    background: var(--glass);
+  }
+  .modal.ac-modal.au-modal.ab-modal {
+    width: min(1000px, 100%);
+  }
+  .au-modal .ac-head {
+    flex: none;
+    gap: 10px;
+    padding: 20px 20px 14px 26px;
+  }
+  .au-modal .ac-head h2 {
+    font-size: 22px;
+    line-height: 1.2;
+    letter-spacing: -.022em;
+  }
+  .au-modal .ac-head span {
+    display: block;
+    margin-top: 3px;
+    font-size: 14px;
+  }
+  .au-modal .ac-head .icon-only {
+    width: 38px;
+    height: 38px;
+    border: 0;
+    color: var(--muted);
+  }
+  .au-modal .ac-screens,
+  .au-modal .ac-screen,
+  .au-modal .ac-body {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .au-modal .ac-body {
+    gap: 0;
+  }
+  .au-modal .ac-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 8px 14px 12px;
+  }
+  .au-modal .ac-scroll > * {
+    flex: none;
+  }
+  /* o texto alinha com o das opções, que já têm o respiro delas */
+  .au-modal .ac-scroll > :not(.ac-options, .ab-summary, .ab-results) {
+    margin-left: 12px;
+    margin-right: 12px;
+  }
+  /* "1 de 3" no lugar do subtítulo */
+  .au-modal:has(.ac-pos) .ac-head {
+    padding-bottom: 0;
+  }
+  .au-modal .ac-pos {
+    margin: -10px 0 0;
+    padding: 0 26px 10px;
+    font-size: 14px;
+  }
+
+  /* a música no topo: capa, nome e o "Ouvir o áudio atual" à direita */
+  .au-modal .ac-song {
+    flex: none;
+  }
+  .au-modal .ac-song-desk {
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+    padding: 4px 26px 16px;
+    border: 0;
+    border-bottom: 1px solid var(--linha);
+    border-radius: 0;
+    background: none;
+  }
+  .au-modal .ac-song-desk:focus-visible {
+    outline-offset: -4px;
+  }
+  .au-modal .ac-cover {
+    flex: none;
+    width: 52px;
+    height: 52px;
+    border-radius: 12px;
+    object-fit: cover;
+    background: var(--tinta-2);
+  }
+  .au-modal .ac-song-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-wrap: anywhere;
+  }
+  .au-modal .ac-song-title {
+    font-size: 17px;
+    font-weight: 640;
+    line-height: 1.25;
+  }
+  .au-modal .ac-song .ac-current-audio {
+    flex: 0 1 240px;
+    min-width: 0;
+    margin: 0;
+    align-items: flex-end;
+  }
+  .au-modal .ac-current-audio > .btn-ghost {
+    height: 36px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--tinta-2);
+    font-size: 14px;
+    font-weight: 620;
+  }
+
+  /* opções: linhas com o círculo que vira check, selos e a diferença em âmbar */
+  .au-modal .ac-options {
+    gap: 2px;
+  }
+  .au-modal .ac-opt {
+    align-items: center;
+    gap: 12px;
+    min-height: 64px;
+    padding: 10px 10px 10px 14px;
+    border: 1px solid transparent;
+    border-radius: 16px;
+  }
+  .au-modal .ac-opt.is-selected {
+    border-color: var(--line);
+    background: var(--row-on);
+  }
+  .au-modal .ac-opt-main {
+    gap: 12px;
+  }
+  .au-modal .ac-opt-main input {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 24px;
+    height: 24px;
+    margin: 1px 0 0;
+    border: 1.6px solid var(--faint);
+    border-radius: 50%;
+    background: transparent center / 14px no-repeat;
+    cursor: pointer;
+  }
+  .au-modal .ac-opt-main input:checked {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2312081a' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  }
+  /* o áudio atual não pode ser escolhido */
+  .au-modal .ac-opt-main input:disabled {
+    border-color: transparent;
+    background-color: var(--tinta-2);
+    cursor: default;
+  }
+  /* título e canal em linhas próprias; duração e selos lado a lado */
+  .au-modal .ac-opt-text {
+    flex: 1;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 3px 10px;
+  }
+  .au-modal .ac-opt-text > :is(.ac-opt-title, .ac-opt-channel, .ac-reject-note) {
+    flex: 1 0 100%;
+  }
+  .au-modal .ac-opt-title {
+    font-size: 15.5px;
+    font-weight: 560;
+    line-height: 1.25;
+  }
+  .au-modal .ac-opt-text > .small {
+    font-size: 14px;
+  }
+  .au-modal .ac-opt-text > .ac-reject-note {
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .au-modal .ac-opt.is-rejected .ac-opt-title {
+    color: var(--muted);
+  }
+  .au-modal .ac-diff,
+  .au-modal .ac-dur.is-off {
+    color: var(--warn);
+    font-weight: 640;
+  }
+  .au-modal .ac-chips {
+    margin-top: 0;
+  }
+  .au-modal .ac-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--tinta-2);
+    font: 600 12px/1 var(--font);
+  }
+  .au-modal .ac-chip.tone-ok {
+    background: color-mix(in oklab, var(--ok) 15%, transparent);
+  }
+  .au-modal .ac-chip.tone-warn {
+    background: color-mix(in oklab, var(--warn) 16%, transparent);
+  }
+  .au-modal .ac-chip.tone-danger {
+    background: color-mix(in oklab, var(--danger) 16%, transparent);
+  }
+  .au-modal .ac-chip.tone-accent {
+    background: color-mix(in oklab, var(--accent) 17%, transparent);
+    color: var(--accent-text);
+  }
+  .au-modal .ac-opt .ac-listen {
+    align-self: center;
+    height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--tinta-2);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 620;
+  }
+  .au-modal .ac-preview {
+    padding-left: 36px;
+  }
+  .au-modal h3.ac-sub {
+    margin-top: 6px;
+    font-size: 17px;
+    font-weight: 660;
+    letter-spacing: -.01em;
+  }
+  .au-modal .ac-finder-row .link-btn {
+    min-height: 34px;
+    text-decoration: none;
+    font-weight: 610;
+  }
+  .au-modal .ac-form .field-input {
+    height: 44px;
+    border-radius: 14px;
+  }
+  .au-modal .ac-form .btn-ghost {
+    border: 0;
+    background: var(--tinta-2);
+  }
+  .au-modal .ac-progress {
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: var(--tinta);
+  }
+  .au-modal :is(.ab-summary, .ab-results) li {
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--tinta);
+  }
+
+  /* rodapé: à esquerda o aviso ou a contagem, à direita os botões; um erro ganha a linha de cima */
+  .au-modal .modal-actions {
+    position: static;
+    flex: none;
+    align-items: center;
+    column-gap: 10px;
+    margin: 0;
+    padding: 6px 20px 18px 26px;
+    border-top: 1px solid var(--linha);
+    background: none;
+  }
+  .au-modal .modal-actions > .ac-foot:is([role="note"], [role="status"]) {
+    flex: 1 1 0;
+    min-width: 0;
+    align-self: center;
+    margin: 8px 8px 0 0;
+    font-size: 13.5px;
+  }
+  .au-modal .modal-actions > .ac-foot[role="alert"] {
+    order: -1;
+  }
+  .au-modal .modal-actions > .ac-warning {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--warn);
+  }
+  .au-modal .modal-actions :is(.btn-ghost, .btn-primary) {
+    height: 42px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 14px;
+    box-shadow: none;
+    font-size: 14.5px;
+    font-weight: 630;
+  }
+  .au-modal .modal-actions .btn-ghost {
+    background: var(--tinta-2);
+  }
+  .au-modal .modal-actions .btn-primary {
+    font-weight: 660;
+  }
+  .au-modal .modal-actions button:disabled {
+    opacity: .4;
+    cursor: default;
+  }
+
+  /* Conferir: a lista de 320 px à esquerda; à direita a navegação, a música e as opções */
+  .au-modal .ab-more {
+    padding: 0 26px 8px;
+  }
+  .au-modal .ab-layout {
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-template-columns: 320px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 0;
+    align-items: stretch;
+    border-top: 1px solid var(--linha);
+  }
+  .au-modal .ab-list {
+    max-height: none;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 10px;
+    border-right: 1px solid var(--linha);
+  }
+  .au-modal .ab-list ul {
+    gap: 2px;
+  }
+  .au-modal .ab-rot {
+    padding: 4px 10px 8px;
+    color: var(--faint);
+    font: 620 11.5px/1.3 var(--font);
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+  .au-modal .ab-item {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    min-height: 60px;
+    padding: 6px 10px 6px 12px;
+    border: 1px solid transparent;
+    border-radius: 16px;
+  }
+  .au-modal .ab-item.is-active {
+    border-color: var(--line);
+    background: var(--row-on);
+  }
+  .au-modal .ab-item .ac-cover {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+  }
+  .au-modal .ab-item-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .au-modal :is(.ab-item-title, .ab-item-sub, .ab-item-times) {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .au-modal .ab-item .ac-chip {
+    flex: none;
+    margin-top: 0;
+  }
+  .au-modal .ab-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .au-modal .ab-nav-desk {
+    flex: none;
+    gap: 8px;
+    padding: 10px 14px 6px 20px;
+  }
+  .au-modal .ab-step {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 11px;
+    background: var(--tinta);
+    color: inherit;
+    cursor: pointer;
+  }
+  .au-modal .ab-step:disabled {
+    opacity: .35;
+    cursor: default;
+  }
+  .au-modal .ab-song {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 0;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .au-modal .ac-opt .ac-listen:hover,
+    .au-modal .ac-current-audio > .btn-ghost:hover,
+    .au-modal .modal-actions .btn-ghost:hover:not(:disabled) {
+      filter: brightness(1.15);
+    }
+    .au-modal .ab-item:not(.is-active):hover {
+      background: var(--tinta);
+    }
+    .au-modal .ab-step:not(:disabled):hover {
+      background: var(--tinta-2);
+    }
+  }
+
+  /* ───────────── avisos de troca ───────────── */
+  /* embaixo à direita, na família do aviso de versão e empilhados por cima dele e do mini player. A folga
+     em volta é para a sombra não ser cortada pela rolagem; ela não recebe clique */
+  .swap-notices {
+    --avisos-base: 20px;
+    top: auto;
+    right: 6px;
+    bottom: calc(var(--avisos-base) + var(--update-h, -10px) + 10px - 14px);
+    box-sizing: border-box;
+    width: 358px;
+    max-width: calc(100vw - 12px);
+    max-height: calc(100dvh - var(--avisos-base) - var(--update-h, -10px));
+    padding: 14px;
+    flex-direction: column-reverse;
+    gap: 10px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    pointer-events: none;
+  }
+  /* com o mini player na base (janela estreita ou painel fechado), acima dele */
+  body:has(.desk-mini) .swap-notices {
+    --avisos-base: 100px;
+  }
+  /* como o aviso de versão: na tela cheia do Tocando agora, não cobrem os controles */
+  :root[data-nowplaying] .swap-notices {
+    display: none;
+  }
+  .update-toast-wrap {
+    width: 330px;
+  }
+  .swap-notices .swap-notice {
+    position: relative;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 4px 10px;
+    padding: 12px 8px 12px 14px;
+    border-radius: 16px;
+  }
+  .swap-notices .swap-notice:has(.swap-notice-bar) {
+    padding-bottom: 20px;
+  }
+  .swap-notice > .small {
+    flex: 1 1 150px;
+    min-width: 0;
+    padding-top: 8px;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .swap-notice > .small > span {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .swap-notice > .tone-ok .icon {
+    color: var(--ok);
+  }
+  .swap-notice > .tone-danger .icon {
+    color: var(--danger);
+  }
+  .swap-notice > .muted .icon {
+    color: var(--muted);
+  }
+  .swap-notice > .muted .spin {
+    color: var(--accent-text);
+  }
+  .swap-notice-actions {
+    align-items: center;
+    gap: 2px;
+    margin-left: auto;
+  }
+  .swap-notice-actions .link-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0 8px;
+    border-radius: 10px;
+    text-decoration: none;
+    font-size: 13.5px;
+    font-weight: 640;
+  }
+  .swap-notice-actions .swap-notice-x {
+    padding: 0;
+    color: var(--muted);
+  }
+  .swap-notice-bar {
+    position: absolute;
+    right: 14px;
+    bottom: 8px;
+    left: 14px;
+  }
+
+  /* ───────────── cartão de trocas (Downloads) ───────────── */
+  /* a tinta vem da regra dos cartões, acima; aqui, os totais ao lado do título, as ações em chips e as
+     linhas em tabela */
+  .view .downloads .swap-card.panel {
+    gap: 8px;
+    padding: 16px 10px 8px;
+  }
+  .view .swap-card-head {
+    align-items: center;
+    gap: 8px 14px;
+    padding: 0 8px;
+  }
+  .view .swap-card-head > div:first-child {
+    flex: 1 1 260px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 14px;
+  }
+  .view .swap-card-title {
+    font-size: 17px;
+    font-weight: 680;
+  }
+  .view .swap-card-head p {
+    margin: 0;
+    font-size: 14px;
+  }
+  .view .swap-card-actions .chip-btn,
+  .view .swap-row-act .chip-btn {
+    min-width: 0;
+    border-color: transparent;
+    background: var(--tinta-2);
+  }
+  .view .swap-card-actions .chip-btn:disabled {
+    opacity: .4;
+    cursor: default;
+  }
+  .view .swap-card > p {
+    margin: 0;
+    padding: 0 8px;
+  }
+  .view .swap-card-list {
+    gap: 2px;
+  }
+  .view .swap-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1.6fr) minmax(0, 1.3fr) 130px;
+    gap: 14px;
+    min-height: 58px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 14px;
+  }
+  .view .swap-row-cover {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    object-fit: cover;
+    background: var(--tinta-2);
+  }
+  .view .swap-row-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .view .swap-row-text > * {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .view .swap-row:has(> .swap-row-bar) > .swap-row-state {
+    color: var(--accent-text);
+  }
+  .view .swap-row-act {
+    justify-self: end;
+  }
+  .view .swap-row-bar {
+    position: absolute;
+    right: 14px;
+    bottom: 2px;
+    left: 64px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .view .swap-row:hover {
+      background: var(--tinta);
+    }
+  }
+
+  /* ───────────── menus, fila e timer ───────────── */
+  /* 260 px, cantos 16 e itens de 38 px com ícone (SongMenu.tsx mede por estes valores) */
+  .song-menu {
+    width: 260px;
+    gap: 0;
+    padding: 6px;
+    border-radius: 16px;
+  }
+  .song-menu .song-menu-item,
+  .np-more-menu .song-menu-item {
+    flex: none;
+    height: 38px;
+    gap: 12px;
+    padding: 0 10px;
+    font-weight: 540;
+  }
+  .song-menu-item .icon {
+    width: 18px;
+    height: 18px;
+    color: var(--muted);
+  }
+  .song-menu-item.is-danger .icon {
+    color: var(--danger);
+  }
+  .song-menu .song-menu-item.is-danger {
+    position: relative;
+    margin-top: 11px;
+  }
+  .song-menu .song-menu-item.is-danger::before {
+    content: "";
+    position: absolute;
+    top: -6px;
+    right: 8px;
+    left: 8px;
+    height: 1px;
+    background: var(--linha);
+  }
+  .song-menu-item:focus-visible {
+    background: var(--tinta-2);
+  }
+  .menu-pop.glass {
+    width: 260px;
+    padding: 10px;
+    border-radius: 16px;
+  }
+  .menu-pop.glass > .eyebrow {
+    padding: 2px 6px 0;
+  }
+  .menu-pop.glass .menu-chip {
+    height: 38px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--tinta-2);
+    font-size: 14px;
+    font-weight: 540;
+  }
+  .queue-panel .queue-item {
+    border-radius: 10px;
+  }
+  .queue-panel .queue-item.is-current {
+    background: var(--tinta-2);
+  }
+  .queue-panel .queue-remove {
+    width: 34px;
+    height: 34px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .song-menu-item:hover {
+      background: var(--tinta-2);
+    }
+    .menu-pop.glass .menu-chip:hover {
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+    .queue-panel .queue-item:not(.is-current):hover {
+      background: var(--tinta);
     }
   }
 }

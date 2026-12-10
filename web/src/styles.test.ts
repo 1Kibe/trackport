@@ -1339,3 +1339,39 @@ describe("desktop: Tocando agora em tela cheia", () => {
     expect(styles).not.toMatch(/\.np-(card|toolbar|actions|next|info|lyrics)(?!\w)/);
   });
 });
+
+describe("desktop: janelas de áudio, avisos e menus", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const rule = (selector: string) => block(wide(), selector);
+  it("janela de vidro no centro: 700 px (Conferir 1000), cantos 22, e só o miolo rola", () => {
+    const box = rule(".modal.ac-modal.au-modal");
+    expect(decl(box, "width")).toBe("min(700px, 100%)");
+    expect(decl(box, "border-radius")).toBe("22px");
+    expect(decl(box, "background")).toBe("var(--glass)");
+    expect(decl(box, "max-height")).toBe("calc(100dvh - 64px)");
+    expect(decl(box, "overflow")).toBe("hidden");
+    expect(decl(rule(".modal.ac-modal.au-modal.ab-modal"), "width")).toBe("min(1000px, 100%)");
+    expect(decl(rule(".au-modal .ac-scroll"), "overflow-y")).toBe("auto");
+    expect(decl(rule(".au-modal .modal-actions"), "position")).toBe("static");
+    expect(decl(rule(".au-modal .ab-layout"), "grid-template-columns")).toBe("320px minmax(0, 1fr)");
+  });
+  it("avisos embaixo à direita, acima do mini player e do aviso de versão, e somem no Tocando agora", () => {
+    const box = rule(".swap-notices");
+    expect(decl(box, "top")).toBe("auto");
+    expect(decl(box, "bottom")).toContain("var(--update-h, -10px)");
+    expect(decl(box, "overflow-y")).toBe("auto");
+    expect(decl(box, "pointer-events")).toBe("none");
+    expect(decl(rule("body:has(.desk-mini) .swap-notices"), "--avisos-base")).toBe("100px");
+    expect(decl(rule(":root[data-nowplaying] .swap-notices"), "display")).toBe("none");
+  });
+  it("o aviso de versão mede --update-h também no desktop", () => {
+    expect(raw["./components/UpdateToast.tsx"]).not.toContain("if (!phone) {");
+  });
+  it("menus: 260 px, cantos 16, itens de 38 px; o timer com o mesmo canto", () => {
+    const menu = rule(".song-menu");
+    expect(decl(menu, "width")).toBe("260px");
+    expect(decl(menu, "border-radius")).toBe("16px");
+    expect(decl(rule(".song-menu .song-menu-item, .np-more-menu .song-menu-item"), "height")).toBe("38px");
+    expect(decl(rule(".menu-pop.glass"), "border-radius")).toBe("16px");
+  });
+});

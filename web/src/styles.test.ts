@@ -1545,3 +1545,19 @@ describe("celular: seletor de Músicas na Biblioteca", () => {
     expect(decl(block(phone, ".songs-head .chip-active"), "display")).toBe("none");
   });
 });
+
+describe("esmaecer da rolagem", () => {
+  it("as variáveis que ligam e desligam com a rolagem não passam para dentro da área", () => {
+    // herdadas, ligar um lado (sair do topo) recalculava o estilo de cada linha dentro da área
+    for (const name of ["--fade-c0", "--fade-c1", "--fade-s", "--fade-e"]) {
+      const body = block(scroll, `@property ${name}`);
+      expect(decl(body, "inherits")).toBe("false");
+      expect(decl(body, "initial-value")).toBeDefined();
+    }
+    expect(decl(block(scroll, "@property --fade-s"), "syntax")).toBe('"<length>"');
+    expect(decl(block(scroll, "@property --fade-c1"), "syntax")).toBe('"<color>"');
+    // quem usa as variáveis é a própria área marcada
+    const both = block(scroll, "[data-fade-start], [data-fade-end]");
+    expect(decl(both, "mask-image")).toContain("var(--fade-c0)");
+  });
+});

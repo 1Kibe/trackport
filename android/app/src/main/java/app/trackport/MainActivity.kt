@@ -13,6 +13,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
@@ -69,6 +70,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var progress: ProgressBar
     private lateinit var retry: Button
     private var web: WebView? = null
+    // criada enquanto o servidor sobe, ainda sem página: o showWeb a usa e não espera o motor da WebView ligar
+    private var spareWeb: WebView? = null
     private var pageInsets = Edges(0, 0, 0, 0)
     private var serverPort = 0
     // a interface terminou de carregar no WebView atual: já pode ser avisada de um texto compartilhado
@@ -122,7 +125,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyOrientation(resources.configuration)
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         // até a interface dizer o tema, vale o último que ela usou (ou o do sistema)
         light = prefs.getBoolean(KEY_LIGHT, !isSystemDark())
         buildViews()
@@ -135,7 +137,20 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) { Updater.state.collect(::onUpdateState) }
         }
+        // o servidor sobe antes de tudo que pesa na tela: o Python leva uns segundos e não espera a WebView
         start()
+        // com a tela de espera já desenhada, liga o motor da WebView enquanto o servidor termina de subir
+        Looper.myQueue().addIdleHandler {
+            warmWeb()
+            false
+        }
+    }
+
+    /** Cria a WebView (sem página) com antecedência: a primeira demora, porque liga o motor do navegador. */
+    private fun warmWeb() {
+        if (isFinishing || isDestroyed || web != null || spareWeb != null) return
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        spareWeb = WebView(this)
     }
 
     // com o app já aberto, o "Compartilhar" chega por aqui (launchMode singleTask)
@@ -174,6 +189,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         dropWeb()
+        spareWeb?.destroy()
+        spareWeb = null
         super.onDestroy()
     }
 
@@ -290,7 +307,9 @@ class MainActivity : ComponentActivity() {
         if (web != null) return
         val origin = "http://127.0.0.1:${server.port}"
         val home = "$origin/"
-        val view = WebView(this)
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        val view = spareWeb ?: WebView(this)
+        spareWeb = null
         view.setBackgroundColor(themeColor())
         view.settings.apply {
             javaScriptEnabled = true

@@ -18,6 +18,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import tempfile
@@ -779,15 +780,22 @@ def read_song(path: Path) -> Song:
     st = path.stat()
     title, artist, album, duration, cover = path.stem, "", "", 0, False
     gain = peak = None
-    with contextlib.suppress(Exception):  # sem tags: fica com o nome do arquivo
-        tags = ID3(path)
-        title = str(tags.get("TIT2") or title)
-        artist = ", ".join(str(a) for a in tags["TPE1"].text) if "TPE1" in tags else ""  # vários artistas
-        album = str(tags.get("TALB") or "")
-        cover = bool(tags.getall("APIC"))
-        gain, peak = loudness.read_gain(tags)
-    with contextlib.suppress(Exception):  # áudio corrompido: duração desconhecida
-        duration = int(MP3(path).info.length)
+    tags = None
+    try:  # uma leitura só devolve as tags e a duração (ler o arquivo duas vezes custava o triplo)
+        audio = MP3(path)
+        tags = audio.tags
+        with contextlib.suppress(Exception):
+            duration = int(audio.info.length)
+    except Exception:  # noqa: BLE001 — áudio corrompido ou sem tags: tenta só as tags, a duração fica desconhecida
+        with contextlib.suppress(Exception):
+            tags = ID3(path)
+    if tags is not None:  # sem tags: fica com o nome do arquivo
+        with contextlib.suppress(Exception):
+            title = str(tags.get("TIT2") or title)
+            artist = ", ".join(str(a) for a in tags["TPE1"].text) if "TPE1" in tags else ""  # vários artistas
+            album = str(tags.get("TALB") or "")
+            cover = bool(tags.getall("APIC"))
+            gain, peak = loudness.read_gain(tags)
     if not artist and " - " in title:
         artist, title = title.split(" - ", 1)
     return Song(
@@ -795,14 +803,108 @@ def read_song(path: Path) -> Song:
     )
 
 
+_STORE_VERSION = 1
+_SONG_FIELDS = {
+    "id": str,
+    "file": str,
+    "title": str,
+    "artist": str,
+    "album": str,
+    "duration": int,
+    "size": int,
+    "added": (int, float),
+    "has_cover": bool,
+}
+
+
+def _entry_to_json(c: _Cached) -> dict:
+    return {"key": list(c.key), "song": dict(vars(c.song))}
+
+
+def _entry_from_json(name: object, item: object) -> _Cached | None:
+    """Uma entrada do arquivo de cache, ou None se qualquer parte não tiver o tipo esperado."""
+    if not isinstance(name, str) or not isinstance(item, dict):
+        return None
+    key, raw = item.get("key"), item.get("song")
+    if not isinstance(key, list) or len(key) != 3 or not isinstance(raw, dict):
+        return None
+    if not all(isinstance(k, int) and not isinstance(k, bool) for k in key):
+        return None
+    for name_, kind in _SONG_FIELDS.items():
+        value = raw.get(name_)
+        if not isinstance(value, kind) or (kind is not bool and isinstance(value, bool)):
+            return None
+    for name_ in ("gain", "peak"):
+        value = raw.get(name_)
+        if value is not None and (not isinstance(value, (int, float)) or isinstance(value, bool)):
+            return None
+    path = Path(name)
+    # o nome tem de ser o do próprio arquivo, e o id, do formato que a interface manda de volta: um índice
+    # adulterado não troca o arquivo que um nome ou um id alcança (conferir o id inteiro custaria resolver
+    # o caminho, quase o mesmo que ler a tag)
+    if raw["file"] != path.name or not re.fullmatch(r"[0-9a-f]{16}", raw["id"]):
+        return None
+    song = Song(**{k: raw[k] for k in (*_SONG_FIELDS, "gain", "peak") if k in raw})
+    return _Cached((key[0], key[1], key[2]), song, path)
+
+
 @dataclass
 class LibraryIndex:
     """Lista as músicas e playlists da pasta, com cache por arquivo (data, tamanho e número), e guarda o
     caminho de cada id para servir a capa sem receber caminho do navegador."""
 
+    # arquivo onde o cache por arquivo fica guardado entre aberturas do app (None: só na memória)
+    store: Path | None = None
     _cache: dict[Path, _Cached] = field(default_factory=dict)
     _paths: dict[str, Path] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
+    _loaded: bool = False
+    _seen: set[Path] = field(default_factory=set)  # arquivos vistos na listagem em andamento
+    _dirty: bool = False  # algo novo, trocado ou removido desde a última gravação
+
+    def _load_store(self) -> None:
+        """Lê o cache do disco na primeira listagem. Qualquer erro, versão diferente ou entrada fora do
+        formato é ignorado: o pior caso é reler as tags, nunca falhar nem confiar num valor torto."""
+        self._loaded = True
+        if self.store is None:
+            return
+        with contextlib.suppress(Exception):
+            data = json.loads(Path(self.store).read_text(encoding="utf-8"))
+            if not isinstance(data, dict) or data.get("version") != _STORE_VERSION:
+                return
+            entries = data.get("entries")
+            if not isinstance(entries, dict):
+                return
+            for name, item in entries.items():
+                with contextlib.suppress(Exception):
+                    entry = _entry_from_json(name, item)
+                    if entry:
+                        self._cache.setdefault(entry.path, entry)
+
+    def _save_store(self, seen: set[Path]) -> None:
+        """Tira do cache o que sumiu da pasta e, se algo mudou, grava o arquivo de uma vez (temporário na
+        mesma pasta e troca), para uma queda no meio nunca deixar o cache pela metade."""
+        gone = [p for p in self._cache if p not in seen]
+        for p in gone:
+            del self._cache[p]
+        if gone:
+            self._dirty = True
+        if self.store is None or not self._dirty:
+            return
+        store = Path(self.store)
+        tmp = store.with_name(f"{store.name}.{os.getpid()}.tmp")
+        try:
+            data = {
+                "version": _STORE_VERSION,
+                "entries": {str(p): _entry_to_json(c) for p, c in self._cache.items()},
+            }
+            store.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+            os.replace(tmp, store)
+            self._dirty = False
+        except Exception:  # noqa: BLE001 — o cache em disco é só um atalho: sem gravar, a próxima abertura relê as tags
+            with contextlib.suppress(OSError):
+                tmp.unlink()
 
     def _song(self, path: Path) -> Song:
         st = path.stat()
@@ -813,13 +915,18 @@ class LibraryIndex:
         if not hit or hit.key != key:
             hit = _Cached(key, read_song(path), path)
             self._cache[path] = hit
+            self._dirty = True
+        self._seen.add(path)
         self._paths[hit.song.id] = path
         return hit.song
 
     def scan(self, root: Path) -> dict:
         root = Path(root)
         with self._lock:
+            if not self._loaded:
+                self._load_store()
             self._paths.clear()
+            self._seen = set()
             by_file: dict[str, Song] = {}
             lib = all_songs_dir(root)
             for mp3 in sorted(_mp3s(lib)) if lib.is_dir() and not lib.is_symlink() else []:
@@ -858,6 +965,7 @@ class LibraryIndex:
                             "failed": failed,
                         }
                     )
+            self._save_store(self._seen)
             songs = sorted(by_file.values(), key=lambda s: -s.added)
             return {
                 "root": str(root),

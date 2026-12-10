@@ -519,7 +519,7 @@ def create_app(
         if not from_here(request):
             raise HTTPException(403, "disponível só quando o TrackPort roda neste computador")
 
-    index = library.LibraryIndex()
+    index = library.LibraryIndex(store=datadir.data_dir() / "library-index.json")
     picking = threading.Lock()
     # duração da origem lida pelo servidor na conferência da playlist (id da música -> segundos): é ela, e
     # nunca um valor do cliente, que vai para as opções de troca das músicas já baixadas

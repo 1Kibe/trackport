@@ -828,3 +828,152 @@ def test_old_youtube_session_setting_is_ignored(tmp_path):
     s.saved()  # não levanta
     s.save(None)
     assert FolderSettings(tmp_path).saved() is None
+
+
+# ───────────── leitura única das tags e cache em disco ─────────────
+
+
+def test_read_song_reads_tags_and_handles_missing_or_broken_parts(tmp_path):
+    from mutagen.id3 import TALB
+
+    plain = tmp_path / "Banda - Sem Tags.mp3"
+    plain.write_bytes(b"\x00" * 64)
+    song = library.read_song(plain)
+    assert (song.title, song.artist, song.album, song.duration, song.has_cover) == (
+        "Sem Tags",
+        "Banda",
+        "",
+        0,
+        False,
+    )
+
+    # tags válidas e áudio inválido: as tags valem, a duração fica 0
+    tagged = mp3(tmp_path / "x.mp3", "Título", "Fulano", cover=True)
+    tags = ID3(tagged)
+    tags.add(TALB(encoding=3, text="Álbum"))
+    tags.save(tagged)
+    song = library.read_song(tagged)
+    assert (song.title, song.artist, song.album, song.duration, song.has_cover) == (
+        "Título",
+        "Fulano",
+        "Álbum",
+        0,
+        True,
+    )
+    assert song.id == library.song_id(tagged) and (song.gain, song.peak) == (None, None)
+
+    many = mp3(tmp_path / "y.mp3", "Dueto", "A")
+    tags = ID3(many)
+    tags.add(TPE1(encoding=3, text=["A", "B"]))
+    tags.save(many)
+    assert library.read_song(many).artist == "A, B"
+
+
+def _store_lib(tmp_path):
+    lib = library.all_songs_dir(tmp_path)
+    for i in range(3):
+        mp3(lib / f"m{i}.mp3", f"Música {i}", "Artista")
+    return lib
+
+
+def _spy(monkeypatch):
+    calls = []
+    real = library.read_song
+    monkeypatch.setattr(library, "read_song", lambda p: calls.append(p.name) or real(p))
+    return calls
+
+
+def test_store_survives_restart_and_skips_unchanged_files(tmp_path, monkeypatch):
+    lib = _store_lib(tmp_path)
+    store = tmp_path / "data" / "library-index.json"
+    first = library.LibraryIndex(store=store).scan(tmp_path)
+    assert store.is_file()
+    calls = _spy(monkeypatch)
+    again = library.LibraryIndex(store=store).scan(tmp_path)
+    assert again == first and calls == []
+
+    # arquivo trocado (tamanho e data diferentes) é relido; os outros, não
+    mp3(lib / "m1.mp3", "Outro título comprido", "Artista")
+    os.utime(lib / "m1.mp3", ns=(1, 2))
+    idx = library.LibraryIndex(store=store)
+    changed = idx.scan(tmp_path)
+    assert calls == ["m1.mp3"]
+    assert sorted(s["title"] for s in changed["songs"])[0] == "Música 0"
+    assert "Outro título comprido" in [s["title"] for s in changed["songs"]]
+    sid = next(s["id"] for s in changed["songs"] if s["file"] == "m0.mp3")
+    assert idx.path(sid) == lib / "m0.mp3" and idx.song(sid).title == "Música 0"
+
+
+def test_store_drops_removed_files_and_never_rewrites_when_unchanged(tmp_path, monkeypatch):
+    import json
+
+    lib = _store_lib(tmp_path)
+    store = tmp_path / "library-index.json"
+    idx = library.LibraryIndex(store=store)
+    idx.scan(tmp_path)
+    stamp = store.stat().st_mtime_ns
+    writes = []
+    real = os.replace
+    monkeypatch.setattr(os, "replace", lambda *a: writes.append(a) or real(*a))
+    idx.scan(tmp_path)
+    library.LibraryIndex(store=store).scan(tmp_path)
+    assert writes == [] and store.stat().st_mtime_ns == stamp
+
+    (lib / "m2.mp3").unlink()
+    library.LibraryIndex(store=store).scan(tmp_path)
+    assert len(writes) == 1
+    assert sorted(json.loads(store.read_text(encoding="utf-8"))["entries"]) == sorted(
+        str(lib / f"m{i}.mp3") for i in range(2)
+    )
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "isto não é json",
+        '{"version": 99, "entries": {}}',
+        '{"version": 1, "entries": []}',
+        "[1, 2]",
+        '{"version": 1, "entries": {"x": {"key": [1, 2], "song": {}}, "y": 3}}',
+    ],
+)
+def test_store_ignores_garbage_and_rereads(tmp_path, monkeypatch, content):
+    _store_lib(tmp_path)
+    store = tmp_path / "library-index.json"
+    store.write_text(content, encoding="utf-8")
+    calls = _spy(monkeypatch)
+    result = library.LibraryIndex(store=store).scan(tmp_path)
+    assert sorted(calls) == ["m0.mp3", "m1.mp3", "m2.mp3"] and len(result["songs"]) == 3
+
+
+def test_store_rejects_entry_with_wrong_types(tmp_path, monkeypatch):
+    import json
+
+    lib = _store_lib(tmp_path)
+    store = tmp_path / "library-index.json"
+    library.LibraryIndex(store=store).scan(tmp_path)
+    data = json.loads(store.read_text(encoding="utf-8"))
+    data["entries"][str(lib / "m0.mp3")]["song"]["duration"] = "muito"
+    store.write_text(json.dumps(data), encoding="utf-8")
+    calls = _spy(monkeypatch)
+    library.LibraryIndex(store=store).scan(tmp_path)
+    assert calls == ["m0.mp3"]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("file", "m1.mp3"), ("file", "../fora.mp3"), ("id", "../../etc"), ("id", "ABCDEF0123456789")],
+)
+def test_store_rejects_entry_whose_name_or_id_does_not_fit(tmp_path, monkeypatch, field, value):
+    import json
+
+    lib = _store_lib(tmp_path)
+    store = tmp_path / "library-index.json"
+    library.LibraryIndex(store=store).scan(tmp_path)
+    data = json.loads(store.read_text(encoding="utf-8"))
+    data["entries"][str(lib / "m0.mp3")]["song"][field] = value
+    store.write_text(json.dumps(data), encoding="utf-8")
+    calls = _spy(monkeypatch)
+    result = library.LibraryIndex(store=store).scan(tmp_path)
+    assert calls == ["m0.mp3"]
+    assert sorted(s["file"] for s in result["songs"]) == ["m0.mp3", "m1.mp3", "m2.mp3"]

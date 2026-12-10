@@ -1,6 +1,6 @@
 # Guia do TrackPort
 
-Tudo o que o [README](../README.md) resume: os apps, a instalação pelo terminal, o uso em detalhe, como o TrackPort escolhe o áudio e a solução de problemas.
+Tudo o que o [README](../README.pt-BR.md) resume: os apps, a instalação pelo terminal, o uso em detalhe, como o TrackPort escolhe o áudio e a solução de problemas.
 
 - [App para Windows](#app-para-windows)
 - [App para Android](#app-para-android)
@@ -12,7 +12,7 @@ Tudo o que o [README](../README.md) resume: os apps, a instalação pelo termina
 
 ## App para Windows
 
-O instalador `TrackPort-<versão>-windows-x64.exe` (veja [Baixar](../README.md#como-instalar)) instala só para o seu usuário (sem pedir administrador), cria o atalho no menu Iniciar e já traz tudo junto: o ffmpeg, o runtime JavaScript do yt-dlp e a interface. Não precisa instalar Python, Node nem ffmpeg.
+O instalador `TrackPort-<versão>-windows-x64.exe` (veja [Baixar](../README.pt-BR.md#como-instalar)) instala só para o seu usuário (sem pedir administrador), cria o atalho no menu Iniciar e já traz tudo junto: o ffmpeg, o runtime JavaScript do yt-dlp e a interface. Não precisa instalar Python, Node nem ffmpeg.
 
 O TrackPort abre numa janela própria. Fechar a janela encerra o programa; se houver download em andamento, ele pergunta antes. A interface, a Biblioteca e o player funcionam sem internet; baixar e atualizar playlists precisam dela.
 
@@ -25,7 +25,7 @@ No macOS e no Linux, use a [instalação com uma linha](#instalação-com-uma-li
 
 ## App para Android
 
-O APK `TrackPort-<versão>-android.apk` (veja [Baixar](../README.md#como-instalar)) roda o TrackPort inteiro no celular, inclusive o download: você cola o link e as músicas chegam com capa e tags, sem depender de um computador ligado. Precisa de Android 11 ou mais novo, num celular de 64 bits (arm64), como praticamente todos os de hoje.
+O APK `TrackPort-<versão>-android.apk` (veja [Baixar](../README.pt-BR.md#como-instalar)) roda o TrackPort inteiro no celular, inclusive o download: você cola o link e as músicas chegam com capa e tags, sem depender de um computador ligado. Precisa de Android 11 ou mais novo, num celular de 64 bits (arm64), como praticamente todos os de hoje.
 
 - Na primeira instalação, o Android pede para liberar a instalação de apps pelo navegador ou pelo gerenciador de arquivos de onde você abriu o APK. O SHA-256 de cada APK está no arquivo `.sha256` publicado ao lado.
 - As músicas ficam em `Música/TrackPort`, onde os outros players do celular também enxergam, e continuam lá se o app for desinstalado. Cada playlist vira uma lista `.m3u8` nessa pasta.
@@ -35,7 +35,7 @@ O APK `TrackPort-<versão>-android.apk` (veja [Baixar](../README.md#como-instala
 
 ## Instalação com uma linha
 
-A linha do [Baixar](../README.md#como-instalar) roda um script do site do TrackPort, publicado a partir deste repositório: o [`instalar.ps1`](../site/instalar.ps1) no Windows e o [`instalar.sh`](../site/instalar.sh) no macOS e no Linux. Dá para lê-lo antes pelos links. Ele:
+A linha do [Baixar](../README.pt-BR.md#como-instalar) roda um script do site do TrackPort, publicado a partir deste repositório: o [`instalar.ps1`](../site/instalar.ps1) no Windows e o [`instalar.sh`](../site/instalar.sh) no macOS e no Linux. Dá para lê-lo antes pelos links. Ele:
 
 1. instala o que faltar: o [uv](https://docs.astral.sh/uv/), pelo instalador oficial da Astral, e o ffmpeg, pelo winget no Windows, pelo Homebrew no macOS e pelo apt, dnf, pacman ou zypper no Linux (esses pedem a senha do sudo);
 2. baixa o pacote do TrackPort da última release e confere o SHA-256 dele no `SHA256SUMS.txt` publicado junto; se não bater, para sem instalar nada;

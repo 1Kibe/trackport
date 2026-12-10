@@ -21,6 +21,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - No computador, o TrackPort agora baixa até 8 músicas ao mesmo tempo (eram 4), conforme o processador. Num PC de 22 processadores, uma lista de 12 músicas levou cerca de 3/4 do tempo. No Android continuam 4, e a opção `-j` segue valendo.
 - Enquanto umas músicas baixam, o TrackPort já procura as próximas, em vez de procurar cada uma só quando chega a vez dela. As listas terminam um pouco antes (de 2 a 4% nas medidas), com o mesmo áudio de antes.
 - Uma música que já está na biblioteca é reconhecida mesmo que o arquivo tenha outro nome, pelo código gravado nele (Spotify, ISRC ou vídeo do YouTube). Antes, se o título mudasse na origem (um "- Remaster" a mais, por exemplo) ou você renomeasse o arquivo, o TrackPort a procurava de novo e podia baixar outra cópia ou pedir para você conferir.
+- O README ganhou uma versão em inglês, que é a que o GitHub mostra primeiro, com um seletor de idioma no topo. A **Ajuda** do app e o link do site continuam abrindo a versão em português.
 
 ### Corrigido
 

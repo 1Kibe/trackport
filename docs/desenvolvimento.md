@@ -1,6 +1,6 @@
 # Desenvolvimento
 
-Rodar pelo código-fonte, testes, a interface com recarga automática e o build do app do Windows. Para só usar o TrackPort, veja [como instalar](../README.md#como-instalar).
+Rodar pelo código-fonte, testes, a interface com recarga automática e o build do app do Windows. Para só usar o TrackPort, veja [como instalar](../README.pt-BR.md#como-instalar).
 
 ## Rodar pelo código-fonte
 

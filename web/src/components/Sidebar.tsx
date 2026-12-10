@@ -26,7 +26,7 @@ const NAV: { view: View; label: string; icon: IconName }[] = [
   { view: "config", label: "Ajustes", icon: "settings" },
 ];
 
-export const HELP_URL = "https://github.com/1Kibe/trackport#readme";
+export const HELP_URL = "https://github.com/1Kibe/trackport/blob/main/README.pt-BR.md";
 
 /** O botão de busca só avisa; quem abre a paleta escuta este evento. */
 export const openPalette = () => void window.dispatchEvent(new CustomEvent("tp:open-palette"));

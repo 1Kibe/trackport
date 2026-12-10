@@ -17,11 +17,14 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Mudado
 
-- Playlists baixam mais rápido: enquanto umas músicas baixam, o TrackPort já procura as próximas, em vez de procurar cada uma só quando chega a vez dela. O áudio escolhido é o mesmo de antes.
+- No computador, o TrackPort agora baixa até 8 músicas ao mesmo tempo (eram 4), conforme o processador. Num PC de 22 processadores, uma lista de 12 músicas levou cerca de 3/4 do tempo. No Android continuam 4, e a opção `-j` segue valendo.
+- Enquanto umas músicas baixam, o TrackPort já procura as próximas, em vez de procurar cada uma só quando chega a vez dela. As listas terminam um pouco antes (de 2 a 4% nas medidas), com o mesmo áudio de antes.
 - Uma música que já está na biblioteca é reconhecida mesmo que o arquivo tenha outro nome, pelo código gravado nele (Spotify, ISRC ou vídeo do YouTube). Antes, se o título mudasse na origem (um "- Remaster" a mais, por exemplo) ou você renomeasse o arquivo, o TrackPort a procurava de novo e podia baixar outra cópia ou pedir para você conferir.
 
 ### Corrigido
 
+- Celular, tema claro: não aparece mais uma faixa escura em volta da barra de baixo e embaixo dela. Com o fundo conforme a música, a seda é a escura em qualquer tema, e o véu claro parava no topo da barra. Agora o véu continua em volta dela, e só o vidro da barra fica sem ele.
+- Celular: na **Biblioteca**, o seletor **Todas** ao lado de **Músicas** quase não se lia. O texto apagado ficava sobre a pílula de destaque, que é clara no tema escuro e escura no claro. Agora ele mostra só o nome e a seta, sem a pílula.
 - Celular: a tela **Início** não corre mais para o lado ao arrastar o dedo na horizontal. A estante **Baixadas há pouco** passava 14 px da borda, e isso deixava a tela inteira deslizar.
 
 ## [0.4.0] - 2026-12-09

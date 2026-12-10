@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from trackport import songlock
+from trackport import slots, songlock
 from trackport.downloader import Cancelled
 from trackport.slots import DownloadSlots
 
@@ -260,3 +260,9 @@ def test_hold_all_ordered_keys_from_two_threads_never_deadlock():
     a.join(10)
     b.join(10)
     assert len(done) == 2 and songlock.users("x") == songlock.users("y") == 0
+
+
+@pytest.mark.parametrize("cpus,workers", [(None, 4), (2, 4), (8, 4), (12, 6), (16, 8), (22, 8), (64, 8)])
+def test_default_workers_follows_the_processor_between_4_and_8(monkeypatch, cpus, workers):
+    monkeypatch.setattr(slots.os, "cpu_count", lambda: cpus)
+    assert slots.default_workers() == workers

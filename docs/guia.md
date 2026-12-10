@@ -100,7 +100,7 @@ trackport <link> [<link> ...] [opções]
 | Opção | Padrão | Descrição |
 |---|---|---|
 | `-o`, `--out` | `Músicas/TrackPort` | pasta das músicas (sem `-o`, vale a escolhida na interface); com `-o`, a interface não troca a pasta |
-| `-j`, `--jobs` | `4` | downloads em paralelo |
+| `-j`, `--jobs` | `4` a `8`, conforme o processador | downloads em paralelo (metade dos processadores, entre 4 e 8) |
 | `--bitrate` | `0` | `0` = MP3 VBR V0 (~245 kbps, recomendado) ou `128`/`192`/`256`/`320` CBR |
 | `--list` | — | só lista as faixas, sem baixar |
 | `--version` | — | mostra a versão |

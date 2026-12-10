@@ -958,3 +958,22 @@ def test_store_rejects_entry_with_wrong_types(tmp_path, monkeypatch):
     calls = _spy(monkeypatch)
     library.LibraryIndex(store=store).scan(tmp_path)
     assert calls == ["m0.mp3"]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("file", "m1.mp3"), ("file", "../fora.mp3"), ("id", "../../etc"), ("id", "ABCDEF0123456789")],
+)
+def test_store_rejects_entry_whose_name_or_id_does_not_fit(tmp_path, monkeypatch, field, value):
+    import json
+
+    lib = _store_lib(tmp_path)
+    store = tmp_path / "library-index.json"
+    library.LibraryIndex(store=store).scan(tmp_path)
+    data = json.loads(store.read_text(encoding="utf-8"))
+    data["entries"][str(lib / "m0.mp3")]["song"][field] = value
+    store.write_text(json.dumps(data), encoding="utf-8")
+    calls = _spy(monkeypatch)
+    result = library.LibraryIndex(store=store).scan(tmp_path)
+    assert calls == ["m0.mp3"]
+    assert sorted(s["file"] for s in result["songs"]) == ["m0.mp3", "m1.mp3", "m2.mp3"]

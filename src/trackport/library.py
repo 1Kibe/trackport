@@ -18,6 +18,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import tempfile
@@ -837,8 +838,13 @@ def _entry_from_json(name: object, item: object) -> _Cached | None:
         value = raw.get(name_)
         if value is not None and (not isinstance(value, (int, float)) or isinstance(value, bool)):
             return None
+    path = Path(name)
+    # o nome tem de ser o do próprio arquivo, e o id, do formato que a interface manda de volta: um índice
+    # adulterado não troca o arquivo que um nome ou um id alcança (conferir o id inteiro custaria resolver
+    # o caminho, quase o mesmo que ler a tag)
+    if raw["file"] != path.name or not re.fullmatch(r"[0-9a-f]{16}", raw["id"]):
+        return None
     song = Song(**{k: raw[k] for k in (*_SONG_FIELDS, "gain", "peak") if k in raw})
-    path = Path(name)  # sem conferir o id aqui: resolver cada caminho custaria quase o mesmo que ler a tag
     return _Cached((key[0], key[1], key[2]), song, path)
 
 

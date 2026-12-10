@@ -25,6 +25,7 @@ from trackport.datadir import remove_old_spotify_files
 from trackport.downloader import download
 from trackport.errors import MESSAGES, PLAYLIST_NOT_SAVED
 from trackport.folders import FolderSettings, resolve_output
+from trackport.slots import default_workers
 from trackport.sources import resolve
 from trackport.utils import load_dotenv, utf8_console
 
@@ -50,7 +51,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="pasta das músicas (padrão: Músicas/TrackPort, ou a escolhida na interface)",
     )
-    ap.add_argument("-j", "--jobs", type=int, default=4, help="downloads em paralelo (padrão: 4)")
+    jobs = default_workers()
+    ap.add_argument(
+        "-j",
+        "--jobs",
+        type=int,
+        default=jobs,
+        help=f"downloads em paralelo (padrão neste computador: {jobs})",
+    )
     ap.add_argument(
         "--bitrate",
         default="0",

@@ -14,6 +14,7 @@ from test_library import mp3
 from trackport import folders, library, swap, trash
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
+from trackport.slots import default_workers
 from trackport.web import app as web
 from trackport.web import server
 
@@ -204,6 +205,7 @@ def test_prepare_android_mode(tmp_path, monkeypatch):
 
     p = server.prepare(out=out, port=0, android=True, token=TOKEN, data_dir=data)
     assert p.manager.playlist_copies is False  # sem link físico no Android: playlists pelo .m3u8
+    assert p.manager.workers == 4  # no celular as vagas não seguem o número de processadores
     c = TestClient(p.app, base_url="http://127.0.0.1")
     assert c.get("/api/health").status_code == 403
     assert c.get("/api/health", headers=WITH_COOKIE).json()["android"] is True
@@ -218,7 +220,7 @@ def test_prepare_android_mode(tmp_path, monkeypatch):
 
     # sem android nem token (desktop), com data_dir: as configurações também ficam lá
     p = server.prepare(out=out, port=0, data_dir=data)
-    assert p.manager.playlist_copies is True
+    assert p.manager.playlist_copies is True and p.manager.workers == default_workers()
     c = TestClient(p.app, base_url="http://127.0.0.1")
     r = c.put("/api/settings/output-dir", json={"path": str(new)}, headers={"origin": "http://127.0.0.1"})
     assert r.status_code == 200 and FolderSettings(data).saved() == new.resolve()

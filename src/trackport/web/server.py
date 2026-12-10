@@ -78,7 +78,7 @@ def prepare(
     host: str = "127.0.0.1",
     port: int = 8765,
     bitrate: str = "0",
-    workers: int = 4,
+    workers: int | None = None,
     allow_hosts: list[str] | None = None,
     android: bool = False,
     token: str | None = None,
@@ -89,6 +89,7 @@ def prepare(
     data_dir: pasta das configurações (pasta de saída) quando elas não vêm prontas."""
     from trackport import library, swap
     from trackport.jobs import JobManager
+    from trackport.slots import default_workers
     from trackport.uiprefs import UiPrefs
     from trackport.web.app import create_app
     from trackport.web.build import ensure_built
@@ -105,7 +106,7 @@ def prepare(
     manager = JobManager(
         out,
         bitrate=bitrate,
-        workers=workers,
+        workers=workers if workers is not None else 4 if android else default_workers(),
         playlist_copies=not android,  # no Android não há link físico: a playlist fica no .m3u8
     )
     app = create_app(

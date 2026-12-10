@@ -2,6 +2,7 @@ import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } fr
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ANDROID, setImmersive } from "../android";
+import { decodeCover } from "../background/cover";
 import { useEconomy } from "../economy";
 import { useLibrary } from "../library";
 import { fadeChrome } from "../motion/chromeFade";
@@ -58,12 +59,14 @@ export function useCoverColor(song: LibrarySong | null): string {
     setColor(colorsOf(song.id)[0]);
     if (!song.has_cover) return;
     let alive = true;
-    const img = new Image();
     // Ler pixels de um canvas na GPU faz a página esperar a GPU, ocupada com a seda e o CD (na troca de
-    // faixa, de 245 a 514 ms): a capa é reduzida a 12×12 antes e lida de um canvas na memória.
-    img.onload = async () => {
+    // faixa, de 245 a 514 ms): a capa é reduzida a 12×12 antes e lida de um canvas na memória. Ela é
+    // decodificada fora da thread principal (decodeCover), não a partir de um <img>
+    void (async () => {
       try {
-        const bmp = await createImageBitmap(img, { resizeWidth: 12, resizeHeight: 12, resizeQuality: "medium" });
+        const full = await decodeCover(coverUrl(song.id));
+        const bmp = await createImageBitmap(full, { resizeWidth: 12, resizeHeight: 12, resizeQuality: "medium" });
+        full.close();
         const c = document.createElement("canvas");
         c.width = c.height = 12;
         const g = c.getContext("2d", { willReadFrequently: true })!;
@@ -85,8 +88,7 @@ export function useCoverColor(song: LibrarySong | null): string {
       } catch {
         /* sem acesso aos pixels: fica o gradiente */
       }
-    };
-    img.src = coverUrl(song.id);
+    })();
     return () => {
       alive = false;
     };

@@ -141,41 +141,46 @@ export interface Cover {
 const cache = new Map<string, Cover>();
 const CACHE_MAX = 3;
 
+/**
+ * A capa decodificada fora da thread principal: o arquivo vira ImageBitmap por um Blob (o navegador
+ * decodifica numa thread própria). Desenhar um <img> recém-carregado num canvas decodificava o JPEG ali
+ * mesmo: ~60 ms de página parada em cada troca de música no celular.
+ */
+export async function decodeCover(url: string): Promise<ImageBitmap> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("capa não carregou");
+  return createImageBitmap(await res.blob());
+}
+
 /** Baixa a capa (o navegador já a tem, do disco do player) e prepara a imagem e a paleta. */
-export function loadCover(url: string): Promise<Cover> {
+export async function loadCover(url: string): Promise<Cover> {
   const hit = cache.get(url);
   if (hit) {
     cache.delete(url);
     cache.set(url, hit);
-    return Promise.resolve(hit);
+    return hit;
   }
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const side = Math.min(img.naturalWidth, img.naturalHeight);
-        if (!side) throw new Error("capa vazia");
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = COVER_SIZE;
-        const g = canvas.getContext("2d");
-        if (!g) throw new Error("sem canvas 2D");
-        g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, COVER_SIZE, COVER_SIZE);
-        const small = document.createElement("canvas");
-        small.width = small.height = SAMPLE;
-        const s = small.getContext("2d", { willReadFrequently: true });
-        if (!s) throw new Error("sem canvas 2D");
-        s.drawImage(canvas, 0, 0, SAMPLE, SAMPLE);
-        const { data } = s.getImageData(0, 0, SAMPLE, SAMPLE);
-        const palette = extractPalette(data);
-        const cover: Cover = { canvas, palette, shader: toShaderPalette(palette), brightness: coverBrightness(data) };
-        cache.set(url, cover);
-        while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
-        resolve(cover);
-      } catch (e) {
-        reject(e);
-      }
-    };
-    img.onerror = () => reject(new Error("capa não carregou"));
-    img.src = url;
-  });
+  const img = await decodeCover(url);
+  try {
+    const side = Math.min(img.width, img.height);
+    if (!side) throw new Error("capa vazia");
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = COVER_SIZE;
+    const g = canvas.getContext("2d");
+    if (!g) throw new Error("sem canvas 2D");
+    g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, COVER_SIZE, COVER_SIZE);
+    const small = document.createElement("canvas");
+    small.width = small.height = SAMPLE;
+    const s = small.getContext("2d", { willReadFrequently: true });
+    if (!s) throw new Error("sem canvas 2D");
+    s.drawImage(canvas, 0, 0, SAMPLE, SAMPLE);
+    const { data } = s.getImageData(0, 0, SAMPLE, SAMPLE);
+    const palette = extractPalette(data);
+    const cover: Cover = { canvas, palette, shader: toShaderPalette(palette), brightness: coverBrightness(data) };
+    cache.set(url, cover);
+    while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
+    return cover;
+  } finally {
+    img.close();
+  }
 }

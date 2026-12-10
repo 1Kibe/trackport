@@ -7,7 +7,7 @@ import { canTransfer, drawClient } from "../draw/client";
 import { useEconomy } from "../economy";
 import { coverUrl, usePlayer } from "../player";
 import { chooseRender, type RenderMode } from "../renderBackend";
-import { isRevealed, reveal } from "../reveal";
+import { afterFirstPaint, isRevealed, reveal } from "../reveal";
 import type { Theme } from "../theme";
 import { createBackdrop, type Look, veilAt } from "./backdrop";
 import { glassScale } from "./field";
@@ -168,6 +168,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     let timer = 0; // o próximo compasso da seda, com o laço dormindo
     let glassTimer = 0;
     let stopped = false;
+    let cancelTwin = () => {}; // o worker que ainda espera a primeira pintura para ligar
     let dirty = true;
     let last = -Infinity;
     let prev = performance.now();
@@ -382,6 +383,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
 
     const fail = () => {
       stopped = true;
+      cancelTwin();
       cancelAnimationFrame(raf);
       clearTimeout(timer);
       clearTimeout(glassTimer);
@@ -500,19 +502,25 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       // no worker, o primeiro quadro chega depois: o canvas só aparece quando ele já foi desenhado
       await renderer.flush?.();
       if (stopped) return;
-      // o canvas do worker: pronto, recebe as capas e o tamanho e espera o CD entrar no worker
-      if (twinCanvas && twin && !twinCanvas.dataset.worker) {
-        twinCanvas.dataset.worker = ""; // transferido uma vez só, mesmo que o efeito rode de novo
-        createRemoteRenderer(twinCanvas, scale, dropRemote).then(
-          (r) => {
-            if (stopped) return r.dispose();
-            for (const image of covers) r.setCover(image);
-            if (size) r.resize(size[0], size[1]);
-            remote = r;
-            wake(0);
-          },
-          () => {},
-        );
+      // o canvas do worker: pronto, recebe as capas e o tamanho e espera o CD entrar no worker. Liga só
+      // depois da primeira pintura da tela: no celular a GPU atende um pedido por vez, e o worker subindo
+      // (contexto, shaders e o primeiro quadro) junto com ela atrasava a tela em ~0,1 s. Até ele chegar, a
+      // cena fica na página, como quando o worker não existe
+      if (twinCanvas && twin && twinCanvas.dataset.worker === undefined) {
+        cancelTwin = afterFirstPaint(() => {
+          if (stopped || twinCanvas.dataset.worker !== undefined) return;
+          twinCanvas.dataset.worker = ""; // transferido uma vez só, mesmo que o efeito rode de novo
+          createRemoteRenderer(twinCanvas, scale, dropRemote).then(
+            (r) => {
+              if (stopped) return r.dispose();
+              for (const image of covers) r.setCover(image);
+              if (size) r.resize(size[0], size[1]);
+              remote = r;
+              wake(0);
+            },
+            () => {},
+          );
+        });
       }
       requestAnimationFrame(() => {
         if (stopped) return;
@@ -555,6 +563,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     wakeRef.current = onChange;
     return () => {
       stopped = true;
+      cancelTwin();
       wakeRef.current = () => {};
       cancelAnimationFrame(raf);
       clearTimeout(timer);

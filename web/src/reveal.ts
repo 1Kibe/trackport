@@ -33,6 +33,36 @@ export function onReveal(fn: () => void): () => void {
   return () => void waiting.delete(fn);
 }
 
+/**
+ * Chama `fn` depois da primeira pintura com conteúdo da página (first-contentful-paint), ou em `limitMs`
+ * se o navegador não avisar. É para o trabalho de GPU que pode esperar (o worker de desenho) não
+ * disputar a GPU com essa pintura. Devolve o cancelamento.
+ */
+export function afterFirstPaint(fn: () => void, limitMs = 3000): () => void {
+  let done = false;
+  let observer: PerformanceObserver | null = null;
+  const stop = () => {
+    done = true;
+    observer?.disconnect();
+    clearTimeout(timer);
+  };
+  const run = () => {
+    if (done) return;
+    stop();
+    fn();
+  };
+  const timer = setTimeout(run, limitMs);
+  try {
+    observer = new PerformanceObserver((list) => {
+      if (list.getEntriesByName("first-contentful-paint").length) run();
+    });
+    observer.observe({ type: "paint", buffered: true });
+  } catch {
+    // sem PerformanceObserver ou sem o tipo "paint": vale o tempo limite
+  }
+  return stop;
+}
+
 /** Garante que a interface aparece mesmo se o fundo nunca ficar pronto. */
 export function revealAfterTimeout() {
   window.setTimeout(reveal, MAX_WAIT_MS);

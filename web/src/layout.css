@@ -1940,6 +1940,11 @@ body {
     background: none;
     color: var(--muted);
   }
+  /* sem a pílula do destaque (ActiveMark): o seletor é só o nome e a seta, como o da ordem no desktop.
+     Com ela, o texto apagado ficava sobre a pílula clara (escura no tema claro) e sumia */
+  .songs-head .chip-active {
+    display: none;
+  }
   .shelf {
     margin: 0;
     padding: 0 16px;

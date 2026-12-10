@@ -21,6 +21,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Corrigido
 
+- Celular: na **Biblioteca**, o seletor **Todas** ao lado de **Músicas** quase não se lia. O texto apagado ficava sobre a pílula de destaque, que é clara no tema escuro e escura no claro. Agora ele mostra só o nome e a seta, sem a pílula.
 - Celular: a tela **Início** não corre mais para o lado ao arrastar o dedo na horizontal. A estante **Baixadas há pouco** passava 14 px da borda, e isso deixava a tela inteira deslizar.
 
 ## [0.4.0] - 2026-12-09

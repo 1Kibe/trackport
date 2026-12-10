@@ -121,6 +121,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyOrientation(resources.configuration)
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         // até a interface dizer o tema, vale o último que ela usou (ou o do sistema)
         light = prefs.getBoolean(KEY_LIGHT, !isSystemDark())
@@ -224,6 +225,17 @@ class MainActivity : ComponentActivity() {
             WindowInsetsCompat.CONSUMED
         }
         setContentView(container)
+    }
+
+    // celular em pé, tablet livre; o dobrável que vira tablet ao abrir é reavaliado aqui
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyOrientation(newConfig)
+    }
+
+    private fun applyOrientation(config: Configuration) {
+        val wanted = Orientation.forScreen(config.smallestScreenWidthDp)
+        if (requestedOrientation != wanted) requestedOrientation = wanted
     }
 
     /** Esconde ou mostra as barras do sistema; ao esconder, um deslize na borda as mostra por um instante. */

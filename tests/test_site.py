@@ -315,3 +315,59 @@ def test_cd_gl_canvas_square_on_first_draw():
     """O canvas nasce 300x150: com um CD de 300 px, só a largura igual deixava a altura em 150."""
     h = page()
     assert "cdgl.width!==n||cdgl.height!==n" in h
+
+
+def test_hero_bars_move_on_compositor():
+    """As barras do herói andam por transform, no compositor: width refazia estilo, layout e pintura
+    a cada quadro."""
+    h = page()
+    for name in ("prog", "fill", "fillg"):
+        kf = re.search(r"@keyframes " + name + r"\{.*?\}\}", h).group(0)
+        assert "width" not in kf and "transform:" in kf, name
+    assert '<div class="bar"><span><i></i></span></div>' in h
+    assert re.search(r"\.bar span\{[^}]*overflow:hidden[^}]*animation:fill ", h)
+    assert re.search(r"\.bar i\{[^}]*transform-origin:100% 0;animation:fillg ", h)
+
+
+def test_offscreen_chapters_pause_css_animations():
+    """Capítulo longe da tela: as animações do CSS dele param (o Blink refazia o estilo delas
+    a cada quadro)."""
+    h = page()
+    assert "section.fora *,section.fora ::after{animation-play-state:paused!important}" in h
+    toggle = 'e.target.classList.toggle("fora",!e.isIntersecting)'
+    assert "new IntersectionObserver(es=>es.forEach(e=>" + toggle + ")" in h
+
+
+def test_hidden_css_cd_not_written_each_frame():
+    """Com o CD em WebGL, as camadas do CD em CSS ficam escondidas e não recebem o giro a cada quadro."""
+    f = _frame(page())
+    guarded = f[f.index("if(!cdOn){") :]
+    for w in ('put(lblA,"transform"', 'put(holo,"transform"', 'putVar(cdEl,"--gx"', 'putVar(cdEl,"--ga"'):
+        assert w in guarded and f.index(w) > f.index("if(!cdOn){"), w
+
+
+def test_silk_reads_incoming_cover_only_during_fade():
+    """A capa que entra (C1) só é lida durante a troca: fora dela o mix daria a mesma cor de C0."""
+    h = page()
+    assert "if (MIXV > 0.0) cov = mix(cov, textureLod(C1, tc, lod).rgb, MIXV);" in h
+
+
+def test_covers_start_with_open_chapter():
+    """A seda começa com a capa do capítulo aberto, sem esperar as 8; as outras sobem para a GPU uma por vez,
+    conforme chegam (antes eram as 8 numa trava só); capa que ainda não chegou fica pendente."""
+    h = page()
+    init = re.search(r"async function initCovers\(\)\{.*?\n\}", h, re.S).group(0)
+    start = init.index("cur=nxt=coverAt(active)")
+    assert "await Promise.all" not in init[:start] and "await all" in init
+    # a do capítulo aberto baixa primeiro, sozinha; as outras esperam ela (em rede lenta dividiam a banda)
+    assert "first=loadImg(COVERS[k0].src)" in init and "first.then(()=>loadImg(c.src))" in init
+    # o Image de sempre: a decodificação em RGB mudava 1 nível em 10% dos pixels
+    assert "createImageBitmap" not in h
+    assert "requestIdleCallback(run" in h and "gl.activeTexture(gl.TEXTURE2)" in h
+    assert "if(!coverIms[i]){ pendingCover=i; return; }" in h
+    assert "function dropFailed(ims){" in h  # capa que falhar sai da lista, como antes
+    # miniatura só ganha a capa que já chegou: presa a uma JPEG baixando, o Chrome decodificava
+    # por outro caminho
+    lists = re.search(r"function rebuildLists\(\)\{.*?\n\}", h, re.S).group(0)
+    assert "backgroundImage" not in lists and "thumbs(i)" in lists
+    assert "function thumbs(i){ if(!coverIms[i]) return;" in h and "upload(); thumbs(i);" in init

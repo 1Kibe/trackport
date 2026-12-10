@@ -141,15 +141,21 @@ h2{font-size:clamp(40px,6.6vw,104px)}
 .player b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .player span.a{display:block;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .player .tr{height:4px;border-radius:2px;background:rgba(255,255,255,.2);margin-top:9px;overflow:hidden}
-.player .tr i{display:block;height:100%;width:38%;background:var(--gold);border-radius:2px;animation:prog 12s linear infinite}
-@keyframes prog{from{width:4%}to{width:96%}}
+/* as barras andam por transform, no compositor: animar width refazia estilo, layout e pintura a cada quadro.
+   A barra cheia desliza para a esquerda e o trilho (overflow e o mesmo raio) recorta, então o desenho é o mesmo */
+.player .tr i{display:block;height:100%;background:var(--gold);border-radius:2px;transform:translateX(-62%);animation:prog 12s linear infinite}
+@keyframes prog{from{transform:translateX(-96%)}to{transform:translateX(-4%)}}
 .play{width:46px;height:46px;border-radius:50%;background:var(--gold);flex:none;display:grid;place-items:center}
 .play::after{content:"";border-left:14px solid #1a1400;border-top:8px solid transparent;border-bottom:8px solid transparent;margin-left:4px}
 .dl{padding:16px 20px;width:min(340px,calc(100vw - 44px))}
 .dl small{display:flex;justify-content:space-between;font-size:12px;letter-spacing:.14em;font-weight:700;color:var(--muted)}
 .bar{height:8px;border-radius:4px;background:rgba(255,255,255,.18);margin:12px 0 10px;overflow:hidden}
-.bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--gold),#fff1c2);width:0;animation:fill 9s ease-in-out infinite}
-@keyframes fill{0%{width:6%}70%,100%{width:100%}}
+/* o degradê vai do início ao fim da parte cheia: o span desliza (ponta redonda) e o i encolhe pela direita,
+   com a mesma curva, então o degradê cabe na parte visível como no width de antes */
+.bar span{display:block;height:100%;border-radius:4px;overflow:hidden;animation:fill 9s ease-in-out infinite}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),#fff1c2);transform-origin:100% 0;animation:fillg 9s ease-in-out infinite}
+@keyframes fill{0%{transform:translateX(-94%)}70%,100%{transform:none}}
+@keyframes fillg{0%{transform:scaleX(.06)}70%,100%{transform:none}}
 .dl .nm{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 .field{display:flex;align-items:center;gap:12px;padding:10px 10px 10px 20px;margin-bottom:14px}
@@ -232,11 +238,11 @@ footer a{margin:0 2px;display:inline-block;padding:12px 6px}
   .hero .float:not(.hide-m){top:43vh!important}
   header.top{background:linear-gradient(to bottom,rgba(8,8,10,.62),rgba(8,8,10,.28) 70%,rgba(8,8,10,0))}
 }
+section.fora *,section.fora ::after{animation-play-state:paused!important}
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
-  .float>.glass,.player .tr i,.bar i,.wait i,.field .u::after{animation:none}
-  .bar i{width:100%}
-  .player .tr i{width:46%}
+  .float>.glass,.player .tr i,.bar span,.bar i,.wait i,.field .u::after{animation:none}
+  .player .tr i{transform:translateX(-54%)}
   .cd-label.b,.r .s i,.r .ok{transition:none}
 }
 </style>
@@ -284,7 +290,7 @@ footer a{margin:0 2px;display:inline-block;padding:12px 6px}
   <section id="s0" class="hero" data-cover="0">
     <div class="float hide-m" data-d="26" style="left:clamp(22px,6vw,90px);top:23vh"><div class="glass dl">
       <small><span>BAIXANDO</span><span>7 / 12</span></small>
-      <div class="bar"><i></i></div><div class="nm" id="dlnm">Aurora Vesper — Noite Sem Fim</div></div></div>
+      <div class="bar"><span><i></i></span></div><div class="nm" id="dlnm">Aurora Vesper — Noite Sem Fim</div></div></div>
     <div class="float" data-d="42" style="right:clamp(22px,6vw,90px);top:34vh"><div class="glass player" style="animation-delay:-3s">
       <div class="th" id="pth"></div><div class="tx"><b id="ptt">Noite Sem Fim</b><span class="a" id="pta">Aurora Vesper</span><div class="tr"><i></i></div></div><div class="play"></div></div></div>
     <div class="line">
@@ -400,7 +406,9 @@ void main(){
      do 1 de sempre, e mais alto onde a torção espreme a imagem, que senão serrilha */
   vec2 tu = vec2(uv.x * R.x / R.y, uv.y) * 0.55 + 0.95 * w + 0.35 * q + vec2(0.13, 0.27), tc = mirror(tu);
   float lod = max(1.0, log2(max(length(dFdx(tu)), length(dFdy(tu))) * float(textureSize(C0, 0).x)));
-  vec3 cov = mix(textureLod(C0, tc, lod).rgb, textureLod(C1, tc, lod).rgb, MIXV);
+  /* a capa que entra só é lida durante a troca: com MIXV 0 o mix daria a mesma cor de C0 */
+  vec3 cov = textureLod(C0, tc, lod).rgb;
+  if (MIXV > 0.0) cov = mix(cov, textureLod(C1, tc, lod).rgb, MIXV);
   float lum = dot(c, vec3(0.299, 0.587, 0.114)) / max(dot(c3, vec3(0.299, 0.587, 0.114)), 0.001);
   vec3 lit = cov * (0.22 + 1.25 * clamp(lum, 0.0, 1.0)) + 0.10 * k;
   /* o véu escuro do CSS, desenhado aqui: linear de cima a baixo e, por cima, o radial que segue a capa (VO) */
@@ -447,7 +455,24 @@ function squareCanvas(im){const c=document.createElement("canvas");c.width=c.hei
 function loadImg(src){return new Promise(res=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>res(null);im.src=src})}
 let cur=0, nxt=0, mix=0, mixStart=0, fading=false;
 const lblA=$("lblA"), lblB=$("lblB"), cdEl=$("cd");
-function bindPair(){ if(!hasGL||!texs.length) return; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,texs[cur]); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,texs[nxt]); }
+/* capa i na GPU da seda, pela unidade 2: as unidades 0 e 1 continuam com o par que a seda está usando */
+function texFor(i){
+ if(!hasGL||texs[i]||!coverIms[i]) return;
+ const t=gl.createTexture(); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,t);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,squareCanvas(coverIms[i])); gl.generateMipmap(gl.TEXTURE_2D);
+ texs[i]=t;
+}
+/* as capas que faltam sobem uma por vez, com a página ociosa (antes subiam as 8 juntas, numa trava só) */
+let upQ=0;
+function upload(){
+ if(upQ||!hasGL) return;
+ const i=coverIms.findIndex((im,k)=>im&&!texs[k]); if(i<0) return;
+ const run=()=>{ upQ=0; texFor(i); upload(); };
+ upQ=window.requestIdleCallback?requestIdleCallback(run,{timeout:2000}):setTimeout(run,60);
+}
+function bindPair(){ if(!hasGL) return; texFor(cur); texFor(nxt); if(!texs[cur]||!texs[nxt]) return; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,texs[cur]); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,texs[nxt]); }
 function ui(i){
  const cv=COVERS[i]; if(!cv) return;
  $("pth").style.backgroundImage="url("+cv.src+")"; $("ptt").textContent=cv.title; $("pta").textContent=cv.artist;
@@ -460,8 +485,12 @@ function finishFade(){
  lblA.style.backgroundImage=lblB.style.backgroundImage;
  lblB.style.transition="none"; lblB.style.opacity=0; void lblB.offsetWidth; lblB.style.transition="";
 }
+let pendingCover=-1;
 function setCover(i){
  if(!ready) return; i=((i%COVERS.length)+COVERS.length)%COVERS.length;
+ /* essa capa ainda está chegando: a troca acontece quando ela chegar */
+ if(!coverIms[i]){ pendingCover=i; return; }
+ pendingCover=-1;
  if(fading) finishFade();
  if(i===cur){ ui(i); return; }
  nxt=i; bindPair(); ui(i); cdTexFor(1,i);
@@ -471,34 +500,59 @@ function setCover(i){
 }
 function rebuildLists(){
  const grid=$("grid"); grid.replaceChildren(); grid.style.setProperty("--n",COVERS.length);
- COVERS.forEach((cv,i)=>{const b=el("button");b.style.backgroundImage="url("+cv.src+")";b.setAttribute("aria-label",cv.title+" — "+cv.artist);b.onclick=()=>setCover(i);grid.appendChild(b)});
+ COVERS.forEach((cv,i)=>{const b=el("button");b.setAttribute("aria-label",cv.title+" — "+cv.artist);b.onclick=()=>setCover(i);grid.appendChild(b)});
  const rows=$("rows"); rows.replaceChildren();
- COVERS.slice(0,4).forEach(cv=>{const r=el("div","r");const t=el("span","t");t.style.backgroundImage="url("+cv.src+")";
+ COVERS.slice(0,4).forEach(cv=>{const r=el("div","r");const t=el("span","t");
   const s=el("span","s");s.appendChild(el("i"));
   r.append(t,el("span","n",cv.artist+" — "+cv.title),s,el("span","ok","✓"));rows.appendChild(r)});
  const ch=COVERS[1%COVERS.length]; $("chT").textContent=ch.title; $("chA").textContent=ch.artist+" · duas versões encontradas";
  if(typedOnce) [...rows.children].forEach(r=>r.classList.add("done"));
+ COVERS.forEach((_,i)=>thumbs(i));
 }
+/* a miniatura só recebe a capa que já chegou inteira: presa a uma JPEG ainda baixando, o Chrome a decodifica
+   por outro caminho e as bordas de cor mudavam alguns níveis em relação ao site de antes */
+function thumbs(i){ if(!coverIms[i]) return; const u="url("+COVERS[i].src+")", g=$("grid").children[i], r=$("rows").children[i];
+ if(g) g.style.backgroundImage=u; if(r) r.firstChild.style.backgroundImage=u; }
 function buildCredits(){
  const list=$("credlist"); list.replaceChildren();
  COVERS.forEach(c=>{const li=el("li",null,c.title+" — "+c.artist+": "+c.credit+" ");
   const a=el("a",null,"fonte");a.href=c.source;a.target="_blank";a.rel="noopener noreferrer";li.appendChild(a); list.appendChild(li)});
 }
+/* capa do capítulo k (o herói abre na primeira) */
+const coverAt=k=>k>0?(+secs[k].dataset.cover)%COVERS.length:0;
+/* todas chegaram: as que falharam saem da lista, como antes, e os índices em uso são refeitos */
+let coversSettled=false;
+function dropFailed(ims){
+ coversSettled=true;
+ if(ims.every(Boolean)) return;
+ const keep=[]; ims.forEach((im,i)=>{ if(im) keep.push(i); });
+ const at=new Map(keep.map((o,n)=>[o,n])), re=i=>at.has(i)?at.get(i):-1;
+ if(fading) finishFade();
+ COVERS.splice(0,COVERS.length,...keep.map(i=>COVERS[i]));
+ coverIms=keep.map(i=>ims[i]); glowCols=keep.map(i=>glowCols[i]); texs=keep.map(i=>texs[i]);
+ cdTexIdx[0]=re(cdTexIdx[0]); cdTexIdx[1]=re(cdTexIdx[1]); pendingCover=-1;
+ if(!ready||!COVERS.length) return;
+ cur=nxt=Math.max(0,re(cur)); bindPair(); rebuildLists(); ui(cur); buildCredits();
+}
+/* começa pela capa do capítulo aberto assim que ela chega, sem esperar as outras: o fim é o mesmo, a seda
+   só aparece antes. As outras sobem para a GPU uma por vez, conforme chegam */
 async function initCovers(){
- const ims=await Promise.all(COVERS.map(c=>loadImg(c.src)));
- for(let i=COVERS.length-1;i>=0;i--) if(!ims[i]){ COVERS.splice(i,1); ims.splice(i,1); }
+ /* a capa do capítulo aberto baixa sozinha e as outras saem logo depois: em rede lenta as oito dividiam a banda
+    e a seda esperava quase todas chegarem */
+ const k0=coverAt(active), first=loadImg(COVERS[k0].src);
+ const ps=COVERS.map((c,i)=>(i===k0?first:first.then(()=>loadImg(c.src))).then(im=>{
+  if(im&&!coversSettled){ coverIms[i]=im; glowCols[i]=glowOf(im); if(ready){ upload(); thumbs(i); if(i===pendingCover) setCover(i); } }
+  return im; }));
+ const all=Promise.all(ps).then(dropFailed);
+ /* o capítulo pode mudar enquanto a capa dele chega; se ela falhar, espera todas */
+ for(;;){ const k=coverAt(active), im=await ps[k]; if(coversSettled||!im){ await all; break; } if(k===coverAt(active)) break; }
  if(!COVERS.length){ noGL(); return; }
- glowCols=ims.map(glowOf); coverIms=ims;
- if(hasGL) texs=ims.map(im=>{const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,squareCanvas(im)); gl.generateMipmap(gl.TEXTURE_2D); return t; });
- cur=nxt=active>0?(+secs[active].dataset.cover)%COVERS.length:0;
+ cur=nxt=coverAt(active);
  bindPair();
  lblA.style.backgroundImage="url("+COVERS[cur].src+")";
  cdTexFor(0,cur); useCdGL(true);
  ready=true; lastAuto=performance.now();
- rebuildLists(); ui(cur); buildCredits();
+ rebuildLists(); ui(cur); buildCredits(); upload();
 }
 
 /* ---------- demo do link ---------- */
@@ -523,6 +577,10 @@ reduced.addEventListener("change",()=>{ if(reduced.matches) finishDemo(); });
 const secs=[...document.querySelectorAll("main section")];
 const dots=$("dots");
 secs.forEach((s,i)=>{const a=el("a");a.href="#"+s.id;a.setAttribute("aria-label","Capítulo "+(i+1));dots.appendChild(a)});
+/* capítulo longe da tela: as animações do CSS dele param (ninguém vê) e voltam de onde estavam um pouco antes
+   de ele aparecer. Mesmo no compositor, o Blink refazia o estilo de cada animação a cada quadro */
+const secIO=new IntersectionObserver(es=>es.forEach(e=>e.target.classList.toggle("fora",!e.isIntersecting)),{rootMargin:"25% 0px"});
+secs.forEach(s=>secIO.observe(s));
 let active=-1, lastAuto=performance.now();
 function setActive(i){
  if(i===active) return; active=i;
@@ -740,14 +798,19 @@ function frame(now){
  const wt="translate3d("+(smooth.x*vw).toFixed(1)+"px,"+(smooth.y*vh).toFixed(1)+"px,0) scale("+smooth.s.toFixed(4)+")";
  put(cdwrap,"opacity",smooth.o.toFixed(3)); put(cdwrap,"transform",wt);
  put(glowwrap,"transform",wt); put(glow,"opacity",(.6*smooth.o).toFixed(3));
- const rx=smooth.rx-my*26, ry=smooth.ry+mx*34, sp="rotate("+spin.toFixed(2)+"deg)";
+ const rx=smooth.rx-my*26, ry=smooth.ry+mx*34;
  const tilt="rotateX("+(-rx).toFixed(2)+"deg) rotateY("+ry.toFixed(2)+"deg)";
  put(cdEl,"transform",tilt); put(glow,"transform",tilt);
- put(lblA,"transform",sp); put(lblB,"transform",sp);
  const ha=30+ry*2.2+rx*1.4+spin*.15, gx=50+mx*90+my*30, ga=115+ry;
- put(holo,"transform","rotate("+ha.toFixed(2)+"deg)");
- putVar(cdEl,"--gx",gx.toFixed(1)+"%");
- putVar(cdEl,"--ga",ga.toFixed(1)+"deg");
+ /* as camadas do CD em CSS só recebem o giro quando aparecem (sem WebGL2): escondidas, cada gravação
+    ainda sujava o estilo do CD a cada quadro. Na volta para o CSS o cache vê valores novos e grava */
+ if(!cdOn){
+  const sp="rotate("+spin.toFixed(2)+"deg)";
+  put(lblA,"transform",sp); put(lblB,"transform",sp);
+  put(holo,"transform","rotate("+ha.toFixed(2)+"deg)");
+  putVar(cdEl,"--gx",gx.toFixed(1)+"%");
+  putVar(cdEl,"--ga",ga.toFixed(1)+"deg");
+ }
  put(word,"transform","translate3d("+(-y*0.22-mx*40).toFixed(1)+"px,-52%,0)");
  floats.forEach(f=>{const d=+f.dataset.d; put(f,"transform","translate3d("+(-mx*d).toFixed(1)+"px,"+(-my*d).toFixed(1)+"px,0)")});
  if(fading){ const t=(now-mixStart)/1400; mix=ss(Math.min(1,t)); if(t>=1) finishFade(); }

@@ -29,8 +29,8 @@ import { durationOff, originFile } from "../review/durationLook";
 import { composeOptions, durationLine, optionSource } from "../review/logic";
 import { stateLabel } from "../review/swapCard";
 import type { ReviewOption, SwapOptions } from "../types";
-import { DialogShell } from "./AudioChoice";
-import { ManualFinder, OptionList, apiMessage } from "./AudioOptions";
+import { DialogScroll, DialogShell } from "./AudioChoice";
+import { AudioCover, ManualFinder, OptionList, apiMessage } from "./AudioOptions";
 import { Icon } from "./Icon";
 import { usePhone } from "./phone";
 import { ListenCurrent } from "./PreviewControl";
@@ -73,12 +73,10 @@ interface PanelProps {
   say: (t: string) => void;
 }
 
-/** A capa de 48 px no topo da folha; sem capa (ou se ela falhar), um quadrado liso. */
-function SongCover({ id }: { id: string }) {
-  const [broken, setBroken] = useState(false);
-  if (broken) return <span className="ac-cover" aria-hidden="true" />;
-  return <img className="ac-cover" src={coverUrl(id)} alt="" loading="lazy" onError={() => setBroken(true)} />;
-}
+/** A duração do arquivo no desktop: em âmbar quando foge da origem. */
+const FileTime = ({ song }: { song: BatchSong }) => (
+  <span className={durationOff(song.sourceDuration, song.fileDuration) ? "ac-dur is-off" : undefined}>{durationOf(song.fileDuration)}</span>
+);
 
 /** A música aberta: duração na origem e no arquivo, áudio atual (com Ouvir) e as opções. */
 export function SongPanel({ song, load, extra, selected, onSelect, onExtra, onRetry, say }: PanelProps) {
@@ -98,7 +96,7 @@ export function SongPanel({ song, load, extra, selected, onSelect, onExtra, onRe
     <div className="ab-song">
       {phone ? (
         <section className="ac-song ac-song-phone" aria-label="Na sua playlist" tabIndex={-1} data-autofocus="">
-          <SongCover id={song.id} />
+          <AudioCover src={coverUrl(song.id)} />
           <div className="ac-song-text">
             <strong className="ac-song-title">{song.title}</strong>
             <span className="small muted ac-song-artist">{song.artist || "Artista desconhecido"}</span>
@@ -116,95 +114,100 @@ export function SongPanel({ song, load, extra, selected, onSelect, onExtra, onRe
           {rev.local && <ListenCurrent songId={song.id} label={song.title} />}
         </section>
       ) : (
-        <section className="ac-song" aria-label="Na sua playlist" tabIndex={-1} data-autofocus="">
-          <span className="eyebrow">Na sua playlist</span>
-          <strong className="ac-song-title">{song.title}</strong>
-          <span className="small muted">{song.artist || "Artista desconhecido"}</span>
-          <span className="small muted">
-            Na origem: {durationOf(song.sourceDuration)} · No arquivo: {durationOf(song.fileDuration)}
-          </span>
+        <section className="ac-song ac-song-desk" aria-label="Na sua playlist" tabIndex={-1} data-autofocus="">
+          <AudioCover src={coverUrl(song.id)} />
+          <div className="ac-song-text">
+            <span className="eyebrow">Na sua playlist</span>
+            <strong className="ac-song-title">{song.title}</strong>
+            <span className="small muted">{song.artist || "Artista desconhecido"}</span>
+            <span className="small muted">
+              Na origem: {durationOf(song.sourceDuration)} · No arquivo: <FileTime song={song} />
+            </span>
+          </div>
           {/* o arquivo já existe: dá para ouvir antes mesmo das opções chegarem (ou se elas falharem) */}
           {rev.local && <ListenCurrent songId={song.id} label={song.title} />}
         </section>
       )}
-      {loading && (
-        <p className="ac-done" role="status">
-          <Icon name="loader" size={18} className="spin" /> Procurando opções de áudio…
-        </p>
-      )}
-      {loading && phone && (
-        <div className="ac-skels" aria-hidden="true">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="ac-skel">
-              <i />
-              <div>
-                <b />
-                <b />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      {load?.state === "error" && (
-        <div className="ab-error">
-          <p className="tone-danger" role="alert">
-            <Icon name="alert" size={16} /> {load.error}
+      <DialogScroll>
+        {loading && (
+          <p className="ac-done" role="status">
+            <Icon name="loader" size={18} className="spin" /> Procurando opções de áudio…
           </p>
-          <button type="button" className="btn-ghost small-btn" onClick={onRetry}>
-            Tentar de novo
-          </button>
-        </div>
-      )}
-      {load?.state === "ok" && load.recheck && (
-        <p className="tone-warn" role="alert">
-          <Icon name="alert" size={16} /> {RECHECK}
-        </p>
-      )}
-      {load?.state === "ok" && !load.recheck && data && (
-        <>
-          {data.current && (
-            <p className="small muted ac-current">
-              <strong>Áudio atual:</strong> {data.current.title || "sem título"} · {optionSource(data.current)}
-              {data.current.duration > 0 ? ` · ${clock(data.current.duration)}` : ""}
+        )}
+        {loading && phone && (
+          <div className="ac-skels" aria-hidden="true">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="ac-skel">
+                <i />
+                <div>
+                  <b />
+                  <b />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {load?.state === "error" && (
+          <div className="ab-error">
+            <p className="tone-danger" role="alert">
+              <Icon name="alert" size={16} /> {load.error}
             </p>
-          )}
-          <h3 className="ac-sub" id={groupLabel}>
-            {noOptions ? "Não achei opções para escolher" : nothingNew ? "Só achei o áudio atual" : "Escolha o novo áudio"}
-          </h3>
-          {nothingNew && <p className="small muted">Tente buscar com outras palavras ou cole o link de um vídeo do YouTube ou de uma faixa do SoundCloud.</p>}
-          {!noOptions && (
-            <OptionList
-              options={options}
-              manual={manual}
-              selected={selected}
-              onSelect={(v) => onSelect(options.find((o) => o.video_id === v) ?? null, options)}
-              expanded={extra.expanded}
-              onExpand={() => onExtra({ expanded: true })}
-              name={`ab-${song.id}`}
-              labelledBy={groupLabel}
-              listen={{ kind: "swap", id: song.id }}
+            <button type="button" className="btn-ghost small-btn" onClick={onRetry}>
+              Tentar de novo
+            </button>
+          </div>
+        )}
+        {load?.state === "ok" && load.recheck && (
+          <p className="tone-warn" role="alert">
+            <Icon name="alert" size={16} /> {RECHECK}
+          </p>
+        )}
+        {load?.state === "ok" && !load.recheck && data && (
+          <>
+            {data.current && (
+              <p className="small muted ac-current">
+                <strong>Áudio atual:</strong> {data.current.title || "sem título"} · {optionSource(data.current)}
+                {data.current.duration > 0 ? ` · ${clock(data.current.duration)}` : ""}
+              </p>
+            )}
+            <h3 className="ac-sub" id={groupLabel}>
+              {noOptions ? "Não achei opções para escolher" : nothingNew ? "Só achei o áudio atual" : "Escolha o novo áudio"}
+            </h3>
+            {nothingNew && <p className="small muted">Tente buscar com outras palavras ou cole o link de um vídeo do YouTube ou de uma faixa do SoundCloud.</p>}
+            {!noOptions && (
+              <OptionList
+                options={options}
+                manual={manual}
+                selected={selected}
+                onSelect={(v) => onSelect(options.find((o) => o.video_id === v) ?? null, options)}
+                expanded={extra.expanded}
+                onExpand={() => onExtra({ expanded: true })}
+                name={`ab-${song.id}`}
+                labelledBy={groupLabel}
+                listen={{ kind: "swap", id: song.id }}
+              />
+            )}
+            {selected && (
+              <div>
+                <button type="button" className="link-btn small" onClick={() => onSelect(null, options)}>
+                  Tirar a escolha
+                </button>
+              </div>
+            )}
+            <ManualFinder
+              key={song.id}
+              initialQuery={`${data.song.artist || song.artist} ${data.song.title || song.title}`.trim()}
+              defaultOpen={nothingNew}
+              onSearch={async (q) => (await api.swapSearch(song.id, q)).candidates}
+              onLink={async (l) => (await api.swapLink(song.id, l)).candidate}
+              onAdd={(found, pin) =>
+                onExtra((cur) => (pin ? { linked: [...found, ...cur.linked], expanded: true } : { searched: [...found, ...cur.searched], expanded: true }))
+              }
+              announce={say}
             />
-          )}
-          {selected && (
-            <div>
-              <button type="button" className="link-btn small" onClick={() => onSelect(null, options)}>
-                Tirar a escolha
-              </button>
-            </div>
-          )}
-          <ManualFinder
-            key={song.id}
-            initialQuery={`${data.song.artist || song.artist} ${data.song.title || song.title}`.trim()}
-            defaultOpen={nothingNew}
-            onSearch={async (q) => (await api.swapSearch(song.id, q)).candidates}
-            onLink={async (l) => (await api.swapLink(song.id, l)).candidate}
-            onAdd={(found, pin) =>
-              onExtra((cur) => (pin ? { linked: [...found, ...cur.linked], expanded: true } : { searched: [...found, ...cur.searched], expanded: true }))
-            }
-            announce={say}
-          />
-        </>
-      )}
+          </>
+        )}
+      </DialogScroll>
     </div>
   );
 }
@@ -221,43 +224,61 @@ interface NavProps {
   onList: () => void;
 }
 
-/** Anterior, posição, Próxima e Lista. No celular: "‹ 2 de 5 ›" com botões redondos de 44 px e o chip Lista à direita. */
+/** "‹ 2 de 5 ›". No celular, botões redondos de 44 px e o chip Lista à direita; no desktop a lista fica sempre à vista. */
 export function BatchNav({ phone, first, last, position, total, listOpen, onPrev, onNext, onList }: NavProps) {
-  if (phone) {
-    return (
-      <div className="ab-nav ab-nav-phone">
-        <div className="ab-stepper">
-          <button type="button" className="ab-step" aria-label="Anterior" disabled={first} onClick={onPrev}>
-            <Icon name="chevronLeft" size={18} />
-          </button>
-          <span className="small ab-pos">
-            {position} de {total}
-          </span>
-          <button type="button" className="ab-step" aria-label="Próxima" disabled={last} onClick={onNext}>
-            <Icon name="chevronRight" size={18} />
-          </button>
-        </div>
-        <button type="button" className="chip-btn ab-list-toggle" aria-expanded={listOpen} aria-controls="ab-list" onClick={onList}>
-          <Icon name="list" size={14} /> Lista
-        </button>
-      </div>
-    );
-  }
-  return (
-    <div className="ab-nav">
-      <button type="button" className="btn-ghost small-btn" disabled={first} onClick={onPrev}>
-        Anterior
-      </button>
-      <span className="small muted ab-pos">
+  const step = (name: "Anterior" | "Próxima", disabled: boolean, onClick: () => void) => (
+    <button type="button" className="ab-step" aria-label={name} disabled={disabled} onClick={onClick}>
+      <Icon name={name === "Anterior" ? "chevronLeft" : "chevronRight"} size={18} />
+    </button>
+  );
+  const stepper = (
+    <>
+      {step("Anterior", first, onPrev)}
+      <span className={phone ? "small ab-pos" : "small muted ab-pos"}>
         {position} de {total}
       </span>
-      <button type="button" className="btn-ghost small-btn" disabled={last} onClick={onNext}>
-        Próxima
-      </button>
-      <button type="button" className="btn-ghost small-btn ab-list-toggle" aria-expanded={listOpen} aria-controls="ab-list" onClick={onList}>
-        Lista
+      {step("Próxima", last, onNext)}
+    </>
+  );
+  if (!phone) return <div className="ab-nav ab-nav-desk">{stepper}</div>;
+  return (
+    <div className="ab-nav ab-nav-phone">
+      <div className="ab-stepper">{stepper}</div>
+      <button type="button" className="chip-btn ab-list-toggle" aria-expanded={listOpen} aria-controls="ab-list" onClick={onList}>
+        <Icon name="list" size={14} /> Lista
       </button>
     </div>
+  );
+}
+
+/** As linhas de "Revisar trocas". No desktop, com a capa de cada música ao lado. */
+export function SummaryRows({ rows, phone }: { rows: ReturnType<typeof reviewList>; phone: boolean }) {
+  return (
+    <ul className="ab-summary">
+      {rows.map(({ song, pick }) => {
+        const text = (
+          <>
+            <strong className="small ac-wrap">{label(song)}</strong>
+            <span className="small muted ac-wrap">
+              Novo áudio: {pick.title || "sem título"} · {optionSource({ video_id: pick.videoId, channel: pick.channel })}
+            </span>
+            <span className="small muted">{durationLine(pick.duration, pick.diff)}</span>
+          </>
+        );
+        return (
+          <li key={song.id}>
+            {phone ? (
+              text
+            ) : (
+              <>
+                <AudioCover src={coverUrl(song.id)} />
+                <span className="ab-sum-text">{text}</span>
+              </>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -433,12 +454,14 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
   // No celular a pergunta é um diálogo por cima da folha (que continua aberta por baixo); no desktop, ela
   // ocupa o lugar da janela, como sempre.
   const confirm = asking ? (
-      <DialogShell title={title} sub={sub} opener={opener} onClose={requestClose} announce={announce}>
+      <DialogShell title={title} sub={sub} opener={opener} onClose={requestClose} announce={announce} className="au-modal">
         <div className="ac-body">
-          <p className="ac-done" role="alert">
-            <Icon name="alert" size={18} className="tone-warn" /> Descartar {picked === 1 ? "1 escolha" : `${picked} escolhas`}?
-          </p>
-          <p className="small muted">Nada foi trocado nem salvo ainda. Se fechar agora, as escolhas se perdem.</p>
+          <DialogScroll>
+            <p className="ac-done" role="alert">
+              <Icon name="alert" size={18} className="tone-warn" /> Descartar {picked === 1 ? "1 escolha" : `${picked} escolhas`}?
+            </p>
+            <p className="small muted">Nada foi trocado nem salvo ainda. Se fechar agora, as escolhas se perdem.</p>
+          </DialogScroll>
           <div className="modal-actions">
             <button type="button" className="btn-ghost" onClick={onClose}>
               Descartar e fechar
@@ -454,7 +477,7 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
   // a janela de verdade: folha no celular, modal no desktop
   const shell = (heading: string, shellSub: string, kids: React.ReactNode, className?: string) => (
     <>
-      <DialogShell title={heading} sub={shellSub} opener={opener} onClose={requestClose} announce={announce} className={className} sheet="audio">
+      <DialogShell title={heading} sub={shellSub} opener={opener} onClose={requestClose} announce={announce} className={className ? `au-modal ${className}` : "au-modal"} sheet="audio">
         {kids}
       </DialogShell>
       {confirm}
@@ -468,22 +491,12 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
       "Revisar trocas",
       sub,
         <div className="ac-body">
-          <p className="ac-sub" data-autofocus="" tabIndex={-1}>
-            {rows.length === 1 ? "1 áudio será trocado" : `${rows.length} áudios serão trocados`}
-          </p>
-          <ul className="ab-summary">
-            {rows.map(({ song, pick }) => (
-              <li key={song.id}>
-                <strong className="small ac-wrap">{label(song)}</strong>
-                <span className="small muted ac-wrap">
-                  Novo áudio: {pick.title || "sem título"} · {optionSource({ video_id: pick.videoId, channel: pick.channel })}
-                </span>
-                <span className="small muted">
-                  {durationLine(pick.duration, pick.diff)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <DialogScroll>
+            <p className="ac-sub" data-autofocus="" tabIndex={-1}>
+              {rows.length === 1 ? "1 áudio será trocado" : `${rows.length} áudios serão trocados`}
+            </p>
+            <SummaryRows rows={rows} phone={phone} />
+          </DialogScroll>
           <div className="modal-actions">
             <p className="ac-foot ac-warning" role="note">
               <Icon name="alert" size={15} /> {SWAP_WARNING}
@@ -508,47 +521,49 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
       "Trocando os áudios",
       sub,
         <div className="ac-body">
-          <p className="ac-done" data-autofocus="" tabIndex={-1} role="status">
-            {sending ? (
-              <>
-                <Icon name="loader" size={18} className="spin" /> Enviando {sending.done} de {sending.total}…
-              </>
-            ) : failed.length ? (
-              <>
-                <Icon name="alert" size={18} className="tone-warn" /> {queued === 1 ? "1 troca entrou na fila" : `${queued} trocas entraram na fila`}; {failed.length === 1 ? "1 não entrou" : `${failed.length} não entraram`}
-              </>
-            ) : (
-              <>
-                <Icon name="check" size={18} className="tone-ok" /> {queued === 1 ? "1 troca entrou na fila" : `${queued} trocas entraram na fila`}
-              </>
-            )}
-          </p>
-          <p className="small muted">Você pode fechar esta janela: as trocas continuam e aparecem em Downloads. A música não toca até a troca terminar.</p>
-          <ul className="ab-results">
-            {rows.map((s) => {
-              const r = sent[s.id];
-              const it = rev.swapOf(s.id);
-              return (
-                <li key={s.id}>
-                  <span className="small ac-wrap">{label(s)}</span>
-                  {r.state === "error" ? (
-                    <span className="small">
-                      <span className="tone-danger">
-                        <Icon name="alert" size={14} /> {r.error}
-                      </span>{" "}
-                      <button type="button" className="link-btn" disabled={busy === s.id || !!sending} onClick={() => void retryOne(s)}>
-                        Tentar de novo
-                      </button>
-                    </span>
-                  ) : (
-                    <span className={`small ${it?.state === "error" ? "tone-danger" : it?.state === "done" ? "tone-ok" : "muted"}`}>
-                      {it ? stateLabel(it) : "Na fila"}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <DialogScroll>
+            <p className="ac-done" data-autofocus="" tabIndex={-1} role="status">
+              {sending ? (
+                <>
+                  <Icon name="loader" size={18} className="spin" /> Enviando {sending.done} de {sending.total}…
+                </>
+              ) : failed.length ? (
+                <>
+                  <Icon name="alert" size={18} className="tone-warn" /> {queued === 1 ? "1 troca entrou na fila" : `${queued} trocas entraram na fila`}; {failed.length === 1 ? "1 não entrou" : `${failed.length} não entraram`}
+                </>
+              ) : (
+                <>
+                  <Icon name="check" size={18} className="tone-ok" /> {queued === 1 ? "1 troca entrou na fila" : `${queued} trocas entraram na fila`}
+                </>
+              )}
+            </p>
+            <p className="small muted">Você pode fechar esta janela: as trocas continuam e aparecem em Downloads. A música não toca até a troca terminar.</p>
+            <ul className="ab-results">
+              {rows.map((s) => {
+                const r = sent[s.id];
+                const it = rev.swapOf(s.id);
+                return (
+                  <li key={s.id}>
+                    <span className="small ac-wrap">{label(s)}</span>
+                    {r.state === "error" ? (
+                      <span className="small">
+                        <span className="tone-danger">
+                          <Icon name="alert" size={14} /> {r.error}
+                        </span>{" "}
+                        <button type="button" className="link-btn" disabled={busy === s.id || !!sending} onClick={() => void retryOne(s)}>
+                          Tentar de novo
+                        </button>
+                      </span>
+                    ) : (
+                      <span className={`small ${it?.state === "error" ? "tone-danger" : it?.state === "done" ? "tone-ok" : "muted"}`}>
+                        {it ? stateLabel(it) : "Na fila"}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </DialogScroll>
           <div className="modal-actions">
             {!sending && remaining.length > 0 && (
               <button type="button" className="btn-ghost" onClick={() => setPhase("pick")}>
@@ -565,6 +580,71 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
 
   // ── escolher ──
   const done = remaining.length === 0;
+  const navBar = (
+    <BatchNav phone={phone} first={first} last={last} position={position} total={order.length} listOpen={listOpen} onPrev={() => go(stepTarget(order, activeId, -1))} onNext={() => go(stepTarget(order, activeId, 1))} onList={() => setListOpen((v) => !v)} />
+  );
+  const list = (
+    <nav className={`ab-list${listOpen ? " is-open" : ""}`} id="ab-list" aria-label="Músicas para conferir">
+      {!phone && <p className="ab-rot">Músicas · origem e arquivo</p>}
+      <ul>
+        {remaining.map((s) => {
+          const name = (
+            <>
+              <span className="ab-item-title">{s.title}</span>
+              <span className="small muted ab-item-sub">{s.artist || "Artista desconhecido"}</span>
+            </>
+          );
+          const chips = (
+            <>
+              {picks[s.id] && (
+                <span className="ac-chip tone-ok">
+                  <Icon name="check" size={11} /> Escolhida
+                </span>
+              )}
+              {!picks[s.id] && later.has(s.id) && <span className="ac-chip">Para depois</span>}
+            </>
+          );
+          return (
+            <li key={s.id}>
+              <button type="button" className={`ab-item${s.id === activeId ? " is-active" : ""}`} aria-current={s.id === activeId ? "true" : undefined} onClick={() => go(s.id)}>
+                {phone ? (
+                  name
+                ) : (
+                  <>
+                    <AudioCover src={coverUrl(s.id)} />
+                    <span className="ab-item-text">
+                      {name}
+                      <span className="small muted ab-item-times num">
+                        {durationOf(s.sourceDuration)} · <FileTime song={s} />
+                      </span>
+                    </span>
+                  </>
+                )}
+                {chips}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+  const panel = active && (
+    <SongPanel
+      key={active.id}
+      song={active}
+      load={loads[active.id]}
+      extra={extras[active.id] ?? NO_EXTRA}
+      selected={picks[active.id]?.videoId ?? ""}
+      onSelect={(o) => {
+        setPicks((p) => setPick(p, active.id, o && !o.current ? pickFromOption(o) : null));
+        setRightError("");
+        if (o && !o.current) setLater((s) => (s.has(active.id) ? new Set([...s].filter((x) => x !== active.id)) : s));
+      }}
+      onExtra={(p) => setExtras((all) => ({ ...all, [active.id]: { ...(all[active.id] ?? NO_EXTRA), ...(typeof p === "function" ? p(all[active.id] ?? NO_EXTRA) : p) } }))}
+      onRetry={() => retryLoad(active.id)}
+      say={say}
+    />
+  );
   return shell(
     title,
     phone && active ? active.title : sub,
@@ -576,9 +656,11 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
         )}
         {done ? (
           <>
-            <p className="ac-done" data-autofocus="" tabIndex={-1}>
-              <Icon name="check" size={18} className="tone-ok" /> Tudo conferido
-            </p>
+            <DialogScroll>
+              <p className="ac-done" data-autofocus="" tabIndex={-1}>
+                <Icon name="check" size={18} className="tone-ok" /> Tudo conferido
+              </p>
+            </DialogScroll>
             <div className="modal-actions">
               <button type="button" className="btn-primary compact" onClick={onClose}>
                 Fechar
@@ -587,44 +669,24 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
           </>
         ) : (
           <>
-            <BatchNav phone={phone} first={first} last={last} position={position} total={order.length} listOpen={listOpen} onPrev={() => go(stepTarget(order, activeId, -1))} onNext={() => go(stepTarget(order, activeId, 1))} onList={() => setListOpen((v) => !v)} />
-            <div className="ab-layout">
-              <nav className={`ab-list${listOpen ? " is-open" : ""}`} id="ab-list" aria-label="Músicas para conferir">
-                <ul>
-                  {remaining.map((s) => (
-                    <li key={s.id}>
-                      <button type="button" className={`ab-item${s.id === activeId ? " is-active" : ""}`} aria-current={s.id === activeId ? "true" : undefined} onClick={() => go(s.id)}>
-                        <span className="ab-item-title">{s.title}</span>
-                        <span className="small muted ab-item-sub">{s.artist || "Artista desconhecido"}</span>
-                        {picks[s.id] && (
-                          <span className="ac-chip tone-ok">
-                            <Icon name="check" size={11} /> Escolhida
-                          </span>
-                        )}
-                        {!picks[s.id] && later.has(s.id) && <span className="ac-chip">Para depois</span>}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </nav>
-              {active && (
-                <SongPanel
-                  key={active.id}
-                  song={active}
-                  load={loads[active.id]}
-                  extra={extras[active.id] ?? NO_EXTRA}
-                  selected={picks[active.id]?.videoId ?? ""}
-                  onSelect={(o) => {
-                    setPicks((p) => setPick(p, active.id, o && !o.current ? pickFromOption(o) : null));
-                    setRightError("");
-                    if (o && !o.current) setLater((s) => (s.has(active.id) ? new Set([...s].filter((x) => x !== active.id)) : s));
-                  }}
-                  onExtra={(p) => setExtras((all) => ({ ...all, [active.id]: { ...(all[active.id] ?? NO_EXTRA), ...(typeof p === "function" ? p(all[active.id] ?? NO_EXTRA) : p) } }))}
-                  onRetry={() => retryLoad(active.id)}
-                  say={say}
-                />
-              )}
-            </div>
+            {phone ? (
+              <>
+                {navBar}
+                <div className="ab-layout">
+                  {list}
+                  {panel}
+                </div>
+              </>
+            ) : (
+              // no desktop a lista vai até o topo e a navegação fica em cima da música aberta
+              <div className="ab-layout">
+                {list}
+                <div className="ab-main">
+                  {navBar}
+                  {panel}
+                </div>
+              </div>
+            )}
             <div className="modal-actions ab-actions">
               <p className="ac-foot small ab-counter" role="status">
                 {counter}

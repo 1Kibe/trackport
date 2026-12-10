@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
-import { type RefObject, useEffect, useId, useLayoutEffect } from "react";
-import { bridge, extractLink } from "../android";
+import { type RefObject, useEffect, useId, useLayoutEffect, useRef } from "react";
+import { ANDROID, bridge, extractLink } from "../android";
+import { LINK_EVENT, takeLink } from "../dropLink";
 import { Collapse } from "../motion/Collapse";
 import { Icon } from "./Icon";
 import { glass, usePhone } from "./phone";
@@ -26,7 +27,7 @@ export function PasteForm({ update, fieldRef }: Props) {
   const { text, setText, change, paste, source, busy, error, submit } = usePasteField(update);
   const id = useId();
 
-  // celular: o botão Colar lê a área de transferência; sem permissão ou vazia, só põe o foco no campo
+  // o botão Colar lê a área de transferência; sem permissão ou vazia, só põe o foco no campo
   async function pasteClick() {
     const read = typeof navigator !== "undefined" && navigator.clipboard ? () => navigator.clipboard.readText() : () => Promise.reject(new Error("sem área de transferência"));
     const got = await pasteFromClipboard(read);
@@ -50,6 +51,23 @@ export function PasteForm({ update, fieldRef }: Props) {
     window.addEventListener("trackport-share", onShare);
     return () => window.removeEventListener("trackport-share", onShare);
   }, []);
+
+  // link solto na janela (ou trazido pela busca): vai para o campo e começa, como quem colou e apertou
+  // Continuar. Pega ao montar (veio de outra tela) e a cada aviso; "" só pede o foco.
+  const latest = useRef({ change, submit });
+  latest.current = { change, submit };
+  useEffect(() => {
+    const receive = () => {
+      const link = takeLink();
+      if (link === null) return;
+      if (link) latest.current.change(link);
+      fieldRef.current?.focus();
+      if (link) void latest.current.submit(link);
+    };
+    receive();
+    window.addEventListener(LINK_EVENT, receive);
+    return () => window.removeEventListener(LINK_EVENT, receive);
+  }, [fieldRef]);
 
   // o campo cresce com o texto; vazio, com o texto de exemplo (que quebra em duas linhas no celular).
   // Mede de novo quando a largura muda (a abertura anima o painel, e a primeira medida pode sair menor).
@@ -114,10 +132,18 @@ export function PasteForm({ update, fieldRef }: Props) {
           aria-describedby={`${id}-hint ${error ? `${id}-error` : ""}`}
         />
         <SourceChip source={source} />
-        {phone && (
+        {phone ? (
           <button type="button" className="paste-btn" onClick={() => void pasteClick()}>
             <Icon name="copy" size={16} />
             Colar
+          </button>
+        ) : (
+          // o nome fica no botão: em área estreita o desktop deixa só o ícone
+          <button type="button" className="paste-btn" aria-label="Colar" title="Colar" onClick={() => void pasteClick()}>
+            <Icon name="copy" size={16} />
+            <span>Colar</span>
+            {/* o app do Android deitado usa este layout, sem teclado */}
+            {!ANDROID && <kbd className="kbd">Ctrl V</kbd>}
           </button>
         )}
       </div>
@@ -135,7 +161,9 @@ export function PasteForm({ update, fieldRef }: Props) {
       <p className="paste-hint small muted" id={`${id}-hint`} aria-live="polite">
         {paste.kind === "tracks"
           ? `${paste.parsed.ids.length} músicas encontradas`
-          : "Spotify, Deezer ou YouTube Music. Links de playlist do Spotify trazem até 100 músicas."}
+          : phone
+            ? "Spotify, Deezer ou YouTube Music. Links de playlist do Spotify trazem até 100 músicas."
+            : `Playlists do Spotify por link trazem até 100 músicas.${ANDROID ? "" : " Também dá para arrastar o link para a janela."}`}
       </p>
       {/* O erro e os avisos do Spotify ficam numa coluna flex, na linha de sempre do erro (vazia, sem
           altura): abrem e fecham pela altura sem o gap pular, o que na grade não dá. */}

@@ -11,6 +11,7 @@ const styles = read("./styles.css");
 const layout = read("./layout.css");
 const background = read("./background/background.css");
 const scroll = read("./scroll.css");
+const desk = read("./desk.css");
 // o código-fonte dos componentes (tsx é lido normalmente pelo `?raw`)
 const raw = import.meta.glob("./**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -158,7 +159,7 @@ describe("tokens", () => {
 
 describe("sem fonte mono", () => {
   it("só `code` usa var(--mono)", () => {
-    const all = [styles, layout, background, scroll].join("\n");
+    const all = [styles, layout, background, scroll, desk].join("\n");
     expect(selectorsUsing(all, "var(--mono)")).toEqual(["code"]);
   });
   it(".num é tabular na fonte normal", () => {
@@ -860,5 +861,601 @@ describe("celular: linha da lista e aviso do topo", () => {
   });
   it("o aviso do topo fica acima do aviso de versão (z-index 30)", () => {
     expect(decl(phoneBlock(".top-notice"), "z-index")).toBe("30");
+  });
+});
+
+describe("insets das barras", () => {
+  it("env(safe-area-inset-) só aparece nas 4 definições de --safe-* e nunca no layout.css", () => {
+    expect(styles.match(/env\(safe-area-inset-/g)?.length).toBe(4);
+    expect(styles).toMatch(/--safe-t: env\(safe-area-inset-top/);
+    expect(layout).not.toContain("env(safe-area-inset-");
+  });
+});
+
+describe("janelas: área segura (tela cheia no APK)", () => {
+  it(".modal ac-modal de 640px afasta o topo da barra de status", () => {
+    const hit = medias(styles, "(max-width: 640px)").find((m) => m.includes(".modal.ac-modal {"));
+    expect(hit).toBeDefined();
+    expect(decl(block(hit!, ".modal.ac-modal"), "padding-top")).toBe("calc(16px + var(--safe-t))");
+  });
+  it(".modal limita a altura sem invadir as barras", () => {
+    expect(decl(block(styles, ".modal"), "max-height")).toBe("calc(100dvh - 32px - var(--safe-t) - var(--safe-b))");
+  });
+});
+
+describe("desk.css só vale no desktop", () => {
+  it("todo bloco de primeiro nível é @media (min-width: 861px)", () => {
+    const top = rules(desk)
+      .filter((r) => r.depth === 0)
+      .map((r) => r.prelude);
+    expect(top.length).toBeGreaterThan(0);
+    for (const prelude of top) expect(prelude).toMatch(/^@media \(min-width: 861px\)( and \([^()]*\))*$/);
+  });
+});
+
+describe("desk.css e as barras do Android no tablet deitado", () => {
+  // primeira regra com esse seletor que declara `prop` (o desk.css repete .shell em outros blocos)
+  const val = (selector: string, prop: string) => {
+    const want = selector.replace(/\s+/g, " ");
+    for (const r of rules(desk)) if (r.prelude === want && decl(r.body, prop) !== undefined) return decl(r.body, prop);
+    throw new Error(`regra não encontrada: ${selector} { ${prop} }`);
+  };
+  it("desk.css soma as áreas seguras", () => {
+    expect(val(".shell", "padding")).toBe(
+      "calc(16px + var(--safe-t)) calc(16px + var(--safe-r)) calc(16px + var(--safe-b)) calc(16px + var(--safe-l))",
+    );
+    expect(val(":root[data-side] .now-side", "top")).toBe("calc(16px + var(--safe-t))");
+    expect(val(":root[data-side] .now-side", "right")).toBe("calc(16px + var(--safe-r))");
+    expect(val(":root[data-side] .now-side", "bottom")).toBe("calc(16px + var(--safe-b))");
+    expect(val(".swap-notices", "right")).toBe("calc(6px + var(--safe-r))");
+    expect(val(".swap-notices", "bottom")).toContain("+ var(--safe-b))");
+    expect(val(".np-full > .np-toolbar", "top")).toBe("calc(20px + var(--safe-t))");
+    expect(val(".modal.ac-modal.au-modal", "max-height")).toBe("calc(100dvh - 64px - var(--safe-t) - var(--safe-b))");
+  });
+});
+
+describe("três vidros no desktop", () => {
+  // `pane` é o vidro do shader: lateral, área principal e painel (mais a barra do celular e o aviso de
+  // erro do Tocando agora)
+  const PANES = [
+    "./App.tsx",
+    "./components/Sidebar.tsx",
+    "./components/NowSide.tsx",
+    "./components/MobileDock.tsx",
+    "./components/NowPlaying.tsx",
+  ];
+  // a palavra solta (a classe), não `.pane` citado num comentário, `panel` nem `side-panels`
+  const withPane = Object.entries(raw)
+    .filter(([f, src]) => !/(\.test|phoneTest)\.tsx$/.test(f) && /(?<![\w.-])pane(?![\w-])/.test(src))
+    .map(([f]) => f);
+
+  it("só a lateral, a área principal e o painel têm a classe pane", () => {
+    expect(withPane.filter((f) => !PANES.includes(f))).toEqual([]);
+    for (const f of PANES) expect(withPane).toContain(f);
+  });
+  it("o destaque do item do menu não é um vidro dentro do vidro", () => {
+    expect(raw["./components/Sidebar.tsx"]).not.toMatch(/nav-active[^"]*(?<![\w-])pane(?![\w-])/);
+  });
+  it("a área principal só é vidro no desktop, e o controle do download só existe no celular", () => {
+    expect(raw["./App.tsx"]).toContain('phone ? "main" : "main glass pane"');
+    expect(raw["./App.tsx"]).toContain("phone && showControlRow(view, hasJob)");
+  });
+});
+
+describe("desktop: casca", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const panel = () => media(desk, "(min-width: 861px) and (min-width: 1200px)");
+  const find = (css: string, selector: string) => {
+    const hit = rules(css).find((r) => r.prelude === selector);
+    if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+    return hit.body;
+  };
+  it("tintas do mockup nos dois temas", () => {
+    const dark = find(desk, ':root, :root[data-theme="dark"]');
+    expect(decl(dark, "--tinta")).toBe("rgba(255, 255, 255, .075)");
+    expect(decl(dark, "--tinta-b")).toBe("rgba(255, 255, 255, .06)");
+    expect(decl(dark, "--tinta-2")).toBe("rgba(255, 255, 255, .13)");
+    expect(decl(dark, "--linha")).toBe("rgba(255, 255, 255, .08)");
+    expect(decl(dark, "--sombra")).toBe("rgba(0, 0, 0, .34)");
+    const light = find(desk, ':root[data-theme="light"]');
+    expect(decl(light, "--tinta")).toBe("rgba(255, 255, 255, .5)");
+    expect(decl(light, "--tinta-b")).toBe("rgba(40, 20, 70, .07)");
+    expect(decl(light, "--tinta-2")).toBe("rgba(255, 255, 255, .8)");
+    expect(decl(light, "--linha")).toBe("rgba(40, 20, 70, .09)");
+    expect(decl(light, "--sombra")).toBe("rgba(70, 40, 110, .14)");
+  });
+  it("grade lateral | área, vão 14 e margem 16; lateral de 252 px (compacta, 72)", () => {
+    const shell = block(wide(), ".shell");
+    expect(decl(shell, "display")).toBe("grid");
+    expect(decl(shell, "grid-template-columns")).toBe("auto minmax(0, 1fr)");
+    expect(decl(shell, "gap")).toBe("14px");
+    expect(decl(shell, "padding")).toContain("calc(16px + var(--safe-t))");
+    expect(decl(block(wide(), ".sidebar"), "width")).toBe("252px");
+    expect(decl(block(wide(), '.shell[data-menu="compact"] .sidebar'), "width")).toBe("72px");
+  });
+  it("vidros com cantos de 24 px e uma rolagem só, na área principal", () => {
+    expect(decl(block(wide(), ".sidebar"), "border-radius")).toBe("24px");
+    const main = block(wide(), ".main");
+    expect(decl(main, "border-radius")).toBe("24px");
+    expect(decl(main, "overflow")).toBe("hidden");
+    const view = block(wide(), ".view");
+    expect(decl(view, "overflow-y")).toBe("auto");
+    expect(decl(view, "padding")).toBe("30px 32px 40px");
+    expect(decl(view, "scrollbar-width")).toBe("none");
+  });
+  it("o que está dentro da área não rola sozinho nem tem fundo, borda, sombra ou margem interna", () => {
+    const plain = block(wide(), ".view .panel, .view .list-card, .view .track-scroll, .view .settings-body");
+    expect(decl(plain, "overflow")).toBe("visible");
+    expect(decl(plain, "padding")).toBe("0");
+    expect(decl(plain, "background")).toBe("none");
+    expect(decl(plain, "border")).toBe("0");
+    expect(decl(plain, "box-shadow")).toBe("none");
+  });
+  it("janela baixa: nada fixa a altura da lista de músicas", () => {
+    const heights = block(wide(), ".view .list-card .song-list, .view .dl-list");
+    expect(decl(heights, "flex")).toBe("none");
+    expect(decl(heights, "min-height")).toBe("auto");
+  });
+  it(".soft-card é tinta", () => {
+    const card = block(wide(), ".soft-card");
+    expect(decl(card, "background")).toBe("var(--tinta)");
+    expect(decl(card, "border")).toBe("1px solid var(--tinta-b)");
+    expect(decl(card, "border-radius")).toBe("18px");
+  });
+  it("o painel tem 340 px e a coluna dele só é reservada a partir de 1200 px", () => {
+    expect(decl(find(panel(), ":root[data-side] .now-side"), "width")).toBe("340px");
+    expect(decl(find(panel(), ':root[data-side="on"] .main'), "margin-right")).toBe("354px"); // 340 + o vão
+    expect(wide()).not.toContain("margin-right: 354px");
+  });
+});
+
+describe("desktop: barra lateral", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  it("nome e linha de baixo da playlist em uma linha, com reticências", () => {
+    const text = block(wide(), ".sidebar .side-name, .sidebar .side-sub");
+    expect(decl(text, "white-space")).toBe("nowrap");
+    expect(decl(text, "overflow")).toBe("hidden");
+    expect(decl(text, "text-overflow")).toBe("ellipsis");
+    expect(decl(block(wide(), ".sidebar .side-text"), "min-width")).toBe("0");
+  });
+  it("medidas do mockup: busca de 40, item do menu de 42, playlist de 52 com arte de 36", () => {
+    expect(decl(block(wide(), ".side-search"), "height")).toBe("40px");
+    expect(decl(block(wide(), ".sidebar .nav-item"), "height")).toBe("42px");
+    expect(decl(block(wide(), ".sidebar .nav-active"), "background")).toBe("var(--tinta-2)");
+    expect(decl(block(wide(), ".sidebar .side-playlist"), "height")).toBe("52px");
+    expect(decl(block(wide(), ".side-art"), "width")).toBe("36px");
+  });
+  it("só ícones: o aviso de dependência é um alvo de pelo menos 34 px, nas cores de aviso", () => {
+    const icon = block(wide(), '.shell[data-menu="compact"] .side-warn');
+    expect(parseFloat(decl(icon, "width")!)).toBeGreaterThanOrEqual(34);
+    expect(parseFloat(decl(icon, "height")!)).toBeGreaterThanOrEqual(34);
+    const warn = block(wide(), ".side-warn");
+    expect(decl(warn, "background")).toBe("var(--aviso-bg)");
+    expect(decl(warn, "color")).toBe("var(--aviso-t)");
+    expect(decl(warn, "border")).toBe("1px solid var(--aviso-b)");
+  });
+});
+
+describe("desktop: player no painel e mini na base", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const ellipsis = (selector: string) => {
+    const hit = rules(wide()).find((r) => r.prelude.split(",").some((p) => p.trim() === selector));
+    if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+    expect(decl(hit.body, "white-space")).toBe("nowrap");
+    expect(decl(hit.body, "overflow")).toBe("hidden");
+    expect(decl(hit.body, "text-overflow")).toBe("ellipsis");
+  };
+  it("título e artista do painel em uma linha, com reticências", () => {
+    ellipsis(".ns-title");
+    ellipsis(".ns-artist");
+    expect(decl(block(wide(), ".ns-track-text"), "min-width")).toBe("0");
+  });
+  it("título e artista do mini em uma linha, com reticências", () => {
+    ellipsis(".desk-mini-title");
+    ellipsis(".desk-mini-artist");
+    expect(decl(block(wide(), ".desk-mini-text"), "min-width")).toBe("0");
+    expect(decl(block(wide(), ".desk-mini-open"), "min-width")).toBe("0");
+  });
+  it("medidas do mockup: mini de 64 com capa de 44, tocar de 60 no painel, capa de 18 de canto", () => {
+    expect(decl(block(wide(), ".desk-mini"), "height")).toBe("64px");
+    expect(decl(block(wide(), ".desk-mini-cover"), "width")).toBe("44px");
+    expect(decl(block(wide(), ".now-side .player-btn.play-btn"), "width")).toBe("60px");
+    expect(decl(block(wide(), ".now-side .ns-cover"), "border-radius")).toBe("18px");
+    expect(decl(block(wide(), ".ns-title"), "font-size")).toBe("23px");
+  });
+  it("anterior e próxima do mini afundam como na barra antiga", () => {
+    expect(decl(block(wide(), ".desk-mini .desk-mini-skip"), "--press-scale")).toBe("0.9");
+  });
+  it("em janela baixa a capa encolhe e, se faltar, o painel rola sem espremer o resto", () => {
+    expect(decl(block(wide(), ".now-side .ns-cover"), "width")).toContain("100dvh");
+    const panel = media(desk, "(min-width: 861px) and (min-width: 1200px)");
+    expect(decl(rules(panel).find((r) => r.prelude === ":root[data-side] .now-side")!.body, "overflow-y")).toBe("auto");
+    expect(decl(rules(panel).find((r) => r.prelude === ".now-side > *")!.body, "flex")).toBe("none");
+  });
+  it("não sobra regra da barra antiga nem do cartão lateral antigo", () => {
+    expect(styles).not.toMatch(/\.player-(bar|cover|main|top|info|title|artist|controls|volume|tools|extra)/);
+    // `.ns-next-row` continua nas listas do bloco "toque" (afundar no clique, não selecionar o texto)
+    expect(styles).not.toMatch(/\.ns-(head|context|cover|track|title|lyrics|next(?!-row))|\.side-toggle/);
+    expect(medias(styles, "(min-width: 1280px)")).toEqual([]);
+  });
+});
+
+describe("desktop: Biblioteca", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const find = (selector: string) => {
+    const hit = rules(wide()).find((r) => r.prelude === selector);
+    if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+    return hit.body;
+  };
+
+  it("tabela com as colunas do mockup, linha de 58 px", () => {
+    const row = block(wide(), ".library-list .track");
+    expect(decl(row, "grid-template-columns")).toBe("minmax(0, 2.4fr) minmax(0, 1.3fr) 112px 72px 40px");
+    expect(decl(row, "min-height")).toBe("58px");
+    expect(decl(row, "border-radius")).toBe("14px");
+  });
+  it("área estreita: a coluna Playlist cede o lugar ao título", () => {
+    expect(decl(block(wide(), ".library-list"), "container")).toBe("libtable / inline-size");
+    const narrow = find("@container libtable (max-width: 620px)");
+    expect(decl(block(narrow, ".library-list .track"), "grid-template-columns")).toBe("minmax(0, 1fr) 112px 72px 40px");
+    expect(decl(block(narrow, ".library-list .track-playlist"), "display")).toBe("none");
+  });
+  it("área ainda mais estreita (janela de 1200 px com o painel): a data também cede o lugar ao título", () => {
+    const tiny = find("@container libtable (max-width: 520px)");
+    expect(decl(block(tiny, ".library-list .song-list:not(.has-count) .track"), "grid-template-columns")).toBe("minmax(0, 1fr) 72px 40px");
+    expect(decl(block(tiny, ".library-list .song-list:not(.has-count) .track-added"), "display")).toBe("none");
+  });
+  it("nas mais tocadas a coluna é a das vezes: fica mesmo na área mais estreita", () => {
+    const tiny = find("@container libtable (max-width: 520px)");
+    expect(decl(block(tiny, ".library-list .song-list.has-count .track"), "grid-template-columns")).toBe("minmax(0, 1fr) 56px 72px 40px");
+    // nenhuma regra solta esconde a coluna
+    expect(rules(tiny).some((r) => r.prelude === ".library-list .track-added")).toBe(false);
+  });
+  it("o cabeçalho das colunas fica visível em janela baixa", () => {
+    // layout.css esconde `.track-head` até 700 e 500 px de altura (o cartão que rola sozinho)
+    expect(decl(find(".view .library-list .track-head"), "display")).toBe("grid");
+  });
+  it("até 500 px de altura o cabeçalho continua em coluna (a grade do layout.css é a do campo de busca)", () => {
+    const head = find(".view .library > .page-head");
+    expect(decl(head, "display")).toBe("flex");
+    expect(decl(head, "align-items")).toBe("stretch");
+  });
+  it("playlist e data em uma linha, com reticências", () => {
+    const cell = find(".library-list .track-playlist, .library-list .track-added");
+    expect(decl(cell, "white-space")).toBe("nowrap");
+    expect(decl(cell, "overflow")).toBe("hidden");
+    expect(decl(cell, "text-overflow")).toBe("ellipsis");
+  });
+  it("a atual em tinta; ao passar o mouse ou focar, tinta mais forte", () => {
+    expect(decl(find(".library-list .track.is-current"), "background")).toBe("var(--tinta)");
+    expect(decl(find(".library-list .track.playable:is(:focus-visible, :has(:focus-visible))"), "background")).toBe("var(--tinta-2)");
+    expect(decl(find(".library-list .track.playable:hover"), "background")).toBe("var(--tinta-2)");
+  });
+  it("coração: só aparece na linha em uso, ou sempre na favorita; alvo de pelo menos 34 px", () => {
+    expect(decl(find(".library-list .track-heart"), "opacity")).toBe("0");
+    expect(parseFloat(decl(find(".library-list .track-heart"), "width")!)).toBeGreaterThanOrEqual(34);
+    expect(decl(find(".library-list .track-heart.is-fav"), "opacity")).toBe("1");
+  });
+  it("cabeçalho: aleatório redondo de 46 e tocar redondo de 52", () => {
+    const shuffle = find(".view .library .head-actions .act-btn.head-shuffle");
+    expect(decl(shuffle, "width")).toBe("46px");
+    expect(decl(shuffle, "border-radius")).toBe("50%");
+    const play = find(".view .library .head-actions .act-btn.act-primary");
+    expect(decl(play, "width")).toBe("52px");
+    expect(decl(play, "border-radius")).toBe("50%");
+  });
+  it("estante: cartões de 156 px", () => {
+    expect(decl(find(".view .shelf-card"), "width")).toBe("156px");
+    expect(decl(find(".view .shelf-art"), "height")).toBe("156px");
+    const title = find(".view .shelf-title");
+    expect(decl(title, "text-overflow")).toBe("ellipsis");
+    expect(decl(title, "white-space")).toBe("nowrap");
+  });
+  it("o chip da última playlist não estoura a linha com um nome longo", () => {
+    expect(decl(find(".view .library-filters .chip-btn"), "max-width")).toBe("220px");
+  });
+  it("“Atualizar tudo” é um cartão de tinta, sem desfoque sobre o vidro", () => {
+    const card = find(".view .refresh-card");
+    expect(decl(card, "background")).toBe("var(--tinta)");
+    expect(decl(card, "backdrop-filter")).toBe("none");
+    expect(decl(card, "-webkit-backdrop-filter")).toBe("none");
+    expect(decl(card, "box-shadow")).toBe("none");
+  });
+  it("estado vazio é um cartão de tinta", () => {
+    expect(decl(find(".view > .list-card.empty, .view .library .list-card.empty"), "background")).toBe("var(--tinta)");
+  });
+});
+
+describe("desktop: Início", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const find = (selector: string) => {
+    const hit = rules(wide()).find((r) => r.prelude === selector);
+    if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+    return hit.body;
+  };
+
+  it("sem cartão: título de 62 px à esquerda e subtítulo de 17 px com até 520 px", () => {
+    expect(decl(find(".view .hero"), "text-align")).toBe("left");
+    expect(decl(find(".view .hero"), "max-width")).toBe("none");
+    expect(decl(find(".view .hero-body"), "padding")).toBe("0");
+    const title = find(".view .hero h1");
+    expect(decl(title, "font-size")).toBe("62px");
+    expect(decl(title, "letter-spacing")).toBe("-.045em");
+    const lead = find(".view .hero .lead");
+    expect(decl(lead, "font-size")).toBe("17px");
+    expect(decl(lead, "max-width")).toBe("520px");
+  });
+  it("campo de 58 px em tinta, cantos 18, e o Continuar ao lado, até 760 px", () => {
+    expect(decl(find(".view .hero .paste-form"), "max-width")).toBe("760px");
+    const field = find(".view .paste-form .link-field");
+    expect(decl(field, "min-height")).toBe("58px");
+    expect(decl(field, "border-radius")).toBe("18px");
+    expect(decl(field, "background")).toBe("var(--tinta)");
+    // só o botão de enviar: os avisos do Spotify dentro do formulário têm os botões deles
+    const submit = find(".view .paste-form > .btn-primary");
+    expect(decl(submit, "height")).toBe("58px");
+    expect(decl(submit, "border-radius")).toBe("18px");
+    // o erro continua marcando o campo, mesmo com o foco nele
+    expect(decl(find(".view .paste-form .link-field.has-error"), "border-color")).toBe("var(--danger)");
+  });
+  it("área estreita: o Colar vira só o ícone e, mais estreita, o Continuar desce", () => {
+    expect(decl(find(".view .hero-body"), "container")).toBe("home / inline-size");
+    // abaixo de 560 o Continuar desce, o campo ocupa a linha e o rótulo do Colar volta a caber
+    const tight = find("@container home (min-width: 560.02px) and (max-width: 640px)");
+    expect(decl(block(tight, ".view .paste-btn > span, .view .paste-btn .kbd"), "display")).toBe("none");
+    expect(rules(desk).some((r) => r.prelude === "@container home (max-width: 640px)")).toBe(false);
+    const stacked = find("@container home (max-width: 560px)");
+    expect(decl(block(stacked, ".view .hero .paste-form"), "grid-template-columns")).toBe("minmax(0, 1fr)");
+  });
+  it("opções sem link: lista de tinta com divisórias, até 760 px, com o foco por dentro", () => {
+    const list = find(".view .choices.choices-list");
+    expect(decl(list, "max-width")).toBe("760px");
+    expect(decl(list, "background")).toBe("var(--tinta)");
+    expect(decl(list, "border-radius")).toBe("18px");
+    expect(decl(find(".view .choices-list .choice + .choice"), "border-top")).toBe("1px solid var(--linha)");
+    expect(decl(find(".view .choices-list .choice:focus-visible"), "outline-offset")).toBe("-2px");
+  });
+  it("estante: artista longo em uma linha, com reticências", () => {
+    const sub = find(".view .home .shelf-sub");
+    expect(decl(sub, "white-space")).toBe("nowrap");
+    expect(decl(sub, "text-overflow")).toBe("ellipsis");
+  });
+  it("“Nesta sessão” em tinta, sem desfocar de novo dentro do vidro", () => {
+    const card = find(".view .recent .pill, .view .recent-card");
+    expect(decl(card, "background")).toBe("var(--tinta)");
+    expect(decl(card, "backdrop-filter")).toBe("none");
+    expect(decl(card, "-webkit-backdrop-filter")).toBe("none");
+    expect(decl(card, "box-shadow")).toBe("none");
+  });
+  it("Biblioteca: “Playlists” a 30 px dos chips", () => {
+    expect(decl(find(".view .library .shelf-section"), "margin-top")).toBe("14px");
+  });
+});
+
+describe("desktop: Downloads", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const find = (selector: string) => {
+    const hit = rules(wide()).find((r) => r.prelude === selector);
+    if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+    return hit.body;
+  };
+
+  it("campo do link em tinta, até 760 px, com o Baixar dentro", () => {
+    expect(decl(find(".view .downloads .link-form-stack"), "max-width")).toBe("760px");
+    const field = find(".view .downloads .link-form.inline");
+    expect(decl(field, "height")).toBe("50px");
+    expect(decl(field, "border-radius")).toBe("16px");
+    expect(decl(field, "background")).toBe("var(--tinta)");
+    expect(decl(find(".view .downloads .link-form.inline .btn-primary"), "height")).toBe("38px");
+  });
+  it("o cartão, os avisos e a lista de músicas não se encostam", () => {
+    const notes = find(".view .downloads > .notes");
+    // o vão de cima é o do ::before de layout.css: sem margem negativa, o primeiro aviso fica a 16 px do cartão
+    expect(decl(notes, "margin-top")).toBe("0");
+    expect(decl(notes, "gap")).toBe("16px");
+    expect(decl(find(".view .dl-songs"), "margin-top")).toBe("30px");
+  });
+  it("a linha da origem quebra em vez de cortar o horário", () => {
+    expect(decl(find(".view .dl-origin"), "white-space")).toBe("normal");
+  });
+  it("cartão do download: tinta com cantos de 20, mosaico de 64, nome de 19 px numa linha, barra de 6", () => {
+    const card = find(".view .job-card");
+    expect(decl(card, "border-radius")).toBe("20px");
+    expect(decl(card, "background")).toBe("var(--tinta)");
+    expect(decl(find(".view .dl-mosaic"), "width")).toBe("64px");
+    const name = find(".view .dl-name");
+    expect(decl(name, "font-size")).toBe("19px");
+    expect(decl(name, "white-space")).toBe("nowrap");
+    expect(decl(name, "text-overflow")).toBe("ellipsis");
+    expect(decl(find(".view .dl-meta"), "min-width")).toBe("0");
+    expect(decl(find(".view .dl-bar"), "height")).toBe("6px");
+  });
+  it("botões do cartão com pelo menos 34 px", () => {
+    expect(parseFloat(decl(find(".view .job-btn"), "height")!)).toBeGreaterThanOrEqual(34);
+  });
+  it("tabela com as colunas do mockup, linha de 58 px", () => {
+    const columns = find(".view .dl-list .track");
+    expect(decl(columns, "grid-template-columns")).toBe("minmax(0, 2.4fr) minmax(0, 1.6fr) 150px");
+    expect(decl(columns, "min-height")).toBe("58px");
+  });
+  it("o cabeçalho das colunas fica visível em janela baixa", () => {
+    expect(decl(find(".view .dl-list .track-head"), "display")).toBe("grid");
+  });
+  it("situação e áudio numa linha cada, com reticências", () => {
+    const line = find(".dl-list .track-sit > span");
+    expect(decl(line, "white-space")).toBe("nowrap");
+    expect(decl(line, "overflow")).toBe("hidden");
+    expect(decl(line, "text-overflow")).toBe("ellipsis");
+  });
+  it("sem a coluna lateral de progresso, nem o CSS dela", () => {
+    expect(raw["./views/Downloads.tsx"]).not.toContain("ProgressPanel job");
+    for (const css of [styles, layout, scroll]) expect(css).not.toMatch(/\.(progress-(card|body|format)|side-panels|ring-(label|value|track|fill))\b/);
+  });
+});
+
+describe("desktop: Ajustes", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const find = (selector: string) => {
+    const hit = rules(wide()).find((r) => r.prelude === selector);
+    if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+    return hit.body;
+  };
+
+  it("duas colunas com 22 px de vão; uma só com menos de 620 px de área", () => {
+    const cols = find(".view .setting-cols");
+    expect(decl(cols, "display")).toBe("grid");
+    expect(decl(cols, "grid-template-columns")).toBe("minmax(0, 1fr) minmax(0, 1fr)");
+    expect(decl(cols, "column-gap")).toBe("22px");
+    expect(decl(find(".view .settings-body"), "container")).toBe("ajustes / inline-size");
+    const small = rules(wide()).find((r) => r.prelude === "@container ajustes (max-width: 619.98px)");
+    expect(small).toBeDefined();
+    expect(decl(block(small!.body, ".view .setting-cols"), "grid-template-columns")).toBe("minmax(0, 1fr)");
+  });
+  it("pasta: o vão curto é só da linha parada; o formulário de trocar a pasta mantém o dele", () => {
+    expect(decl(find(".view .setting-folder div.folder-setting"), "gap")).toBe("4px");
+    expect(rules(wide()).some((r) => r.prelude === ".view .setting-folder .folder-setting" && decl(r.body, "gap") !== undefined)).toBe(false);
+  });
+  it("grupos de tinta com linhas de 58 px, ícone de 32 e divisória de 1 px", () => {
+    expect(decl(find(".view .setting-row-ph, .view .setting-card > :is(.kv, .setting-row)"), "min-height")).toBe("58px");
+    const ico = find(".view .setting-ico");
+    expect(decl(ico, "width")).toBe("32px");
+    expect(decl(ico, "height")).toBe("32px");
+    expect(decl(find(".view .setting-card > * + *"), "border-top")).toBe("1px solid var(--linha)");
+    // os cantos de 18 são os do .soft-card: nada aqui os troca
+    expect(selectorsUsing(wide(), "border-radius").filter((s) => /\.setting-card$/.test(s))).toEqual([]);
+  });
+  it("o grupo não recorta o que passa dele (foco, marca da cor escolhida)", () => {
+    expect(selectorsUsing(wide(), "overflow: hidden").filter((s) => /setting-(card|group|col)|music-bg|bg-colors/.test(s))).toEqual([]);
+  });
+  it("abas em chips de 34 px, a escolhida no claro dos chips", () => {
+    const tab = find(".view .settings .tab-btn");
+    expect(decl(tab, "height")).toBe("34px");
+    expect(decl(tab, "border-radius")).toBe("17px");
+    expect(decl(tab, "background")).toBe("var(--tinta)");
+    expect(decl(find('.view .settings .tab-btn[aria-selected="true"]'), "background")).toBe("none");
+    // a cor do texto da escolhida continua sendo a do layout.css (escuro sobre claro)
+    expect(decl(tab, "color")).toBeUndefined();
+  });
+  it("seletor de tema: botões de pelo menos 34 px, o apertado no claro dos chips", () => {
+    expect(parseFloat(decl(find(".view .theme-seg button"), "min-height")!)).toBeGreaterThanOrEqual(34);
+    const on = find('.view .theme-seg button[aria-pressed="true"]');
+    expect(decl(on, "background")).toBe("var(--chip-on-bg)");
+    expect(decl(on, "color")).toBe("var(--chip-on-text)");
+  });
+  it("Cores do fundo em cartões de tinta, com as paletas quebrando em área estreita", () => {
+    const card = find(".view .settings .music-bg, .view .settings .bg-colors");
+    expect(decl(card, "background")).toBe("var(--tinta)");
+    expect(decl(card, "border-radius")).toBe("18px");
+    expect(decl(find(".view .settings .bg-options:not(.music-options)"), "grid-template-columns")).toBe("repeat(auto-fill, minmax(112px, 1fr))");
+  });
+});
+
+describe("desktop: Tocando agora em tela cheia", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const find = (css: string, selector: string) => {
+    const hit = rules(css).find((r) => r.prelude === selector);
+    if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+    return hit.body;
+  };
+
+  it("a tela inteira é quem rola, em duas colunas com as medidas do mockup", () => {
+    const full = block(wide(), ".np-full");
+    expect(decl(full, "position")).toBe("absolute");
+    expect(decl(full, "overflow-y")).toBe("auto");
+    const cols = block(wide(), ".np-cols");
+    expect(decl(cols, "display")).toBe("grid");
+    expect(decl(cols, "grid-template-columns")).toBe("minmax(0, 1fr) minmax(420px, 1fr)");
+    expect(decl(cols, "padding")).toBe("70px 90px 60px");
+    expect(decl(cols, "gap")).toBe("70px");
+    expect(decl(block(wide(), ".np-full .np-info"), "max-width")).toBe("520px");
+    expect(decl(block(wide(), ".np-full .np-stage"), "width")).toBe("min(100%, 470px, calc(100dvh - 160px))");
+  });
+  it("título de 50 px em até duas linhas, artista de 21 px numa só e tocar de 72 px", () => {
+    expect(decl(block(wide(), ".np-full .np-title"), "font-size")).toBe("50px");
+    expect(decl(block(styles, ".np-title"), "-webkit-line-clamp")).toBe("2");
+    const artist = block(wide(), ".np-full .np-artist");
+    expect(decl(artist, "font-size")).toBe("21px");
+    expect(decl(artist, "white-space")).toBe("nowrap");
+    expect(decl(artist, "text-overflow")).toBe("ellipsis");
+    const play = block(wide(), ".np-full .np-controls .player-btn.np-play");
+    expect(decl(play, "width")).toBe("72px");
+    expect(decl(play, "height")).toBe("72px");
+  });
+  it("nada da coluna encolhe: só a letra inteira cede o espaço e rola", () => {
+    expect(decl(block(wide(), ".np-full .np-info > *"), "flex")).toBe("none");
+    expect(decl(block(wide(), ".np-full .np-info > .np-lyrics"), "flex")).toBe("1 1 0");
+    expect(decl(block(wide(), ".np-full .np-lyrics > .lyrics"), "max-height")).toBe("none");
+    expect(parseFloat(decl(block(wide(), ".np-voltar"), "min-height")!)).toBeGreaterThanOrEqual(34);
+  });
+  it("janela baixa e janela com menos de 1200 px apertam as medidas", () => {
+    expect(decl(block(find(wide(), "@media (max-height: 760px)"), ".np-full .np-title"), "font-size")).toBe("40px");
+    expect(decl(block(find(wide(), "@media (max-width: 1199.98px)"), ".np-cols"), "gap")).toBe("40px");
+  });
+  it("véu horizontal sobre a seda nos dois temas; com o fundo da música a seda é escura nos dois", () => {
+    const dark = "linear-gradient(90deg, rgba(7, 6, 14, .15), rgba(7, 6, 14, .55) 55%, rgba(7, 6, 14, .7))";
+    expect(decl(find(wide(), '.np-full, :root[data-theme="light"][data-music-bg] .np-full'), "background")).toBe(dark);
+    expect(decl(find(wide(), ':root[data-theme="light"] .np-full'), "background")).toBe(
+      "linear-gradient(90deg, rgba(246, 243, 250, .15), rgba(246, 243, 250, .65) 55%, rgba(246, 243, 250, .8))",
+    );
+    // o texto fica com as cores do escuro (background.css): as tintas e o vidro dos menus acompanham
+    const inks = find(wide(), ':root[data-theme="light"][data-music-bg] .np-full :is(.np-toolbar, .np-info)');
+    expect(decl(inks, "--tinta")).toBe("rgba(255, 255, 255, .075)");
+    expect(decl(inks, "--glass")).toBe(decl(block(styles, ':root, :root[data-theme="dark"]'), "--glass"));
+  });
+  it("não sobra regra do cartão antigo", () => {
+    expect(styles).not.toMatch(/\.np-(card|toolbar|actions|next|info|lyrics)(?!\w)/);
+  });
+});
+
+describe("desktop: janelas de áudio, avisos e menus", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const rule = (selector: string) => block(wide(), selector);
+  it("janela de vidro no centro: 700 px (Conferir 1000), cantos 22, e só o miolo rola", () => {
+    const box = rule(".modal.ac-modal.au-modal");
+    expect(decl(box, "width")).toBe("min(700px, 100%)");
+    expect(decl(box, "border-radius")).toBe("22px");
+    expect(decl(box, "background")).toBe("var(--glass)");
+    expect(decl(box, "max-height")).toBe("calc(100dvh - 64px - var(--safe-t) - var(--safe-b))");
+    expect(decl(box, "overflow")).toBe("hidden");
+    expect(decl(rule(".modal.ac-modal.au-modal.ab-modal"), "width")).toBe("min(1000px, 100%)");
+    expect(decl(rule(".au-modal .ac-scroll"), "overflow-y")).toBe("auto");
+    expect(decl(rule(".au-modal .modal-actions"), "position")).toBe("static");
+    expect(decl(rule(".au-modal .ab-layout"), "grid-template-columns")).toBe("320px minmax(0, 1fr)");
+  });
+  it("o Esc fica na altura do X, com ou sem subtítulo", () => {
+    expect(decl(rule(".ac-head"), "align-items")).toBe("center");
+    expect(decl(rule(".ac-esc"), "align-self")).toBe("center");
+  });
+  it("janela baixa (Android deitado): a janela inteira rola, sem parte espremida", () => {
+    const low = rules(wide()).find((r) => r.prelude === "@media (max-height: 560px)" && r.body.includes(".au-modal"));
+    expect(low).toBeDefined();
+    expect(decl(block(low!.body, ".modal.ac-modal.au-modal"), "overflow-y")).toBe("auto");
+    const parts = block(low!.body, ".au-modal :is(.ac-screens, .ac-screen, .ac-body, .ac-scroll, .ab-layout, .ab-list, .ab-main, .ab-song)");
+    expect(decl(parts, "flex")).toBe("none");
+    expect(decl(parts, "overflow")).toBe("visible");
+  });
+  it("na capa como fundo, a letra do cartão também ganha a sombra de leitura", () => {
+    const veil = rules(background).find((r) => r.prelude.startsWith(":root[data-music-veil] .np-info > .eyebrow"));
+    expect(veil?.prelude).toContain(":root[data-music-veil] .np-info .np-letra-lines > *");
+    expect(veil?.prelude).toContain(":root[data-music-veil] .np-info .np-letra-head");
+  });
+  it("avisos embaixo à direita, acima do mini player e do aviso de versão, e somem no Tocando agora", () => {
+    const box = rule(".swap-notices");
+    expect(decl(box, "top")).toBe("auto");
+    expect(decl(box, "bottom")).toContain("var(--update-h, -10px)");
+    expect(decl(box, "overflow-y")).toBe("auto");
+    expect(decl(box, "pointer-events")).toBe("none");
+    expect(decl(rule("body:has(.desk-mini) .swap-notices"), "--avisos-base")).toBe("100px");
+    expect(decl(rule(":root[data-nowplaying] .swap-notices"), "display")).toBe("none");
+  });
+  it("o aviso de versão mede --update-h também no desktop", () => {
+    expect(raw["./components/UpdateToast.tsx"]).not.toContain("if (!phone) {");
+  });
+  it("menus: 260 px, cantos 16, itens de 38 px; o timer com o mesmo canto", () => {
+    const menu = rule(".song-menu");
+    expect(decl(menu, "width")).toBe("260px");
+    expect(decl(menu, "border-radius")).toBe("16px");
+    expect(decl(rule(".song-menu .song-menu-item, .np-more-menu .song-menu-item"), "height")).toBe("38px");
+    expect(decl(rule(".menu-pop.glass"), "border-radius")).toBe("16px");
   });
 });

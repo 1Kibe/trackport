@@ -2,9 +2,10 @@
 // os totais e as ações (cancelar as da fila, limpar as concluídas, tentar de novo). Ao vivo: vem do
 // evento `review`, então continua certo ao mudar de tela.
 import { useMemo, useState } from "react";
+import { coverUrl } from "../player";
 import { useReview } from "../review/context";
 import { cardRows, cardTotals, stateLabel, totalsLine, totalsText, trimmedNotice } from "../review/swapCard";
-import { apiMessage } from "./AudioOptions";
+import { AudioCover, apiMessage } from "./AudioOptions";
 import { Icon } from "./Icon";
 import { glass, usePhone } from "./phone";
 
@@ -47,10 +48,10 @@ export function SwapQueueCard() {
         </div>
         {rev.local && (
           <div className="swap-card-actions">
-            <button type="button" className={phone ? "chip-btn" : "btn-ghost small-btn"} disabled={totals.queued === 0 || !!busy} onClick={() => void run("cancel", rev.cancelQueued)}>
+            <button type="button" className="chip-btn" disabled={totals.queued === 0 || !!busy} onClick={() => void run("cancel", rev.cancelQueued)}>
               Cancelar as da fila
             </button>
-            <button type="button" className={phone ? "chip-btn" : "btn-ghost small-btn"} disabled={finished === 0 || !!busy} onClick={() => void run("clear", rev.clearFinished)}>
+            <button type="button" className="chip-btn" disabled={finished === 0 || !!busy} onClick={() => void run("clear", rev.clearFinished)}>
               Limpar concluídas
             </button>
           </div>
@@ -67,33 +68,42 @@ export function SwapQueueCard() {
         </p>
       )}
       <ul className="swap-card-list">
-        {rows.map((r) => (
-          <li key={`${r.type ?? "review"}:${r.id}`} className="swap-row">
-            <span className="swap-row-text">
-              <strong className="small">{r.title}</strong>
-              {r.artist && <span className="small muted"> · {r.artist}</span>}
-            </span>
-            <span className={`small swap-row-state ${TONE[r.state] ?? "muted"}`}>
-              {(r.state === "queued" || r.state === "pending") && <Icon name="clock" size={13} />}
-              {r.state === "downloading" && <Icon name="download" size={13} />}
-              {r.state === "done" && <Icon name="check" size={13} />}
-              {r.state === "error" && <Icon name="alert" size={13} />} {stateLabel(r)}
-              {r.state === "error" && rev.local && (
-                <>
-                  {" "}
-                  <button type="button" className="link-btn" disabled={busy === r.id} onClick={() => void run(r.id, () => rev.retryItem(r.id))}>
-                    Tentar de novo
-                  </button>
-                </>
+        {rows.map((r) => {
+          const retry = r.state === "error" && rev.local && (
+            <button type="button" className={phone ? "link-btn" : "chip-btn"} disabled={busy === r.id} onClick={() => void run(r.id, () => rev.retryItem(r.id))}>
+              Tentar de novo
+            </button>
+          );
+          return (
+            <li key={`${r.type ?? "review"}:${r.id}`} className="swap-row">
+              {/* a troca é de uma música já baixada: sem a capa da origem, vai a da biblioteca */}
+              {!phone && <AudioCover className="swap-row-cover" src={r.cover_url || (r.type === "swap" ? coverUrl(r.id) : "")} />}
+              <span className="swap-row-text">
+                <strong className="small">{r.title}</strong>
+                {r.artist && <span className="small muted">{phone ? ` · ${r.artist}` : r.artist}</span>}
+              </span>
+              <span className={`small swap-row-state ${TONE[r.state] ?? "muted"}`}>
+                {(r.state === "queued" || r.state === "pending") && <Icon name="clock" size={13} />}
+                {r.state === "downloading" && <Icon name="download" size={13} />}
+                {r.state === "done" && <Icon name="check" size={13} />}
+                {r.state === "error" && <Icon name="alert" size={13} />} {stateLabel(r)}
+                {phone && retry && (
+                  <>
+                    {" "}
+                    {retry}
+                  </>
+                )}
+              </span>
+              {/* no desktop a linha é de tabela, e o botão tem a coluna dele */}
+              {!phone && <span className="swap-row-act">{retry}</span>}
+              {r.state === "downloading" && (
+                <div className="bar swap-row-bar" role="progressbar" aria-label={`Andamento de ${r.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(r.progress * 100)}>
+                  <span className="bar-fill" style={{ transform: `scaleX(${Math.max(0.02, r.progress)})` }} />
+                </div>
               )}
-            </span>
-            {r.state === "downloading" && (
-              <div className="bar swap-row-bar" role="progressbar" aria-label={`Andamento de ${r.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(r.progress * 100)}>
-                <span className="bar-fill" style={{ transform: `scaleX(${Math.max(0.02, r.progress)})` }} />
-              </div>
-            )}
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

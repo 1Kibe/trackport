@@ -297,20 +297,17 @@
 :root[data-music-veil] .np-info > .eyebrow,
 :root[data-music-veil] .np-info > .np-title,
 :root[data-music-veil] .np-info > .np-artist,
-:root[data-music-veil] .np-info > p.faint,
-:root[data-music-veil] .np-info > .np-next,
 :root[data-music-veil] .np-info .player-progress > .num,
 :root[data-music-veil] .np-info .lyrics-line,
-:root[data-music-veil] .np-info .lyrics-empty {
+:root[data-music-veil] .np-info .lyrics-empty,
+:root[data-music-veil] .np-info .np-letra-head,
+:root[data-music-veil] .np-info .np-letra-lines > * {
   color: color-mix(in srgb, var(--text) 88%, var(--faint)); /* o cinza apagado perde para a capa clara: sobe para quase o branco */
   text-shadow:
     0 0 1px rgb(var(--glyph-shadow) / var(--glyph-a)),
     0 0 1.5px rgb(var(--glyph-shadow) / var(--glyph-a)),
     0 0 3px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.8)),
     0 1px 6px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.7));
-}
-:root[data-music-veil] .np-info > .np-next .muted {
-  color: inherit;
 }
 :root[data-music-veil] .np-info .lyrics.is-synced li.is-past .lyrics-line {
   opacity: 0.75; /* a linha que já passou não some na capa clara */

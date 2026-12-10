@@ -61,6 +61,8 @@ export function LinkForm({ size = "normal", onCreated, inputRef, acceptShared = 
   });
   const field = usePasteField(update);
   const { text, setText, change, paste, source, busy, error, submit } = field;
+  // no desktop o campo é o de Downloads do mockup, e o botão diz o que a pessoa quer fazer
+  const action = update.busy === "check" ? "Conferindo" : busy ? "Importando" : phone ? "Importar" : "Baixar";
   // link compartilhado: vai para o campo, mas a importação só começa quando você tocar em Importar
   useEffect(() => {
     if (!acceptShared) return;
@@ -123,13 +125,13 @@ export function LinkForm({ size = "normal", onCreated, inputRef, acceptShared = 
         <motion.button
           type="submit"
           className={size === "inline" ? "btn-primary import-btn" : "btn-primary"}
-          aria-label={size === "inline" ? (update.busy === "check" ? "Conferindo" : busy ? "Importando" : "Importar") : undefined}
+          aria-label={size === "inline" ? action : undefined}
           disabled={busy || paste.kind === "empty"}
           whileTap={{ scale: 0.96 }}
           transition={{ type: "spring", stiffness: 400, damping: 30 }}
         >
           {busy ? <Icon name="loader" className="spin" size={18} /> : null}
-          <span className={size === "inline" ? "import-label" : undefined}>{update.busy === "check" ? "Conferindo" : busy ? "Importando" : "Importar"}</span>
+          <span className={size === "inline" ? "import-label" : undefined}>{action}</span>
           {!busy && <Icon name="arrowRight" size={16} />}
         </motion.button>
       </div>

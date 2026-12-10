@@ -1,17 +1,15 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
 import { createPortal } from "react-dom";
-import { api } from "../api";
 import { clock, speed } from "../format";
 import type { Job } from "../types";
 import { dockMotion, useDock } from "./Dock";
-import { Icon } from "./Icon";
+import { JobActions } from "./JobActions";
 import { glass, usePhone } from "./phone";
 
 /**
- * Barra de controle do download em andamento. Em Downloads ela ocupa o lugar do player, no fim da
- * coluna (a música continua tocando). Mesmo vidro dos cards, mesma largura e mesmo raio da barra
- * de abas no celular.
+ * Barra de controle do download em andamento, só no celular (no desktop os botões ficam no cartão do
+ * download). Em Downloads ela ocupa o lugar do player, no fim da coluna (a música continua tocando).
+ * Mesmo vidro dos cards, mesma largura e mesmo raio da barra de abas.
  */
 export function ControlBar({ job }: { job: Job | null }) {
   const dock = useDock();
@@ -23,17 +21,7 @@ export function ControlBar({ job }: { job: Job | null }) {
 function Bar({ job }: { job: Job }) {
   const s = job.summary;
   const paused = job.status === "paused";
-  const [busy, setBusy] = useState(false);
   const phone = usePhone();
-
-  const act = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    try {
-      await fn();
-    } finally {
-      setBusy(false);
-    }
-  };
 
   // lista colada lendo as músicas: dá para pausar e cancelar também durante a leitura
   const reading = job.reading ?? null;
@@ -69,31 +57,7 @@ function Bar({ job }: { job: Job }) {
             <motion.span className="bar-fill" initial={false} animate={{ scaleX: fraction }} transition={{ type: "spring", stiffness: 80, damping: 22 }} />
           </span>
         </div>
-        {(job.status !== "resolving" || reading) && (
-          <motion.button
-            type="button"
-            className="act-btn with-label"
-            aria-label={paused ? "Continuar o download" : "Pausar o download"}
-            title={paused ? "Continuar" : "Pausar"}
-            disabled={busy}
-            whileTap={{ scale: 0.94 }}
-            onClick={() => act(() => (paused ? api.resume(job.id) : api.pause(job.id)))}
-          >
-            <Icon name={paused ? "play" : "pause"} size={18} />
-            <span className="act-label">{paused ? "Continuar" : "Pausar"}</span>
-          </motion.button>
-        )}
-        <motion.button
-          type="button"
-          className="act-btn"
-          aria-label="Cancelar download"
-          title="Cancelar download"
-          disabled={busy}
-          whileTap={{ scale: 0.94 }}
-          onClick={() => act(() => api.cancel(job.id))}
-        >
-          <Icon name="close" size={18} />
-        </motion.button>
+        <JobActions job={job} />
       </div>
     </motion.section>
   );

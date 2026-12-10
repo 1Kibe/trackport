@@ -101,3 +101,23 @@ describe("cartão de trocas no celular", () => {
     expect(render(items)).toContain("panel glass compact");
   });
 });
+
+describe("cartão de trocas no desktop", () => {
+  it("linhas em tabela: capa, título sobre artista, situação e a ação na última coluna", () => {
+    const html = render([item("a", { state: "queued" }), item("c", { state: "error", error: "x" })]);
+    expect(html.match(/class="swap-row-cover"/g)).toHaveLength(2);
+    expect(html).toMatch(/class="swap-row-act"><button[^>]*class="chip-btn"[^>]*>Tentar de novo/);
+    expect(html).not.toContain(" · Artista");
+  });
+  it("as ações do cartão são chips", () => {
+    const html = render([item("a", { state: "queued" })]);
+    expect(html).toMatch(/class="chip-btn"[^>]*>Cancelar as da fila/);
+    expect(html).toMatch(/class="chip-btn"[^>]*>Limpar concluídas/);
+  });
+  it("capa: a da faixa quando há; na troca sem ela, a da biblioteca", () => {
+    expect(render([item("aa", { type: "swap" })])).toContain('src="/api/library/cover/aa"');
+    const remote = render([item("b", { type: "review", state: "queued", cover_url: "https://exemplo.invalid/c.jpg" })]);
+    expect(remote).toContain('src="https://exemplo.invalid/c.jpg"');
+    expect(remote).toContain("no-referrer");
+  });
+});

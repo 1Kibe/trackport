@@ -51,6 +51,17 @@ export function songMenuItems(d: ItemDeps): SongMenuItem[] {
   ];
 }
 
+/**
+ * Onde o menu do desktop abre: no ponto pedido, sem passar das bordas da janela. As medidas são as do
+ * desk.css: 260 px de largura, o nome em cima e linhas de 38 px.
+ */
+export function menuSpot(x: number, y: number, rows: number, view = { w: window.innerWidth, h: window.innerHeight }) {
+  return {
+    left: Math.max(8, Math.min(x, view.w - 260 - 8)),
+    top: Math.max(8, Math.min(y, view.h - (48 + rows * 38) - 8)),
+  };
+}
+
 /** As ações em linhas de 52 px, dentro da folha. */
 export function SongMenuList({ items, onPick }: { items: SongMenuItem[]; onPick: (it: SongMenuItem) => void }) {
   return (
@@ -93,14 +104,19 @@ export function useSongMenu() {
   const close = useCallback(() => setMenu(null), []);
 
   useEffect(() => {
-    if (!menu) return;
-    // no celular o Esc é da folha (useDialog)
-    const onKey = (e: KeyboardEvent) => !phone && e.key === "Escape" && close();
-    window.addEventListener("keydown", onKey);
-    // no celular a barra de endereço dispara resize ao rolar: a folha não fecha por isso
-    if (!phone) window.addEventListener("resize", close);
+    // no celular o Esc é da folha (useDialog), e a barra de endereço dispara resize ao rolar: a folha não fecha por isso
+    if (!menu || phone) return;
+    // ouvido na captura e consumido: o que está por baixo (Tocando agora) não fecha junto
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      close();
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", close);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("resize", close);
     };
   }, [menu, close, phone]);
@@ -119,9 +135,8 @@ export function useSongMenu() {
       })
     : [];
 
-  // fica dentro da tela
-  const left = menu ? Math.min(menu.x, window.innerWidth - 236) : 0;
-  const top = menu ? Math.min(menu.y, window.innerHeight - 250) : 0;
+  // fica dentro da tela (no celular é a folha, sem posição)
+  const spot = menu && !phone ? menuSpot(menu.x, menu.y, items.length) : { left: 0, top: 0 };
 
   const sheet = (
     <Sheet id="song-menu" open={!!menu} onClose={close} title={shown?.song.title} opener={shown?.opener} art={shown && <SheetCover song={shown.song} />}>
@@ -142,7 +157,7 @@ export function useSongMenu() {
             className="song-menu glass"
             role="menu"
             aria-label={`Opções de ${menu.song.title}`}
-            style={{ left, top }}
+            style={spot}
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}

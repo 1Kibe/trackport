@@ -2,7 +2,6 @@ import { AnimatePresence, motion } from "motion/react";
 import { type CSSProperties, useState } from "react";
 import { Collapse } from "../motion/Collapse";
 import { Icon } from "./Icon";
-import { usePhone } from "./phone";
 import type { usePlaylistUpdate } from "./PlaylistUpdate";
 
 interface Props {
@@ -15,12 +14,12 @@ interface Props {
 /**
  * "Não tem um link?": Curtidas do Spotify e playlist grande ou privada abrem o guia da lista colada
  * (sem login, sem Premium e sem o limite de 100); favoritas do Deezer (link do perfil) continuam como antes. A explicação do Deezer abre pela altura
- * e fecha no X ou ao escolher outra opção.
+ * e fecha no X ou ao escolher outra opção. Uma linha por opção, com ícone e seta; no desktop a lista vai num
+ * cartão de tinta (desk.css).
  */
 export function Favorites({ update, onFocusLink }: Props) {
   const [deezerHelp, setDeezerHelp] = useState(false);
   const busy = !!update.busy;
-  const phone = usePhone();
 
   const items = [
     {
@@ -54,8 +53,8 @@ export function Favorites({ update, onFocusLink }: Props) {
 
   return (
     <div className="favorites">
-      <span className="small muted">{phone ? "Não tem um link?" : "Não tem um link? O que você quer baixar?"}</span>
-      <div className={phone ? "choices choices-list" : "choices"}>
+      <span className="small muted">Não tem um link?</span>
+      <div className="choices choices-list">
         {items.map((it) => (
           <motion.button
             key={it.key}
@@ -69,18 +68,14 @@ export function Favorites({ update, onFocusLink }: Props) {
             whileTap={{ scale: 0.98 }}
             transition={{ type: "spring", stiffness: 400, damping: 30 }}
           >
-            {phone ? (
-              <span className="choice-icon" style={{ "--choice-color": it.color } as CSSProperties} aria-hidden="true">
-                <Icon name={it.icon} size={18} />
-              </span>
-            ) : (
-              <span className="dot" style={{ background: it.color }} />
-            )}
+            <span className="choice-icon" style={{ "--choice-color": it.color } as CSSProperties} aria-hidden="true">
+              <Icon name={it.icon} size={18} />
+            </span>
             <span className="choice-text">
               <span className="choice-label">{it.label}</span>
               <span className="small muted">{it.hint}</span>
             </span>
-            {phone && <Icon name="chevronRight" size={18} className="choice-chevron faint" />}
+            <Icon name="chevronRight" size={18} className="choice-chevron faint" />
           </motion.button>
         ))}
       </div>

@@ -16,6 +16,8 @@ export interface DragOptions {
   axes: "x" | "y" | "xy";
   /** Ignora o começo nos 24 px da esquerda. */
   edge?: boolean;
+  /** Ignora o começo nos `top` px de cima (a borda que mostra a barra de status escondida). */
+  top?: number;
   /** Depois de 480 ms parado, com a posição do `down`. */
   hold?: (x: number, y: number) => void;
   /** Decidido uma vez, quando o eixo trava. `target` é o do `down`. */
@@ -72,6 +74,10 @@ export function createDrag(o: DragOptions, timers: Timers = defaultTimers) {
       velocity = createVelocity();
       velocity.add(p.x, p.y, p.t);
       if (o.edge && fromEdge(p.x)) {
+        phase = "inert";
+        return;
+      }
+      if (o.top && p.y < o.top) {
         phase = "inert";
         return;
       }

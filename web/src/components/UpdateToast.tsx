@@ -26,18 +26,14 @@ function useLift(phone: boolean): number {
 }
 
 /**
- * No celular, a altura do aviso vai para `--update-h` no `<html>` (como a barra de baixo faz com `--dock-h`):
- * os avisos de troca sobem essa altura para não ficar por baixo dele. Sem aviso, a propriedade some.
+ * A altura do aviso vai para `--update-h` no `<html>` (como a barra de baixo faz com `--dock-h`): os avisos
+ * de troca sobem essa altura para não ficar por baixo dele. Sem aviso, ou escondido, a propriedade some.
  */
-function useUpdateHeight(phone: boolean, shown: boolean): [React.RefObject<HTMLDivElement | null>, () => void] {
+function useUpdateHeight(shown: boolean): [React.RefObject<HTMLDivElement | null>, () => void] {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     const root = document.documentElement;
-    if (!phone) {
-      root.style.removeProperty("--update-h");
-      return;
-    }
     if (!el || !shown) return;
     const measure = () => {
       const h = el.getBoundingClientRect().height;
@@ -49,7 +45,7 @@ function useUpdateHeight(phone: boolean, shown: boolean): [React.RefObject<HTMLD
     const obs = new ResizeObserver(measure);
     obs.observe(el);
     return () => obs.disconnect();
-  }, [phone, shown]);
+  }, [shown]);
   // a propriedade só sai quando o aviso termina de sair da tela (onExitComplete), não ao sumir da vista
   useEffect(
     () => () => {
@@ -71,7 +67,7 @@ export function UpdateToast({ downloads = 0, local = false }: { downloads?: numb
   const phone = usePhone();
   const lift = useLift(phone);
   const view = toastView(snap, downloads);
-  const [wrap, releaseHeight] = useUpdateHeight(phone, view !== null);
+  const [wrap, releaseHeight] = useUpdateHeight(view !== null);
   const closable = view !== null && view.mode !== "installing";
 
   return (

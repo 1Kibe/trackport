@@ -163,6 +163,29 @@ describe("createDrag", () => {
     expect(cb.onTap).not.toHaveBeenCalled();
   });
 
+  it("top: começo nos px de cima fica parado", () => {
+    const { drag, cb } = setup({ axes: "y", top: 40 });
+    drag.down(pt(100, 10));
+    drag.move(pt(100, 210, 20));
+    drag.up(pt(100, 210, 40));
+    expect(cb.onStart).not.toHaveBeenCalled();
+    expect(cb.onEnd).not.toHaveBeenCalled();
+  });
+
+  it("top: começo abaixo da faixa arrasta", () => {
+    const { drag, cb } = setup({ axes: "y", top: 40 });
+    drag.down(pt(100, 60));
+    drag.move(pt(100, 260, 20));
+    expect(cb.onStart).toHaveBeenCalled();
+  });
+
+  it("sem top, o topo arrasta", () => {
+    const { drag, cb } = setup({ axes: "y" });
+    drag.down(pt(100, 10));
+    drag.move(pt(100, 210, 20));
+    expect(cb.onStart).toHaveBeenCalled();
+  });
+
   it("ponteiro não primário é ignorado", () => {
     const { drag, cb } = setup();
     drag.down(pt(0, 0, 0, { primary: false }));

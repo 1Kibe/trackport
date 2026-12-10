@@ -1,7 +1,7 @@
 import { CSS_EASE_IN, CSS_EASE_OUT, reducedMotion } from "./tokens";
 
-/** A interface atrás de uma tela cheia: a coluna e o menu, as barras de baixo e o cartão lateral. */
-const CHROME = ".shell, .player-bar, .mobile-dock, .control-bar, .now-side";
+/** A interface atrás de uma tela cheia: a coluna e o menu, as barras de baixo e o painel da direita. */
+const CHROME = ".shell, .mobile-dock, .control-bar, .now-side";
 const running = new WeakMap<HTMLElement, Animation>();
 
 function chrome(): HTMLElement[] {

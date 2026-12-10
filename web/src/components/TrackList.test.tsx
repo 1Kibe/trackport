@@ -1,7 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TrackState, TrackStatus } from "../types";
-import { TrackRow } from "./TrackList";
+import { renderPhone } from "./phoneTest";
+import { failedTracks, TrackList, TrackRow } from "./TrackList";
+
+// a lista inteira lê o tamanho das prontas na biblioteca; "sem-tamanho.mp3" ainda não está nela
+vi.mock("../library", () => ({ useLibrary: () => ({ byFile: (f: string) => (f === "sem-tamanho.mp3" ? undefined : { id: f, size: 568_320 }) }) }));
+vi.mock("../player", () => ({ usePlayer: () => ({ current: null, playing: false, playList: () => {} }) }));
 
 const track = (status: TrackStatus, over: Partial<TrackState> = {}): TrackState => ({
   index: 0,
@@ -27,18 +32,18 @@ describe("Downloads: Escolher o áudio", () => {
   it("aparece na faixa não encontrada", () => {
     const html = row(track("not_found"), noop);
     expect(html).toContain("Não encontrada");
-    expect(html).toContain("Escolher o áudio");
-    expect(html).toContain('aria-label="Escolher o áudio de TEKU-ISING"');
+    expect(html).toContain(">Escolher áudio<");
+    expect(html).toContain('aria-label="Escolher áudio de TEKU-ISING"');
   });
 
   it("não aparece nas outras faixas", () => {
     for (const status of ["done", "skipped", "review", "failed", "cancelled", "queued"] as const) {
-      expect(row(track(status), noop), status).not.toContain("Escolher o áudio");
+      expect(row(track(status), noop), status).not.toContain("Escolher");
     }
   });
 
   it("sem quem trate o clique, não aparece", () => {
-    expect(row(track("not_found"))).not.toContain("Escolher o áudio");
+    expect(row(track("not_found"))).not.toContain("Escolher");
   });
 
   it("a linha do áudio diz quando veio do SoundCloud", () => {
@@ -74,12 +79,65 @@ describe("linha de Downloads: capa no lugar do número", () => {
     expect(pausada).toContain('class="track-cover is-current is-paused"');
   });
 
-  it("os estados continuam: baixando com barra, não encontrada com Escolher o áudio, na fila", () => {
-    const baixando = row(track("downloading", { progress: 0.4 }));
+  it("no celular os estados continuam: baixando com barra, não encontrada com Escolher o áudio, na fila", () => {
+    const phone = (t: TrackState) => renderPhone(<TrackRow track={t} onPlay={noop} onChoose={noop} />);
+    const baixando = phone(track("downloading", { progress: 0.4 }));
     expect(baixando).toContain('class="bar"');
     expect(baixando).toContain("Baixando 40%");
-    expect(row(track("not_found"), noop)).toContain("Escolher o áudio");
-    expect(row(track("queued"))).toContain("Na fila");
+    expect(phone(track("done"))).toContain(">Pronto<");
+    expect(phone(track("not_found"))).toContain("Escolher o áudio");
+    expect(phone(track("queued"))).toContain("Na fila");
+  });
+});
+
+describe("tabela de Downloads no desktop", () => {
+  const list = (t: TrackState) => renderToStaticMarkup(<TrackList tracks={[t]} onChoose={noop} />);
+
+  it("cabeçalho com Título e Situação, sem as colunas antigas", () => {
+    const html = list(track("queued"));
+    expect(html).toContain(">Título<");
+    expect(html).toContain(">Situação<");
+    for (const old of ["Álbum", "Tempo", "Estado"]) expect(html).not.toContain(`>${old}<`);
+  });
+
+  it("a que não veio: Não encontrada e Escolher áudio", () => {
+    const html = list(track("not_found"));
+    expect(html).toContain("Não encontrada");
+    expect(html).toContain(">Escolher áudio<");
+  });
+
+  it("baixando: a porcentagem na situação, sem barra na linha", () => {
+    const html = list(track("downloading", { progress: 0.62 }));
+    expect(html).toContain("Baixando · 62%");
+    expect(html).not.toContain('class="bar"');
+  });
+
+  it("pronta: o tamanho do arquivo, quando a biblioteca já o conhece", () => {
+    expect(list(track("done", { file: "teku.mp3" }))).toContain("Pronta · 555 KB");
+    expect(list(track("skipped", { file: "teku.mp3" }))).toContain("Já existia · 555 KB");
+    const semTamanho = list(track("done", { file: "sem-tamanho.mp3" }));
+    expect(semTamanho).toContain(">Pronta<");
+    expect(semTamanho).not.toContain("Pronta ·");
+  });
+
+  it("na fila", () => {
+    expect(list(track("queued"))).toContain(">Na fila<");
+  });
+
+  it("a falha por outro motivo diz o erro na dica e não oferece a escolha", () => {
+    const html = list(track("failed", { error: "Sem espaço no disco" }));
+    expect(html).toContain("Falhou");
+    expect(html).toContain('title="Sem espaço no disco"');
+    expect(html).not.toContain("Escolher");
+  });
+});
+
+describe("Só falhas", () => {
+  it("ficam as que falharam e as não encontradas, na mesma ordem", () => {
+    const all: TrackStatus[] = ["done", "not_found", "queued", "failed", "review", "cancelled", "downloading", "skipped"];
+    const tracks = all.map((status, index) => track(status, { index }));
+    expect(failedTracks(tracks).map((t) => t.index)).toEqual([1, 3]);
+    expect(failedTracks([track("done")])).toEqual([]);
   });
 });
 

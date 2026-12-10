@@ -1,0 +1,3215 @@
+/* ───────────── desktop (acima de 860 px) ─────────────
+   Três vidros: a lateral, a área principal e o painel da direita. Dentro deles nada é vidro (os cards são
+   tinta) e só a área principal rola. Vem depois das outras folhas e vale sobre elas; tudo aqui fica dentro
+   de `@media (min-width: 861px)`, então o celular não muda. */
+@media (min-width: 861px) {
+  :root,
+  :root[data-theme="dark"] {
+    --tinta: rgba(255, 255, 255, .075);
+    --tinta-b: rgba(255, 255, 255, .06);
+    --tinta-2: rgba(255, 255, 255, .13);
+    --linha: rgba(255, 255, 255, .08);
+    --sombra: rgba(0, 0, 0, .34);
+    --aviso-bg: rgba(255, 180, 60, .11);
+    --aviso-b: rgba(255, 190, 80, .26);
+    --aviso-t: #ffd27a;
+  }
+  :root[data-theme="light"] {
+    --tinta: rgba(255, 255, 255, .5);
+    --tinta-b: rgba(40, 20, 70, .07);
+    --tinta-2: rgba(255, 255, 255, .8);
+    --linha: rgba(40, 20, 70, .09);
+    --sombra: rgba(70, 40, 110, .14);
+    --aviso-bg: rgba(255, 190, 60, .2);
+    --aviso-b: rgba(190, 120, 0, .25);
+    --aviso-t: #7a4a00;
+  }
+
+  /* ───────────── casca ───────────── */
+  /* a coluna da lateral segue a largura dela (252, 72 ou nada), com a transição de layout.css */
+  .shell {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 14px;
+    padding: calc(16px + var(--safe-t)) calc(16px + var(--safe-r)) calc(16px + var(--safe-b)) calc(16px + var(--safe-l));
+  }
+  .sidebar {
+    width: 252px;
+    padding: 18px 12px 12px;
+    border-radius: 24px;
+  }
+  .shell[data-menu="compact"] .sidebar {
+    width: 72px;
+    padding: 16px 10px 12px;
+  }
+  /* escondido: sem o vão, e a área começa no respiro do botão de mostrar (padding-left em layout.css) */
+  .shell[data-menu="hidden"] {
+    column-gap: 0;
+  }
+  .shell[data-menu="hidden"] .sidebar {
+    margin-right: 0;
+  }
+
+  .main {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    border-radius: 24px;
+  }
+  /* o aviso de conexão e o player ficam afastados da borda do vidro */
+  .main .banner-wrap > .banner {
+    margin: 12px 12px 0;
+  }
+  .main > .dock:not(:empty) {
+    padding: 0 12px 12px;
+  }
+
+  /* ───────────── uma rolagem só ───────────── */
+  .view {
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    padding: 30px 32px 40px;
+  }
+  .view::-webkit-scrollbar {
+    display: none;
+  }
+  /* as telas crescem com o conteúdo, e ocupam pelo menos a altura da área */
+  .view .home,
+  .view .library,
+  .view .downloads,
+  .view .settings {
+    flex: 1 0 auto;
+    min-height: auto;
+    height: auto;
+  }
+  .view .page-head {
+    padding: 0;
+  }
+  .view .panel,
+  .view .list-card,
+  .view .track-scroll,
+  .view .settings-body {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* o card da tela cresce até o fim da área (o aviso de lista vazia continua no meio) */
+  .view .list-card {
+    flex: 1 0 auto;
+  }
+  .view .song-list,
+  .view .track-block,
+  .view .hero,
+  .view .recent,
+  .view .recent-grid {
+    flex: none;
+    min-height: auto;
+  }
+  .view .hero,
+  .view .hero-body,
+  .view .recent-grid,
+  .view .notes,
+  .view .job-notes,
+  .view .job-details-body,
+  .view .update-list,
+  .view .swap-card-list {
+    max-height: none;
+    overflow: visible;
+  }
+  /* aviso com lista dentro: continua um cartão, de tinta */
+  .view .swap-card.panel,
+  .view .trash-notice {
+    padding: 16px 18px;
+    background: var(--tinta);
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* janela baixa: layout.css fixa a altura do cartão da lista (e das linhas dentro dele) para ele rolar
+     sozinho; no desktop quem rola é a área */
+  .view .list-card .song-list,
+  .view .dl-list {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+  }
+
+  /* ───────────── barra lateral ───────────── */
+  /* os espaços são os de cada bloco, não um vão só */
+  .sidebar .side-inner {
+    gap: 0;
+  }
+  .sidebar .brand {
+    gap: 10px;
+    padding: 0 4px 0 6px;
+  }
+  .sidebar .brand-name {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+  }
+  .sidebar .side-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .side-search {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    margin: 18px 0 12px;
+    padding: 0 8px 0 12px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 12px;
+    background: var(--tinta);
+    color: var(--faint);
+    font: inherit;
+    font-size: 14.5px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .side-search .kbd {
+    margin-left: auto;
+    padding: 4px 6px;
+    border-radius: 6px;
+    background: var(--tinta-2);
+    color: var(--muted);
+    font: 600 11.5px/1 var(--font);
+    letter-spacing: .02em;
+  }
+
+  .sidebar .nav {
+    flex: none;
+    gap: 0;
+  }
+  .sidebar .nav-item {
+    flex: none;
+    height: 42px;
+    padding: 0 12px;
+    font-size: 15px;
+    font-weight: 560;
+    line-height: 1;
+  }
+  .sidebar .nav-active {
+    background: var(--tinta-2);
+  }
+  /* o texto só para leitores de tela não ocupa vaga entre o rótulo e o anel */
+  .sidebar .nav-item > .sr-only {
+    position: absolute;
+  }
+  .nav-progress {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--accent-text);
+    font-size: 12.5px;
+    font-weight: 620;
+  }
+  .nav-progress b {
+    font-weight: inherit;
+  }
+  /* o anel: a parte já baixada (--p) em amarelo, furado no meio */
+  .nav-ring {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: conic-gradient(var(--accent) 0 var(--p), var(--linha) 0);
+    -webkit-mask: radial-gradient(circle, transparent 4.5px, #000 5px);
+    mask: radial-gradient(circle, transparent 4.5px, #000 5px);
+  }
+
+  .sidebar .side-playlists {
+    gap: 0;
+    margin: 0;
+  }
+  .side-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 22px 12px 6px;
+  }
+  .sidebar .side-title {
+    padding: 0;
+    color: var(--faint);
+    font-size: 12px;
+    font-weight: 620;
+    line-height: 1;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+  /* alvo de 34 px sem engordar o cabeçalho; o desenho fica alinhado à borda dele */
+  .side-add {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    margin: -11px -9px -11px 0;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--faint);
+    cursor: pointer;
+  }
+  .sidebar .side-playlists ul {
+    gap: 0;
+    padding: 0;
+  }
+  .sidebar .side-playlist {
+    flex: none;
+    gap: 12px;
+    height: 52px;
+    padding: 0 10px;
+  }
+  .sidebar .side-playlist[aria-current="true"] {
+    background: var(--tinta-2);
+  }
+  .side-art {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+  .side-art-one,
+  .side-art-fav {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr;
+  }
+  .side-art-fav {
+    place-items: center;
+    color: #fff;
+    background: linear-gradient(145deg, #ffcf5a, #ff7a59 55%, #c2417d);
+  }
+  .sidebar .side-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .sidebar .side-name,
+  .sidebar .side-sub {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .sidebar .side-name {
+    font-size: 14.5px;
+    font-weight: 560;
+  }
+  .sidebar .side-sub {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  .sidebar .sidebar-foot {
+    flex: none;
+    gap: 8px;
+    padding-top: 8px;
+  }
+  .side-warn {
+    display: flex;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--aviso-b);
+    border-radius: 14px;
+    background: var(--aviso-bg);
+    color: var(--aviso-t);
+    font-size: 13.5px;
+    font-weight: 560;
+    line-height: 1.35;
+    text-decoration: none;
+  }
+  .side-warn .icon {
+    flex: none;
+  }
+  .side-warn u {
+    display: block;
+    font-weight: 450;
+    opacity: .8;
+  }
+  .side-foot-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px 0 12px;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 540;
+  }
+  .side-help {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
+    border-radius: 10px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .sidebar .sidebar-theme {
+    padding: 0;
+  }
+  .sidebar .theme-toggle {
+    width: 38px;
+    height: 38px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .side-search:hover,
+    .side-add:hover,
+    .side-help:hover {
+      color: var(--text);
+    }
+    .sidebar .side-playlist:hover,
+    .sidebar .theme-toggle:hover {
+      background: var(--tinta-2);
+    }
+  }
+
+  /* só ícones (recolhida, ou janela estreita) */
+  .shell[data-menu="compact"] .side-search {
+    align-self: center;
+    justify-content: center;
+    width: 46px;
+    padding: 0;
+  }
+  .shell[data-menu="compact"] :is(.side-search-label, .side-search .kbd, .side-help-label, .nav-progress b) {
+    display: none;
+  }
+  .shell[data-menu="compact"] .nav-item {
+    align-self: center;
+    width: 46px;
+    padding: 0;
+  }
+  .shell[data-menu="compact"] .nav-progress {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+  }
+  .shell[data-menu="compact"] .side-foot-row {
+    flex-direction: column;
+    gap: 8px;
+    padding: 0;
+  }
+  .shell[data-menu="compact"] .side-help {
+    justify-content: center;
+    width: 46px;
+  }
+  .shell[data-menu="compact"] .side-warn {
+    justify-content: center;
+    align-items: center;
+    width: 46px;
+    height: 38px;
+    margin: 0 auto;
+    padding: 0;
+  }
+
+  /* ───────────── tinta ───────────── */
+  .soft-card {
+    background: var(--tinta);
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+  }
+
+  /* ───────────── painel da direita: o player inteiro ───────────── */
+  .ns-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: -6px;
+  }
+  .ns-from {
+    flex: 1;
+    min-width: 0;
+  }
+  .ns-from small,
+  .ns-next-title,
+  .ns-lyrics-title {
+    color: var(--faint);
+    font-size: 11px;
+    font-weight: 620;
+    line-height: 1.2;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+  .ns-from small {
+    display: block;
+  }
+  .ns-context,
+  .ns-title,
+  .ns-artist,
+  .ns-lyrics-now,
+  .ns-lyrics-after,
+  .ns-next-text > span {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .ns-context {
+    margin-top: 3px;
+    font-size: 14.5px;
+    font-weight: 620;
+    line-height: 1.3;
+  }
+  .now-side .ns-head .player-btn,
+  .now-side .ns-track .player-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+  }
+  .now-side .ns-head .player-btn {
+    color: var(--muted);
+  }
+  /* a capa encolhe com a altura da janela (o resto do painel soma uns 600 px), para ele caber em 800 sem
+     rolar; em janela mais baixa que isso ela para em 150 px e o painel rola */
+  .now-side .ns-cover {
+    align-self: center;
+    width: min(100%, max(150px, calc(100dvh - 604px)));
+    aspect-ratio: 1;
+    margin-top: 14px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 18px;
+    background: none;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, .35);
+    cursor: pointer;
+  }
+  .ns-cover img,
+  .ns-cover span {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .ns-cover:focus-visible,
+  .ns-lyrics:focus-visible,
+  .ns-next-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .ns-track {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .ns-track-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .ns-title {
+    font-size: 23px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -.022em;
+  }
+  .ns-artist {
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 15.5px;
+    line-height: 1.3;
+  }
+  .ns-badge {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    margin-top: 8px;
+    padding: 0 8px;
+    border-radius: 7px;
+    background: var(--tinta);
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: .02em;
+  }
+
+  /* a barra em cima, na largura toda, e os dois tempos embaixo */
+  .ns-progress {
+    margin-top: 16px;
+  }
+  :is(.ns-progress, .np-progress) .player-progress {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 3px 0;
+  }
+  :is(.ns-progress, .np-progress) .player-progress .player-range {
+    order: -1;
+    flex: 0 0 100%;
+  }
+  :is(.ns-progress, .np-progress) .player-progress .num {
+    min-width: 0;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  :is(.ns-progress, .np-progress) .player-range::-webkit-slider-runnable-track {
+    height: 5px;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--text) var(--fill, 0%), var(--linha) var(--fill, 0%));
+  }
+  :is(.ns-progress, .np-progress) .player-range::-moz-range-track {
+    height: 5px;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--text) var(--fill, 0%), var(--linha) var(--fill, 0%));
+  }
+  :is(.ns-progress, .np-progress) .player-range::-webkit-slider-thumb {
+    width: 14px;
+    height: 14px;
+    margin-top: -4.5px;
+  }
+  :is(.ns-progress, .np-progress) .player-range::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+  }
+
+  .ns-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+  }
+  .ns-controls .player-btn:not(.play-btn) {
+    --press-scale: 0.9;
+  }
+  .now-side .ns-soft {
+    width: 40px;
+    height: 40px;
+    color: var(--muted);
+  }
+  .now-side .ns-skip {
+    width: 46px;
+    height: 46px;
+  }
+  .now-side .player-btn.play-btn {
+    width: 60px;
+    height: 60px;
+    box-shadow: 0 8px 24px rgba(255, 201, 77, .28);
+  }
+  .now-side .play-btn .icon {
+    stroke-width: 2.8;
+  }
+  /* depois das cores de cima: o que está ligado continua em destaque */
+  .now-side .player-btn.is-on {
+    color: var(--accent-text);
+  }
+
+  .ns-volume {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 8px -6px 0;
+  }
+  .now-side .ns-volume .player-btn {
+    width: 34px;
+    height: 34px;
+    color: var(--muted);
+  }
+  .now-side .ns-volume .player-btn.is-on {
+    color: var(--accent-text);
+  }
+  :is(.ns-volume, .np-volume) > .player-range {
+    flex: 1;
+    min-width: 0;
+  }
+  :is(.ns-volume, .np-volume) > .player-range::-webkit-slider-runnable-track {
+    background: linear-gradient(to right, var(--muted) var(--fill, 0%), var(--linha) var(--fill, 0%));
+  }
+  :is(.ns-volume, .np-volume) > .player-range::-moz-range-track {
+    background: linear-gradient(to right, var(--muted) var(--fill, 0%), var(--linha) var(--fill, 0%));
+  }
+  .ns-tools {
+    display: flex;
+    gap: 2px;
+  }
+
+  /* cartão da letra: tinta, com a caixa de duas linhas sempre do mesmo tamanho (trocar de linha ou de
+     música não empurra o que vem embaixo) */
+  .ns-lyrics {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+    background: var(--tinta);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .ns-lyrics-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 11px;
+  }
+  /* o conjunto que sai e o que entra ficam na mesma célula durante o crossfade (NowSide.tsx) */
+  .ns-lyrics-lines {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    height: calc(1.3 * 16px + 2px + 1.3 * 14.5px);
+    overflow: hidden;
+  }
+  .ns-lyrics-set {
+    grid-area: 1 / 1;
+    display: block;
+    min-width: 0;
+  }
+  .ns-lyrics-now {
+    font-size: 16px;
+    font-weight: 650;
+    line-height: 1.3;
+  }
+  .ns-lyrics-after {
+    margin-top: 2px;
+    color: var(--faint);
+    font-size: 14.5px;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .ns-next {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 14px;
+  }
+  .ns-next-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 -6px;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .ns-next-row img,
+  .ns-next-row > span:first-child {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    object-fit: cover;
+  }
+  .ns-next-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .ns-next-text > span {
+    font-size: 14px;
+    font-weight: 560;
+    line-height: 1.3;
+  }
+  .ns-next-text > span + span {
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 400;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ns-lyrics:hover,
+    .ns-next-row:hover {
+      background: var(--tinta-2);
+    }
+  }
+
+  /* ───────────── mini player na base da área principal ───────────── */
+  /* tinta com o tom da cor da capa (--glow, DeskMini.tsx) */
+  .desk-mini {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 64px;
+    padding: 0 10px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 20px;
+    background:
+      linear-gradient(90deg, color-mix(in srgb, var(--glow, transparent) 38%, transparent), transparent 60%),
+      var(--tinta);
+  }
+  .desk-mini-open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .desk-mini-cover {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+    object-fit: cover;
+  }
+  .desk-mini-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .desk-mini-title,
+  .desk-mini-artist {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .desk-mini-title {
+    font-size: 15px;
+    font-weight: 560;
+    line-height: 1.25;
+  }
+  .desk-mini-artist {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 13.5px;
+    line-height: 1.3;
+  }
+  .desk-mini-controls {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .desk-mini .player-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .desk-mini .player-btn.play-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .desk-mini .desk-mini-skip {
+    --press-scale: 0.9;
+  }
+  .desk-mini .play-btn .icon {
+    stroke-width: 2.6;
+  }
+  .desk-mini .desk-mini-soft {
+    color: var(--muted);
+  }
+  .desk-mini .player-btn.is-on {
+    color: var(--accent-text);
+  }
+  /* o fio de progresso: a parte tocada cresce por transform */
+  .desk-mini-progress {
+    position: absolute;
+    left: 18px;
+    right: 18px;
+    bottom: 0;
+    height: 2px;
+    overflow: hidden;
+    border-radius: 1px;
+    background: var(--linha);
+  }
+  .desk-mini-progress > span {
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    transform-origin: left;
+  }
+
+  /* ───────────── Início ───────────── */
+  /* sem cartão: título à esquerda e as seções soltas no vidro, cada uma com o respiro dela */
+  .view .home {
+    align-items: stretch;
+    gap: 0;
+  }
+  .view .hero {
+    max-width: none;
+    border-radius: 0;
+    text-align: left;
+  }
+  .view .hero-body {
+    container: home / inline-size;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+  }
+  .view .hero h1 {
+    margin-top: 18px;
+    font-size: 62px;
+    font-weight: 760;
+    line-height: 1;
+    letter-spacing: -.045em;
+  }
+  .view .hero .lead {
+    max-width: 520px;
+    margin-top: 14px;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+
+  /* o campo em tinta, com o Colar dentro, e o Continuar ao lado */
+  .view .hero .paste-form {
+    max-width: 760px;
+    margin-top: 26px;
+    margin-bottom: -10px; /* a linha dos avisos, vazia, não soma o vão dela ao respiro da seção de baixo */
+  }
+  .view .paste-form .link-field {
+    gap: 12px;
+    min-height: 58px;
+    padding: 0 8px 0 18px;
+    border-radius: 18px;
+    background: var(--tinta);
+  }
+  .view .paste-form .link-field:focus-within {
+    border-color: var(--accent);
+  }
+  .view .paste-form .link-field.has-error {
+    border-color: var(--danger);
+  }
+  .view .paste-form .link-field textarea {
+    padding: 17px 0; /* uma linha: 56 px, mais a borda do campo = 58 */
+    font-size: 16px;
+  }
+  .view .paste-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 40px;
+    height: 40px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--tinta-2);
+    color: var(--text);
+    font: 620 14px/1 var(--font);
+  }
+  .view .paste-btn .kbd {
+    color: var(--muted);
+    font: 600 11.5px/1 var(--font);
+    letter-spacing: .02em;
+  }
+  /* só o botão de enviar: os avisos do Spotify, dentro do formulário, têm os botões deles */
+  .view .paste-form > .btn-primary {
+    justify-content: center;
+    height: 58px;
+    padding: 0 26px;
+    border-radius: 18px;
+    font-size: 16px;
+    font-weight: 660;
+  }
+  .view .paste-form > .btn-primary .icon {
+    width: 18px;
+    height: 18px;
+  }
+  .view .paste-form .paste-hint {
+    margin: 0;
+    color: var(--faint);
+    font-size: 13.5px;
+  }
+  /* entre 560 e 640 px de área o Colar fica só com o ícone, para o texto de exemplo caber numa linha;
+     abaixo de 560 o Continuar desce, o campo ocupa a linha inteira e o rótulo volta a caber */
+  @container home (min-width: 560.02px) and (max-width: 640px) {
+    .view .paste-btn > span,
+    .view .paste-btn .kbd {
+      display: none;
+    }
+  }
+  @container home (max-width: 560px) {
+    .view .hero .paste-form {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* baixadas há pouco: a estante da Biblioteca (os estilos dela estão mais abaixo) */
+  .view .home-recent {
+    margin-top: 30px;
+  }
+  .view .home .shelf-sub {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* "Não tem um link?": uma lista de tinta com divisórias */
+  .view .home .favorites {
+    align-items: stretch;
+    gap: 0;
+    margin-top: 30px;
+    text-align: left;
+  }
+  .view .home .favorites > .small {
+    margin-bottom: 14px;
+    color: var(--text);
+    font-size: 21px;
+    font-weight: 680;
+    line-height: 1.2;
+    letter-spacing: -.018em;
+  }
+  .view .choices.choices-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    max-width: 760px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+    background: var(--tinta);
+  }
+  .view .choices-list .choice {
+    gap: 14px;
+    min-height: 66px;
+    padding: 12px 16px 12px 14px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .view .choices-list .choice + .choice {
+    border-top: 1px solid var(--linha);
+  }
+  /* as pontas acompanham os cantos da lista, e o foco fica por dentro dela */
+  .view .choices-list .choice:first-child {
+    border-radius: 17px 17px 0 0;
+  }
+  .view .choices-list .choice:last-child {
+    border-radius: 0 0 17px 17px;
+  }
+  .view .choices-list .choice:focus-visible {
+    outline-offset: -2px;
+  }
+  .view .choice-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    background: var(--tinta-2);
+    color: var(--choice-color);
+  }
+  .view .choices-list .choice-text {
+    flex: 1;
+    gap: 2px;
+  }
+  .view .choices-list .choice-label {
+    font-size: 15px;
+    font-weight: 560;
+    line-height: 1.25;
+  }
+  .view .choices-list .choice-text .small {
+    font-size: 13.5px;
+    line-height: 1.3;
+  }
+  .view .home .fav-help {
+    padding-top: 8px; /* dentro da altura animada: abrir não dá pulo */
+  }
+
+  /* "Nesta sessão": cartões de tinta, sem desfocar de novo o que o vidro já desfoca */
+  .view .recent {
+    margin-top: 30px;
+  }
+  .view .recent-grid {
+    padding: 0;
+  }
+  .view .recent .pill,
+  .view .recent-card {
+    border: 1px solid var(--tinta-b);
+    background: var(--tinta);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .view .recent-card {
+    border-radius: 18px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .view .paste-btn:hover {
+      background: color-mix(in srgb, var(--text) 18%, transparent);
+    }
+    .view .recent-card:hover {
+      background: var(--tinta-2);
+    }
+    .view .choices-list .choice:hover:not(:disabled) {
+      border-color: var(--linha);
+      background: var(--tinta-2);
+    }
+  }
+
+  /* ───────────── Biblioteca: cabeçalho ───────────── */
+  /* até 500 px de altura o layout.css monta o cabeçalho em grade em volta do campo de busca, que aqui não
+     existe: sem isto os pedaços se sobrepõem */
+  .view .library > .page-head {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .view .library .head-main {
+    align-items: flex-end;
+  }
+  .view .library .head-info {
+    margin-top: 8px;
+    font-size: 14.5px;
+  }
+  .view .library .head-actions {
+    gap: 10px;
+  }
+  .view .library .head-actions .act-btn {
+    width: 38px;
+    height: 38px;
+    border-color: var(--tinta-b);
+    border-radius: 12px;
+    background: var(--tinta);
+  }
+  .view .library .head-actions .act-btn.head-shuffle {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+  }
+  .view .library .head-actions .act-btn.act-primary {
+    width: 52px;
+    height: 52px;
+    border-color: transparent;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 8px 22px rgba(255, 201, 77, .28);
+  }
+
+  /* chips à esquerda (quebram a linha quando não cabem) e a ordenação à direita */
+  .library-filters {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-top: 10px;
+  }
+  .library-filters > .chips {
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .view .library-filters .chip-btn {
+    flex: none;
+    max-width: 220px;
+    border-color: var(--tinta-b);
+    background: var(--tinta);
+  }
+  .library-sort {
+    flex: none;
+  }
+  /* o seletor da ordem é só o ícone e o nome dela, sem a pílula dos filtros */
+  .view .library-sort .chip-select.on {
+    min-width: 0;
+    margin: 0;
+    padding: 0 8px;
+    border-color: transparent;
+    background: none;
+    color: var(--muted);
+    font-weight: 550;
+  }
+  .view .library-sort .chip-select .chip-icon {
+    display: block;
+  }
+  .view .library-sort .chip-active,
+  .view .library-sort .chip-caret,
+  .view .library-sort .chip-item .icon {
+    display: none;
+  }
+  .view .library-sort .chip-menu {
+    width: 180px;
+  }
+
+  /* ───────────── Biblioteca: estante ───────────── */
+  .view .sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .view .sec-head h2 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 680;
+    line-height: 1.2;
+    letter-spacing: -.018em;
+  }
+  .view .sec-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 34px;
+    margin: -5px -6px -5px 0;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--muted);
+    font: 550 14px/1.2 var(--font);
+    cursor: pointer;
+  }
+  .view .shelf-section {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  /* rola para o lado; a sombra das capas e o anel de foco cabem na folga, e o último cartão sai de baixo do
+     esmaecido no fim da rolagem */
+  .view .shelf {
+    display: flex;
+    gap: 16px;
+    margin: -4px -4px -24px;
+    padding: 4px 74px 24px 4px;
+    list-style: none;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 4px 74px;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 70px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 70px), transparent);
+  }
+  .view .shelf::-webkit-scrollbar {
+    display: none;
+  }
+  .view .shelf > li {
+    flex: none;
+  }
+  .view .shelf-card {
+    display: block;
+    width: 156px;
+    padding: 0;
+    border: 0;
+    border-radius: 18px;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .view .shelf-art {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 156px;
+    height: 156px;
+    overflow: hidden;
+    border-radius: 18px;
+    background: var(--tinta);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .25), 0 0 0 1px rgba(255, 255, 255, .08) inset;
+  }
+  .view .shelf-art.shelf-one {
+    grid-template-columns: 1fr;
+  }
+  .view .shelf-art.shelf-fav {
+    grid-template-columns: 1fr;
+    place-items: center;
+    background: linear-gradient(145deg, #ffcf5a, #ff7a59 55%, #c2417d);
+    color: #fff;
+  }
+  .view .shelf-cover-tile {
+    display: block;
+    background-size: cover;
+  }
+  .view .shelf-title {
+    display: block;
+    overflow: hidden;
+    margin-top: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .view .shelf-sub {
+    display: block;
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  /* "Playlists" a 30 px dos chips (o vão da tela é de 16) */
+  .view .library .shelf-section {
+    margin-top: 14px;
+  }
+
+  /* ───────────── Biblioteca: tabela de músicas ───────────── */
+  /* "Músicas" a 30 px da estante */
+  .view .library .songs-head {
+    margin-top: 14px;
+  }
+  .library-list {
+    container: libtable / inline-size;
+  }
+  /* a lista não estica: o rodapé vem logo depois da última linha */
+  .view .library-list {
+    flex: none;
+  }
+  .library-list .track {
+    grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.3fr) 112px 72px 40px;
+    gap: 12px;
+    min-height: 58px;
+    padding: 7px 10px;
+    border-radius: 14px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .view .library-list .track-list {
+    padding: 0;
+  }
+  /* o `grid` vence o layout.css, que esconde o cabeçalho das colunas em janela baixa */
+  .view .library-list .track-head {
+    display: grid;
+    height: 36px;
+    min-height: 0;
+    margin-bottom: 6px;
+    padding: 0 10px;
+    border: 0;
+    border-bottom: 1px solid var(--linha);
+    border-radius: 0;
+    color: var(--faint);
+    font-size: 13px;
+    font-weight: 550;
+  }
+  .library-list .track-tit {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+  .library-list .track-tit .track-cover {
+    flex: none;
+  }
+  .library-list .track-tit .track-main {
+    flex: 1;
+  }
+  .library-list .track-title {
+    color: var(--text);
+  }
+  .library-list .track-playlist,
+  .library-list .track-added {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .library-list .track .track-dur {
+    font-size: inherit;
+  }
+  .library-list .track.is-current {
+    background: var(--tinta);
+  }
+  .library-list .track.playable:is(:focus-visible, :has(:focus-visible)) {
+    background: var(--tinta-2);
+  }
+  /* coração e ⋮: na linha em uso; a favorita mostra o coração cheio sempre */
+  .library-list .track-heart {
+    width: 34px;
+    height: 34px;
+    color: var(--muted);
+    opacity: 0;
+    transition: opacity .15s;
+  }
+  .library-list .track:focus-within .track-heart {
+    opacity: 1;
+  }
+  .library-list .track-heart.is-fav {
+    color: var(--accent-text);
+    opacity: 1;
+  }
+  .view .library-list .track-more {
+    justify-self: center;
+    width: 40px;
+    height: 40px;
+    color: var(--muted);
+  }
+  .library-list .track.is-current .track-more {
+    opacity: 1;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .library-list .track.playable:hover {
+      background: var(--tinta-2);
+    }
+    .library-list .track:hover .track-heart {
+      opacity: 1;
+    }
+    .view .library .head-actions .act-btn:not(.act-primary):hover:not(:disabled),
+    .view .library-filters .chip-btn:not(.on):hover,
+    .view .library .playlist-card:hover {
+      background: var(--tinta-2);
+    }
+    .view .sec-link:hover,
+    .view .library-sort .chip-select.on:hover {
+      color: var(--text);
+    }
+  }
+  @media (hover: none) {
+    .library-list .track-heart {
+      opacity: 1;
+    }
+  }
+  /* área estreita (painel aberto perto dos 1200 px): a coluna Playlist cede o lugar ao título */
+  @container libtable (max-width: 620px) {
+    .library-list .track {
+      grid-template-columns: minmax(0, 1fr) 112px 72px 40px;
+    }
+    .library-list .track-playlist {
+      display: none;
+    }
+  }
+  /* janela de 1200 px com o painel aberto: a data também sai, senão o título fica com uns 100 px.
+     Em "Mais tocadas" a coluna é a das vezes, o que explica a ordem: fica, mais estreita */
+  @container libtable (max-width: 520px) {
+    .library-list .song-list:not(.has-count) .track {
+      grid-template-columns: minmax(0, 1fr) 72px 40px;
+    }
+    .library-list .song-list:not(.has-count) .track-added {
+      display: none;
+    }
+    .library-list .song-list.has-count .track {
+      grid-template-columns: minmax(0, 1fr) 56px 72px 40px;
+    }
+  }
+  .view .library-foot {
+    margin: 0;
+    padding-top: 2px;
+    font-size: 13.5px;
+    text-align: center;
+  }
+
+  /* ───────────── Biblioteca: grade, avisos e vazios em cartões de tinta ───────────── */
+  .view .library .playlist-card {
+    border: 1px solid var(--tinta-b);
+    background: var(--tinta);
+  }
+  /* "Atualizar tudo": dentro do vidro não desfoca de novo */
+  .view .refresh-card {
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+    background: var(--tinta);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .view > .list-card.empty,
+  .view .library .list-card.empty {
+    padding: 28px 24px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+    background: var(--tinta);
+  }
+  .view .library-list .library-none {
+    margin: 0;
+    padding: 28px 22px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+    background: var(--tinta);
+  }
+
+  /* ───────────── Downloads ───────────── */
+  /* sem cartão em volta da tela: título, campo, chips, o cartão do download e a tabela, soltos no vidro. O
+     `display` vence o layout.css, que até 500 px de altura monta este cabeçalho em grade */
+  .view .downloads {
+    gap: 0;
+  }
+  .view .downloads > .page-head {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .view .downloads .head-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .view .downloads .head-actions .act-btn {
+    width: 38px;
+    height: 38px;
+    border-color: var(--tinta-b);
+    border-radius: 12px;
+    background: var(--tinta);
+  }
+
+  /* o campo em tinta, com o Baixar dentro */
+  .view .downloads .link-form-stack {
+    max-width: 760px;
+    margin-top: 20px;
+  }
+  .view .downloads .link-form.inline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 50px;
+    padding: 0 6px 0 16px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 16px;
+    background: var(--tinta);
+  }
+  .view .downloads .link-form.inline:has(textarea:focus) {
+    border-color: var(--accent);
+  }
+  .view .downloads .link-form.inline:has(.link-field.has-error) {
+    border-color: var(--danger);
+  }
+  .view .downloads .link-form.inline .link-field {
+    flex: 1;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .view .downloads .link-form.inline .link-field textarea {
+    height: 48px;
+    font-size: 15.5px;
+    line-height: 48px;
+  }
+  .view .downloads .link-form.inline .btn-primary {
+    flex: none;
+    justify-content: center;
+    gap: 6px;
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 650;
+  }
+
+  /* chips dos downloads: quebram a linha quando não cabem */
+  .view .downloads .page-head .chips {
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 20px;
+  }
+  .view .downloads .page-head .chip-btn {
+    flex: none;
+    max-width: 220px;
+    border-color: var(--tinta-b);
+    background: var(--tinta);
+  }
+  .view .downloads .page-head .chip-select {
+    margin-left: 0;
+  }
+
+  /* o cartão do download */
+  .view .job-card {
+    container: jobcard / inline-size;
+    margin-top: 16px;
+    padding: 16px 16px 4px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 20px;
+    background: var(--tinta);
+  }
+  .view .dl-top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .view .dl-mosaic {
+    flex: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    width: 64px;
+    height: 64px;
+    overflow: hidden;
+    border-radius: 13px;
+  }
+  .view .dl-mosaic > * {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    object-fit: cover;
+  }
+  .view .dl-meta {
+    flex: 1;
+    min-width: 0;
+  }
+  .view .dl-name {
+    margin: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 19px;
+    font-weight: 680;
+    line-height: 1.25;
+  }
+  .view .dl-origin {
+    display: block;
+    margin-top: 2px;
+    font-size: 13.5px;
+    line-height: 1.3;
+    white-space: normal;
+  }
+  .view .job-actions {
+    flex: none;
+    display: flex;
+    gap: 8px;
+  }
+  .view .job-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--tinta-2);
+    color: var(--text);
+    font: 620 14px/1.3 var(--font);
+    cursor: pointer;
+  }
+  .view .job-btn-icon {
+    width: 36px;
+    padding: 0;
+  }
+  .view .job-btn:disabled {
+    opacity: .5;
+    cursor: default;
+  }
+  /* área estreita: os botões descem para a linha de baixo */
+  @container jobcard (max-width: 460px) {
+    .view .dl-top {
+      flex-wrap: wrap;
+    }
+    .view .job-actions {
+      width: 100%;
+    }
+  }
+  .view .dl-bar {
+    height: 6px;
+    margin-top: 14px;
+    border-radius: 3px;
+    background: var(--linha);
+  }
+  .view .dl-bar-text {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 8px 0 0;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  .view .job-card .job-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .view .job-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 14px;
+    background: var(--tinta);
+    font-size: 12.5px;
+    font-weight: 560;
+    white-space: nowrap;
+  }
+  .view .job-count::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--faint);
+  }
+  .view .job-count.ok::before {
+    background: var(--ok);
+  }
+  .view .job-count.bad::before {
+    background: var(--danger);
+  }
+  .view .job-card .job-notes {
+    margin: 12px 0 0;
+    padding: 0;
+  }
+  .view .job-card .job-notes .job-notes {
+    margin: 0;
+  }
+  /* sem nenhum aviso, os blocos vazios não ocupam o espaço */
+  .view .job-card .job-notes:not(:has(:not(:empty))) {
+    display: none;
+  }
+  .view .job-card .job-error {
+    margin: 0;
+  }
+  .view .job-card .job-details {
+    margin-top: 12px;
+    padding: 0;
+    border-top: 1px solid var(--linha);
+  }
+  .view .job-card .job-details-body {
+    padding: 4px 0 12px;
+  }
+  .view .job-card .job-details .stats {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+
+  /* avisos entre o cartão e as músicas: o vão vem do ::before de layout.css, só quando há aviso. A coluna
+     aqui não tem vão próprio, então a margem negativa de lá encostaria o aviso no cartão */
+  .view .downloads > .notes {
+    margin-top: 0;
+    gap: 16px;
+  }
+
+  /* as músicas em tabela */
+  .view .dl-songs {
+    margin-top: 30px;
+  }
+  .view .dl-songs .sec-head {
+    margin-bottom: 14px;
+  }
+  .view .dl-songs .sec-link {
+    margin-right: -10px;
+    padding: 0 10px;
+  }
+  .view .dl-songs .sec-link[aria-pressed="true"] {
+    background: var(--chip-on-bg);
+    color: var(--chip-on-text);
+  }
+  .view .dl-list .track-list {
+    padding: 0;
+  }
+  .view .dl-list .track {
+    grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.6fr) 150px;
+    gap: 12px;
+    min-height: 58px;
+    padding: 7px 10px;
+    border-radius: 14px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .view .dl-list .track.is-active {
+    background: none;
+  }
+  .view .dl-list .track.is-current {
+    background: var(--tinta);
+  }
+  /* o `grid` garante o cabeçalho das colunas em janela baixa */
+  .view .dl-list .track-head {
+    display: grid;
+    height: 36px;
+    min-height: 0;
+    margin-bottom: 6px;
+    padding: 0 10px;
+    border: 0;
+    border-bottom: 1px solid var(--linha);
+    border-radius: 0;
+    color: var(--faint);
+    font-size: 13px;
+    font-weight: 550;
+  }
+  .dl-list .track-tit {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+  .dl-list .track-tit .track-cover {
+    flex: none;
+  }
+  .dl-list .track-title {
+    color: var(--text);
+  }
+  .dl-list .track-sit {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .dl-list .track-sit > span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .dl-list .track-end {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+  }
+  .view .dl-list .track-choose {
+    align-self: center;
+  }
+  .view .dl-none {
+    margin: 0;
+    padding: 22px;
+    text-align: center;
+  }
+  /* sem download: um cartão pequeno embaixo do campo */
+  .view .dl-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    max-width: 760px;
+    margin-top: 20px;
+    padding: 24px;
+    text-align: center;
+  }
+  .view .dl-empty p {
+    margin: 0;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .view .job-btn:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--text) 18%, transparent);
+    }
+    .view .dl-list .track-list > .track:hover,
+    .view .downloads .head-actions .act-btn:hover:not(:disabled),
+    .view .downloads .page-head .chip-btn:not(.on):hover {
+      background: var(--tinta-2);
+    }
+  }
+
+  /* ───────────── Ajustes: cabeçalho ───────────── */
+  /* sem cartão: título, abas em chips e os grupos soltos no vidro */
+  .view .settings {
+    gap: 0;
+  }
+  .view .settings > .page-head {
+    gap: 0;
+  }
+  .view .settings .tabs-scroll {
+    margin-top: 20px;
+  }
+  .view .settings .tabs {
+    gap: 8px;
+  }
+  .view .settings .tab-btn {
+    height: 34px;
+    min-height: 34px;
+    padding: 0 14px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 17px;
+    background: var(--tinta);
+    font: 560 14px/1.3 var(--font);
+  }
+  .view .settings .tab-btn:not([aria-selected="true"]) {
+    color: var(--text);
+  }
+  /* a escolhida: só o destaque claro que desliza (layout.css), do tamanho do chip */
+  .view .settings .tab-btn[aria-selected="true"] {
+    border-color: transparent;
+    background: none;
+  }
+  .view .settings .tabs .nav-active {
+    inset: -1px;
+  }
+
+  /* ───────────── Ajustes: grupos ───────────── */
+  /* a largura da tela de Ajustes decide uma ou duas colunas (container query) */
+  .view .settings-body {
+    container: ajustes / inline-size;
+    gap: 12px;
+    margin-top: 6px;
+  }
+  .view .settings-body:focus-visible {
+    outline-offset: 4px;
+    border-radius: 18px;
+  }
+  .view .settings-body > .setting-cols {
+    max-width: none;
+  }
+  .view .setting-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 22px;
+    align-items: start;
+  }
+  .view .setting-col {
+    min-width: 0;
+  }
+  @container ajustes (max-width: 619.98px) {
+    .view .setting-cols {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .view .setting-group {
+    display: flex;
+    flex-direction: column;
+  }
+  .view .setting-cap {
+    margin: 22px 14px 10px;
+    color: var(--faint);
+    font: 620 12px/1 var(--font);
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+  /* o grupo (soft-card) não recorta: o anel de foco e a marca da cor escolhida podem passar da borda */
+  .view .setting-card > * + * {
+    border-top: 1px solid var(--linha);
+  }
+  .view .setting-row-ph,
+  .view .setting-card > :is(.kv, .setting-row) {
+    min-height: 58px;
+    padding: 11px 14px;
+    font-size: 15px;
+  }
+  .view .setting-row-ph {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .view .setting-ico {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--tinta-2);
+  }
+  .view .setting-name {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .view .setting-label,
+  .view .setting-card .setting-text > span:first-child {
+    font-size: 15px;
+    font-weight: 560;
+    line-height: 1.25;
+  }
+  .view .setting-val {
+    flex: none;
+    max-width: 62%;
+    color: var(--muted);
+    font-size: 14.5px;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .view .setting-val > [role="alert"] {
+    display: block;
+    margin-top: 6px;
+  }
+  .view .setting-foot {
+    margin: 10px 14px 0;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  /* os botões das linhas (Novidades, Abrir, Procurar atualização, Medir): secundários de 36 px */
+  .view .setting-link,
+  .view .setting-card > :is(.kv, .setting-row) .btn-ghost {
+    height: 36px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--tinta-2);
+    color: var(--text);
+    font-weight: 620;
+    text-decoration: none;
+  }
+
+  /* tema: Claro | Escuro */
+  .view .theme-seg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 11px;
+    background: var(--tinta);
+  }
+  .view .theme-seg button {
+    min-height: 34px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    color: var(--muted);
+    font: 560 13.5px/1.3 var(--font);
+    cursor: pointer;
+  }
+  .view .theme-seg button[aria-pressed="true"] {
+    background: var(--chip-on-bg);
+    color: var(--chip-on-text);
+  }
+
+  /* a pasta: o nome em cima, o caminho e o porquê embaixo, como nas outras linhas */
+  .view .setting-folder div.folder-setting {
+    gap: 4px;
+  }
+  .view .setting-folder:has(form) {
+    align-items: flex-start;
+  }
+  .view .setting-folder .kv {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    font-size: 13.5px;
+  }
+  .view .setting-folder .kv > .muted,
+  .view .setting-folder .field > .small.muted {
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 560;
+    line-height: 1.25;
+  }
+  .view .setting-folder .kv > :last-child {
+    color: var(--muted);
+    text-align: left;
+  }
+  .view .setting-folder p.small {
+    margin: 0;
+    line-height: 1.35;
+  }
+  /* coluna estreita: o "Escolher…" desce em vez de espremer o campo */
+  .view .setting-folder .folder-row {
+    flex-wrap: wrap;
+  }
+  .view .setting-folder .folder-row .field-input {
+    flex: 1 1 200px;
+  }
+
+  /* a atualização (linha sem ícone) começa onde começa o nome da linha de cima */
+  .view .setting-card > .setting-row-ph ~ .kv {
+    flex-wrap: wrap;
+    padding-left: 60px;
+  }
+  .view .setting-card > .kv > .muted {
+    color: var(--text);
+    font-weight: 560;
+  }
+  /* pelo terminal, a linha que atualiza é comprida: vai embaixo do rótulo */
+  .view .setting-card > .kv:has(.update-row-command) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .view .setting-card > .kv:has(.update-row-command) > :last-child {
+    text-align: left;
+  }
+
+  /* ───────────── Ajustes: Player e Cores do fundo ───────────── */
+  .view .player-settings {
+    gap: 0;
+  }
+  .view .player-settings > .note {
+    margin: 16px 14px 0;
+  }
+  .view .setting-card > .setting-block {
+    padding: 12px 14px 14px;
+    font-size: 15px;
+  }
+  /* cada seção das cores num cartão de tinta, como os grupos */
+  .view .settings .music-bg,
+  .view .settings .bg-colors {
+    margin-top: 0;
+    padding: 16px 18px 18px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+    background: var(--tinta);
+  }
+  .view .settings .music-bg {
+    margin-top: 22px;
+  }
+  /* área estreita (painel aberto): as paletas e as quatro cores quebram em mais linhas */
+  .view .settings .bg-options:not(.music-options) {
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  }
+  .view .settings .bg-custom {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .view .settings .tab-btn:not([aria-selected="true"]):hover {
+      background: var(--tinta-2);
+    }
+    .view .setting-link:hover,
+    .view .setting-card > :is(.kv, .setting-row) .btn-ghost:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--text) 18%, transparent);
+    }
+    .view .theme-seg button:not([aria-pressed="true"]):hover {
+      color: var(--text);
+    }
+  }
+
+  /* ───────────── Tocando agora em tela cheia ───────────── */
+  /* sem cartão: a tela sobre a seda, com um véu que escurece para o lado do texto. É ela que rola (janela baixa
+     demais), por cima da tela toda */
+  .np-full {
+    position: absolute;
+    inset: 0;
+    width: 100%; /* o .np-overlay centraliza os filhos: sem a medida, ela encolheria ao conteúdo */
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  /* com o fundo conforme a música a seda continua escura no tema claro (background.css) */
+  .np-full,
+  :root[data-theme="light"][data-music-bg] .np-full {
+    background: linear-gradient(90deg, rgba(7, 6, 14, .15), rgba(7, 6, 14, .55) 55%, rgba(7, 6, 14, .7));
+  }
+  :root[data-theme="light"] .np-full {
+    background: linear-gradient(90deg, rgba(246, 243, 250, .15), rgba(246, 243, 250, .65) 55%, rgba(246, 243, 250, .8));
+  }
+  /* e aí o texto usa as cores do escuro: as tintas e o vidro dos menus acompanham */
+  :root[data-theme="light"][data-music-bg] .np-full :is(.np-toolbar, .np-info) {
+    --tinta: rgba(255, 255, 255, .075);
+    --tinta-b: rgba(255, 255, 255, .06);
+    --tinta-2: rgba(255, 255, 255, .13);
+    --linha: rgba(255, 255, 255, .08);
+    --glass: rgba(10, 12, 34, 0.66);
+  }
+
+  /* Fechar num canto, ⋯ no outro */
+  .np-full > .np-toolbar {
+    position: absolute;
+    top: calc(20px + var(--safe-t));
+    left: 24px;
+    right: 24px;
+    z-index: 2; /* o menu do ⋯ passa por cima das colunas */
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .np-full .np-toolbar .player-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+  }
+  .np-full .np-toolbar .np-close {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: auto;
+    height: 40px;
+    padding: 0 14px 0 8px;
+    border-radius: 14px;
+    font: 600 14px/1 var(--font);
+    filter: drop-shadow(0 1px 6px rgba(0, 0, 0, .35));
+  }
+  .np-full .np-close kbd {
+    padding: 4px 6px;
+    border-radius: 6px;
+    background: var(--tinta-2);
+    color: var(--muted);
+    font: 600 11.5px/1 var(--font);
+    letter-spacing: .02em;
+  }
+  .np-more-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 260px;
+    padding: 6px;
+    border-radius: 16px;
+  }
+
+  /* o CD de um lado, a música do outro; abaixo de uns 900 px a coluna do texto não passa de 420 */
+  .np-cols {
+    flex: 1 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(420px, 1fr);
+    align-items: center;
+    gap: 70px;
+    padding: 70px 90px 60px;
+  }
+  .np-full .np-stage {
+    justify-self: end;
+    align-self: center;
+    width: min(100%, 470px, calc(100dvh - 160px));
+    min-height: 0;
+    aspect-ratio: 1;
+  }
+  .np-full .np-stage .np-art {
+    width: 100%;
+  }
+  .np-full .np-info {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 520px;
+    min-width: 0;
+  }
+  /* nada encolhe para caber: quem cede é a letra inteira */
+  .np-full .np-info > * {
+    flex: none;
+  }
+  .np-full .np-info > .eyebrow {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-weight: 620;
+    line-height: 1.3;
+  }
+  .np-full .np-title {
+    margin: 10px 0 0;
+    font-size: 50px;
+    font-weight: 740;
+    line-height: 1.1; /* com menos que isso o corte das duas linhas come as hastes de g e y */
+    letter-spacing: -.035em;
+  }
+  .np-full .np-artist {
+    margin: 8px 0 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 21px;
+    line-height: 1.3;
+  }
+  .np-full .np-badge {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    margin-top: 8px;
+    padding: 0 8px;
+    border-radius: 7px;
+    background: var(--tinta);
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: .02em;
+  }
+  .np-full .np-info > .tone-danger {
+    margin: 8px 0 0;
+  }
+  .np-full .np-progress {
+    margin-top: 26px;
+  }
+  .np-full .np-controls {
+    gap: clamp(8px, calc(2.4vw - 14px), 18px);
+    margin-top: 18px;
+  }
+  .np-full .np-extra {
+    display: flex;
+    align-items: center;
+    gap: inherit;
+    margin-left: auto;
+  }
+  .np-full .np-controls .player-btn {
+    width: 40px;
+    height: 40px;
+    color: var(--muted);
+  }
+  .np-full .np-controls .player-btn.np-skip {
+    width: 46px;
+    height: 46px;
+    color: var(--text);
+  }
+  .np-full .np-controls .player-btn.np-play {
+    width: 72px;
+    height: 72px;
+    margin: 0;
+    color: var(--on-accent);
+    box-shadow: 0 8px 24px rgba(255, 201, 77, .28);
+  }
+  .np-full .np-controls .player-btn.is-on {
+    color: var(--accent-text);
+  }
+  .np-full .np-controls .icon {
+    width: 22px;
+    height: 22px;
+  }
+  .np-full .np-controls :is(.np-skip, .np-play) .icon {
+    width: 30px;
+    height: 30px;
+  }
+  .np-full .np-controls .np-play .icon {
+    stroke-width: 2.8;
+  }
+  .np-volume {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 320px;
+    margin: 8px 0 0 -8px; /* o desenho do mudo alinhado à coluna, com o alvo de 34 px */
+  }
+  .np-full .np-volume .player-btn {
+    width: 34px;
+    height: 34px;
+    color: var(--muted);
+  }
+
+  /* o cartão da letra: três linhas de altura fixa (trocar de linha ou de música não empurra nada) */
+  .np-letra {
+    display: block;
+    width: 100%;
+    margin-top: 22px;
+    padding: 16px 18px;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .np-letra-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--faint);
+    font-size: 11px;
+    font-weight: 620;
+    line-height: 1.2;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+  .np-letra-lines {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 24px 28px 24px;
+    row-gap: 2px;
+    margin-top: 8px;
+  }
+  .np-letra-lines > * {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--faint);
+    font-size: 17px;
+    font-weight: 500;
+    line-height: 24px;
+  }
+  .np-letra-lines > :nth-child(2) {
+    line-height: 28px;
+  }
+  .np-letra-lines > b {
+    color: var(--text);
+    font-size: 21px;
+    font-weight: 650;
+  }
+  .np-letra:focus-visible,
+  .np-voltar:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* a letra inteira no lugar do cartão: a coluna vai até o fim da tela e só a lista rola */
+  .np-full.has-lyrics .np-cols {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .np-full.has-lyrics .np-info {
+    align-self: stretch;
+    min-height: 0;
+  }
+  .np-full .np-info > .np-lyrics {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 180px;
+    margin-top: 16px;
+    padding: 6px 18px 12px;
+  }
+  .np-full .np-lyrics > .lyrics {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+  /* sem letra, o aviso no meio do cartão em vez de solto no alto */
+  .np-full .np-lyrics > .lyrics-empty {
+    flex: 1;
+    justify-content: center;
+  }
+  .np-voltar {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 34px;
+    margin-right: -10px;
+    padding: 0 10px 0 6px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--text);
+    font: 600 13px/1 var(--font);
+    cursor: pointer;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .np-letra:hover,
+    .np-voltar:hover {
+      background: var(--tinta-2);
+    }
+  }
+
+  /* menos de 1200 px (sem painel): menos respiro entre e em volta das colunas */
+  @media (max-width: 1199.98px) {
+    .np-cols {
+      gap: 40px;
+      padding: 70px 40px 40px;
+    }
+  }
+  /* janela baixa (1024x700, 1280x800 com a barra do navegador): tudo um pouco menor, para caber sem rolar */
+  @media (max-height: 760px) {
+    .np-cols {
+      padding-top: 64px;
+      padding-bottom: 28px;
+    }
+    .np-full .np-title {
+      margin-top: 8px;
+      font-size: 40px;
+    }
+    .np-full .np-artist {
+      margin-top: 4px;
+      font-size: 18px;
+    }
+    .np-full .np-badge {
+      margin-top: 6px;
+    }
+    .np-full .np-progress {
+      margin-top: 14px;
+    }
+    .np-full .np-controls {
+      margin-top: 10px;
+    }
+    .np-full .np-controls .player-btn.np-play {
+      width: 64px;
+      height: 64px;
+    }
+    .np-full .np-volume {
+      margin-top: 4px;
+    }
+    .np-letra {
+      margin-top: 12px;
+      padding: 12px 16px;
+    }
+    .np-letra-lines {
+      grid-template-rows: 22px 26px 22px;
+      margin-top: 6px;
+    }
+    .np-letra-lines > * {
+      font-size: 15px;
+      line-height: 22px;
+    }
+    .np-letra-lines > :nth-child(2) {
+      line-height: 26px;
+    }
+    .np-letra-lines > b {
+      font-size: 18px;
+    }
+    .np-full .np-info > .np-lyrics {
+      margin-top: 10px;
+      min-height: 160px;
+    }
+  }
+
+  /* ───────────── janelas ───────────── */
+  /* "Esc" ao lado do X, onde o Esc já fecha; os dois na mesma altura, com ou sem subtítulo */
+  .ac-head {
+    align-items: center;
+  }
+  .ac-head > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .ac-esc {
+    align-self: center;
+    padding: 4px 6px;
+    border-radius: 6px;
+    background: var(--tinta-2);
+    color: var(--muted);
+    font: 600 11.5px/1 var(--font);
+    letter-spacing: .02em;
+  }
+
+  /* ───────────── janelas de áudio ───────────── */
+  /* vidro de CSS no centro: o topo e o rodapé ficam parados e só o miolo rola. As telas de dentro
+     (DialogScreens) repassam a altura até o bloco que rola */
+  .modal.ac-modal.au-modal {
+    width: min(700px, 100%);
+    max-height: calc(100dvh - 64px - var(--safe-t) - var(--safe-b));
+    overflow: hidden;
+    gap: 0;
+    padding: 0;
+    border-radius: 22px;
+    background: var(--glass);
+  }
+  .modal.ac-modal.au-modal.ab-modal {
+    width: min(1000px, 100%);
+  }
+  .au-modal .ac-head {
+    flex: none;
+    gap: 10px;
+    padding: 20px 20px 14px 26px;
+  }
+  .au-modal .ac-head h2 {
+    font-size: 22px;
+    line-height: 1.2;
+    letter-spacing: -.022em;
+  }
+  .au-modal .ac-head span {
+    display: block;
+    margin-top: 3px;
+    font-size: 14px;
+  }
+  .au-modal .ac-head .icon-only {
+    width: 38px;
+    height: 38px;
+    border: 0;
+    color: var(--muted);
+  }
+  .au-modal .ac-screens,
+  .au-modal .ac-screen,
+  .au-modal .ac-body {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .au-modal .ac-body {
+    gap: 0;
+  }
+  .au-modal .ac-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 8px 14px 12px;
+  }
+  .au-modal .ac-scroll > * {
+    flex: none;
+  }
+  /* o texto alinha com o das opções, que já têm o respiro delas */
+  .au-modal .ac-scroll > :not(.ac-options, .ab-summary, .ab-results) {
+    margin-left: 12px;
+    margin-right: 12px;
+  }
+  /* "1 de 3" no lugar do subtítulo */
+  .au-modal:has(.ac-pos) .ac-head {
+    padding-bottom: 0;
+  }
+  .au-modal .ac-pos {
+    margin: -10px 0 0;
+    padding: 0 26px 10px;
+    font-size: 14px;
+  }
+
+  /* a música no topo: capa, nome e o "Ouvir o áudio atual" à direita */
+  .au-modal .ac-song {
+    flex: none;
+  }
+  .au-modal .ac-song-desk {
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+    padding: 4px 26px 16px;
+    border: 0;
+    border-bottom: 1px solid var(--linha);
+    border-radius: 0;
+    background: none;
+  }
+  .au-modal .ac-song-desk:focus-visible {
+    outline-offset: -4px;
+  }
+  .au-modal .ac-cover {
+    flex: none;
+    width: 52px;
+    height: 52px;
+    border-radius: 12px;
+    object-fit: cover;
+    background: var(--tinta-2);
+  }
+  .au-modal .ac-song-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-wrap: anywhere;
+  }
+  .au-modal .ac-song-title {
+    font-size: 17px;
+    font-weight: 640;
+    line-height: 1.25;
+  }
+  .au-modal .ac-song .ac-current-audio {
+    flex: 0 1 240px;
+    min-width: 0;
+    margin: 0;
+    align-items: flex-end;
+  }
+  .au-modal .ac-current-audio > .btn-ghost {
+    height: 36px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--tinta-2);
+    font-size: 14px;
+    font-weight: 620;
+  }
+
+  /* opções: linhas com o círculo que vira check, selos e a diferença em âmbar */
+  .au-modal .ac-options {
+    gap: 2px;
+  }
+  .au-modal .ac-opt {
+    align-items: center;
+    gap: 12px;
+    min-height: 64px;
+    padding: 10px 10px 10px 14px;
+    border: 1px solid transparent;
+    border-radius: 16px;
+  }
+  .au-modal .ac-opt.is-selected {
+    border-color: var(--line);
+    background: var(--row-on);
+  }
+  .au-modal .ac-opt-main {
+    gap: 12px;
+  }
+  .au-modal .ac-opt-main input {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 24px;
+    height: 24px;
+    margin: 1px 0 0;
+    border: 1.6px solid var(--faint);
+    border-radius: 50%;
+    background: transparent center / 14px no-repeat;
+    cursor: pointer;
+  }
+  .au-modal .ac-opt-main input:checked {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2312081a' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  }
+  /* o áudio atual não pode ser escolhido */
+  .au-modal .ac-opt-main input:disabled {
+    border-color: transparent;
+    background-color: var(--tinta-2);
+    cursor: default;
+  }
+  /* título e canal em linhas próprias; duração e selos lado a lado */
+  .au-modal .ac-opt-text {
+    flex: 1;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 3px 10px;
+  }
+  .au-modal .ac-opt-text > :is(.ac-opt-title, .ac-opt-channel, .ac-reject-note) {
+    flex: 1 0 100%;
+  }
+  .au-modal .ac-opt-title {
+    font-size: 15.5px;
+    font-weight: 560;
+    line-height: 1.25;
+  }
+  .au-modal .ac-opt-text > .small {
+    font-size: 14px;
+  }
+  .au-modal .ac-opt-text > .ac-reject-note {
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .au-modal .ac-opt.is-rejected .ac-opt-title {
+    color: var(--muted);
+  }
+  .au-modal .ac-diff,
+  .au-modal .ac-dur.is-off {
+    color: var(--warn);
+    font-weight: 640;
+  }
+  .au-modal .ac-chips {
+    margin-top: 0;
+  }
+  .au-modal .ac-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--tinta-2);
+    font: 600 12px/1 var(--font);
+  }
+  .au-modal .ac-chip.tone-ok {
+    background: color-mix(in oklab, var(--ok) 15%, transparent);
+  }
+  .au-modal .ac-chip.tone-warn {
+    background: color-mix(in oklab, var(--warn) 16%, transparent);
+  }
+  .au-modal .ac-chip.tone-danger {
+    background: color-mix(in oklab, var(--danger) 16%, transparent);
+  }
+  .au-modal .ac-chip.tone-accent {
+    background: color-mix(in oklab, var(--accent) 17%, transparent);
+    color: var(--accent-text);
+  }
+  .au-modal .ac-opt .ac-listen {
+    align-self: center;
+    height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--tinta-2);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 620;
+  }
+  .au-modal .ac-preview {
+    padding-left: 36px;
+  }
+  .au-modal h3.ac-sub {
+    margin-top: 6px;
+    font-size: 17px;
+    font-weight: 660;
+    letter-spacing: -.01em;
+  }
+  .au-modal .ac-finder-row .link-btn {
+    min-height: 34px;
+    text-decoration: none;
+    font-weight: 610;
+  }
+  .au-modal .ac-form .field-input {
+    height: 44px;
+    border-radius: 14px;
+  }
+  .au-modal .ac-form .btn-ghost {
+    border: 0;
+    background: var(--tinta-2);
+  }
+  .au-modal .ac-progress {
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: var(--tinta);
+  }
+  .au-modal :is(.ab-summary, .ab-results) li {
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--tinta);
+  }
+
+  /* rodapé: à esquerda o aviso ou a contagem, à direita os botões; um erro ganha a linha de cima */
+  .au-modal .modal-actions {
+    position: static;
+    flex: none;
+    align-items: center;
+    column-gap: 10px;
+    margin: 0;
+    padding: 6px 20px 18px 26px;
+    border-top: 1px solid var(--linha);
+    background: none;
+  }
+  .au-modal .modal-actions > .ac-foot:is([role="note"], [role="status"]) {
+    flex: 1 1 0;
+    min-width: 0;
+    align-self: center;
+    margin: 8px 8px 0 0;
+    font-size: 13.5px;
+  }
+  .au-modal .modal-actions > .ac-foot[role="alert"] {
+    order: -1;
+  }
+  .au-modal .modal-actions > .ac-warning {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--warn);
+  }
+  .au-modal .modal-actions :is(.btn-ghost, .btn-primary) {
+    height: 42px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 14px;
+    box-shadow: none;
+    font-size: 14.5px;
+    font-weight: 630;
+  }
+  .au-modal .modal-actions .btn-ghost {
+    background: var(--tinta-2);
+  }
+  .au-modal .modal-actions .btn-primary {
+    font-weight: 660;
+  }
+  .au-modal .modal-actions button:disabled {
+    opacity: .4;
+    cursor: default;
+  }
+
+  /* "Revisar trocas": a capa de cada música ao lado do texto */
+  .au-modal .ab-summary li {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+  .au-modal .ab-sum-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .au-modal .ab-summary .ac-cover {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+  }
+
+  /* Conferir: a lista de 320 px à esquerda; à direita a navegação, a música e as opções */
+  .au-modal .ab-more {
+    padding: 0 26px 8px;
+  }
+  .au-modal .ab-layout {
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-template-columns: 320px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 0;
+    align-items: stretch;
+    border-top: 1px solid var(--linha);
+  }
+  .au-modal .ab-list {
+    max-height: none;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 10px;
+    border-right: 1px solid var(--linha);
+  }
+  .au-modal .ab-list ul {
+    gap: 2px;
+  }
+  .au-modal .ab-rot {
+    padding: 4px 10px 8px;
+    color: var(--faint);
+    font: 620 11.5px/1.3 var(--font);
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+  .au-modal .ab-item {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    min-height: 60px;
+    padding: 6px 10px 6px 12px;
+    border: 1px solid transparent;
+    border-radius: 16px;
+  }
+  .au-modal .ab-item.is-active {
+    border-color: var(--line);
+    background: var(--row-on);
+  }
+  .au-modal .ab-item .ac-cover {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+  }
+  .au-modal .ab-item-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .au-modal :is(.ab-item-title, .ab-item-sub, .ab-item-times) {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .au-modal .ab-item .ac-chip {
+    flex: none;
+    margin-top: 0;
+  }
+  .au-modal .ab-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .au-modal .ab-nav-desk {
+    flex: none;
+    gap: 8px;
+    padding: 10px 14px 6px 20px;
+  }
+  .au-modal .ab-step {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 11px;
+    background: var(--tinta);
+    color: inherit;
+    cursor: pointer;
+  }
+  .au-modal .ab-step:disabled {
+    opacity: .35;
+    cursor: default;
+  }
+  .au-modal .ab-song {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 0;
+  }
+  /* janela baixa (Android deitado usa este layout): com topo e rodapé parados não sobrava miolo, então a
+     janela inteira rola */
+  @media (max-height: 560px) {
+    .modal.ac-modal.au-modal {
+      max-height: calc(100dvh - 24px);
+      overflow-y: auto;
+    }
+    .au-modal :is(.ac-screens, .ac-screen, .ac-body, .ac-scroll, .ab-layout, .ab-list, .ab-main, .ab-song) {
+      flex: none;
+      overflow: visible;
+    }
+    .au-modal .ab-layout {
+      grid-template-rows: auto;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .au-modal .ac-opt .ac-listen:hover,
+    .au-modal .ac-current-audio > .btn-ghost:hover,
+    .au-modal .modal-actions .btn-ghost:hover:not(:disabled) {
+      filter: brightness(1.15);
+    }
+    .au-modal .ab-item:not(.is-active):hover {
+      background: var(--tinta);
+    }
+    .au-modal .ab-step:not(:disabled):hover {
+      background: var(--tinta-2);
+    }
+  }
+
+  /* ───────────── avisos de troca ───────────── */
+  /* embaixo à direita, na família do aviso de versão e empilhados por cima dele e do mini player. A folga
+     em volta é para a sombra não ser cortada pela rolagem; ela não recebe clique */
+  .swap-notices {
+    --avisos-base: 20px;
+    top: auto;
+    right: calc(6px + var(--safe-r));
+    bottom: calc(var(--avisos-base) + var(--update-h, -10px) + 10px - 14px + var(--safe-b));
+    box-sizing: border-box;
+    width: 358px;
+    max-width: calc(100vw - 12px);
+    max-height: calc(100dvh - var(--avisos-base) - var(--update-h, -10px));
+    padding: 14px;
+    flex-direction: column-reverse;
+    gap: 10px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    pointer-events: none;
+  }
+  /* com o mini player na base (janela estreita ou painel fechado), acima dele */
+  body:has(.desk-mini) .swap-notices {
+    --avisos-base: 100px;
+  }
+  /* como o aviso de versão: na tela cheia do Tocando agora, não cobrem os controles */
+  :root[data-nowplaying] .swap-notices {
+    display: none;
+  }
+  .update-toast-wrap {
+    width: 330px;
+  }
+  .swap-notices .swap-notice {
+    position: relative;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 4px 10px;
+    padding: 12px 8px 12px 14px;
+    border-radius: 16px;
+  }
+  .swap-notices .swap-notice:has(.swap-notice-bar) {
+    padding-bottom: 20px;
+  }
+  .swap-notice > .small {
+    flex: 1 1 150px;
+    min-width: 0;
+    padding-top: 8px;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .swap-notice > .small > span {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .swap-notice > .tone-ok .icon {
+    color: var(--ok);
+  }
+  .swap-notice > .tone-danger .icon {
+    color: var(--danger);
+  }
+  .swap-notice > .muted .icon {
+    color: var(--muted);
+  }
+  .swap-notice > .muted .spin {
+    color: var(--accent-text);
+  }
+  .swap-notice-actions {
+    align-items: center;
+    gap: 2px;
+    margin-left: auto;
+  }
+  .swap-notice-actions .link-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0 8px;
+    border-radius: 10px;
+    text-decoration: none;
+    font-size: 13.5px;
+    font-weight: 640;
+  }
+  .swap-notice-actions .swap-notice-x {
+    padding: 0;
+    color: var(--muted);
+  }
+  .swap-notice-bar {
+    position: absolute;
+    right: 14px;
+    bottom: 8px;
+    left: 14px;
+  }
+
+  /* ───────────── cartão de trocas (Downloads) ───────────── */
+  /* a tinta vem da regra dos cartões, acima; aqui, os totais ao lado do título, as ações em chips e as
+     linhas em tabela */
+  .view .downloads .swap-card.panel {
+    gap: 8px;
+    padding: 16px 10px 8px;
+  }
+  .view .swap-card-head {
+    align-items: center;
+    gap: 8px 14px;
+    padding: 0 8px;
+  }
+  .view .swap-card-head > div:first-child {
+    flex: 1 1 260px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 14px;
+  }
+  .view .swap-card-title {
+    font-size: 17px;
+    font-weight: 680;
+  }
+  .view .swap-card-head p {
+    margin: 0;
+    font-size: 14px;
+  }
+  .view .swap-card-actions .chip-btn,
+  .view .swap-row-act .chip-btn {
+    min-width: 0;
+    border-color: transparent;
+    background: var(--tinta-2);
+  }
+  .view .swap-card-actions .chip-btn:disabled {
+    opacity: .4;
+    cursor: default;
+  }
+  .view .swap-card > p {
+    margin: 0;
+    padding: 0 8px;
+  }
+  .view .swap-card-list {
+    gap: 2px;
+  }
+  .view .swap-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1.6fr) minmax(0, 1.3fr) 130px;
+    gap: 14px;
+    min-height: 58px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 14px;
+  }
+  .view .swap-row-cover {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    object-fit: cover;
+    background: var(--tinta-2);
+  }
+  .view .swap-row-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .view .swap-row-text > * {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .view .swap-row:has(> .swap-row-bar) > .swap-row-state {
+    color: var(--accent-text);
+  }
+  .view .swap-row-act {
+    justify-self: end;
+  }
+  .view .swap-row-bar {
+    position: absolute;
+    right: 14px;
+    bottom: 2px;
+    left: 64px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .view .swap-row:hover {
+      background: var(--tinta);
+    }
+  }
+
+  /* ───────────── menus, fila e timer ───────────── */
+  /* 260 px, cantos 16 e itens de 38 px com ícone (SongMenu.tsx mede por estes valores) */
+  .song-menu {
+    width: 260px;
+    gap: 0;
+    padding: 6px;
+    border-radius: 16px;
+  }
+  .song-menu .song-menu-item,
+  .np-more-menu .song-menu-item {
+    flex: none;
+    height: 38px;
+    gap: 12px;
+    padding: 0 10px;
+    font-weight: 540;
+  }
+  .song-menu-item .icon {
+    width: 18px;
+    height: 18px;
+    color: var(--muted);
+  }
+  .song-menu-item.is-danger .icon {
+    color: var(--danger);
+  }
+  .song-menu .song-menu-item.is-danger {
+    position: relative;
+    margin-top: 11px;
+  }
+  .song-menu .song-menu-item.is-danger::before {
+    content: "";
+    position: absolute;
+    top: -6px;
+    right: 8px;
+    left: 8px;
+    height: 1px;
+    background: var(--linha);
+  }
+  .song-menu-item:focus-visible {
+    background: var(--tinta-2);
+  }
+  .menu-pop.glass {
+    width: 260px;
+    padding: 10px;
+    border-radius: 16px;
+  }
+  .menu-pop.glass > .eyebrow {
+    padding: 2px 6px 0;
+  }
+  .menu-pop.glass .menu-chip {
+    height: 38px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--tinta-2);
+    font-size: 14px;
+    font-weight: 540;
+  }
+  .queue-panel .queue-item {
+    border-radius: 10px;
+  }
+  .queue-panel .queue-item.is-current {
+    background: var(--tinta-2);
+  }
+  .queue-panel .queue-remove {
+    width: 34px;
+    height: 34px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .song-menu-item:hover {
+      background: var(--tinta-2);
+    }
+    .menu-pop.glass .menu-chip:hover {
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+    .queue-panel .queue-item:not(.is-current):hover {
+      background: var(--tinta);
+    }
+  }
+}
+
+/* escondendo o menu, o vão fecha junto com a largura dele */
+@media (min-width: 861px) and (prefers-reduced-motion: no-preference) {
+  .shell {
+    transition:
+      padding-left 0.2s var(--ease-out),
+      column-gap 0.2s var(--ease-out);
+  }
+  .view .dl-bar .bar-fill {
+    transition: transform 0.3s var(--ease-out);
+  }
+}
+
+/* ───────────── painel da direita (de 1200 px para cima) ───────────── */
+@media (min-width: 861px) and (min-width: 1200px) {
+  :root[data-side] .now-side {
+    position: fixed;
+    top: calc(16px + var(--safe-t));
+    right: calc(16px + var(--safe-r));
+    bottom: calc(16px + var(--safe-b));
+    z-index: 22;
+    width: 340px;
+    display: flex;
+    flex-direction: column;
+    padding: 16px 20px 18px;
+    border-radius: 24px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  /* nada encolhe para caber: quem cede é a capa e, no fim, o painel rola */
+  .now-side > * {
+    flex: none;
+  }
+  /* a área devolve o espaço junto com a saída do painel ("leaving"), mais rápido que a entrada */
+  .main {
+    transition:
+      margin-right 0.2s cubic-bezier(0.4, 0, 1, 1),
+      background-color 0.5s,
+      border-color 0.5s,
+      color 0.5s;
+  }
+  :root[data-side="on"] .main {
+    margin-right: 354px; /* o painel (340) e o vão (14) */
+    transition:
+      margin-right 0.3s var(--ease-out),
+      background-color 0.5s,
+      border-color 0.5s,
+      color 0.5s;
+  }
+}
+@media (min-width: 861px) and (prefers-reduced-motion: reduce) {
+  /* sem a coluna deslizando: o espaço troca de uma vez e só o painel esmaece */
+  .main,
+  :root[data-side="on"] .main {
+    transition: none;
+  }
+}

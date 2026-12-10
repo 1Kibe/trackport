@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { renderPhone } from "../components/phoneTest";
 import { TrackRow } from "../components/TrackList";
 import type { Job, TrackState } from "../types";
-import { jobCounts, jobLine } from "./jobLine";
+import { jobCounts, jobLine, jobOrigin, jobProgress } from "./jobLine";
 
 const job = (status: Job["status"], s: Partial<Job["summary"]>): Job =>
   ({
@@ -60,4 +60,39 @@ it("Escolher o áudio: botão de verdade no celular", () => {
 it("Escolher o áudio: igual no desktop", () => {
   const html = renderToStaticMarkup(<TrackRow track={missing} onPlay={() => {}} onChoose={() => {}} />);
   expect(html).not.toContain("phone-btn");
+});
+
+const at = (hour: number, minute: number) => new Date(2026, 11, 9, hour, minute).getTime() / 1000;
+const card = (over: Partial<Job>, s: Partial<Job["summary"]> = {}) => ({ ...job("running", s), link: "https://open.spotify.com/playlist/x", reading: null, started_at: at(21, 12), tracks: [], ...over }) as Job;
+
+it("cartão: origem, quantidade e a hora em que começou", () => {
+  const tracks = Array.from({ length: 40 }, () => missing);
+  expect(jobOrigin(card({ tracks }))).toBe("Spotify · 40 músicas · começou às 21:12");
+  expect(jobOrigin(card({ link: "https://www.deezer.com/br/playlist/1", tracks: [missing] }))).toBe("Deezer · 1 música · começou às 21:12");
+});
+
+it("cartão: lista colada, e antes de a lista ser lida", () => {
+  expect(jobOrigin(card({ kind: "list", link: "lista:spotify", started_at: null }))).toBe("Lista colada");
+  expect(jobOrigin(card({ link: "endereço qualquer", started_at: null }))).toBe("");
+});
+
+it("cartão, baixando: quantas, velocidade e tempo", () => {
+  const p = jobProgress(card({}, { total: 40, done: 12, progress: 0.3, speed: 2.4 * 1024 ** 2, eta: 180 }));
+  expect(p).toEqual({ fraction: 0.3, left: "12 de 40", right: "2,4 MB/s · ~3 min" });
+});
+
+it("cartão, parado ou terminado: o estado no lugar da velocidade", () => {
+  const s = { total: 40, done: 12, speed: 1000, eta: 60 };
+  expect(jobProgress(card({ status: "paused" }, s)).right).toBe("Pausado");
+  expect(jobProgress(card({ status: "done" }, s)).right).toBe("Concluído");
+  expect(jobProgress(card({ status: "failed" }, s)).right).toBe("Falhou");
+  expect(jobProgress(card({ status: "cancelled" }, s)).right).toBe("Cancelado");
+  expect(jobProgress(card({}, { total: 40, done: 12 })).right).toBe("Baixando");
+});
+
+it("cartão, antes das faixas: sem 0 de 0", () => {
+  // o nome do cartão já diz "Lendo a lista de faixas…": a barra não repete
+  expect(jobProgress(card({ status: "resolving" }))).toEqual({ fraction: 0, left: "", right: "Preparando" });
+  const lendo = jobProgress(card({ status: "resolving", reading: { done: 5, total: 20, waiting: false } }));
+  expect(lendo).toEqual({ fraction: 0.25, left: "5 de 20", right: "Lendo" });
 });

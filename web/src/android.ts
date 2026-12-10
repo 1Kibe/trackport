@@ -16,11 +16,22 @@ export interface AndroidBridge {
   installUpdate(): void;
   openExternal(url: string): void;
   takeSharedText(): string;
+  /** Esconde (true) ou mostra (false) as barras do sistema. Ausente em versões antigas do app. */
+  immersive?(on: boolean): void;
 }
 
 export function bridge(): AndroidBridge | null {
   if (typeof window === "undefined") return null;
   return (window as { TrackPortAndroid?: AndroidBridge }).TrackPortAndroid ?? null;
+}
+
+/** Pede tela cheia ao app. Falha da ponte (ou ponte antiga, sem o método) nunca pode quebrar a interface. */
+export function setImmersive(on: boolean): void {
+  try {
+    bridge()?.immersive?.(on);
+  } catch {
+    // a tela cheia é só um enfeite: se a ponte falhar, segue sem ela
+  }
 }
 
 /** Como a interface chama o aparelho onde o TrackPort roda. */

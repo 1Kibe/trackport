@@ -69,7 +69,7 @@ export function SwapNotices() {
                     {running ? "Trocando o áudio de" : ok ? "Áudio trocado:" : "Não consegui trocar o áudio de"} {s.title}
                     {running && s.progress > 0 && <span aria-hidden="true"> ({Math.round(s.progress * 100)}%)</span>}
                   </span>
-                  {phone && running && (
+                  {running && (
                     <div className="bar swap-notice-bar" role="progressbar" aria-label={`Andamento de ${s.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(s.progress * 100)}>
                       <span className="bar-fill" style={{ transform: `scaleX(${Math.max(0.02, s.progress)})` }} />
                     </div>
@@ -83,16 +83,11 @@ export function SwapNotices() {
                       >
                         Ver
                       </button>
-                      {!running &&
-                        (phone ? (
-                          <button type="button" className="link-btn swap-notice-x" aria-label="Dispensar" onClick={() => void rev.clearSwap(s.id)}>
-                            <Icon name="close" size={16} />
-                          </button>
-                        ) : (
-                          <button type="button" className="link-btn small" onClick={() => void rev.clearSwap(s.id)}>
-                            Dispensar
-                          </button>
-                        ))}
+                      {!running && (
+                        <button type="button" className="link-btn swap-notice-x" aria-label="Dispensar" onClick={() => void rev.clearSwap(s.id)}>
+                          <Icon name="close" size={16} />
+                        </button>
+                      )}
                     </span>
                   )}
                 </div>

@@ -196,7 +196,7 @@ export function BackgroundColors({ theme }: { theme: Theme }) {
         <h2 id={`${group}-title`}>Cores do fundo</h2>
         <p className="faint small">
           Você está mudando o tema {THEME_NAME[theme]}. Cada tema guarda as próprias cores neste aparelho; para mudar o outro, troque
-          o tema no botão lá de cima.
+          o tema {phone ? "no botão lá de cima" : "na aba Geral, em Aparência"}.
         </p>
       </div>
       <fieldset className="bg-options">

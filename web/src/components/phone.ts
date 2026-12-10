@@ -8,10 +8,10 @@ export const PhoneContext = createContext(false);
 export const usePhone = (): boolean => useContext(PhoneContext);
 
 /**
- * Classes do fundo de um card. No desktop é o vidro do shader. No celular o vidro fica só na barra de
- * baixo: o card vira `soft-card` (translúcido, sem desfoque) ou nada, quando o conteúdo fica solto na seda.
+ * Classes do fundo de um card. Card não é vidro: no desktop os vidros são os três painéis (lateral, área
+ * principal e painel da direita) e no celular, só a barra de baixo. Dentro deles o card vira `soft-card`
+ * (tinta no desktop, translúcido no celular, sem desfoque) ou nada, quando o conteúdo fica solto.
  */
-export function glass(phone: boolean, card?: "soft"): string {
-  if (!phone) return "glass pane";
+export function glass(_phone: boolean, card?: "soft"): string {
   return card === "soft" ? "soft-card" : "";
 }

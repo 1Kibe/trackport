@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
 
 /**
- * Grupo de Ajustes no celular: título pequeno em cima e um `soft-card` com as linhas (translúcido,
- * sem o vidro do shader, que no celular fica só na barra de baixo). Só a estrutura do celular o usa.
+ * Grupo de Ajustes: título pequeno em cima e um `soft-card` com as linhas, sem o vidro do shader. As
+ * medidas do celular estão em layout.css; as do desktop, em desk.css.
  */
 export function SettingGroup({ title, children }: { title: string; children: ReactNode }) {
   return (

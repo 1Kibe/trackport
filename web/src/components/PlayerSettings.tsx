@@ -5,6 +5,8 @@ import { EQ_PRESETS, usePlayer } from "../player";
 import { EqGraph } from "./EqGraph";
 import type { LoudnessStatus } from "../types";
 import { Icon } from "./Icon";
+import { usePhone } from "./phone";
+import { SettingGroup } from "./SettingGroup";
 
 function Toggle({ label, hint, checked, disabled, onChange }: { label: string; hint: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
   const id = useId();
@@ -102,21 +104,24 @@ export function LoudnessScan({ local }: { local: boolean }) {
   );
 }
 
-/** Configurações > Player: volume igualado, crossfade, equalizador e a seda que reage à música. */
+/**
+ * Configurações > Player: volume igualado, crossfade, equalizador e a seda que reage à música. No celular
+ * é uma coluna só; no desktop os mesmos controles ficam em dois grupos de tinta (Som e Fundo).
+ */
 export function PlayerSettings({ local }: { local: boolean }) {
   const p = usePlayer();
   const s = p.settings;
   const off = !p.webAudio;
+  const phone = usePhone();
 
-  return (
-    <section className="settings-section player-settings">
-      <h2>Player</h2>
-      {off && (
-        <p className="note small">
-          <Icon name="alert" size={14} /> No iPhone e no iPad o som vai direto, sem equalizador, crossfade nem volume igualado: o
-          Safari pararia a música com a tela bloqueada.
-        </p>
-      )}
+  const note = off && (
+    <p className="note small">
+      <Icon name="alert" size={14} /> No iPhone e no iPad o som vai direto, sem equalizador, crossfade nem volume igualado: o
+      Safari pararia a música com a tela bloqueada.
+    </p>
+  );
+  const sound = (
+    <>
       <Toggle
         label="Volume igualado"
         hint="Nenhuma música fica muito mais alta ou mais baixa que as outras."
@@ -154,13 +159,30 @@ export function PlayerSettings({ local }: { local: boolean }) {
         </div>
         <EqGraph value={s.eq} disabled={off} onChange={(eq) => p.setSettings({ eq, eqPreset: "manual" })} />
       </div>
-      <Toggle
-        label="Fundo reage à música"
-        hint="A seda corre mais rápido no grave. Desligado com movimento reduzido."
-        checked={s.reactive}
-        disabled={off}
-        onChange={(v) => p.setSettings({ reactive: v })}
-      />
+    </>
+  );
+  const reactive = (
+    <Toggle
+      label="Fundo reage à música"
+      hint="A seda corre mais rápido no grave. Desligado com movimento reduzido."
+      checked={s.reactive}
+      disabled={off}
+      onChange={(v) => p.setSettings({ reactive: v })}
+    />
+  );
+
+  return phone ? (
+    <section className="settings-section player-settings">
+      <h2>Player</h2>
+      {note}
+      {sound}
+      {reactive}
+    </section>
+  ) : (
+    <section className="settings-section player-settings">
+      {note}
+      <SettingGroup title="Som">{sound}</SettingGroup>
+      <SettingGroup title="Fundo">{reactive}</SettingGroup>
     </section>
   );
 }

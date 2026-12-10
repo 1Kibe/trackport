@@ -46,7 +46,9 @@ import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -67,10 +69,13 @@ class MainActivity : ComponentActivity() {
     private lateinit var progress: ProgressBar
     private lateinit var retry: Button
     private var web: WebView? = null
+    private var pageInsets = Edges(0, 0, 0, 0)
     private var serverPort = 0
     // a interface terminou de carregar no WebView atual: já pode ser avisada de um texto compartilhado
     private var pageReady = false
     private var light = false
+    // a interface pediu tela cheia: barras do sistema escondidas (voltam com um deslize na borda)
+    private var immersive = false
 
     private val prefs by lazy { getSharedPreferences("shell", MODE_PRIVATE) }
     private val shared = SharedTextInbox.app
@@ -85,6 +90,7 @@ class MainActivity : ComponentActivity() {
             PlayerSession.update(this, info)
             PlaybackController.report(this, info.playing)
         },
+        onImmersive = ::applyImmersive,
     )
 
     // voltar navega no histórico da interface (as abas); sem histórico, o app vai para o fundo
@@ -115,6 +121,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyOrientation(resources.configuration)
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         // até a interface dizer o tema, vale o último que ela usou (ou o do sistema)
         light = prefs.getBoolean(KEY_LIGHT, !isSystemDark())
@@ -193,7 +200,7 @@ class MainActivity : ComponentActivity() {
         waiting = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            val pad = (32 * dp).toInt()
+            val pad = (WAITING_PAD_DP * dp).toInt()
             setPadding(pad, pad, pad, pad)
             val gap = (24 * dp).toInt()
             addView(waitingTitle)
@@ -202,17 +209,58 @@ class MainActivity : ComponentActivity() {
             addView(retry, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap })
         }
         container = FrameLayout(this).apply { addView(waiting, MATCH_PARENT, MATCH_PARENT) }
-        // as barras do sistema (e o teclado) empurram o conteúdo; o fundo pintado aparece atrás delas
+        // só o teclado empurra o contêiner; as barras do sistema vão para a página (--safe-*), que pinta por trás delas
         ViewCompat.setOnApplyWindowInsetsListener(container) { view, insets ->
             val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or
-                    WindowInsetsCompat.Type.ime() or
-                    WindowInsetsCompat.Type.displayCutout(),
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            val result = SystemInsets.layout(Edges(bars.top, bars.right, bars.bottom, bars.left), ime)
+            view.setPadding(0, 0, 0, result.padBottom)
+            // a tela de espera é nativa e não lê --safe-*: ela mesma se afasta das barras
+            val pad = (WAITING_PAD_DP * resources.displayMetrics.density).toInt()
+            waiting.setPadding(pad + bars.left, pad + bars.top, pad + bars.right, pad + bars.bottom)
+            pageInsets = result.page
+            sendInsets()
             WindowInsetsCompat.CONSUMED
         }
         setContentView(container)
+    }
+
+    // celular em pé, tablet livre; o dobrável que vira tablet ao abrir é reavaliado aqui
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyOrientation(newConfig)
+    }
+
+    private fun applyOrientation(config: Configuration) {
+        val wanted = Orientation.forScreen(config.smallestScreenWidthDp)
+        if (requestedOrientation != wanted) requestedOrientation = wanted
+    }
+
+    /** Esconde ou mostra as barras do sistema; ao esconder, um deslize na borda as mostra por um instante. */
+    private fun applyImmersive(on: Boolean) {
+        immersive = on
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (on) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    // ao voltar ao app o sistema pode ter mostrado as barras de novo
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && immersive) applyImmersive(true)
+    }
+
+    /** Passa os recuos das barras para a interface do app (não para outros sites). Repetir é inofensivo. */
+    private fun sendInsets() {
+        val view = web ?: return
+        if (!PageRules.isHomePage(view.url, serverPort)) return
+        view.evaluateJavascript(SystemInsets.script(pageInsets, resources.displayMetrics.density), null)
     }
 
     /** Espera o servidor (subindo, se preciso) e abre a interface; se falhar, mostra o erro. */
@@ -329,6 +377,8 @@ class MainActivity : ComponentActivity() {
         PlayerSession.coverLoader = null
         PlaybackController.interfaceGone()
         back.isEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+        // sem página, a tela de espera nativa precisa das barras de volta
+        applyImmersive(false)
         container.removeView(view)
         view.destroy()
     }
@@ -356,11 +406,14 @@ class MainActivity : ComponentActivity() {
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             if (view === web) pageReady = false
             bridge.setTrusted(isInterface(url))
+            // a tela cheia é da página que pediu: navegar a desliga
+            applyImmersive(false)
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
             if (view !== web || !isInterface(url)) return
             pageReady = true
+            sendInsets()
             deliverShare()
         }
 
@@ -371,6 +424,7 @@ class MainActivity : ComponentActivity() {
 
         override fun onPageCommitVisible(view: WebView, url: String?) {
             if (view === web && isServer(url)) waiting.visibility = View.GONE
+            if (view === web) sendInsets()
         }
 
         // o WebView sai depois da chamada, não durante
@@ -456,6 +510,8 @@ class MainActivity : ComponentActivity() {
             SystemBarStyle.dark(Color.TRANSPARENT)
         }
         enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+        // barra de 3 botões sem a película que o sistema põe por cima
+        window.isNavigationBarContrastEnforced = false
     }
 
     private fun themeColor() = getColor(if (light) R.color.theme_light else R.color.theme_dark)
@@ -482,6 +538,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val TAG = "TrackPort"
+        const val WAITING_PAD_DP = 32
         const val KEY_LIGHT = "light_theme"
         const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
     }

@@ -14,6 +14,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
   - o fundo que reage à música fica desligado.
 
   Ele começa desligado e muda na hora, sem recarregar. Vale no navegador, no Windows e no Android.
+- O TrackPort passa a ser publicado no PyPI a cada versão, com o mesmo pacote da release: dá para instalar com `uv tool install trackport --with "yt-dlp[deno]"`, o mesmo que a linha do site faz (o ffmpeg precisa estar instalado).
 
 ### Mudado
 

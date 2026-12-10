@@ -65,7 +65,7 @@ def test_shell_script_parses():
     assert out.returncode == 0, out.stderr
 
 
-@pytest.mark.parametrize("name", ["pacote.yml", "instalador.yml", "windows.yml"])
+@pytest.mark.parametrize("name", ["pacote.yml", "instalador.yml", "windows.yml", "pypi.yml"])
 def test_workflow_actions_pinned_by_sha(name):
     text = (WORKFLOWS / name).read_text(encoding="utf-8")
     for ref, comment in re.findall(r"uses:\s*(\S+)(.*)", text):
@@ -100,3 +100,24 @@ def test_installer_workflow_pastes_both_lines_everywhere():
         assert line in text, line
     for bad in ("pull_request_target", "secrets.", "write-all"):
         assert bad not in text, bad
+
+
+def test_pypi_publishes_the_release_wheel_checked_by_its_hash():
+    text = (WORKFLOWS / "pypi.yml").read_text(encoding="utf-8")
+    # só à mão ou chamado pela release: nunca num push ou pull request
+    on = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+    assert "workflow_dispatch:" in on and "push" not in on and "pull_request" not in on
+    # o nome do arquivo e o ambiente são os que o PyPI confia (trusted publishing)
+    assert "name: pypi\n" in text and "url: https://pypi.org/project/trackport/" in text
+    assert text.count("id-token: write") == 1 and "\n  contents: read\n" in text
+    # a tag vem por variável de ambiente e é conferida antes de qualquer uso
+    assert "TAG: ${{ inputs.tag }}" in text and "^v[0-9]+\\.[0-9]+\\.[0-9]+$" in text
+    assert text.count("${{ inputs.tag }}") == 2  # o grupo de concorrência e a variável
+    assert 'gh release download "$TAG"' in text and "sha256sum --check --strict" in text
+    assert "password" not in text and "secrets." not in text
+    assert "pypa/gh-action-pypi-publish@" in text
+
+
+def test_release_calls_pypi_with_its_tag():
+    text = (WORKFLOWS / "windows.yml").read_text(encoding="utf-8")
+    assert 'gh workflow run pypi.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f tag="$TAG"' in text

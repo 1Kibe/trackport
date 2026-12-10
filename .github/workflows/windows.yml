@@ -172,3 +172,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: gh workflow run android.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
+      - name: Chama a publicação no PyPI
+        # o mesmo pacote da release vai para o PyPI (pip install trackport), pelo pypi.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh workflow run pypi.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f tag="$TAG"

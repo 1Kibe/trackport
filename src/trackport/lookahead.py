@@ -3,8 +3,8 @@
 Sem isto, cada vaga de download (slots.py) fica parada enquanto a busca da própria faixa não volta, e uma
 busca lenta (quando o SoundCloud entra) segura a vaga por vários segundos. Aqui as buscas rodam num pool
 próprio, um pouco à frente da faixa que está sendo baixada, e a faixa só entra na vaga com o resultado
-pronto. O resultado é o mesmo que o download acharia: é a mesma função de busca, e um erro dela chega a
-quem baixa como chegaria antes."""
+pronto. O resultado é o mesmo que o download acharia: é a mesma função de busca, e se a adiantada
+falhou o download busca de novo, como antes."""
 
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ class Lookahead:
 
     def wait(self, index: int, should_cancel: Callable[[], bool], poll: float = POLL) -> None:
         """Espera a busca da faixa, sem vaga na mão. Levanta Cancelled se should_cancel() ficar verdadeiro;
-        um erro da busca não sai aqui (sai para quem baixa, por `finder`)."""
+        um erro da busca não sai aqui (o download busca de novo, por `finder`)."""
         future = self._fill(index)
         while future is not None and not future.done():
             if should_cancel():
@@ -83,12 +83,13 @@ class Lookahead:
             cf.wait([future], timeout=poll)
 
     def finder(self, index: int) -> Find:
-        """A função de busca do download da faixa: o resultado adiantado, ou o erro dele. Sem busca
-        adiantada para ela (ou com a dela cancelada), busca na hora."""
+        """A função de busca do download da faixa: o resultado adiantado. Sem busca adiantada para ela, ou
+        se a adiantada falhou ou foi cancelada, busca na hora: um erro de minutos atrás (rede que caiu e
+        voltou) não vale para o download de agora."""
         future = self._futures.get(self._keys.get(index, ""))
 
         def find(track: Track) -> matcher.Result:
-            if future is None or future.cancelled() or isinstance(future.exception(), Cancelled):
+            if future is None or future.cancelled() or future.exception() is not None:
                 return self._find(track)
             return future.result()
 

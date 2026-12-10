@@ -17,6 +17,8 @@ from trackport.downloader import Cancelled
 from trackport.jobs import CANCELLED, DONE, FAILED, MSG_SEARCH, REVIEW, SKIPPED, JobManager
 from trackport.models import Collection
 
+REAL_TAG = tagger.tag_mp3  # antes de o `fake` trocar
+
 
 def until(pred, timeout=WAIT):
     end = time.monotonic() + timeout
@@ -122,7 +124,7 @@ def test_search_errors_and_choices_stay_as_before(tmp_path, fake):
     tracks = manager.snapshot(job)["tracks"]
     assert [t["status"] for t in tracks] == [FAILED, REVIEW, DONE]
     assert tracks[0]["error"] == MSG_SEARCH
-    assert sorted(fake.searched) == list("abc")  # o erro não vira uma segunda busca
+    assert sorted(fake.searched) == ["a", "a", "b", "c"]  # a que falhou é buscada de novo na hora
     manager.close()
 
 
@@ -145,6 +147,59 @@ def test_cancel_does_not_wait_for_searches_to_finish(tmp_path, fake):
     assert statuses(manager, job) == [CANCELLED]
     assert not fake.converted
     gate.set()
+
+
+def test_an_early_search_error_does_not_fail_a_download_that_can_search_now(tmp_path, fake):
+    answers = iter([matcher.SearchError("a rede caiu"), fakes.sure("vida")])
+
+    def flaky(t):
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer(t)
+
+    fake.answers["a"] = flaky
+    manager, job = start(fake, tmp_path, songs("a"))
+    assert manager.wait(job, WAIT)
+    assert statuses(manager, job) == [DONE]
+
+
+def test_direct_tracks_do_not_wait_for_the_searches_of_another_job(tmp_path, fake):
+    gates = [threading.Event() for _ in range(8)]
+    slow = songs(*"abcdefgh")
+    for t, gate in zip(slow, gates, strict=True):
+        fake.search_gate[t.title] = gate
+    manager, _first = start(fake, tmp_path, slow)
+    assert until(lambda: len(fake.searched) == manager.search_workers)  # as buscas estão todas ocupadas
+    direct = [track(f"v{i}", vid=f"video{i:06d}", dur=100) for i in range(4)]
+    manager._resolve = lambda link: Collection("Diretas", list(direct))
+    second = manager.create("fake://diretas").id
+    fake.jobs.append((manager, second))
+    assert manager.wait(second, WAIT)
+    assert statuses(manager, second) == [DONE] * 4
+
+
+def test_same_name_recordings_download_in_list_order(tmp_path, fake, monkeypatch):
+    # tags de verdade: sem elas o arquivo da primeira gravação valeria para a segunda
+    monkeypatch.setattr(tagger, "tag_mp3", REAL_TAG)
+    monkeypatch.setattr(tagger, "fetch_cover", lambda *a, **kw: None)
+    twins = [track("T", sid="s1", dur=100), track("T", sid="s2", dur=200)]
+    gate = threading.Event()
+    fake.search_gate["liberar"] = gate  # o fim do teste solta, se ele falhar antes
+
+    def find(t):
+        if t.spotify_id == "s1":
+            assert gate.wait(WAIT)
+        return fakes.sure(t.spotify_id)(t)
+
+    monkeypatch.setattr(matcher, "find", find)
+    manager, job = start(fake, tmp_path, twins)
+    time.sleep(0.3)
+    assert not fake.converted  # a segunda, já buscada, espera a primeira
+    gate.set()
+    assert manager.wait(job, WAIT)
+    files = [Path(t["file"]).name for t in manager.snapshot(job)["tracks"]]
+    assert files == ["A - T.mp3", "A - T (3m20s).mp3"]
 
 
 def test_a_fake_download_keeps_the_old_path(tmp_path):

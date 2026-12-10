@@ -266,8 +266,9 @@ class JobManager:
         if search_workers is None:
             search_workers = lookahead.WORKERS if download is downloader.download else 0
         self.search_workers = max(0, search_workers)
-        # somando todos os downloads: várias playlists não multiplicam os pedidos ao YouTube Music
-        self._searching = threading.BoundedSemaphore(max(1, self.search_workers))
+        # somando todos os downloads: várias playlists não multiplicam os pedidos ao YouTube Music. A mesma
+        # fila das vagas de download: em ordem de chegada, alternando entre os downloads, e cancelável
+        self._searching = DownloadSlots(max(1, self.search_workers))
         self._cover = cover
         self._clock = clock
         # lista colada: o cache das músicas lidas fica na pasta de dados (ou em outra, no Android)
@@ -1012,8 +1013,13 @@ class JobManager:
                 raise downloader.Cancelled
 
         def find(track: Track) -> matcher.Result:
-            with self._searching:
+            if track.audio_id or track.video_id:  # o áudio já é conhecido: não há o que pedir nem esperar
                 return matcher.find(track)
+            self._searching.acquire(str(id(ctrl)), lambda: ctrl.cancelled or ctrl.failed)
+            try:
+                return matcher.find(track)
+            finally:
+                self._searching.release()
 
         return lookahead.Lookahead(pool, len(tracks), to_search, find, key=review.track_key, before=before)
 
@@ -1095,6 +1101,16 @@ class JobManager:
             last_emit[0] = now
             self._set(job, state, status=stage, progress=fraction or 0.0, speed=speed)
 
+        # gravações diferentes com o mesmo "Artista - Título" baixam na ordem da lista: o nome sem sufixo é
+        # da primeira, como a pendência de cada uma espera
+        namesakes = []
+        if ahead is not None:
+            name = naming.name_key(downloader.file_name(track))
+            namesakes = [
+                s
+                for s, t in zip(job.tracks[:index], job.sources, strict=False)
+                if naming.name_key(downloader.file_name(t)) == name
+            ]
         rechecked = False  # a pendência só é conferida uma vez: nunca fica num ciclo
         while True:
             ctrl.resumed.wait()
@@ -1106,6 +1122,10 @@ class JobManager:
                 searched = {}
                 if ahead is not None:  # espera a busca sem vaga na mão
                     ahead.wait(index, ctrl.interrupted)
+                    while any(s.status not in FINISHED for s in namesakes):
+                        if ctrl.interrupted():
+                            raise downloader.Cancelled
+                        time.sleep(lookahead.POLL)
                     searched["find"] = ahead.finder(index)
                 result, name = library.fetch(
                     self._download,

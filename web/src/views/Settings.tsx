@@ -1,13 +1,14 @@
 import { motion } from "motion/react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ANDROID, deviceWord } from "../android";
+import { api } from "../api";
 import { BackgroundColors } from "../background/BackgroundColors";
 import { MusicBackground } from "../background/MusicBackground";
 import { FolderSetting } from "../components/FolderSetting";
 import { AboutGroup } from "../components/AboutGroup";
 import { CopyButton } from "../components/CopyButton";
 import { Icon } from "../components/Icon";
-import { glass, usePhone } from "../components/phone";
+import { usePhone } from "../components/phone";
 import { PageHead } from "../components/PageHead";
 import { PlayerSettings } from "../components/PlayerSettings";
 import { SettingGroup, SettingRow } from "../components/SettingGroup";
@@ -20,15 +21,6 @@ import type { Theme } from "../theme";
 import type { Health, Settings as SettingsData } from "../types";
 import { percent } from "../update";
 import { checksUpdates, useNoticeSetting, useUpdate } from "../useUpdate";
-
-function Row({ label, value, num = false }: { label: string; value: React.ReactNode; num?: boolean }) {
-  return (
-    <div className="kv">
-      <span className="muted">{label}</span>
-      <span className={num ? "num" : ""}>{value}</span>
-    </div>
-  );
-}
 
 function Ok({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
   return (
@@ -66,6 +58,55 @@ interface Props {
   onSettingsChange: (s: SettingsData) => void;
   theme: Theme;
   onToggleTheme: (origin: HTMLElement | null) => void;
+}
+
+const THEMES = [
+  { id: "light", label: "Claro" },
+  { id: "dark", label: "Escuro" },
+] as const;
+
+/** Tema no desktop: as duas opções lado a lado. Só troca quando se escolhe a outra, e a troca nasce do botão. */
+export function ThemeChoice({ theme, onToggle }: { theme: Theme; onToggle: (origin: HTMLElement | null) => void }) {
+  return (
+    <span className="theme-seg" role="group" aria-label="Tema">
+      {THEMES.map((t) => (
+        <button key={t.id} type="button" aria-pressed={theme === t.id} onClick={(e) => theme !== t.id && onToggle(e.currentTarget)}>
+          {t.label}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** Abre a pasta das músicas no gerenciador de arquivos deste computador (o mesmo pedido da Biblioteca). */
+function OpenFolder() {
+  const [error, setError] = useState("");
+  const open = () => {
+    setError("");
+    api.openLibrary().catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  };
+  return (
+    <span className="setting-val">
+      <button type="button" className="btn-ghost setting-link" aria-label="Abrir a pasta das músicas" onClick={open}>
+        Abrir
+      </button>
+      {error && (
+        <span className="tone-danger small" role="alert">
+          {error}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Desktop: os grupos em duas colunas (uma só quando a área é estreita, ver desk.css). */
+function Columns({ left, right }: { left: React.ReactNode; right: React.ReactNode }) {
+  return (
+    <div className="setting-cols">
+      <div className="setting-col">{left}</div>
+      <div className="setting-col">{right}</div>
+    </div>
+  );
 }
 
 /** Liga e desliga a busca automática de versão nova (o botão "Procurar atualização" segue valendo). */
@@ -199,6 +240,85 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
     list.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
   };
 
+  // os grupos são os mesmos no celular (um embaixo do outro) e no desktop (em duas colunas)
+  const appearance = (
+    <SettingGroup title="Aparência">
+      <SettingRow icon={theme === "dark" ? "moon" : "sun"} label="Tema">
+        {phone ? <ThemeToggle theme={theme} onToggle={onToggleTheme} /> : <ThemeChoice theme={theme} onToggle={onToggleTheme} />}
+      </SettingRow>
+    </SettingGroup>
+  );
+  const music = settings && (
+    <SettingGroup title="Músicas">
+      {phone ? (
+        <div className="setting-pad">
+          <FolderSetting settings={settings} onChange={onSettingsChange} />
+        </div>
+      ) : (
+        // no desktop, a linha com o ícone como as outras; o caminho (ou o formulário) fica onde vai o nome
+        <div className="setting-row-ph setting-folder">
+          <span className="setting-ico" aria-hidden="true">
+            <Icon name="folder" size={18} />
+          </span>
+          <div className="setting-name">
+            <FolderSetting settings={settings} onChange={onSettingsChange} />
+          </div>
+          {/* pasta editável: o formulário já enche a linha, e a Biblioteca tem o "Abrir pasta" */}
+          {!settings.output_editable && health?.local && !ANDROID && <OpenFolder />}
+        </div>
+      )}
+    </SettingGroup>
+  );
+  const download = settings && (
+    <>
+      <SettingGroup title="Download">
+        <SettingRow icon="headphones" label="Formato">
+          <span className="num">{quality(settings.bitrate)}</span>
+        </SettingRow>
+        {/* no celular não há como mudar: só o formato fica, que diz como as músicas saem */}
+        {!ANDROID && (
+          <SettingRow icon="download" label={phone ? "Downloads em paralelo" : "Em paralelo"}>
+            <span className="num">{settings.workers}</span>
+          </SettingRow>
+        )}
+      </SettingGroup>
+      {/* no celular não há linha de comando */}
+      {!ANDROID && (
+        <p className="setting-foot faint small">
+          Formato e downloads em paralelo vêm do comando que iniciou o TrackPort (<code>--bitrate</code> e <code>-j</code>).
+        </p>
+      )}
+    </>
+  );
+  // no celular, ffmpeg e o runtime JS vêm dentro do app: nada a conferir
+  const system = health && (
+    <SettingGroup title="Sistema">
+      {!ANDROID && (
+        <>
+          <SettingRow icon="check" label="ffmpeg">
+            <Ok ok={health.dependencies.ffmpeg} yes="instalado" no="não encontrado" />
+          </SettingRow>
+          <SettingRow icon="alert" label="Runtime JS">
+            <Ok ok={!!health.dependencies.js_runtime} yes={health.dependencies.js_runtime ?? ""} no="instale Deno ou Node.js 20+" />
+          </SettingRow>
+          <SettingRow icon="link" label="Endereço">
+            <span className="num">{location.host}</span>
+          </SettingRow>
+        </>
+      )}
+      <SettingRow icon="headphones" label="Acesso">
+        {health.local ? `neste ${deviceWord()}` : "pela rede"}
+      </SettingRow>
+    </SettingGroup>
+  );
+  // o app instalado (APK ou Windows), ou pelo terminal neste computador, procura versão nova
+  const about = health && <AboutGroup version={health.version}>{checksUpdates(health.local) && <UpdateRow />}</AboutGroup>;
+  const notices = checksUpdates(health?.local ?? false) && (
+    <SettingGroup title="Avisos">
+      <NoticeSetting />
+    </SettingGroup>
+  );
+
   return (
     <div className={phone ? "settings settings-phone" : "settings"}>
       <PageHead title="Ajustes">
@@ -217,7 +337,7 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
                 onClick={() => pick(t.id)}
               >
                 {!phone && tab === t.id && (
-                  <motion.span layoutId="settings-tab-active" className="nav-active" transition={{ type: "spring", stiffness: 500, damping: 40 }} />
+                  <motion.span layoutId="settings-tab-active" className="nav-active" style={{ borderRadius: 999 }} transition={{ type: "spring", stiffness: 500, damping: 40 }} />
                 )}
                 <span className={phone ? "chip-text" : "tab-text"}>{t.label}</span>
               </button>
@@ -226,7 +346,7 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
         </div>
       </PageHead>
 
-      <section className={phone ? "list-card settings-card" : `list-card ${glass(phone, "soft")} settings-card`}>
+      <section className="list-card settings-card">
         <div
           key={tab}
           ref={body}
@@ -236,65 +356,33 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
           aria-labelledby={`${base}-tab-${tab}`}
           tabIndex={0}
         >
-          {tab === "geral" && phone && (
-            <>
-              <SettingGroup title="Aparência">
-                <SettingRow icon={theme === "dark" ? "moon" : "sun"} label="Tema">
-                  <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-                </SettingRow>
-              </SettingGroup>
-              {settings && (
-                <>
-                  <SettingGroup title="Músicas">
-                    <div className="setting-pad">
-                      <FolderSetting settings={settings} onChange={onSettingsChange} />
-                    </div>
-                  </SettingGroup>
-                  <SettingGroup title="Download">
-                    <SettingRow icon="headphones" label="Formato">
-                      <span className="num">{quality(settings.bitrate)}</span>
-                    </SettingRow>
-                    {!ANDROID && (
-                      <SettingRow icon="download" label="Downloads em paralelo">
-                        <span className="num">{settings.workers}</span>
-                      </SettingRow>
-                    )}
-                  </SettingGroup>
-                  {!ANDROID && (
-                    <p className="setting-foot faint small">
-                      Formato e downloads em paralelo vêm do comando que iniciou o TrackPort (<code>--bitrate</code> e <code>-j</code>).
-                    </p>
-                  )}
-                </>
-              )}
-            </>
-          )}
-          {tab === "geral" && !phone && (
-            <section className="settings-section">
-              <h2>Geral</h2>
-              <div className="kv theme-row">
-                <span className="muted">Tema</span>
-                <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-              </div>
-              {settings && (
-                <>
-                  <FolderSetting settings={settings} onChange={onSettingsChange} />
-                  <div className="kv-list">
-                    <Row label="Formato" value={quality(settings.bitrate)} num />
-                    {/* no celular não há como mudar: só o formato fica, que diz como as músicas saem */}
-                    {!ANDROID && <Row label="Downloads em paralelo" value={settings.workers} num />}
-                  </div>
-                  {/* no celular não há linha de comando */}
-                  {!ANDROID && (
-                    <p className="faint small">
-                      Formato e downloads em paralelo vêm do comando que iniciou o TrackPort (<code>--bitrate</code> e{" "}
-                      <code>-j</code>).
-                    </p>
-                  )}
-                </>
-              )}
-            </section>
-          )}
+          {tab === "geral" &&
+            (phone ? (
+              <>
+                {appearance}
+                {settings && (
+                  <>
+                    {music}
+                    {download}
+                  </>
+                )}
+              </>
+            ) : (
+              <Columns
+                left={
+                  <>
+                    {appearance}
+                    {music}
+                  </>
+                }
+                right={
+                  <>
+                    {download}
+                    {about}
+                  </>
+                }
+              />
+            ))}
           {tab === "cores" && (
             <>
               <MusicBackground />
@@ -302,63 +390,21 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
             </>
           )}
           {tab === "player" && <PlayerSettings local={health?.local ?? true} />}
-          {tab === "sistema" && phone && (
-            <>
-              {health && (
-                <>
-                  <SettingGroup title="Sistema">
-                    {!ANDROID && (
-                      <>
-                        <SettingRow icon="check" label="ffmpeg">
-                          <Ok ok={health.dependencies.ffmpeg} yes="instalado" no="não encontrado" />
-                        </SettingRow>
-                        <SettingRow icon="alert" label="Runtime JS">
-                          <Ok ok={!!health.dependencies.js_runtime} yes={health.dependencies.js_runtime ?? ""} no="instale Deno ou Node.js 20+" />
-                        </SettingRow>
-                        <SettingRow icon="link" label="Endereço">
-                          <span className="num">{location.host}</span>
-                        </SettingRow>
-                      </>
-                    )}
-                    <SettingRow icon="headphones" label="Acesso">
-                      {health.local ? `neste ${deviceWord()}` : "pela rede"}
-                    </SettingRow>
-                  </SettingGroup>
-                  <AboutGroup version={health.version}>{checksUpdates(health.local) && <UpdateRow />}</AboutGroup>
-                </>
-              )}
-              {checksUpdates(health?.local ?? false) && (
-                <SettingGroup title="Avisos">
-                  <NoticeSetting />
-                </SettingGroup>
-              )}
-            </>
-          )}
-          {tab === "sistema" && !phone && (
-            <section className="settings-section">
-              <h2>Sistema</h2>
-              {health && (
-                <div className="kv-list">
-                  {/* no celular, ffmpeg e o runtime JS vêm dentro do app: nada a conferir */}
-                  {!ANDROID && (
-                    <>
-                      <Row label="ffmpeg" value={<Ok ok={health.dependencies.ffmpeg} yes="instalado" no="não encontrado" />} />
-                      <Row
-                        label="Runtime JS"
-                        value={<Ok ok={!!health.dependencies.js_runtime} yes={health.dependencies.js_runtime ?? ""} no="instale Deno ou Node.js 20+" />}
-                      />
-                    </>
-                  )}
-                  {!ANDROID && <Row label="Endereço" value={location.host} num />}
-                  <Row label="Acesso" value={health.local ? `neste ${deviceWord()}` : "pela rede"} />
-                  <Row label="Versão" value={health.version} num />
-                  {/* o app instalado (APK ou Windows), ou pelo terminal neste computador */}
-                  {checksUpdates(health.local) && <UpdateRow />}
-                </div>
-              )}
-              {checksUpdates(health?.local ?? false) && <NoticeSetting />}
-            </section>
-          )}
+          {tab === "sistema" &&
+            (phone ? (
+              <>
+                {health && (
+                  <>
+                    {system}
+                    {about}
+                  </>
+                )}
+                {notices}
+              </>
+            ) : (
+              // no desktop o "Sobre" (versão e atualização) mora em Geral
+              <Columns left={system} right={notices} />
+            ))}
         </div>
       </section>
     </div>

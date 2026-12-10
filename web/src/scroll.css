@@ -23,7 +23,6 @@
 /* tudo que rola por dentro: o gesto de rolar não passa para a página e a inércia é a do sistema */
 :is(
     .settings-body,
-    .progress-body,
     .hero-body,
     .recent-grid,
     .track-scroll,
@@ -72,7 +71,6 @@
 @media (hover: hover) and (pointer: fine) {
   :is(
       .settings-body,
-      .progress-body,
       .hero-body,
       .recent-grid,
       .track-scroll,
@@ -99,7 +97,6 @@
   }
   :is(
       .settings-body,
-      .progress-body,
       .hero-body,
       .recent-grid,
       .track-scroll,
@@ -125,7 +122,6 @@
   }
   :is(
       .settings-body,
-      .progress-body,
       .hero-body,
       .recent-grid,
       .track-scroll,
@@ -151,7 +147,6 @@
   /* a cápsula imita o item ativo do menu: vidro claro com um fio de luz no contorno */
   :is(
       .settings-body,
-      .progress-body,
       .hero-body,
       .recent-grid,
       .track-scroll,
@@ -181,7 +176,6 @@
   }
   :is(
       .settings-body,
-      .progress-body,
       .hero-body,
       .recent-grid,
       .track-scroll,
@@ -206,7 +200,6 @@
   }
   :is(
       .settings-body,
-      .progress-body,
       .hero-body,
       .recent-grid,
       .track-scroll,
@@ -232,7 +225,6 @@
   }
   :is(
       .settings-body,
-      .progress-body,
       .hero-body,
       .recent-grid,
       .track-scroll,
@@ -262,7 +254,6 @@
   @supports not selector(::-webkit-scrollbar) {
     :is(
         .settings-body,
-        .progress-body,
         .hero-body,
         .recent-grid,
         .track-scroll,

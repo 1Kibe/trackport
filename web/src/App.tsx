@@ -6,7 +6,8 @@ import { musicBackground } from "./background/music";
 import { ScrollContext, TOP_BAR_QUERY, TopSlotContext, collapsedFor } from "./components/collapseTitle";
 import { ControlBar } from "./components/ControlBar";
 import { CommandPalette } from "./components/CommandPalette";
-import { showControlRow } from "./components/dockLogic";
+import { NARROW_QUERY, shownSideMode } from "./components/deskMode";
+import { downloadProgress, showControlRow } from "./components/dockLogic";
 import { DockContext } from "./components/Dock";
 import { DropLink } from "./components/DropLink";
 import { MobileDock } from "./components/MobileDock";
@@ -112,6 +113,9 @@ export function App() {
   const { jobs, connection } = useJobs({ onReview: review.setList, onReviewProgress: review.progress, onPreview: emitPreview, onRefresh: emitRefresh, onOpen: () => { void review.reload(); emitRefresh(null); } });
   const side = useSideMode();
   const phone = useMedia(PHONE_QUERY);
+  const narrow = useMedia(NARROW_QUERY) && !phone;
+  // na janela estreita o menu fica só com ícones, sem mudar a escolha guardada
+  const menu = shownSideMode(side.mode, narrow);
   // a pilha do voltar nasce com o app: pula entrada de camada que sobrou de antes de recarregar
   useEffect(() => {
     if (phone) backStack();
@@ -150,10 +154,12 @@ export function App() {
   const list = useMemo(() => sortedJobs(jobs), [jobs]);
   const current: Job | null = (selected && jobs[selected]) || list[0] || null;
   const activeCount = list.filter((j) => ACTIVE_JOB.includes(j.status)).length;
+  const download = useMemo(() => downloadProgress(list), [list]);
   const finishedCount = list.filter((j) => !ACTIVE_JOB.includes(j.status)).length; // a biblioteca relê quando muda
   const hasJob = !!current && ACTIVE_JOB.includes(current.status);
-  // o controle do download só toma o lugar do player na aba Downloads (a PlayerBar não precisa do `playing` aqui)
-  const showControls = showControlRow(view, hasJob);
+  // no celular, o controle do download toma o lugar do player na aba Downloads (a PlayerBar não precisa do
+  // `playing` aqui). No desktop não há essa barra, e o player fica onde está
+  const showControls = phone && showControlRow(view, hasJob);
 
   const onCreated = (job: Job) => {
     setSelected(job.id);
@@ -171,21 +177,27 @@ export function App() {
       <ReviewProvider data={review} local={health?.local ?? false}>
       <SilkBackground theme={theme} />
       <div className="scrim" aria-hidden="true" />
-      <div className="shell" data-menu={side.mode} data-last={side.last}>
-        <Sidebar
-          mode={side.mode}
-          onToggleCompact={side.onToggleCompact}
-          onHide={side.onHide}
-          toggleRef={side.toggleRef}
-          view={view}
-          onNavigate={navigate}
-          activeCount={activeCount}
-          health={health}
-          theme={theme}
-          onToggleTheme={toggle}
-        />
-        <SideReveal onShow={side.onShow} revealRef={side.revealRef} />
-        <main className="main" id="conteudo">
+      <div className="shell" data-menu={menu} data-last={narrow ? "compact" : side.last}>
+        {!phone && (
+          <>
+            <Sidebar
+              mode={menu}
+              narrow={narrow}
+              onToggleCompact={side.onToggleCompact}
+              onHide={side.onHide}
+              toggleRef={side.toggleRef}
+              view={view}
+              onNavigate={navigate}
+              activeCount={activeCount}
+              download={download}
+              health={health}
+              theme={theme}
+              onToggleTheme={toggle}
+            />
+            <SideReveal onShow={side.onShow} revealRef={side.revealRef} />
+          </>
+        )}
+        <main className={phone ? "main" : "main glass pane"} id="conteudo">
           <div className="topbar">
             <AnimatePresence>
               {connection === "lost" && (
@@ -219,6 +231,7 @@ export function App() {
                     setSelected(job.id);
                     navigate("downloads");
                   }}
+                  onLibrary={() => navigate("biblioteca")}
                 />
               )}
               {view === "downloads" && (
@@ -239,7 +252,7 @@ export function App() {
         </main>
       </div>
       <ControlBar job={showControls ? current : null} />
-      <PlayerBar hideSide={view === "downloads"} hideBar={showControls} />
+      <PlayerBar hideBar={showControls} narrow={narrow} />
       {phone && <div className="top-slot" ref={setTopSlot} />}
       {phone && <PhoneDock view={view} onNavigate={navigate} activeCount={activeCount} setDock={setDock} />}
       <UpdateToast downloads={activeCount} local={health?.local ?? false} />

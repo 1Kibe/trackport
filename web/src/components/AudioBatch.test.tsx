@@ -7,7 +7,13 @@ import type { ReviewOption } from "../types";
 import { renderPhone } from "./phoneTest";
 import { ListenCurrent } from "./PreviewControl";
 
-const { SongPanel, BatchNav } = await import("./AudioBatch");
+const { AudioBatch, SongPanel, BatchNav, SummaryRows } = await import("./AudioBatch");
+
+// a janela vai por portal para o body, que não existe aqui: o portal devolve o próprio conteúdo
+vi.mock("react-dom", async (orig) => ({
+  ...(await orig<typeof import("react-dom")>()),
+  createPortal: (node: unknown) => node,
+}));
 
 // "Ouvir" de uma opção lê o player (para pausar a música); aqui ele só precisa existir
 vi.mock("../player", async (orig) => ({
@@ -154,10 +160,10 @@ describe("celular: opções de áudio na folha", () => {
     expect(html).toContain("Arquivo 4:10");
     expect(html).toContain("ac-dur is-off");
   });
-  it("no desktop não tem esqueleto nem linha de origem do celular", () => {
+  it("no desktop não tem esqueleto nem linha de origem do celular; o arquivo que foge fica em âmbar", () => {
     const html = panel({ state: "loading" });
     expect(html).not.toContain("ac-skel");
-    expect(html).toContain("Na origem: 4:22 · No arquivo: 4:10");
+    expect(html).toContain('Na origem: 4:22 · No arquivo: <span class="ac-dur is-off">4:10</span>');
   });
 });
 
@@ -184,11 +190,92 @@ describe("celular: navegação do Conferir", () => {
     expect(nav(true, { last: true })).toMatch(/aria-label="Próxima" disabled/);
     expect(nav(true)).not.toMatch(/aria-label="(Anterior|Próxima)" disabled/);
   });
-  it("no desktop continua Anterior | posição | Próxima | Lista em texto", () => {
+  it("no desktop: chevrons com o mesmo nome acessível, sem o chip Lista (a lista fica sempre à vista)", () => {
     const html = nav(false);
-    expect(html).toContain("Anterior");
-    expect(html).toContain("Próxima");
-    expect(html).not.toContain("ab-step");
+    expect(html).toContain('aria-label="Anterior"');
+    expect(html).toContain('aria-label="Próxima"');
+    expect(html).toMatch(/ab-pos">2 de 5</);
     expect(html).not.toContain("ab-nav-phone");
+    expect(html).not.toContain("Lista");
+    expect(nav(false, { first: true })).toMatch(/aria-label="Anterior" disabled/);
+  });
+});
+
+// ───────────── desktop: a janela "Conferir" ─────────────
+
+const SONGS = [1, 2, 3, 4, 5].map((n) => ({ id: `000000000000000${n}`, title: `Faixa ${n}`, artist: "Artista Falso", sourceDuration: 262, fileDuration: n === 2 ? 250 : 262 }));
+
+function conferir() {
+  vi.stubGlobal("document", { body: {} });
+  try {
+    return wrap(<AudioBatch songs={SONGS as never} options={{ startId: SONGS[1].id }} opener={null} onClose={() => undefined} />);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
+
+describe("desktop: janela Conferir", () => {
+  it("duas colunas: a lista à esquerda, a navegação e a música aberta à direita", () => {
+    const html = conferir();
+    const layout = html.indexOf('class="ab-layout"');
+    const list = html.indexOf('class="ab-list"');
+    const main = html.indexOf('class="ab-main"');
+    expect(layout).toBeGreaterThan(-1);
+    expect(list).toBeGreaterThan(layout);
+    expect(main).toBeGreaterThan(list);
+    expect(html.indexOf('aria-label="Anterior"')).toBeGreaterThan(main);
+    expect(html).toContain('aria-label="Próxima"');
+    expect(html).toContain(">2 de 5<");
+  });
+  it("a lista traz o rótulo, a capa e as duas durações; o arquivo que foge fica em âmbar", () => {
+    const html = conferir();
+    const list = html.slice(html.indexOf('class="ab-list"'), html.indexOf('class="ab-main"'));
+    expect(list).toContain("Músicas · origem e arquivo");
+    expect(list.match(/class="ac-cover"/g)).toHaveLength(5);
+    expect(list).toContain('4:22 · <span class="ac-dur is-off">4:10</span>');
+    expect(list).toContain("4:22 · <span>4:22</span>");
+  });
+  it("as durações da lista são números alinhados", () => {
+    const html = conferir();
+    expect(html.match(/class="small muted ab-item-times num"/g)).toHaveLength(5);
+  });
+  it("o rodapé diz quantas foram escolhidas e tem as três ações", () => {
+    const html = conferir();
+    const foot = html.slice(html.indexOf("ab-actions"));
+    for (const t of ["0 escolhidas de 5", "Decidir depois", "Está certa", "Revisar trocas"]) expect(foot).toContain(t);
+  });
+  it("o cabeçalho tem Esc e o X, e nenhum botão mostra Enter", () => {
+    const html = conferir();
+    expect(html).toMatch(/<kbd class="ac-esc"[^>]*>Esc<\/kbd><button[^>]*aria-label="Fechar"/);
+    expect(html).not.toContain("Enter");
+  });
+  it("janela do desktop: o topo da música e o rodapé ficam fora da parte que rola", () => {
+    const html = conferir();
+    expect(html).toContain('class="modal glass ac-modal au-modal ab-modal"');
+    const head = html.indexOf('class="ac-song ac-song-desk"');
+    const scroll = html.indexOf('class="ac-scroll"');
+    expect(head).toBeGreaterThan(-1);
+    expect(scroll).toBeGreaterThan(head);
+    expect(html.indexOf("ab-actions")).toBeGreaterThan(scroll);
+  });
+});
+
+// ───────────── "Revisar trocas": uma linha por música ─────────────
+
+const ROWS = [{ song: SONGS[0], pick: { videoId: "aaaaaaaaaaa", title: "Opção A", channel: "Canal A", duration: 262, diff: 0 } }];
+
+describe("Revisar trocas", () => {
+  it("no desktop cada linha tem a capa da música e o texto ao lado", () => {
+    const html = renderToStaticMarkup(<SummaryRows rows={ROWS as never} phone={false} />);
+    expect(html).toMatch(/<li><img class="ac-cover"[^>]*><span class="ab-sum-text">/);
+    expect(html).toContain("Artista Falso - Faixa 1");
+    expect(html).toContain("Novo áudio: Opção A");
+  });
+  it("no celular a linha continua só com o texto", () => {
+    const html = renderPhone(<SummaryRows rows={ROWS as never} phone />);
+    expect(html).not.toContain("ac-cover");
+    expect(html).not.toContain("ab-sum-text");
+    expect(html).toContain("<li><strong");
+    expect(html).toContain("Novo áudio: Opção A");
   });
 });

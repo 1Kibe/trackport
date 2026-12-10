@@ -11,8 +11,8 @@ it("a paleta da capa só é tirada com o parâmetro ligado, e a Música de fundo
   expect(cover).toMatch(/if \(!id\) return;/);
   expect(music).toMatch(/useCoverPalette\(phone\)/);
 });
-it("Home só ordena as recentes no celular", () => {
-  expect(home).toMatch(/phone \? recentSongs\(/);
+it("Home ordena as recentes uma vez por biblioteca (a estante é do celular e do desktop)", () => {
+  expect(home).toMatch(/useMemo\(\(\) => recentSongs\(/);
 });
 it("Biblioteca só monta a linha da biblioteca no celular", () => {
   expect(library).toMatch(/const below = phone \?/);

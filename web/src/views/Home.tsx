@@ -30,25 +30,32 @@ interface Props {
   jobs: Job[];
   onCreated: (job: Job) => void;
   onOpen: (job: Job) => void;
+  /** desktop: o "Ver tudo" das baixadas há pouco */
+  onLibrary: () => void;
 }
 
-export function Home({ jobs, onCreated, onOpen }: Props) {
+export function Home({ jobs, onCreated, onOpen, onLibrary }: Props) {
   const field = useRef<HTMLTextAreaElement>(null);
   const focusField = () => field.current?.focus();
   // um fluxo só para o campo e para as opções: os avisos e o guia aparecem logo abaixo do campo
   const update = usePlaylistUpdate(onCreated, { onFocusLink: focusField });
-  const heroBody = useRef<HTMLDivElement>(null);
-  useScrollFade(heroBody);
   // celular: a lista da sessão entra no card, com uma rolagem só na tela
   const phone = usePhone();
+  // no desktop quem rola (e esmaece a borda) é a área principal, nunca o card de cima
+  const heroBody = useRef<HTMLDivElement>(null);
+  useScrollFade(heroBody, "y", undefined, phone);
   const recent = jobs.length > 0 && <Recent jobs={jobs} onOpen={onOpen} />;
-  // celular: as últimas músicas baixadas, numa estante de capas; some com a biblioteca vazia
+  // as últimas músicas baixadas, numa estante de capas; some com a biblioteca vazia
   const lib = useLibrary();
   const player = usePlayer();
-  const songs = useMemo(() => (phone ? recentSongs(lib.data?.songs ?? []) : []), [phone, lib.data]);
+  const songs = useMemo(() => recentSongs(lib.data?.songs ?? []), [lib.data]);
   const shelf: ShelfItem[] = songs.map((s) => ({ key: s.id, title: s.title, sub: s.artist, covers: [coverBackground(s.id, s.has_cover)], kind: "recent" }));
-  // A tela não rola: o card de cima e a lista da sessão ficam parados e o que não cabe rola dentro de
-  // cada um. Card que se move com a rolagem deixa o vidro do fundo um quadro atrás da borda.
+  // "Ver tudo": a Biblioteca inteira, e não a playlist que ficou aberta nela
+  const seeAll = () => {
+    lib.setOpen(null);
+    onLibrary();
+  };
+  // Celular: o que não cabe rola dentro do card de cima. Desktop: sem card, a área principal rola inteira.
   return (
     <div className="home">
       <section className={`hero ${glass(phone)}`}>
@@ -66,12 +73,21 @@ export function Home({ jobs, onCreated, onOpen }: Props) {
           </h1>
           <p className="muted lead">Spotify, Deezer ou YouTube Music em MP3, com capa e tags, salvos direto no seu {deviceWord()}.</p>
           <PasteForm update={update} fieldRef={field} />
-          {phone && songs.length > 0 && (
-            <section className="home-recent" aria-labelledby="home-recent-title">
-              <h2 id="home-recent-title" className="home-sec">
-                Baixadas há pouco
-              </h2>
-              <Shelf items={shelf} size="song" label="Baixadas há pouco" onPick={(id) => player.playList(songs, songs.findIndex((s) => s.id === id), "Baixadas há pouco")} />
+          {songs.length > 0 && (
+            <section className={phone ? "home-recent" : "home-recent shelf-section"} aria-labelledby="home-recent-title">
+              {phone ? (
+                <h2 id="home-recent-title" className="home-sec">
+                  Baixadas há pouco
+                </h2>
+              ) : (
+                <div className="sec-head">
+                  <h2 id="home-recent-title">Baixadas há pouco</h2>
+                  <button type="button" className="sec-link" onClick={seeAll}>
+                    Ver tudo <Icon name="chevronRight" size={16} />
+                  </button>
+                </div>
+              )}
+              <Shelf items={shelf} size={phone ? "song" : undefined} label="Baixadas há pouco" onPick={(id) => player.playList(songs, songs.findIndex((s) => s.id === id), "Baixadas há pouco")} />
             </section>
           )}
           <Favorites update={update} onFocusLink={focusField} />

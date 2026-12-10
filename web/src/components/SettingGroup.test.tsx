@@ -51,6 +51,12 @@ describe("amostras de cor", () => {
     expect(html).toContain('type="radio"');
     expect(html).toContain("bg-dot-mark");
   });
+  it("o outro tema se troca em Geral no desktop; no celular, pelo botão do alto", () => {
+    const desk = renderToStaticMarkup(<BackgroundColors theme="dark" />);
+    expect(desk).toContain("para mudar o outro, troque o tema na aba Geral, em Aparência.");
+    expect(desk).not.toContain("lá de cima");
+    expect(renderPhone(<BackgroundColors theme="dark" />)).toContain("para mudar o outro, troque o tema no botão lá de cima.");
+  });
   it("desktop: continua com os cartões", () => {
     const html = renderToStaticMarkup(<BackgroundColors theme="dark" />);
     expect(html).toContain("bg-strip");

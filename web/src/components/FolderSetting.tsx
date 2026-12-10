@@ -2,7 +2,6 @@ import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { ANDROID } from "../android";
-import { usePhone } from "./phone";
 import type { Settings } from "../types";
 import { Icon } from "./Icon";
 
@@ -48,7 +47,6 @@ export function FolderSetting({ settings, onChange }: { settings: Settings; onCh
   const [busy, setBusy] = useState<"" | "save" | "pick" | "reset">("");
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-  const phone = usePhone();
 
   useEffect(() => setPath(settings.output_dir), [settings.output_dir]);
 
@@ -94,7 +92,7 @@ export function FolderSetting({ settings, onChange }: { settings: Settings; onCh
         <div className="kv">
           <span className="muted">Pasta das músicas</span>
           <span className="num">
-            <PathText path={settings.output_dir} backslash={phone} />
+            <PathText path={settings.output_dir} backslash />
           </span>
         </div>
         <p className="faint small">

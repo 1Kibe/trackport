@@ -12,6 +12,14 @@ import { Icon } from "./Icon";
 import { usePhone } from "./phone";
 import { ListenInline } from "./PreviewControl";
 
+/** A capa pequena das janelas e do cartão de trocas; sem endereço (ou se ela falhar), um quadrado liso. */
+export function AudioCover({ src, className = "ac-cover" }: { src: string; className?: string }) {
+  const [broken, setBroken] = useState("");
+  if (!src || broken === src) return <span className={className} aria-hidden="true" />;
+  // a capa que vem de fora (a da faixa na origem) não recebe o endereço desta página
+  return <img className={className} src={src} alt="" loading="lazy" referrerPolicy={src.startsWith("http") ? "no-referrer" : undefined} onError={() => setBroken(src)} />;
+}
+
 /** De quem é a prévia: a pendência ("review") ou a música em troca ("swap"). */
 export interface ListenScope {
   kind: "swap" | "review";
@@ -80,8 +88,9 @@ interface OptionListProps {
 export function OptionList({ options, manual, selected, onSelect, expanded, onExpand, name, labelledBy, listen }: OptionListProps) {
   const phone = usePhone();
   const { shown, canExpand } = visibleOptions(options, expanded, manual);
-  // invólucro sem padding nem borda: a altura vai a zero sem a opção mudar de desenho
-  const reveal = collapseMotion({ gap: 8 });
+  // invólucro sem padding nem borda: a altura vai a zero sem a opção mudar de desenho (no desktop as opções
+  // ficam a 2 px uma da outra, desk.css)
+  const reveal = collapseMotion({ gap: phone ? 8 : 2 });
   return (
     <div className="ac-options" role="radiogroup" aria-labelledby={labelledBy}>
       <AnimatePresence initial={false}>
@@ -89,6 +98,9 @@ export function OptionList({ options, manual, selected, onSelect, expanded, onEx
           const reasons = o.current ? [] : reasonLabels(o.reasons); // no áudio atual, avisos de diferença não fazem sentido
           const rejected = o.verdict === "rejected";
           const id = `${name}-${o.video_id}`;
+          const off = !o.current && o.diff !== null && Math.abs(o.diff) > TOLERANCE_S;
+          const line = durationLine(o.duration, o.diff, !!o.current);
+          const cut = line.indexOf(" · ") + 3; // onde começa a diferença para a origem
           return (
             <motion.div key={o.video_id} className="ac-opt-wrap" {...reveal}>
               <div className={`ac-opt ${selected === o.video_id ? "is-selected" : ""} ${rejected ? "is-rejected" : ""} ${o.current ? "is-current" : ""}`}>
@@ -106,11 +118,16 @@ export function OptionList({ options, manual, selected, onSelect, expanded, onEx
                   <span className="ac-opt-text">
                     <span className="ac-opt-title">{o.title || "Sem título"}</span>
                     <span className="small muted ac-opt-channel">{optionSource(o)}</span>
-                    <span
-                      className={phone ? `small muted ac-dur${!o.current && o.diff !== null && Math.abs(o.diff) > TOLERANCE_S ? " is-off" : ""}` : "small muted"}
-                      id={`${id}-info`}
-                    >
-                      {durationLine(o.duration, o.diff, !!o.current)}
+                    <span className={phone ? `small muted ac-dur${off ? " is-off" : ""}` : "small muted"} id={`${id}-info`}>
+                      {/* no celular a linha inteira fica âmbar; no desktop, só a diferença */}
+                      {!phone && off && cut > 2 ? (
+                        <>
+                          {line.slice(0, cut)}
+                          <span className="ac-diff">{line.slice(cut)}</span>
+                        </>
+                      ) : (
+                        line
+                      )}
                     </span>
                     <span className="ac-chips">
                       {o.current && <span className="ac-chip tone-accent">Áudio atual</span>}

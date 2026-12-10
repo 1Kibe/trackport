@@ -77,6 +77,7 @@ Clique numa música da Biblioteca (ou num download terminado) e ela toca do pró
 - **Favoritas, recentes e mais tocadas**: na Biblioteca e na barra lateral, que também lista as playlists.
 - **Som** (Configurações > Player): volume igualado entre as músicas (ReplayGain, medido pelo ffmpeg no download; as antigas são medidas pelo botão **Medir**), transição sem pausa ou crossfade de até 12 s, equalizador com modos prontos e o fundo que reage ao grave. No iPhone e no iPad esses quatro ficam desligados, porque o Safari pararia a música com a tela bloqueada.
 - **Timer para dormir**: 15 a 90 minutos (o volume baixa antes de pausar) ou no fim da música.
+- **Modo economia** (Ajustes > Geral): gasta menos bateria. O fundo fica parado nas cores do tema (a seda não roda, como quando não há GPU) e a capa quadrada fica no lugar do CD, no Tocando agora e no mini player. Os cartões perdem o desfoque do vidro e ganham um fundo translúcido simples, e o fundo que reage à música desliga junto. Começa desligado e muda na hora, sem recarregar.
 
 No Chrome ou no Edge, use **Instalar app** na barra de endereço: o TrackPort ganha ícone no menu Iniciar, no Dock ou no lançador e abre em janela própria (o servidor precisa estar rodando).
 

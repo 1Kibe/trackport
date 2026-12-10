@@ -29,9 +29,11 @@ vi.mock("../player", () => ({
 vi.mock("../library", () => ({ useLibrary: () => ({ data: null, byId: () => undefined }) }));
 
 const { Settings, ThemeChoice } = await import("./Settings");
+const { economy } = await import("../economy");
 
 afterEach(() => {
   device.android = false;
+  economy.set(false);
   vi.unstubAllGlobals();
 });
 
@@ -124,7 +126,8 @@ describe("Ajustes no desktop: Geral", () => {
     expect(left).toContain("D:/<wbr/>");
     expect(left).toContain("Definida pelo comando (-o).");
     expect(left).toMatch(/<button[^>]*>[^]*?Abrir<\/button>/);
-    expect(left).not.toContain("<input");
+    // o grupo Músicas, sem campo (a Aparência, acima dele, tem o interruptor do modo economia)
+    expect(left.slice(left.indexOf(">Músicas<"))).not.toContain("<input");
   });
 
   it("Abrir só neste computador (no celular e em outro aparelho não há pasta a abrir)", () => {
@@ -203,5 +206,50 @@ describe("Ajustes no celular continua como estava", () => {
     const html = renderPhone(view({ tab: "player" }));
     expect(titles(html)).toEqual([]);
     expect(html).toContain("<h2>Player</h2>");
+  });
+});
+
+describe("Ajustes: modo economia", () => {
+  /** O interruptor de uma linha pelo rótulo dela (o nome é um <label for> do interruptor). */
+  const toggle = (html: string, label: string) => {
+    const at = html.indexOf(`>${label}<`);
+    expect(at).toBeGreaterThan(-1);
+    const id = html.slice(0, at + 1).match(/<label for="([^"]+)"[^>]*>(?:<[^>]*>)*$/)?.[1];
+    expect(id).toBeTruthy();
+    return html.match(new RegExp(`<input id="${id}"[^>]*>`))?.[0] ?? "";
+  };
+
+  it("Geral > Aparência, logo abaixo do tema, no desktop e no celular; começa desligado", () => {
+    for (const html of [desk(), renderPhone(view())]) {
+      const appearance = html.slice(html.indexOf(">Aparência<"), html.indexOf(">Músicas<"));
+      expect(appearance).toContain("Modo economia");
+      expect(appearance).toContain("Fundo parado, capa no lugar do CD e vidro simples. Gasta menos bateria.");
+      expect(appearance.indexOf("Tema")).toBeLessThan(appearance.indexOf("Modo economia"));
+      const sw = toggle(appearance, "Modo economia");
+      expect(sw).toContain('role="switch"');
+      expect(sw).not.toContain("checked");
+    }
+  });
+
+  it("ligado: o interruptor aparece ligado", () => {
+    economy.set(true);
+    expect(toggle(desk(), "Modo economia")).toContain('checked=""');
+  });
+
+  it("ligado: Fundo reage à música aparece desligado e travado, dizendo por quê", () => {
+    expect(toggle(desk({ tab: "player" }), "Fundo reage à música")).toContain('checked=""');
+    economy.set(true);
+    const html = desk({ tab: "player" });
+    const sw = toggle(html, "Fundo reage à música");
+    expect(sw).not.toContain("checked");
+    expect(sw).toContain('disabled=""');
+    expect(html).toContain("Desligado no modo economia (Ajustes &gt; Geral).");
+  });
+
+  it("ligado: Fundo conforme a música avisa que o fundo fica parado", () => {
+    const note = "Com o modo economia ligado";
+    expect(desk({ tab: "cores" })).not.toContain(note);
+    economy.set(true);
+    expect(desk({ tab: "cores" })).toContain(note);
   });
 });

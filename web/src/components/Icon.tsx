@@ -54,6 +54,7 @@ const PATHS = {
   chart: "M5 20V10M12 20V4M19 20v-7",
   volumeOff: "M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5",
   sort: "M7 4v16M4 17l3 3 3-3M14 6h7M14 12h5M14 18h3",
+  leaf: "M5 19C5 10 10 5 20 4c-1 10-6 15-15 15zM5 19l8-8",
 } as const;
 
 export type IconName = keyof typeof PATHS;

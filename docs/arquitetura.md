@@ -26,6 +26,7 @@ link ─► sources ─► matcher ─► downloader ─► tagger
 | `trackport/downloader.py` | Baixa o melhor áudio com yt-dlp (do YouTube Music ou do SoundCloud, nunca a prévia de 30 s) e converte para MP3 com ffmpeg |
 | `trackport/tagger.py` | Grava as tags ID3 v2.3 e escolhe a melhor capa disponível |
 | `trackport/identity.py` | Tags de identidade (`TRACKPORT_SPOTIFY`, `_ISRC`, `_VIDEO`, `_DURATION`): dizem se um arquivo é a mesma gravação de uma faixa |
+| `trackport/codeindex.py` | Índice em memória dos MP3 de "Todas as músicas" pelos códigos de identidade: acha a música já baixada quando o arquivo tem outro nome (`naming` consulta só depois de não achar pelo nome) |
 | `trackport/origin.py` | Origem da música e do áudio baixado, em tags próprias, separadas da identidade; valida os códigos antes de montar qualquer endereço |
 | `trackport/review.py` | Músicas que esperam a escolha da pessoa (arquivo `.trackport-review.json`) e a fila que baixa o que foi escolhido e faz as trocas de áudio |
 | `trackport/swap.py` | Troca do áudio de uma música já baixada: ordem fixa, volta de tudo se algo falhar, apagar o áudio antigo só depois de conferir e recuperação na abertura |

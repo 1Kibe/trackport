@@ -215,8 +215,14 @@ def fetch(
     `on_hold` avisa que a vaga e a trava já estão na mão."""
     lib = all_songs_dir(root)
     lib.mkdir(parents=True, exist_ok=True)
+    keys = [lock_key(lib, t)]
+    # a música pode já estar num arquivo com outro nome: a trava é também a dele, a mesma que a troca de
+    # áudio e o volume seguram. Olhado antes de travar, para o índice se montar sem vaga nem trava na mão
+    found, exists = naming.choose_name(lib, t, playlist)
+    if exists:
+        keys.append(name_lock_key(lib, found))
     with songlock.hold_all(
-        [lock_key(lib, t)], slots=slots, kind=kind, should_cancel=kw.get("should_cancel"), on_hold=on_hold
+        keys, slots=slots, kind=kind, should_cancel=kw.get("should_cancel"), on_hold=on_hold
     ):
         name, exists = naming.choose_name(lib, t, playlist)
         if exists and playlist is not None and not os.path.lexists(lib / f"{name}.mp3"):

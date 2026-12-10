@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from trackport import identity
+from trackport import codeindex, identity
 from trackport.models import Track
 from trackport.utils import clean_name, safe_name
 
@@ -142,7 +142,19 @@ class _Planner:
             for i in range(len(self.tracks)):
                 if self.chosen[i] is None:
                     self.settle(i, want)
+            if want == identity.STRONG:  # a prova pelo código vale mais que um arquivo sem prova
+                for i in range(len(self.tracks)):
+                    if self.chosen[i] is None:
+                        self.settle_by_code(i)
         return [c if c is not None else self.options[i].names[-1] for i, c in enumerate(self.chosen)]
+
+    def settle_by_code(self, i: int) -> None:
+        """O arquivo da música com outro nome (a origem mudou o título, ou a pessoa renomeou), achado
+        pelo código gravado nele. Só na primeira pasta, a de "Todas as músicas"."""
+        for name in codeindex.find(self.folders[0], self.tracks[i]):
+            if self.free_for(i, name):
+                self.take(i, name)
+                return
 
     def settle(self, i: int, want: int) -> None:
         """Arquivo que já existe e é desta faixa: vale para toda faixa que o reconhece, sem olhar quem

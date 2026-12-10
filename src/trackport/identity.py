@@ -60,6 +60,27 @@ def _track_codes(t: Track) -> dict[str, str]:
     return _codes(t.spotify_id, t.isrc, t.video_id)
 
 
+def track_codes(t: Track) -> dict[str, str]:
+    """Os códigos da origem da faixa, já normalizados para comparar."""
+    return _track_codes(t)
+
+
+def same_code(a: dict[str, str], b: dict[str, str]) -> bool:
+    """Algum código do mesmo tipo é igual: prova que é a mesma gravação."""
+    return _same_code(a, b)
+
+
+def file_codes(path: Path) -> dict[str, str]:
+    """Os códigos gravados no MP3; vazio se não tem, se não dá para ler ou se não é um arquivo comum."""
+    if path.is_symlink() or not path.is_file():
+        return {}
+    try:
+        info = _info(path)
+    except OSError:
+        return {}
+    return info.codes if info else {}
+
+
 def _frame(tags, desc: str) -> str:
     frame = tags.get(f"TXXX:{desc}")
     return str(frame.text[0]) if frame is not None and frame.text else ""

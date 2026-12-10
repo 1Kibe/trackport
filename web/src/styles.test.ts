@@ -893,6 +893,27 @@ describe("desk.css só vale no desktop", () => {
   });
 });
 
+describe("desk.css e as barras do Android no tablet deitado", () => {
+  // primeira regra com esse seletor que declara `prop` (o desk.css repete .shell em outros blocos)
+  const val = (selector: string, prop: string) => {
+    const want = selector.replace(/\s+/g, " ");
+    for (const r of rules(desk)) if (r.prelude === want && decl(r.body, prop) !== undefined) return decl(r.body, prop);
+    throw new Error(`regra não encontrada: ${selector} { ${prop} }`);
+  };
+  it("desk.css soma as áreas seguras", () => {
+    expect(val(".shell", "padding")).toBe(
+      "calc(16px + var(--safe-t)) calc(16px + var(--safe-r)) calc(16px + var(--safe-b)) calc(16px + var(--safe-l))",
+    );
+    expect(val(":root[data-side] .now-side", "top")).toBe("calc(16px + var(--safe-t))");
+    expect(val(":root[data-side] .now-side", "right")).toBe("calc(16px + var(--safe-r))");
+    expect(val(":root[data-side] .now-side", "bottom")).toBe("calc(16px + var(--safe-b))");
+    expect(val(".swap-notices", "right")).toBe("calc(6px + var(--safe-r))");
+    expect(val(".swap-notices", "bottom")).toContain("+ var(--safe-b))");
+    expect(val(".np-full > .np-toolbar", "top")).toBe("calc(20px + var(--safe-t))");
+    expect(val(".modal.ac-modal.au-modal", "max-height")).toBe("calc(100dvh - 64px - var(--safe-t) - var(--safe-b))");
+  });
+});
+
 describe("três vidros no desktop", () => {
   // `pane` é o vidro do shader: lateral, área principal e painel (mais a barra do celular e o aviso de
   // erro do Tocando agora)
@@ -948,7 +969,7 @@ describe("desktop: casca", () => {
     expect(decl(shell, "display")).toBe("grid");
     expect(decl(shell, "grid-template-columns")).toBe("auto minmax(0, 1fr)");
     expect(decl(shell, "gap")).toBe("14px");
-    expect(decl(shell, "padding")).toBe("16px");
+    expect(decl(shell, "padding")).toContain("calc(16px + var(--safe-t))");
     expect(decl(block(wide(), ".sidebar"), "width")).toBe("252px");
     expect(decl(block(wide(), '.shell[data-menu="compact"] .sidebar'), "width")).toBe("72px");
   });
@@ -1394,7 +1415,7 @@ describe("desktop: janelas de áudio, avisos e menus", () => {
     expect(decl(box, "width")).toBe("min(700px, 100%)");
     expect(decl(box, "border-radius")).toBe("22px");
     expect(decl(box, "background")).toBe("var(--glass)");
-    expect(decl(box, "max-height")).toBe("calc(100dvh - 64px)");
+    expect(decl(box, "max-height")).toBe("calc(100dvh - 64px - var(--safe-t) - var(--safe-b))");
     expect(decl(box, "overflow")).toBe("hidden");
     expect(decl(rule(".modal.ac-modal.au-modal.ab-modal"), "width")).toBe("min(1000px, 100%)");
     expect(decl(rule(".au-modal .ac-scroll"), "overflow-y")).toBe("auto");

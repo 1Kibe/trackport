@@ -32,7 +32,7 @@
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     gap: 14px;
-    padding: 16px;
+    padding: calc(16px + var(--safe-t)) calc(16px + var(--safe-r)) calc(16px + var(--safe-b)) calc(16px + var(--safe-l));
   }
   .sidebar {
     width: 252px;
@@ -2081,7 +2081,7 @@
   /* Fechar num canto, ⋯ no outro */
   .np-full > .np-toolbar {
     position: absolute;
-    top: 20px;
+    top: calc(20px + var(--safe-t));
     left: 24px;
     right: 24px;
     z-index: 2; /* o menu do ⋯ passa por cima das colunas */
@@ -2437,7 +2437,7 @@
      (DialogScreens) repassam a altura até o bloco que rola */
   .modal.ac-modal.au-modal {
     width: min(700px, 100%);
-    max-height: calc(100dvh - 64px);
+    max-height: calc(100dvh - 64px - var(--safe-t) - var(--safe-b));
     overflow: hidden;
     gap: 0;
     padding: 0;
@@ -2897,8 +2897,8 @@
   .swap-notices {
     --avisos-base: 20px;
     top: auto;
-    right: 6px;
-    bottom: calc(var(--avisos-base) + var(--update-h, -10px) + 10px - 14px);
+    right: calc(6px + var(--safe-r));
+    bottom: calc(var(--avisos-base) + var(--update-h, -10px) + 10px - 14px + var(--safe-b));
     box-sizing: border-box;
     width: 358px;
     max-width: calc(100vw - 12px);
@@ -3171,9 +3171,9 @@
 @media (min-width: 861px) and (min-width: 1200px) {
   :root[data-side] .now-side {
     position: fixed;
-    top: 16px;
-    right: 16px;
-    bottom: 16px;
+    top: calc(16px + var(--safe-t));
+    right: calc(16px + var(--safe-r));
+    bottom: calc(16px + var(--safe-b));
     z-index: 22;
     width: 340px;
     display: flex;

@@ -75,6 +75,10 @@ def test_the_index_follows_what_enters_and_leaves_the_folder(tmp_path):
 def test_a_file_whose_tags_changed_is_not_offered_for_the_old_code(tmp_path):
     path = tagged(tmp_path / "A - Velho.mp3", track("Velho", sid="s1", dur=200))
     wanted = track("Novo", sid="s1", dur=200)
+    # o arquivo foi gravado há um tempo, como na vida real. Sem isso, no Windows as duas gravações caem
+    # no mesmo tique do relógio (~15 ms) e a folga do ID3 mantém o tamanho: data e tamanho iguais, o
+    # arquivo parece o mesmo
+    aged(path)
     aged(tmp_path)
     assert codeindex.find(tmp_path, wanted) == ["A - Velho"]
     before = os.stat(tmp_path)

@@ -1500,3 +1500,14 @@ describe("modo economia (economy.ts, data-economy no <html>)", () => {
     expect(decl(block(reduced, ".still-cover-host"), "transition-duration")).toBe("150ms");
   });
 });
+
+describe("celular: seletor de Músicas na Biblioteca", () => {
+  it("é só o nome e a seta, sem a pílula do destaque por baixo do texto apagado", () => {
+    const phone = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === ".songs-head .chip-select.on"));
+    if (!phone) throw new Error("regra não encontrada no celular: .songs-head .chip-select.on");
+    const select = block(phone, ".songs-head .chip-select.on");
+    expect(decl(select, "background")).toBe("none");
+    expect(decl(select, "color")).toBe("var(--muted)");
+    expect(decl(block(phone, ".songs-head .chip-active"), "display")).toBe("none");
+  });
+});

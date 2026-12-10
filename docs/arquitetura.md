@@ -22,6 +22,7 @@ link ─► sources ─► matcher ─► downloader ─► tagger
 | `trackport/sources/deezer.py` | API pública do Deezer, com paginação |
 | `trackport/sources/youtube.py` | Playlists e vídeos do YouTube/YouTube Music via yt-dlp, sem baixar |
 | `trackport/matcher.py` | Compara os resultados do YouTube Music e, quando lá não há um certo, do SoundCloud (duração, artista, título, versões alternativas) e separa o que é certo do que a pessoa precisa conferir |
+| `trackport/lookahead.py` | Busca adiantada: enquanto umas faixas baixam, as próximas já são procuradas (até 6 buscas ao mesmo tempo somando todos os downloads, até 40 faixas à frente), e a faixa só entra na vaga de download com o resultado pronto |
 | `trackport/soundcloud.py` | Busca (`scsearch`) e leitura de uma faixa do SoundCloud pelo yt-dlp, sem conta e sem cookie; confere os links colados (só `https://soundcloud.com/<artista>/<faixa>`) e reconhece a prévia de 30 s das faixas Go+ |
 | `trackport/downloader.py` | Baixa o melhor áudio com yt-dlp (do YouTube Music ou do SoundCloud, nunca a prévia de 30 s) e converte para MP3 com ffmpeg |
 | `trackport/tagger.py` | Grava as tags ID3 v2.3 e escolhe a melhor capa disponível |

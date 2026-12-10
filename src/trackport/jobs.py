@@ -25,6 +25,7 @@ from trackport import (
     downloader,
     library,
     listjob,
+    lookahead,
     matcher,
     naming,
     origin,
@@ -247,6 +248,7 @@ class JobManager:
         list_reader: ListReader | None = None,
         data_dir: Path | None = None,
         clock: Callable[[], float] = time.monotonic,
+        search_workers: int | None = None,
     ) -> None:
         self.out_root = Path(out_root)
         self.bitrate = bitrate
@@ -260,6 +262,13 @@ class JobManager:
         self.deleting = deletion.Marks()
         self._resolve = resolver
         self._download = download
+        # busca adiantada (lookahead.py): só com o download de verdade, que aceita a função de busca pronta
+        if search_workers is None:
+            search_workers = lookahead.WORKERS if download is downloader.download else 0
+        self.search_workers = max(0, search_workers)
+        # somando todos os downloads: várias playlists não multiplicam os pedidos ao YouTube Music. A mesma
+        # fila das vagas de download: em ordem de chegada, alternando entre os downloads, e cancelável
+        self._searching = DownloadSlots(max(1, self.search_workers))
         self._cover = cover
         self._clock = clock
         # lista colada: o cache das músicas lidas fica na pasta de dados (ou em outra, no Android)
@@ -856,10 +865,18 @@ class JobManager:
                 self._emit_job(job)
             choices = review.choices(root)
             slots = _Slots(col.tracks, library.all_songs_dir(root), outdir)
-            pool = cf.ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix=f"dl-{job.id}")
+            searches = None
+            if self.search_workers:
+                searches = cf.ThreadPoolExecutor(self.search_workers, thread_name_prefix=f"busca-{job.id}")
+            ahead = searches and self._lookahead(searches, ctrl, col.tracks, choices, outdir, root, slots)
+            # com busca adiantada há mais threads que vagas: quem espera a própria busca não deixa vaga
+            # parada (o limite de downloads continua sendo o das vagas)
+            pool = cf.ThreadPoolExecutor(
+                max_workers=self.workers + self.search_workers, thread_name_prefix=f"dl-{job.id}"
+            )
             try:
                 futures = [
-                    pool.submit(self._run_track, job, ctrl, t, i, outdir, root, choices, slots)
+                    pool.submit(self._run_track, job, ctrl, t, i, outdir, root, choices, slots, ahead)
                     for i, t in enumerate(col.tracks)
                 ]
                 cf.wait(futures)
@@ -867,6 +884,9 @@ class JobManager:
                 # num erro, os que nem começaram são descartados e os que já baixam terminam como sempre
                 # (pausar e cancelar ainda valem): nenhuma thread fica para trás
                 pool.shutdown(wait=True, cancel_futures=True)
+                if searches:
+                    ahead.close()
+                    searches.shutdown(wait=False, cancel_futures=True)
             with self._lock:
                 for state, future in zip(job.tracks, futures, strict=True):
                     error = future.exception()
@@ -967,6 +987,42 @@ class JobManager:
                 job.missing, job.snapshot = missing, snapshot
         return saved
 
+    def _lookahead(
+        self,
+        pool: cf.Executor,
+        ctrl: _Control,
+        tracks: list[Track],
+        choices: dict[str, str],
+        outdir: Path,
+        root: Path,
+        slots: _Slots,
+    ) -> lookahead.Lookahead:
+        """A busca adiantada deste job: só do que vai ser baixado e ainda não tem o áudio decidido."""
+        lib = library.all_songs_dir(root)
+
+        def to_search(index: int) -> Track | None:
+            wanted = review.with_choice(tracks[index], choices)
+            if wanted.audio_id or wanted.video_id:
+                return None
+            name = f"{slots.name(index)}.mp3"
+            return None if os.path.lexists(lib / name) or os.path.lexists(outdir / name) else wanted
+
+        def before() -> None:
+            ctrl.resumed.wait()  # pausado: não começa busca nova
+            if ctrl.cancelled or ctrl.failed:
+                raise downloader.Cancelled
+
+        def find(track: Track) -> matcher.Result:
+            if track.audio_id or track.video_id:  # o áudio já é conhecido: não há o que pedir nem esperar
+                return matcher.find(track)
+            self._searching.acquire(str(id(ctrl)), lambda: ctrl.cancelled or ctrl.failed)
+            try:
+                return matcher.find(track)
+            finally:
+                self._searching.release()
+
+        return lookahead.Lookahead(pool, len(tracks), to_search, find, key=review.track_key, before=before)
+
     def _drop_if_downloaded(self, root: Path, outdir: Path, wanted: Track, ctrl: _Control) -> bool:
         """Com a trava da música: se ela já está na biblioteca, a pendência que acabou de ser guardada é
         velha (uma escolha terminou no meio) e é retirada. Sob a mesma trava, ninguém baixa nem apaga a
@@ -1029,6 +1085,7 @@ class JobManager:
         root: Path,
         choices: dict[str, str],
         slots: _Slots,
+        ahead: lookahead.Lookahead | None = None,
     ) -> None:
         state = job.tracks[index]
         last_emit = [0.0]
@@ -1044,6 +1101,16 @@ class JobManager:
             last_emit[0] = now
             self._set(job, state, status=stage, progress=fraction or 0.0, speed=speed)
 
+        # gravações diferentes com o mesmo "Artista - Título" baixam na ordem da lista: o nome sem sufixo é
+        # da primeira, como a pendência de cada uma espera
+        namesakes = []
+        if ahead is not None:
+            name = naming.name_key(downloader.file_name(track))
+            namesakes = [
+                s
+                for s, t in zip(job.tracks[:index], job.sources, strict=False)
+                if naming.name_key(downloader.file_name(t)) == name
+            ]
         rechecked = False  # a pendência só é conferida uma vez: nunca fica num ciclo
         while True:
             ctrl.resumed.wait()
@@ -1052,6 +1119,14 @@ class JobManager:
                 return
             wanted = review.with_choice(track, choices)
             try:
+                searched = {}
+                if ahead is not None:  # espera a busca sem vaga na mão
+                    ahead.wait(index, ctrl.interrupted)
+                    while any(s.status not in FINISHED for s in namesakes):
+                        if ctrl.interrupted():
+                            raise downloader.Cancelled
+                        time.sleep(lookahead.POLL)
+                    searched["find"] = ahead.finder(index)
                 result, name = library.fetch(
                     self._download,
                     wanted,
@@ -1063,6 +1138,7 @@ class JobManager:
                     should_cancel=ctrl.interrupted,
                     slots=self.slots,
                     kind="playlist",
+                    **searched,
                 )
             except downloader.Cancelled:
                 if ctrl.cancelled:

@@ -1,0 +1,207 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderPhone } from "../components/phoneTest";
+import type { Health, Settings as SettingsData } from "../types";
+
+const device = vi.hoisted(() => ({ android: false }));
+vi.mock("../android", async (original) => ({
+  ...(await original<object>()),
+  get ANDROID() {
+    return device.android;
+  },
+}));
+vi.mock("../desktop", () => ({ DESKTOP: false }));
+vi.mock("../useUpdate", () => ({
+  useUpdate: () => ({ snap: { state: { kind: "idle" } }, check: () => {}, install: () => {}, dismiss: () => {} }),
+  useNoticeSetting: () => [true, () => {}],
+  checksUpdates: (local: boolean) => device.android || local,
+}));
+vi.mock("../player", () => ({
+  EQ_PRESETS: { flat: { label: "Normal", eq: [0, 0, 0, 0, 0, 0] } },
+  coverUrl: () => "",
+  usePlayer: () => ({
+    current: null,
+    webAudio: true,
+    setSettings: () => {},
+    settings: { normalize: true, crossfade: 3, eqPreset: "flat", eq: [0, 0, 0, 0, 0, 0], reactive: true },
+  }),
+}));
+vi.mock("../library", () => ({ useLibrary: () => ({ data: null, byId: () => undefined }) }));
+
+const { Settings, ThemeChoice } = await import("./Settings");
+
+afterEach(() => {
+  device.android = false;
+  vi.unstubAllGlobals();
+});
+
+const settings = (over: Partial<SettingsData> = {}): SettingsData => ({
+  output_dir: "D:/Musicas/TrackPort",
+  output_locked: true,
+  output_editable: false,
+  default_output_dir: "C:/Users/x/Music/TrackPort",
+  all_songs_dir: "D:/Musicas/TrackPort/Todas as músicas",
+  can_pick_folder: false,
+  bitrate: "0",
+  workers: 4,
+  ...over,
+});
+const editable = () => settings({ output_locked: false, output_editable: true, can_pick_folder: true });
+
+const health = (local = true) =>
+  ({ status: "ok", version: "0.3.3", local, dependencies: { ffmpeg: true, js_runtime: "node 22" } }) as Health;
+
+interface Options {
+  tab?: "geral" | "cores" | "player" | "sistema";
+  local?: boolean;
+  values?: SettingsData;
+  theme?: "dark" | "light";
+}
+
+function view({ tab = "geral", local = true, values = settings(), theme = "dark" }: Options = {}) {
+  vi.stubGlobal("localStorage", { getItem: (k: string) => (k === "trackport.settings.tab" ? tab : null), setItem: () => {} });
+  vi.stubGlobal("location", { host: "127.0.0.1:8765" });
+  return <Settings health={health(local)} settings={values} onSettingsChange={() => {}} theme={theme} onToggleTheme={() => {}} />;
+}
+const desk = (options?: Options) => renderToStaticMarkup(view(options));
+
+const titles = (html: string) => [...html.matchAll(/<h2 class="setting-cap">([^<]+)<\/h2>/g)].map((m) => m[1]);
+/** As duas colunas de `.setting-cols`, separadas. */
+function columns(html: string): string[] {
+  const [before, ...cols] = html.split('<div class="setting-col">');
+  expect(before).toContain('<div class="setting-cols">');
+  return cols;
+}
+
+describe("Ajustes no desktop: Geral", () => {
+  it("Aparência e Músicas à esquerda, Download e Sobre à direita, em duas colunas", () => {
+    const [left, right, ...rest] = columns(desk());
+    expect(rest).toEqual([]);
+    expect(titles(left)).toEqual(["Aparência", "Músicas"]);
+    expect(titles(right)).toEqual(["Download", "Sobre"]);
+    // grupos de tinta, sem vidro do shader dentro do vidro
+    expect(desk()).toContain("soft-card");
+    expect(desk()).not.toMatch(/class="[^"]*(?<![\w-])pane(?![\w-])/);
+  });
+
+  it("as abas continuam sendo quatro, com a escolhida marcada", () => {
+    const html = desk();
+    expect([...html.matchAll(/role="tab"/g)]).toHaveLength(4);
+    expect(html).toMatch(/aria-selected="true"[^>]*>(<[^>]*>)*Geral</);
+    expect(html).toMatch(/aria-selected="false"[^>]*>(<[^>]*>)*Sistema</);
+  });
+
+  it("o tema é um seletor Claro | Escuro, com o atual apertado", () => {
+    const dark = desk({ theme: "dark" });
+    expect(dark).toMatch(/aria-pressed="false"[^>]*>Claro<\/button><button[^>]*aria-pressed="true"[^>]*>Escuro<\/button>/);
+    expect(dark).not.toContain("theme-toggle");
+    const light = desk({ theme: "light" });
+    expect(light).toMatch(/aria-pressed="true"[^>]*>Claro<\/button><button[^>]*aria-pressed="false"[^>]*>Escuro<\/button>/);
+  });
+
+  it("o seletor só troca o tema quando se escolhe o outro, a partir do botão tocado", () => {
+    const onToggle = vi.fn();
+    const buttons = ThemeChoice({ theme: "dark", onToggle }).props.children as { props: { onClick: (e: unknown) => void } }[];
+    buttons[1].props.onClick({ currentTarget: "escuro" }); // já é o escuro
+    expect(onToggle).not.toHaveBeenCalled();
+    buttons[0].props.onClick({ currentTarget: "claro" });
+    expect(onToggle).toHaveBeenCalledWith("claro");
+  });
+
+  it("Sobre: versão, Novidades e a atualização", () => {
+    const right = columns(desk())[1];
+    expect(right).toContain("TrackPort 0.3.3");
+    expect(right).toContain("Novidades");
+    expect(right).toContain('href="https://github.com/1Kibe/trackport/releases/tag/v0.3.3"');
+    expect(right).toContain(">Procurar atualização<");
+    // aberto de outro aparelho, quem atualiza é quem roda o servidor
+    expect(desk({ local: false })).not.toContain("Procurar atualização");
+  });
+
+  it("Músicas fixas pelo comando: caminho, o porquê e o botão Abrir", () => {
+    const left = columns(desk())[0];
+    expect(left).toContain("Pasta das músicas");
+    expect(left).toContain("D:/<wbr/>");
+    expect(left).toContain("Definida pelo comando (-o).");
+    expect(left).toMatch(/<button[^>]*>[^]*?Abrir<\/button>/);
+    expect(left).not.toContain("<input");
+  });
+
+  it("Abrir só neste computador (no celular e em outro aparelho não há pasta a abrir)", () => {
+    expect(desk({ local: false })).not.toMatch(/>Abrir<\/button>/);
+    device.android = true;
+    expect(desk()).not.toMatch(/>Abrir<\/button>/);
+  });
+
+  it("Músicas editáveis: o campo, Escolher… e Salvar pasta continuam", () => {
+    const left = columns(desk({ values: editable() }))[0];
+    expect(left).toContain("<form");
+    expect(left).toContain("field-input");
+    expect(left).toContain("Escolher…");
+    expect(left).toContain("Salvar pasta");
+    expect(left).not.toMatch(/>Abrir<\/button>/);
+  });
+
+  it("Download: formato, em paralelo e a nota do comando; no Android, só o formato", () => {
+    const right = columns(desk())[1];
+    expect(right).toContain("Formato");
+    expect(right).toContain("Em paralelo");
+    expect(right).toContain("--bitrate");
+    expect(right).toContain("-j");
+    device.android = true;
+    const android = desk();
+    expect(android).toContain("Formato");
+    expect(android).not.toContain("Em paralelo");
+    expect(android).not.toContain("--bitrate");
+  });
+});
+
+describe("Ajustes no desktop: Sistema, Player e Cores do fundo", () => {
+  it("Sistema: o que o computador tem à esquerda, os avisos à direita", () => {
+    const [left, right] = columns(desk({ tab: "sistema" }));
+    expect(titles(left)).toEqual(["Sistema"]);
+    expect(titles(right)).toEqual(["Avisos"]);
+    for (const text of ["ffmpeg", "instalado", "Runtime JS", "node 22", "Endereço", "127.0.0.1:8765", "Acesso", "neste computador"]) expect(left).toContain(text);
+    expect(right).toContain("Avisar quando houver versão nova");
+    expect(right).toContain('role="switch"');
+  });
+
+  it("Sistema aberto de outro aparelho: sem o aviso de versão", () => {
+    const html = desk({ tab: "sistema", local: false });
+    expect(html).toContain("pela rede");
+    expect(html).not.toContain("Avisar quando houver versão nova");
+    expect(titles(html)).toEqual(["Sistema"]);
+  });
+
+  it("Player: os controles em dois grupos de tinta, sem perder nenhum", () => {
+    const html = desk({ tab: "player" });
+    expect(titles(html)).toEqual(["Som", "Fundo"]);
+    for (const text of ["Volume igualado", "Medir</button>", "Crossfade", "Equalizador", 'role="radiogroup"', 'aria-label="Equalizador de 6 faixas"', "Fundo reage à música"]) {
+      expect(html).toContain(text);
+    }
+    expect([...html.matchAll(/role="switch"/g)]).toHaveLength(2);
+  });
+
+  it("Cores do fundo: o modo da música, as paletas em faixas e restaurar", () => {
+    const html = desk({ tab: "cores" });
+    for (const text of ["Desligado", "Cores da capa", "Capa na seda", "bg-strip", "Personalizada", "Restaurar cores originais"]) expect(html).toContain(text);
+    expect(html).not.toContain("bg-dot");
+  });
+});
+
+describe("Ajustes no celular continua como estava", () => {
+  it("sem colunas, sem o seletor de tema e sem o Sobre em Geral", () => {
+    const html = renderPhone(view());
+    expect(html).not.toContain("setting-cols");
+    expect(html).not.toContain("theme-seg");
+    expect(html).toContain("theme-toggle");
+    expect(titles(html)).toEqual(["Aparência", "Músicas", "Download"]);
+    expect(html).toContain("Downloads em paralelo");
+  });
+
+  it("Player no celular: sem grupos", () => {
+    const html = renderPhone(view({ tab: "player" }));
+    expect(titles(html)).toEqual([]);
+    expect(html).toContain("<h2>Player</h2>");
+  });
+});

@@ -1768,6 +1768,268 @@
       background: var(--tinta-2);
     }
   }
+
+  /* ───────────── Ajustes: cabeçalho ───────────── */
+  /* sem cartão: título, abas em chips e os grupos soltos no vidro */
+  .view .settings {
+    gap: 0;
+  }
+  .view .settings > .page-head {
+    gap: 0;
+  }
+  .view .settings .tabs-scroll {
+    margin-top: 20px;
+  }
+  .view .settings .tabs {
+    gap: 8px;
+  }
+  .view .settings .tab-btn {
+    height: 34px;
+    min-height: 34px;
+    padding: 0 14px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 17px;
+    background: var(--tinta);
+    font: 560 14px/1.3 var(--font);
+  }
+  .view .settings .tab-btn:not([aria-selected="true"]) {
+    color: var(--text);
+  }
+  /* a escolhida: só o destaque claro que desliza (layout.css), do tamanho do chip */
+  .view .settings .tab-btn[aria-selected="true"] {
+    border-color: transparent;
+    background: none;
+  }
+  .view .settings .tabs .nav-active {
+    inset: -1px;
+    border-radius: 17px;
+  }
+
+  /* ───────────── Ajustes: grupos ───────────── */
+  /* a largura da tela de Ajustes decide uma ou duas colunas (container query) */
+  .view .settings-body {
+    container: ajustes / inline-size;
+    gap: 12px;
+    margin-top: 6px;
+  }
+  .view .settings-body:focus-visible {
+    outline-offset: 4px;
+    border-radius: 18px;
+  }
+  .view .settings-body > .setting-cols {
+    max-width: none;
+  }
+  .view .setting-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 22px;
+    align-items: start;
+  }
+  .view .setting-col {
+    min-width: 0;
+  }
+  @container ajustes (max-width: 619.98px) {
+    .view .setting-cols {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .view .setting-group {
+    display: flex;
+    flex-direction: column;
+  }
+  .view .setting-cap {
+    margin: 22px 14px 10px;
+    color: var(--faint);
+    font: 620 12px/1 var(--font);
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+  /* o grupo (soft-card) não recorta: o anel de foco e a marca da cor escolhida podem passar da borda */
+  .view .setting-card > * + * {
+    border-top: 1px solid var(--linha);
+  }
+  .view .setting-row-ph,
+  .view .setting-card > :is(.kv, .setting-row) {
+    min-height: 58px;
+    padding: 11px 14px;
+    font-size: 15px;
+  }
+  .view .setting-row-ph {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .view .setting-ico {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--tinta-2);
+  }
+  .view .setting-name {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .view .setting-label,
+  .view .setting-card .setting-text > span:first-child {
+    font-size: 15px;
+    font-weight: 560;
+    line-height: 1.25;
+  }
+  .view .setting-val {
+    flex: none;
+    max-width: 62%;
+    color: var(--muted);
+    font-size: 14.5px;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .view .setting-val > [role="alert"] {
+    display: block;
+    margin-top: 6px;
+  }
+  .view .setting-foot {
+    margin: 10px 14px 0;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  /* os botões das linhas (Novidades, Abrir, Procurar atualização, Medir): secundários de 36 px */
+  .view .setting-link,
+  .view .setting-card > :is(.kv, .setting-row) .btn-ghost {
+    height: 36px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--tinta-2);
+    color: var(--text);
+    font-weight: 620;
+    text-decoration: none;
+  }
+
+  /* tema: Claro | Escuro */
+  .view .theme-seg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 11px;
+    background: var(--tinta);
+  }
+  .view .theme-seg button {
+    min-height: 34px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    color: var(--muted);
+    font: 560 13.5px/1.3 var(--font);
+    cursor: pointer;
+  }
+  .view .theme-seg button[aria-pressed="true"] {
+    background: var(--chip-on-bg);
+    color: var(--chip-on-text);
+  }
+
+  /* a pasta: o nome em cima, o caminho e o porquê embaixo, como nas outras linhas */
+  .view .setting-folder .folder-setting {
+    gap: 4px;
+  }
+  .view .setting-folder:has(form) {
+    align-items: flex-start;
+  }
+  .view .setting-folder .kv {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    font-size: 13.5px;
+  }
+  .view .setting-folder .kv > .muted,
+  .view .setting-folder .field > .small.muted {
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 560;
+    line-height: 1.25;
+  }
+  .view .setting-folder .kv > :last-child {
+    color: var(--muted);
+    text-align: left;
+  }
+  .view .setting-folder p.small {
+    margin: 0;
+    line-height: 1.35;
+  }
+  /* coluna estreita: o "Escolher…" desce em vez de espremer o campo */
+  .view .setting-folder .folder-row {
+    flex-wrap: wrap;
+  }
+  .view .setting-folder .folder-row .field-input {
+    flex: 1 1 200px;
+  }
+
+  /* a atualização (linha sem ícone) começa onde começa o nome da linha de cima */
+  .view .setting-card > .setting-row-ph ~ .kv {
+    flex-wrap: wrap;
+    padding-left: 60px;
+  }
+  .view .setting-card > .kv > .muted {
+    color: var(--text);
+    font-weight: 560;
+  }
+  /* pelo terminal, a linha que atualiza é comprida: vai embaixo do rótulo */
+  .view .setting-card > .kv:has(.update-row-command) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .view .setting-card > .kv:has(.update-row-command) > :last-child {
+    text-align: left;
+  }
+
+  /* ───────────── Ajustes: Player e Cores do fundo ───────────── */
+  .view .player-settings {
+    gap: 0;
+  }
+  .view .player-settings > .note {
+    margin: 16px 14px 0;
+  }
+  .view .setting-card > .setting-block {
+    padding: 12px 14px 14px;
+    font-size: 15px;
+  }
+  /* cada seção das cores num cartão de tinta, como os grupos */
+  .view .settings .music-bg,
+  .view .settings .bg-colors {
+    margin-top: 0;
+    padding: 16px 18px 18px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+    background: var(--tinta);
+  }
+  .view .settings .music-bg {
+    margin-top: 22px;
+  }
+  /* área estreita (painel aberto): as paletas e as quatro cores quebram em mais linhas */
+  .view .settings .bg-options:not(.music-options) {
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  }
+  .view .settings .bg-custom {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .view .settings .tab-btn:not([aria-selected="true"]):hover {
+      background: var(--tinta-2);
+    }
+    .view .setting-link:hover,
+    .view .setting-card > :is(.kv, .setting-row) .btn-ghost:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--text) 18%, transparent);
+    }
+    .view .theme-seg button:not([aria-pressed="true"]):hover {
+      color: var(--text);
+    }
+  }
 }
 
 /* escondendo o menu, o vão fecha junto com a largura dele */

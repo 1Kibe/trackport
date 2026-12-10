@@ -1105,11 +1105,6 @@ h2 {
   text-align: right;
   overflow-wrap: anywhere;
 }
-.kv-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 .settings-section h2 {
   font-size: var(--fs-section);
   font-weight: 680;

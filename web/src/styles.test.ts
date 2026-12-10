@@ -1229,3 +1229,56 @@ describe("desktop: Downloads", () => {
     for (const css of [styles, layout, scroll]) expect(css).not.toMatch(/\.(progress-(card|body|format)|side-panels|ring-(label|value|track|fill))\b/);
   });
 });
+
+describe("desktop: Ajustes", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const find = (selector: string) => {
+    const hit = rules(wide()).find((r) => r.prelude === selector);
+    if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+    return hit.body;
+  };
+
+  it("duas colunas com 22 px de vão; uma só com menos de 620 px de área", () => {
+    const cols = find(".view .setting-cols");
+    expect(decl(cols, "display")).toBe("grid");
+    expect(decl(cols, "grid-template-columns")).toBe("minmax(0, 1fr) minmax(0, 1fr)");
+    expect(decl(cols, "column-gap")).toBe("22px");
+    expect(decl(find(".view .settings-body"), "container")).toBe("ajustes / inline-size");
+    const small = rules(wide()).find((r) => r.prelude === "@container ajustes (max-width: 619.98px)");
+    expect(small).toBeDefined();
+    expect(decl(block(small!.body, ".view .setting-cols"), "grid-template-columns")).toBe("minmax(0, 1fr)");
+  });
+  it("grupos de tinta com linhas de 58 px, ícone de 32 e divisória de 1 px", () => {
+    expect(decl(find(".view .setting-row-ph, .view .setting-card > :is(.kv, .setting-row)"), "min-height")).toBe("58px");
+    const ico = find(".view .setting-ico");
+    expect(decl(ico, "width")).toBe("32px");
+    expect(decl(ico, "height")).toBe("32px");
+    expect(decl(find(".view .setting-card > * + *"), "border-top")).toBe("1px solid var(--linha)");
+    // os cantos de 18 são os do .soft-card: nada aqui os troca
+    expect(selectorsUsing(wide(), "border-radius").filter((s) => /\.setting-card$/.test(s))).toEqual([]);
+  });
+  it("o grupo não recorta o que passa dele (foco, marca da cor escolhida)", () => {
+    expect(selectorsUsing(wide(), "overflow: hidden").filter((s) => /setting-(card|group|col)|music-bg|bg-colors/.test(s))).toEqual([]);
+  });
+  it("abas em chips de 34 px, a escolhida no claro dos chips", () => {
+    const tab = find(".view .settings .tab-btn");
+    expect(decl(tab, "height")).toBe("34px");
+    expect(decl(tab, "border-radius")).toBe("17px");
+    expect(decl(tab, "background")).toBe("var(--tinta)");
+    expect(decl(find('.view .settings .tab-btn[aria-selected="true"]'), "background")).toBe("none");
+    // a cor do texto da escolhida continua sendo a do layout.css (escuro sobre claro)
+    expect(decl(tab, "color")).toBeUndefined();
+  });
+  it("seletor de tema: botões de pelo menos 34 px, o apertado no claro dos chips", () => {
+    expect(parseFloat(decl(find(".view .theme-seg button"), "min-height")!)).toBeGreaterThanOrEqual(34);
+    const on = find('.view .theme-seg button[aria-pressed="true"]');
+    expect(decl(on, "background")).toBe("var(--chip-on-bg)");
+    expect(decl(on, "color")).toBe("var(--chip-on-text)");
+  });
+  it("Cores do fundo em cartões de tinta, com as paletas quebrando em área estreita", () => {
+    const card = find(".view .settings .music-bg, .view .settings .bg-colors");
+    expect(decl(card, "background")).toBe("var(--tinta)");
+    expect(decl(card, "border-radius")).toBe("18px");
+    expect(decl(find(".view .settings .bg-options:not(.music-options)"), "grid-template-columns")).toBe("repeat(auto-fill, minmax(112px, 1fr))");
+  });
+});

@@ -19,7 +19,13 @@ Livre, de código aberto, sem conta e sem servidor de ninguém no meio.
 
 **[Site](https://1kibe.github.io/trackport/)** · **[Como instalar](#como-instalar)** · **[Guia completo](docs/guia.md)**
 
-<a href="https://1kibe.github.io/trackport/"><img src="docs/imagens/apresentacao.webp" alt="Demonstração do TrackPort: colar o link de uma playlist, acompanhar o download, ver a pasta com os MP3, tocar com a capa no fundo e personalizar as cores e o tema"></a>
+<a href="https://1kibe.github.io/trackport/"><img src="docs/imagens/apresentacao.webp" alt="Apresentação do TrackPort: o link de uma playlist vira capas, as músicas baixam, cada MP3 mostra capa, tags e áudio, a capa se desfaz na seda com o CD girando, cada música pinta o fundo, e o equalizador e as cores do fundo mudam"></a>
+
+<img src="docs/imagens/celular-1-inicio.webp" width="32%" alt="TrackPort no celular, tela Início: cole um link e a playlist inteira vira MP3, com capa e tags">
+<img src="docs/imagens/celular-2-biblioteca.webp" width="32%" alt="TrackPort no celular, tela Biblioteca: Favoritas, as playlists e todas as músicas baixadas, organizadas por playlist">
+<img src="docs/imagens/celular-3-tocando.webp" width="32%" alt="TrackPort no celular, Tocando agora: o CD com a capa, a letra buscada em duas fontes, o equalizador de 6 faixas e o selo do formato">
+
+<img src="docs/imagens/celular-pasta.webp" width="97%" alt="Do streaming para a sua pasta: playlists, álbuns e músicas do Spotify, do Deezer e do YouTube Music viram MP3 em Música/TrackPort, cada música uma vez só em Todas as músicas e cada playlist com a sua .m3u8">
 
 </div>
 

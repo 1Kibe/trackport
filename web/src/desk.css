@@ -551,36 +551,36 @@
   .ns-progress {
     margin-top: 16px;
   }
-  .ns-progress .player-progress {
+  :is(.ns-progress, .np-progress) .player-progress {
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 3px 0;
   }
-  .ns-progress .player-progress .player-range {
+  :is(.ns-progress, .np-progress) .player-progress .player-range {
     order: -1;
     flex: 0 0 100%;
   }
-  .ns-progress .player-progress .num {
+  :is(.ns-progress, .np-progress) .player-progress .num {
     min-width: 0;
     color: var(--muted);
     font-size: 12.5px;
   }
-  .ns-progress .player-range::-webkit-slider-runnable-track {
+  :is(.ns-progress, .np-progress) .player-range::-webkit-slider-runnable-track {
     height: 5px;
     border-radius: 3px;
     background: linear-gradient(to right, var(--text) var(--fill, 0%), var(--linha) var(--fill, 0%));
   }
-  .ns-progress .player-range::-moz-range-track {
+  :is(.ns-progress, .np-progress) .player-range::-moz-range-track {
     height: 5px;
     border-radius: 3px;
     background: linear-gradient(to right, var(--text) var(--fill, 0%), var(--linha) var(--fill, 0%));
   }
-  .ns-progress .player-range::-webkit-slider-thumb {
+  :is(.ns-progress, .np-progress) .player-range::-webkit-slider-thumb {
     width: 14px;
     height: 14px;
     margin-top: -4.5px;
   }
-  .ns-progress .player-range::-moz-range-thumb {
+  :is(.ns-progress, .np-progress) .player-range::-moz-range-thumb {
     width: 14px;
     height: 14px;
   }
@@ -630,14 +630,14 @@
   .now-side .ns-volume .player-btn.is-on {
     color: var(--accent-text);
   }
-  .ns-volume > .player-range {
+  :is(.ns-volume, .np-volume) > .player-range {
     flex: 1;
     min-width: 0;
   }
-  .ns-volume > .player-range::-webkit-slider-runnable-track {
+  :is(.ns-volume, .np-volume) > .player-range::-webkit-slider-runnable-track {
     background: linear-gradient(to right, var(--muted) var(--fill, 0%), var(--linha) var(--fill, 0%));
   }
-  .ns-volume > .player-range::-moz-range-track {
+  :is(.ns-volume, .np-volume) > .player-range::-moz-range-track {
     background: linear-gradient(to right, var(--muted) var(--fill, 0%), var(--linha) var(--fill, 0%));
   }
   .ns-tools {
@@ -2028,6 +2028,373 @@
     }
     .view .theme-seg button:not([aria-pressed="true"]):hover {
       color: var(--text);
+    }
+  }
+
+  /* ───────────── Tocando agora em tela cheia ───────────── */
+  /* sem cartão: a tela sobre a seda, com um véu que escurece para o lado do texto. É ela que rola (janela baixa
+     demais), por cima da tela toda */
+  .np-full {
+    position: absolute;
+    inset: 0;
+    width: 100%; /* o .np-overlay centraliza os filhos: sem a medida, ela encolheria ao conteúdo */
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  /* com o fundo conforme a música a seda continua escura no tema claro (background.css) */
+  .np-full,
+  :root[data-theme="light"][data-music-bg] .np-full {
+    background: linear-gradient(90deg, rgba(7, 6, 14, .15), rgba(7, 6, 14, .55) 55%, rgba(7, 6, 14, .7));
+  }
+  :root[data-theme="light"] .np-full {
+    background: linear-gradient(90deg, rgba(246, 243, 250, .15), rgba(246, 243, 250, .65) 55%, rgba(246, 243, 250, .8));
+  }
+  /* e aí o texto usa as cores do escuro: as tintas e o vidro dos menus acompanham */
+  :root[data-theme="light"][data-music-bg] .np-full :is(.np-toolbar, .np-info) {
+    --tinta: rgba(255, 255, 255, .075);
+    --tinta-b: rgba(255, 255, 255, .06);
+    --tinta-2: rgba(255, 255, 255, .13);
+    --linha: rgba(255, 255, 255, .08);
+    --glass: rgba(10, 12, 34, 0.66);
+  }
+
+  /* Fechar num canto, ⋯ no outro */
+  .np-full > .np-toolbar {
+    position: absolute;
+    top: 20px;
+    left: 24px;
+    right: 24px;
+    z-index: 2; /* o menu do ⋯ passa por cima das colunas */
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .np-full .np-toolbar .player-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+  }
+  .np-full .np-toolbar .np-close {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: auto;
+    height: 40px;
+    padding: 0 14px 0 8px;
+    border-radius: 14px;
+    font: 600 14px/1 var(--font);
+    filter: drop-shadow(0 1px 6px rgba(0, 0, 0, .35));
+  }
+  .np-full .np-close kbd {
+    padding: 4px 6px;
+    border-radius: 6px;
+    background: var(--tinta-2);
+    color: var(--muted);
+    font: 600 11.5px/1 var(--font);
+    letter-spacing: .02em;
+  }
+  .np-more-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 230px;
+    padding: 8px;
+    border-radius: 16px;
+  }
+
+  /* o CD de um lado, a música do outro; abaixo de uns 900 px a coluna do texto não passa de 420 */
+  .np-cols {
+    flex: 1 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(420px, 1fr);
+    align-items: center;
+    gap: 70px;
+    padding: 70px 90px 60px;
+  }
+  .np-full .np-stage {
+    justify-self: end;
+    align-self: center;
+    width: min(100%, 470px, calc(100dvh - 160px));
+    min-height: 0;
+    aspect-ratio: 1;
+  }
+  .np-full .np-stage .np-art {
+    width: 100%;
+  }
+  .np-full .np-info {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 520px;
+    min-width: 0;
+  }
+  /* nada encolhe para caber: quem cede é a letra inteira */
+  .np-full .np-info > * {
+    flex: none;
+  }
+  .np-full .np-info > .eyebrow {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-weight: 620;
+    line-height: 1.3;
+  }
+  .np-full .np-title {
+    margin: 10px 0 0;
+    font-size: 50px;
+    font-weight: 740;
+    line-height: 1.1; /* com menos que isso o corte das duas linhas come as hastes de g e y */
+    letter-spacing: -.035em;
+  }
+  .np-full .np-artist {
+    margin: 8px 0 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 21px;
+    line-height: 1.3;
+  }
+  .np-full .np-badge {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    margin-top: 8px;
+    padding: 0 8px;
+    border-radius: 7px;
+    background: var(--tinta);
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: .02em;
+  }
+  .np-full .np-info > .tone-danger {
+    margin: 8px 0 0;
+  }
+  .np-full .np-progress {
+    margin-top: 26px;
+  }
+  .np-full .np-controls {
+    gap: clamp(8px, calc(2.4vw - 14px), 18px);
+    margin-top: 18px;
+  }
+  .np-full .np-extra {
+    display: flex;
+    align-items: center;
+    gap: inherit;
+    margin-left: auto;
+  }
+  .np-full .np-controls .player-btn {
+    width: 40px;
+    height: 40px;
+    color: var(--muted);
+  }
+  .np-full .np-controls .player-btn.np-skip {
+    width: 46px;
+    height: 46px;
+    color: var(--text);
+  }
+  .np-full .np-controls .player-btn.np-play {
+    width: 72px;
+    height: 72px;
+    margin: 0;
+    color: var(--on-accent);
+    box-shadow: 0 8px 24px rgba(255, 201, 77, .28);
+  }
+  .np-full .np-controls .player-btn.is-on {
+    color: var(--accent-text);
+  }
+  .np-full .np-controls .icon {
+    width: 22px;
+    height: 22px;
+  }
+  .np-full .np-controls :is(.np-skip, .np-play) .icon {
+    width: 30px;
+    height: 30px;
+  }
+  .np-full .np-controls .np-play .icon {
+    stroke-width: 2.8;
+  }
+  .np-volume {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 320px;
+    margin: 8px 0 0 -8px; /* o desenho do mudo alinhado à coluna, com o alvo de 34 px */
+  }
+  .np-full .np-volume .player-btn {
+    width: 34px;
+    height: 34px;
+    color: var(--muted);
+  }
+
+  /* o cartão da letra: três linhas de altura fixa (trocar de linha ou de música não empurra nada) */
+  .np-letra {
+    display: block;
+    width: 100%;
+    margin-top: 22px;
+    padding: 16px 18px;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .np-letra-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--faint);
+    font-size: 11px;
+    font-weight: 620;
+    line-height: 1.2;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+  .np-letra-lines {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 24px 28px 24px;
+    row-gap: 2px;
+    margin-top: 8px;
+  }
+  .np-letra-lines > * {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--faint);
+    font-size: 17px;
+    font-weight: 500;
+    line-height: 24px;
+  }
+  .np-letra-lines > :nth-child(2) {
+    line-height: 28px;
+  }
+  .np-letra-lines > b {
+    color: var(--text);
+    font-size: 21px;
+    font-weight: 650;
+  }
+  .np-letra:focus-visible,
+  .np-voltar:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* a letra inteira no lugar do cartão: a coluna vai até o fim da tela e só a lista rola */
+  .np-full.has-lyrics .np-cols {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .np-full.has-lyrics .np-info {
+    align-self: stretch;
+    min-height: 0;
+  }
+  .np-full .np-info > .np-lyrics {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 180px;
+    margin-top: 16px;
+    padding: 6px 18px 12px;
+  }
+  .np-full .np-lyrics > .lyrics {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+  /* sem letra, o aviso no meio do cartão em vez de solto no alto */
+  .np-full .np-lyrics > .lyrics-empty {
+    flex: 1;
+    justify-content: center;
+  }
+  .np-voltar {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 34px;
+    margin-right: -10px;
+    padding: 0 10px 0 6px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--text);
+    font: 600 13px/1 var(--font);
+    cursor: pointer;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .np-letra:hover,
+    .np-voltar:hover {
+      background: var(--tinta-2);
+    }
+  }
+
+  /* menos de 1200 px (sem painel): menos respiro entre e em volta das colunas */
+  @media (max-width: 1199.98px) {
+    .np-cols {
+      gap: 40px;
+      padding: 70px 40px 40px;
+    }
+  }
+  /* janela baixa (1024x700, 1280x800 com a barra do navegador): tudo um pouco menor, para caber sem rolar */
+  @media (max-height: 760px) {
+    .np-cols {
+      padding-top: 64px;
+      padding-bottom: 28px;
+    }
+    .np-full .np-title {
+      margin-top: 8px;
+      font-size: 40px;
+    }
+    .np-full .np-artist {
+      margin-top: 4px;
+      font-size: 18px;
+    }
+    .np-full .np-badge {
+      margin-top: 6px;
+    }
+    .np-full .np-progress {
+      margin-top: 14px;
+    }
+    .np-full .np-controls {
+      margin-top: 10px;
+    }
+    .np-full .np-controls .player-btn.np-play {
+      width: 64px;
+      height: 64px;
+    }
+    .np-full .np-volume {
+      margin-top: 4px;
+    }
+    .np-letra {
+      margin-top: 12px;
+      padding: 12px 16px;
+    }
+    .np-letra-lines {
+      grid-template-rows: 22px 26px 22px;
+      margin-top: 6px;
+    }
+    .np-letra-lines > * {
+      font-size: 15px;
+      line-height: 22px;
+    }
+    .np-letra-lines > :nth-child(2) {
+      line-height: 26px;
+    }
+    .np-letra-lines > b {
+      font-size: 18px;
+    }
+    .np-full .np-info > .np-lyrics {
+      margin-top: 10px;
+      min-height: 160px;
     }
   }
 }

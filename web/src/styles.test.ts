@@ -1282,3 +1282,60 @@ describe("desktop: Ajustes", () => {
     expect(decl(find(".view .settings .bg-options:not(.music-options)"), "grid-template-columns")).toBe("repeat(auto-fill, minmax(112px, 1fr))");
   });
 });
+
+describe("desktop: Tocando agora em tela cheia", () => {
+  const wide = () => media(desk, "(min-width: 861px)");
+  const find = (css: string, selector: string) => {
+    const hit = rules(css).find((r) => r.prelude === selector);
+    if (!hit) throw new Error(`regra não encontrada: ${selector}`);
+    return hit.body;
+  };
+
+  it("a tela inteira é quem rola, em duas colunas com as medidas do mockup", () => {
+    const full = block(wide(), ".np-full");
+    expect(decl(full, "position")).toBe("absolute");
+    expect(decl(full, "overflow-y")).toBe("auto");
+    const cols = block(wide(), ".np-cols");
+    expect(decl(cols, "display")).toBe("grid");
+    expect(decl(cols, "grid-template-columns")).toBe("minmax(0, 1fr) minmax(420px, 1fr)");
+    expect(decl(cols, "padding")).toBe("70px 90px 60px");
+    expect(decl(cols, "gap")).toBe("70px");
+    expect(decl(block(wide(), ".np-full .np-info"), "max-width")).toBe("520px");
+    expect(decl(block(wide(), ".np-full .np-stage"), "width")).toBe("min(100%, 470px, calc(100dvh - 160px))");
+  });
+  it("título de 50 px em até duas linhas, artista de 21 px numa só e tocar de 72 px", () => {
+    expect(decl(block(wide(), ".np-full .np-title"), "font-size")).toBe("50px");
+    expect(decl(block(styles, ".np-title"), "-webkit-line-clamp")).toBe("2");
+    const artist = block(wide(), ".np-full .np-artist");
+    expect(decl(artist, "font-size")).toBe("21px");
+    expect(decl(artist, "white-space")).toBe("nowrap");
+    expect(decl(artist, "text-overflow")).toBe("ellipsis");
+    const play = block(wide(), ".np-full .np-controls .player-btn.np-play");
+    expect(decl(play, "width")).toBe("72px");
+    expect(decl(play, "height")).toBe("72px");
+  });
+  it("nada da coluna encolhe: só a letra inteira cede o espaço e rola", () => {
+    expect(decl(block(wide(), ".np-full .np-info > *"), "flex")).toBe("none");
+    expect(decl(block(wide(), ".np-full .np-info > .np-lyrics"), "flex")).toBe("1 1 0");
+    expect(decl(block(wide(), ".np-full .np-lyrics > .lyrics"), "max-height")).toBe("none");
+    expect(parseFloat(decl(block(wide(), ".np-voltar"), "min-height")!)).toBeGreaterThanOrEqual(34);
+  });
+  it("janela baixa e janela com menos de 1200 px apertam as medidas", () => {
+    expect(decl(block(find(wide(), "@media (max-height: 760px)"), ".np-full .np-title"), "font-size")).toBe("40px");
+    expect(decl(block(find(wide(), "@media (max-width: 1199.98px)"), ".np-cols"), "gap")).toBe("40px");
+  });
+  it("véu horizontal sobre a seda nos dois temas; com o fundo da música a seda é escura nos dois", () => {
+    const dark = "linear-gradient(90deg, rgba(7, 6, 14, .15), rgba(7, 6, 14, .55) 55%, rgba(7, 6, 14, .7))";
+    expect(decl(find(wide(), '.np-full, :root[data-theme="light"][data-music-bg] .np-full'), "background")).toBe(dark);
+    expect(decl(find(wide(), ':root[data-theme="light"] .np-full'), "background")).toBe(
+      "linear-gradient(90deg, rgba(246, 243, 250, .15), rgba(246, 243, 250, .65) 55%, rgba(246, 243, 250, .8))",
+    );
+    // o texto fica com as cores do escuro (background.css): as tintas e o vidro dos menus acompanham
+    const inks = find(wide(), ':root[data-theme="light"][data-music-bg] .np-full :is(.np-toolbar, .np-info)');
+    expect(decl(inks, "--tinta")).toBe("rgba(255, 255, 255, .075)");
+    expect(decl(inks, "--glass")).toBe(decl(block(styles, ':root, :root[data-theme="dark"]'), "--glass"));
+  });
+  it("não sobra regra do cartão antigo", () => {
+    expect(styles).not.toMatch(/\.np-(card|toolbar|actions|next|info|lyrics)(?!\w)/);
+  });
+});

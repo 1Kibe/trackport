@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LibrarySong } from "../types";
 import source from "./NowPlaying.tsx?raw";
 import { renderPhone } from "./phoneTest";
@@ -18,6 +18,10 @@ const state = vi.hoisted(() => {
     shuffle: false,
     repeat: "off",
     error: null as string | null,
+    volume: 0.7,
+    sleep: null as unknown,
+    setVolume: noop,
+    toggleMute: noop,
     toggleShuffle: noop,
     prev: noop,
     toggle: noop,
@@ -26,24 +30,27 @@ const state = vi.hoisted(() => {
   };
 });
 
+/** a letra que `useLyrics` devolve e a linha que `activeLine` aponta (-1: antes da primeira) */
+const letra = vi.hoisted(() => ({ state: { status: "none", message: "" } as unknown, at: -1 }));
+
 vi.mock("../player", () => ({
   usePlayer: () => state,
   usePlayerTime: () => ({ time: 0, duration: 0 }),
   coverUrl: (id: string) => `/api/library/cover/${id}`,
 }));
 // o que o Info desenha por dentro não importa aqui (e puxaria a janela e o armazenamento do navegador)
-vi.mock("./PlayerBar", () => ({ Progress: () => null }));
+vi.mock("./PlayerBar", () => ({ Progress: ({ remaining }: { remaining?: boolean }) => <i data-progress={remaining ? "restante" : "total"} /> }));
 vi.mock("./LyricsView", () => ({
-  LyricsView: () => null,
-  useLyrics: () => ({ status: "none", message: "" }),
-  activeLine: () => -1,
+  LyricsView: () => <i data-letra-inteira="" />,
+  useLyrics: () => letra.state,
+  activeLine: () => letra.at,
 }));
-vi.mock("./QueuePanel", () => ({ QueuePanel: () => null, SleepMenu: () => null }));
+vi.mock("./QueuePanel", () => ({ QueuePanel: () => null, SleepMenu: () => null, popoverMotion: {} }));
 vi.mock("../library", () => ({ useLibrary: () => ({ favorites: new Set<string>() }) }));
 vi.mock("../review/context", () => ({ useReview: () => ({}) }));
 vi.mock("./TrackList", () => ({ COVERS: [["#111111", "#222222"]] }));
 
-const { Info, NowPlayingBody } = await import("./NowPlaying");
+const { Info, NowPlayingBody, NpFechar, NpMoreMenu } = await import("./NowPlaying");
 
 const song = {
   id: "96f323dd4b58f522",
@@ -56,24 +63,30 @@ const song = {
   size: 6_094_375,
 } as unknown as LibrarySong;
 
+const noop = () => undefined;
+const info = (over: Partial<LibrarySong> = {}) =>
+  renderToStaticMarkup(<Info song={{ ...song, ...over }} context="Noites de Galeria" lyrics={false} focusLyrics={false} onLyrics={noop} onQueue={noop} />);
+
+beforeEach(() => {
+  Object.assign(state, { current: song, queue: [song], index: 0, playing: false, volume: 0.7, sleep: null });
+  letra.state = { status: "none", message: "Letra não encontrada." };
+  letra.at = -1;
+});
+
 describe("Info (Tocando agora)", () => {
-  it("com a música tocando, mostra título, artista e álbum", () => {
-    state.current = song;
-    state.queue = [song];
-    state.index = 0;
-    const html = renderToStaticMarkup(<Info song={song} lyrics={false} />);
+  it("com a música tocando, mostra de onde ela toca, título, artista e selo", () => {
+    const html = info();
+    expect(html).toContain("Tocando de Noites de Galeria");
     expect(html).toContain("Faixa Exemplo Um");
     expect(html).toContain("Artista Exemplo");
-    expect(html).toContain("Playlist Exemplo");
+    expect(html).toContain("MP3 · 245 kbps");
   });
 
   it("depois de fechar o player pela barra (current nulo), ainda desenha a música que saiu, sem erro", () => {
-    state.current = null;
-    state.queue = [];
-    state.index = -1;
+    Object.assign(state, { current: null, queue: [], index: -1 });
     let html = "";
     expect(() => {
-      html = renderToStaticMarkup(<Info song={song} lyrics={false} />);
+      html = info();
     }).not.toThrow();
     expect(html).toContain("Faixa Exemplo Um");
     expect(html).toContain("Artista Exemplo");
@@ -81,8 +94,7 @@ describe("Info (Tocando agora)", () => {
 
   it("sem artista, mostra Artista desconhecido", () => {
     state.current = null;
-    const html = renderToStaticMarkup(<Info song={{ ...song, artist: "" }} lyrics={false} />);
-    expect(html).toContain("Artista desconhecido");
+    expect(info({ artist: "" })).toContain("Artista desconhecido");
   });
 });
 
@@ -122,11 +134,100 @@ describe("NowPlayingBody no celular", () => {
     for (const label of ["Fila", "Timer para dormir", "Detalhes da música", "Mais opções"]) expect(bottom).toContain(`aria-label="${label}"`);
     expect(html).toContain('aria-label="Fechar Tocando agora"');
   });
-  it("desktop: continua com o cartão, sem a estrutura do celular", () => {
+  it("desktop: tela cheia em duas colunas, sem a estrutura do celular", () => {
     const html = renderToStaticMarkup(<NowPlayingBody song={song} context="x" short={false} />);
-    expect(html).toContain("np-card");
-    expect(html).not.toContain("Tocando de");
+    expect(html).toContain("np-full");
+    expect(html).toContain("np-cols");
+    expect(html).not.toContain("np-phone");
+    expect(html).not.toContain("np-handle");
     expect(html).not.toContain("np-bottom");
+  });
+});
+
+describe("tela cheia no desktop", () => {
+  type Props = Parameters<typeof NowPlayingBody>[0];
+  const desk = (over: Partial<Props> = {}) => renderToStaticMarkup(<NowPlayingBody song={song} context="Noites de Galeria" short={false} {...over} />);
+  const label = (name: string) => `aria-label="${name}"`;
+  const LINES = ["Um", "Dois", "Três", "Quatro"].map((text, i) => ({ time: i * 2, text }));
+  const withLyrics = (synced: boolean, at: number) => {
+    letra.state = { status: "ok", lyrics: { synced, instrumental: false, lines: [LINES[0], { time: 1, text: " " }, ...LINES.slice(1)] } };
+    letra.at = at;
+    return desk();
+  };
+  const lines = (html: string) => /class="np-letra-lines">(.*?)<\/span><\/button>/.exec(html)?.[1];
+
+  it("Fechar com o Esc à vista, e o botão chama onClose", () => {
+    expect(desk()).toMatch(/<span>Fechar<\/span><kbd>Esc<\/kbd>/);
+    const onClose = vi.fn();
+    NpFechar({ onClose }).props.onClick();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+  it("o ⋯ abre um menu, fechado de saída", () => {
+    const html = desk();
+    expect(html).toMatch(/aria-label="Mais opções" aria-haspopup="menu" aria-expanded="false"/);
+    expect(html).not.toContain('role="menu"');
+  });
+  it("menu do ⋯: Detalhes e Letra inteira; Mini player só quando houver", () => {
+    const menu = (onMini?: () => void) => renderToStaticMarkup(<NpMoreMenu onDetails={noop} onLyrics={noop} onMini={onMini} />);
+    expect(menu()).toContain('role="menu"');
+    expect(menu()).toContain("Detalhes");
+    expect(menu()).toContain("Letra inteira");
+    expect(menu()).not.toContain("Mini player");
+    expect(menu(noop)).toContain("Mini player");
+  });
+  it("os itens do menu fazem o que dizem; a letra sabe se foi pelo teclado", () => {
+    const [onDetails, onLyrics, onMini] = [vi.fn(), vi.fn(), vi.fn()];
+    const items = NpMoreMenu({ onDetails, onLyrics, onMini }).props.children as { props: { onClick: (e: { detail: number }) => void } }[];
+    for (const item of items) item.props.onClick({ detail: 0 });
+    expect(onDetails).toHaveBeenCalledOnce();
+    expect(onLyrics).toHaveBeenCalledWith(true);
+    expect(onMini).toHaveBeenCalledOnce();
+    items[1].props.onClick({ detail: 1 });
+    expect(onLyrics).toHaveBeenLastCalledWith(false);
+  });
+  it("sem playlist de origem, toca da Biblioteca", () => {
+    expect(desk({ context: "" })).toContain("Tocando de Biblioteca");
+  });
+  it("controles na ordem do mockup, com favorita, fila, timer, mudo e volume", () => {
+    const html = desk();
+    const names = ["Aleatório", "Anterior", "Tocar", "Próxima", "Repetir: desligado", "Adicionar às favoritas", "Fila", "Timer para dormir", "Silenciar", "Volume"];
+    const at = names.map((n) => html.indexOf(label(n)));
+    expect(at.every((i) => i > -1)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(html).toContain('data-progress="restante"');
+  });
+  it("mudo: o botão passa a ativar o som", () => {
+    state.volume = 0;
+    expect(desk()).toContain(label("Ativar som"));
+  });
+  it("timer ligado fica destacado no botão", () => {
+    expect(desk()).toMatch(/class="player-btn " aria-label="Timer para dormir"/);
+    state.sleep = { kind: "track" };
+    expect(desk()).toMatch(/class="player-btn is-on" aria-label="Timer para dormir"/);
+  });
+  it("cartão da letra: linha anterior, atual e próxima, sem contar as linhas em branco", () => {
+    expect(lines(withLyrics(true, 1))).toBe("<span>Um</span><b>Dois</b><span>Três</span>");
+    expect(lines(withLyrics(true, 0))).toBe("<span>\u00a0</span><b>Um</b><span>Dois</span>");
+  });
+  it("antes da primeira linha, ou sem sincronia: o começo, sem nenhuma atual", () => {
+    expect(lines(withLyrics(true, -1))).toBe("<span>Um</span><span>Dois</span><span>Três</span>");
+    expect(lines(withLyrics(false, 2))).toBe("<span>Um</span><span>Dois</span><span>Três</span>");
+  });
+  it("sem letra, instrumental ou buscando: o aviso nas mesmas três linhas", () => {
+    const note = (text: string) => `<span>\u00a0</span><span>${text}</span><span>\u00a0</span>`;
+    expect(lines(desk())).toBe(note("Letra não encontrada."));
+    letra.state = { status: "ok", lyrics: { synced: false, instrumental: true, lines: [] } };
+    expect(lines(desk())).toBe(note("Instrumental."));
+    letra.state = { status: "loading" };
+    expect(lines(desk())).toBe(note("Buscando a letra…"));
+  });
+  it("aberta na letra: a letra inteira no lugar do cartão, com Voltar", () => {
+    const html = desk({ lyricsFirst: true });
+    expect(html).toContain("np-full has-lyrics");
+    expect(html).toContain("data-letra-inteira");
+    expect(html).toContain("Voltar");
+    expect(html).not.toContain("np-letra-lines");
+    expect(desk()).not.toContain("data-letra-inteira");
   });
 });
 
@@ -134,7 +235,7 @@ describe("Tocando agora: Esc e redesenho", () => {
   it("o Esc decide pela folha aberta", () => {
     expect(source).toContain("npEscape(topSheet())");
   });
-  it("o tempo só é lido no cartão da letra: o corpo não redesenha a cada tique", () => {
+  it("o tempo só é lido nos cartões da letra: o corpo não redesenha a cada tique", () => {
     const end = "\n}\n";
     const part = (name: string) => {
       const at = source.indexOf(name);
@@ -142,7 +243,8 @@ describe("Tocando agora: Esc e redesenho", () => {
       return source.slice(at, source.indexOf(end, at));
     };
     expect(part("function NpLyricsCard")).toContain("usePlayerTime");
-    for (const body of ["export function NowPlayingBody", "function PhoneBody", "function DesktopBody", "function NowPlayingView"]) {
+    expect(part("function NpLetra")).toContain("usePlayerTime");
+    for (const body of ["export function NowPlayingBody", "function PhoneBody", "function DesktopBody", "export function Info", "function NowPlayingView"]) {
       expect(part(body)).not.toContain("usePlayerTime");
     }
   });

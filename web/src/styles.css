@@ -2206,13 +2206,6 @@ h2 {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.np-toolbar {
-  width: min(1040px, 100%);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
 .np-close {
   width: 44px;
   height: 44px;
@@ -2229,28 +2222,12 @@ h2 {
   justify-items: center;
   text-align: center;
 }
-.np-card {
-  width: min(1040px, 100%);
-  min-height: min(620px, calc(100dvh - 120px));
-  border-radius: 32px;
-  display: grid;
-  grid-template-columns: 1.15fr 1fr;
-  align-items: center;
-  gap: 8px;
-  padding: 20px 36px 20px 8px;
-}
 .np-stage {
   position: relative;
   align-self: stretch;
   min-height: 460px;
   display: grid;
   place-items: center;
-}
-.np-info {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
 }
 .np-title {
   margin: 0;
@@ -2267,9 +2244,6 @@ h2 {
   margin: 0;
   font-size: 17px;
 }
-.np-info p {
-  margin: 0;
-}
 .np-controls {
   display: flex;
   align-items: center;
@@ -2280,20 +2254,9 @@ h2 {
   width: 58px;
   height: 58px;
 }
-.np-next {
-  margin-top: 6px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 @media (max-width: 760px) {
   .np-overlay {
     justify-content: flex-start;
-  }
-  .np-card {
-    grid-template-columns: 1fr;
-    padding: 12px 20px 24px;
-    min-height: 0;
   }
   .np-stage {
     min-height: 46vh;
@@ -2853,25 +2816,8 @@ h2 {
 }
 
 /* ───────────── letra ───────────── */
-.np-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.np-actions .player-btn {
-  width: 42px;
-  height: 42px;
-}
 .queue-backdrop {
   z-index: 36;
-}
-.np-lyrics {
-  margin-top: 4px;
-}
-.np-lyrics-panel {
-  width: min(440px, 100%);
-  border-radius: 22px;
-  padding: 10px 16px;
 }
 .lyrics {
   position: relative; /* offsetTop das linhas fica relativo à lista (rolagem até a linha da vez) */
@@ -3157,9 +3103,6 @@ button.lyrics-line:focus-visible {
 .job-tab {
   white-space: nowrap;
 }
-.np-card {
-  flex-shrink: 0; /* a tela rola em vez de espremer o cartão */
-}
 @container job (max-width: 480px) {
   .library-list .track-head {
     display: none;
@@ -3168,12 +3111,6 @@ button.lyrics-line:focus-visible {
 @media (max-width: 760px) {
   .np-overlay {
     justify-content: safe center;
-  }
-  .np-card.has-lyrics .np-art {
-    width: min(100%, 210px);
-  }
-  .np-card.has-lyrics .np-stage {
-    padding-top: 4px;
   }
 }
 
@@ -3219,12 +3156,9 @@ button.lyrics-line:focus-visible {
   grid-template-columns: var(--row-cover) minmax(0, 1fr) 52px 84px var(--hit);
 }
 
-/* ───────────── Tocando agora em tela cheia: sem cartão, botões juntos ───────────── */
+/* ───────────── Tocando agora em tela cheia: botões juntos ───────────── */
 .np-overlay {
   justify-content: safe center; /* janela baixa: rola em vez de esconder a barra de cima */
-}
-.np-card {
-  min-height: 0;
 }
 .np-stage {
   min-height: min(460px, calc(100dvh - 180px));

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "trackport"
-version = "0.3.3"
+version = "0.4.0"
 description = "Baixe playlists do Spotify, Deezer e YouTube Music em MP3 com tags e capa."
 readme = "README.md"
 license = "MIT"

@@ -5,6 +5,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.4.0] - 2026-12-09
+
 ### Adicionado
 
 - Pelo terminal (`trackport`, com a interface no navegador), o TrackPort também avisa quando sai versão nova: no terminal ao abrir e na interface ao abrir e a cada 12 horas, com a linha que atualiza pronta para copiar. Ele só consulta as versões no GitHub, sem baixar nem rodar nada, e o aviso desliga em Configurações, como no app.
@@ -19,6 +21,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Downloads do YouTube mais rápidos, principalmente no Android: o áudio vem primeiro por um cliente do YouTube que não pede o desafio JavaScript, que no celular gastava de 16 a 19 segundos de processador por música. O MP3 sai idêntico ao de antes (o mesmo áudio de origem, opus); se esse caminho não servir para algum vídeo, o download segue pelo de sempre. Vale para links, lista colada e troca de áudio.
 - Interface com cara de app, primeira parte (vale no navegador, no Windows e no Android): títulos de tela maiores (**Biblioteca**, **Downloads** e **Ajustes**, que antes se chamava Configurações), tempos, tamanhos e contagens na fonte normal com algarismos de mesma largura, e uma linha de música mais alta, sem o número da faixa: a capa é maior, a música que toca ganha fundo suave e barras sobre a capa (paradas quando pausa) e o ⋮ tem 44 px. Os filtros viram chips de 34 px com o escolhido em contraste forte (claro no tema escuro, escuro no tema claro), no lugar do amarelo, e a contagem aparece depois do nome ("Todas 8"). No tema claro, o texto de destaque passa a ser um âmbar fixo (`#8a5a00`), com contraste de 5,2:1 sobre o fundo claro.
 - App do Android: a interface passa por trás da barra de status e da barra de navegação, o **Tocando agora** usa a tela inteira (as barras voltam deslizando da borda), e no celular o app fica sempre em pé; em tablet continua girando com o aparelho.
+- Celular (até 860 px) com a interface refeita: o mini player e as abas ficam num vidro só embaixo, com um ponto quando há download; o título grande vira uma barra fina ao rolar e a busca abre pela lupa. A **Biblioteca** tem uma estante de playlists com capas, o **Início** tem **Colar** e **Baixadas há pouco**, os **Downloads** mostram o resumo da fila e os **Ajustes** ficam em quatro abas.
+- Gestos no celular: as folhas e o **Tocando agora** fecham arrastando para baixo, o mini player e o CD trocam de música deslizando para o lado, deslizar uma música para a direita a coloca para tocar a seguir, segurar abre o menu e o voltar do Android fecha uma camada por vez.
+- Computador com a interface refeita: lateral com busca e playlists, o player num painel à direita (em janelas com menos de 1200 px ele vira um mini player), **Biblioteca**, **Início**, **Downloads**, **Ajustes** e o **Tocando agora** em tela cheia redesenhados, e janelas, avisos e menus no vidro novo.
+- No computador, ← e → agora trocam de música; Shift+← e Shift+→ andam 5 segundos.
 
 ### Corrigido
 

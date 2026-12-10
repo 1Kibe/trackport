@@ -17,6 +17,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Mudado
 
+- Playlists baixam mais rápido: enquanto umas músicas baixam, o TrackPort já procura as próximas, em vez de procurar cada uma só quando chega a vez dela. O áudio escolhido é o mesmo de antes.
 - Uma música que já está na biblioteca é reconhecida mesmo que o arquivo tenha outro nome, pelo código gravado nele (Spotify, ISRC ou vídeo do YouTube). Antes, se o título mudasse na origem (um "- Remaster" a mais, por exemplo) ou você renomeasse o arquivo, o TrackPort a procurava de novo e podia baixar outra cópia ou pedir para você conferir.
 
 ### Corrigido

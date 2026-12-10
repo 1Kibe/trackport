@@ -21,6 +21,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ### Corrigido
 
+- Celular, tema claro: não aparece mais uma faixa escura em volta da barra de baixo e embaixo dela. Com o fundo conforme a música, a seda é a escura em qualquer tema, e o véu claro parava no topo da barra. Agora o véu continua em volta dela, e só o vidro da barra fica sem ele.
 - Celular: na **Biblioteca**, o seletor **Todas** ao lado de **Músicas** quase não se lia. O texto apagado ficava sobre a pílula de destaque, que é clara no tema escuro e escura no claro. Agora ele mostra só o nome e a seta, sem a pílula.
 - Celular: a tela **Início** não corre mais para o lado ao arrastar o dedo na horizontal. A estante **Baixadas há pouco** passava 14 px da borda, e isso deixava a tela inteira deslizar.
 

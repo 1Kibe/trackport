@@ -48,7 +48,7 @@ export function DropLink({ onLink }: { onLink: (text: string) => void }) {
       if (targetKind(el) === "text" && !el?.readOnly && !el?.disabled) return null;
       return data;
     };
-    const blocked = () => document.querySelector('[aria-modal="true"]') !== null;
+    const blocked = () => document.querySelector('[aria-modal="true"]:not(.np-overlay)') !== null;
     const onOver = (e: DragEvent) => {
       const data = outside(e);
       if (!data) return;

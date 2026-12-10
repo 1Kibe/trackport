@@ -202,6 +202,63 @@ def test_same_name_recordings_download_in_list_order(tmp_path, fake, monkeypatch
     assert files == ["A - T.mp3", "A - T (3m20s).mp3"]
 
 
+def alive(job_id: str) -> list[str]:
+    """As threads de busca e de faixa do download que ainda existem."""
+    prefixes = (f"busca-{job_id}_", f"dl-{job_id}_")
+    return [t.name for t in threading.enumerate() if t.name.startswith(prefixes)]
+
+
+def blocked_list(fake, tmp_path, count: int = 60) -> tuple[JobManager, str, threading.Event]:
+    """Uma lista maior que a janela de busca, com todas as buscas presas no mesmo portão."""
+    tracks = songs(*(f"m{i:02d}" for i in range(count)))
+    gate = threading.Event()
+    for t in tracks:
+        fake.search_gate[t.title] = gate
+    manager, job = start(fake, tmp_path, tracks, workers=2)
+    assert until(lambda: len(fake.searched) == manager.search_workers)
+    return manager, job, gate
+
+
+def test_closing_in_the_middle_of_a_list_leaves_no_thread_behind(tmp_path, fake):
+    manager, job, gate = blocked_list(fake, tmp_path)
+    assert alive(job)
+    manager.cancel(job)  # o que a janela faz ao fechar: cancela os downloads e fecha
+    manager.close()
+    assert manager.wait(job, WAIT)  # sem esperar as buscas que estão na rede
+    gate.set()
+    assert until(lambda: not alive(job))
+    assert len(fake.searched) == manager.search_workers  # nenhuma busca começou depois
+    assert not fake.converted
+    assert set(statuses(manager, job)) == {CANCELLED}
+
+
+def test_pausing_in_the_middle_of_a_list_starts_no_new_search(tmp_path, fake):
+    manager, job, gate = blocked_list(fake, tmp_path)
+    assert manager.pause(job)
+    gate.set()  # as que já estavam na rede terminam
+    time.sleep(0.5)
+    assert len(fake.searched) == manager.search_workers
+    assert not fake.converted
+    assert manager.resume(job)
+    assert manager.wait(job, WAIT)
+    assert statuses(manager, job) == [DONE] * 60
+    assert until(lambda: not alive(job))
+
+
+def test_cancelling_a_paused_list_ends_every_thread(tmp_path, fake):
+    manager, job, gate = blocked_list(fake, tmp_path)
+    assert manager.pause(job)
+    gate.set()
+    time.sleep(0.3)  # as threads de busca ficam esperando a pausa acabar
+    assert alive(job)
+    manager.cancel(job)
+    manager.close()
+    assert manager.wait(job, WAIT)
+    assert until(lambda: not alive(job))
+    assert len(fake.searched) == manager.search_workers
+    assert set(statuses(manager, job)) == {CANCELLED}
+
+
 def test_a_fake_download_keeps_the_old_path(tmp_path):
     manager = JobManager(tmp_path, download=lambda *a, **kw: (downloader.OK, "x"))
     assert manager.search_workers == 0

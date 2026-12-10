@@ -16,6 +16,7 @@ import { ThemeToggle } from "../components/ThemeToggle";
 import { useScrollFade } from "../components/scrollFade";
 import { readStoredTab, SETTINGS_TAB_KEY, tabIndexFor, tabKeyAction } from "../components/tabsLogic";
 import { DESKTOP } from "../desktop";
+import { useEconomy } from "../economy";
 import { quality } from "../format";
 import type { Theme } from "../theme";
 import type { Health, Settings as SettingsData } from "../types";
@@ -123,6 +124,17 @@ function NoticeSetting() {
       </label>
       <input id={id} type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => setOn(e.target.checked)} />
     </div>
+  );
+}
+
+/** Modo economia (economy.ts): fundo parado, a capa no lugar do CD e o vidro sem desfoque. Muda na hora. */
+function EconomySetting() {
+  const id = useId();
+  const [on, setOn] = useEconomy();
+  return (
+    <SettingRow icon="leaf" label="Modo economia" hint="Fundo parado, capa no lugar do CD e vidro simples. Gasta menos bateria." labelFor={id}>
+      <input id={id} type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => setOn(e.target.checked)} />
+    </SettingRow>
   );
 }
 
@@ -246,6 +258,7 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
       <SettingRow icon={theme === "dark" ? "moon" : "sun"} label="Tema">
         {phone ? <ThemeToggle theme={theme} onToggle={onToggleTheme} /> : <ThemeChoice theme={theme} onToggle={onToggleTheme} />}
       </SettingRow>
+      <EconomySetting />
     </SettingGroup>
   );
   const music = settings && (

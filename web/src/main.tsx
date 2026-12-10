@@ -7,6 +7,7 @@ import { ANDROID } from "./android";
 import { musicBackground } from "./background/music";
 import { background } from "./background/store";
 import { DESKTOP } from "./desktop";
+import { economy } from "./economy";
 import { revealAfterTimeout } from "./reveal";
 import { initialTheme } from "./theme";
 
@@ -15,6 +16,8 @@ import { initialTheme } from "./theme";
 document.documentElement.dataset.theme = initialTheme();
 document.documentElement.toggleAttribute("data-music-bg", musicBackground.get().mode !== "off");
 background.bind(document.documentElement);
+// modo economia: o vidro já nasce sem desfoque (o CSS lê `data-economy`)
+economy.bind(document.documentElement);
 
 if (DESKTOP || ANDROID) {
   // no app (janela ou celular), a interface vem junto com o programa: sem cache de service worker,

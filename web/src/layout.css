@@ -1070,6 +1070,10 @@ body {
   .mobile-dock {
     bottom: calc(10px + var(--safe-b));
   }
+  /* o véu acompanha a barra mais baixa: termina no topo dela, e o ::after a contorna no lugar certo */
+  .scrim {
+    bottom: calc(10px + var(--safe-b) + var(--dock-h, 0px));
+  }
   .dock-tabs {
     padding: 4px;
   }

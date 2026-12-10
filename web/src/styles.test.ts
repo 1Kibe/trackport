@@ -297,10 +297,44 @@ describe("celular: véu termina na barra de baixo", () => {
   it("para no topo da barra de baixo (sem --dock-h vai até o fim)", () => {
     expect(decl(body(), "bottom")).toBe("calc(14px + var(--safe-b) + var(--dock-h, 0px))");
   });
-  it("esmaece nos últimos 32 px com máscara, sem borda dura", () => {
-    const mask = "linear-gradient(to bottom, #000 calc(100% - 32px), transparent)";
-    expect(decl(body(), "mask-image")).toBe(mask);
-    expect(decl(body(), "-webkit-mask-image")).toBe(mask);
+  it("sem máscara: o véu não esmaece antes da barra, o ::after o continua", () => {
+    expect(decl(body(), "mask-image")).toBeUndefined();
+    expect(decl(body(), "-webkit-mask-image")).toBeUndefined();
+  });
+  it("em volta da barra, o mesmo véu, com o vidro dela de fora (tema claro sem faixa escura)", () => {
+    const m = medias(styles, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === ".scrim::after"));
+    if (!m) throw new Error("sem .scrim::after no celular");
+    const after = block(m, ".scrim::after");
+    // o tamanho, o lugar e o raio da barra de baixo (.mobile-dock)
+    expect(decl(after, "top")).toBe("100%");
+    expect(decl(after, "left")).toBe("calc(14px + var(--safe-l))");
+    expect(decl(after, "right")).toBe("calc(14px + var(--safe-r))");
+    expect(decl(after, "height")).toBe("var(--dock-h, 0px)");
+    expect(decl(after, "border-radius")).toBe("var(--card-r)");
+    const dock = medias(styles, "(max-width: 860px)")
+      .filter((x) => rules(x).some((r) => r.depth === 0 && r.prelude === ".mobile-dock"))
+      .map((x) => block(x, ".mobile-dock"))
+      .find((b) => decl(b, "position") === "fixed");
+    if (!dock) throw new Error("sem .mobile-dock no celular");
+    expect(decl(dock, "left")).toBe(decl(after, "left"));
+    expect(decl(dock, "right")).toBe(decl(after, "right"));
+    expect(decl(dock, "border-radius")).toBe(decl(after, "border-radius"));
+    // tudo fora da barra, só do topo dela para baixo
+    expect(decl(after, "box-shadow")).toBe("0 0 0 100vmax var(--scrim-end)");
+    expect(decl(after, "clip-path")).toBe("inset(0 -100vmax -100vmax)");
+  });
+  it("--scrim-end é a cor do fim de --scrim nos dois temas", () => {
+    for (const sel of [':root, :root[data-theme="dark"]', ':root[data-theme="light"]']) {
+      const root = block(styles, sel);
+      const end = decl(root, "--scrim-end");
+      expect(end).toBeTruthy();
+      expect(decl(root, "--scrim")?.endsWith(`${end} 100%)`)).toBe(true);
+    }
+  });
+  it("na barra mais baixa (tela baixa), o véu acompanha", () => {
+    const m = medias(layout, "(max-width: 860px) and (max-height: 500px)")[0];
+    expect(decl(block(m, ".mobile-dock"), "bottom")).toBe("calc(10px + var(--safe-b))");
+    expect(decl(block(m, ".scrim"), "bottom")).toBe("calc(10px + var(--safe-b) + var(--dock-h, 0px))");
   });
 });
 

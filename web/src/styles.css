@@ -48,6 +48,7 @@
   --chip-on-text: #14111c;
   --row-on: rgba(255, 255, 255, .07);
   --scrim: linear-gradient(180deg, rgba(7, 6, 14, 0.5) 0%, rgba(7, 6, 14, 0.64) 24%, rgba(7, 6, 14, 0.77) 50%, rgba(7, 6, 14, 0.84) 100%);
+  --scrim-end: rgba(7, 6, 14, 0.84); /* a cor do fim de --scrim: o véu em volta da barra de baixo */
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -73,6 +74,7 @@
   --chip-on-text: #fff;
   --row-on: rgba(255, 255, 255, .55);
   --scrim: linear-gradient(180deg, rgba(246, 243, 250, 0.42) 0%, rgba(246, 243, 250, 0.62) 24%, rgba(246, 243, 250, 0.76) 50%, rgba(246, 243, 250, 0.84) 100%);
+  --scrim-end: rgba(246, 243, 250, 0.84);
 }
 
 /* ───────────── base ───────────── */
@@ -289,13 +291,27 @@ h2 {
     position: fixed;
     inset: 0;
     /* termina no topo da barra de baixo: o vidro do shader é desenhado atrás do DOM, e um véu por cima
-       dele o apagaria. Sem --dock-h (sem barra) vai até o fim. Esmaece nos últimos 32 px, sem borda dura. */
+       dele o apagaria. Dali para baixo o ::after continua o véu em volta da barra. */
     bottom: calc(14px + var(--safe-b) + var(--dock-h, 0px));
     z-index: 0; /* depois da seda no DOM: fica na frente dela e atrás do .shell */
     pointer-events: none;
     background: var(--scrim);
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+  }
+  /* O véu em volta da barra de baixo e embaixo dela, na cor do fim de --scrim: só o vidro da barra fica sem
+     véu. Sem isto, com o fundo conforme a música (a seda é a escura em qualquer tema), o tema claro ficava
+     com uma faixa da seda escura pura em volta da barra. O ::after tem o tamanho e o raio da barra; a sombra
+     sem desfoque pinta tudo fora dela, seguindo o raio, e o recorte a deixa só do topo da barra para baixo.
+     Sem --dock-h (sem barra), cobre a faixa de baixo inteira. */
+  .scrim::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: calc(14px + var(--safe-l));
+    right: calc(14px + var(--safe-r));
+    height: var(--dock-h, 0px);
+    border-radius: var(--card-r);
+    box-shadow: 0 0 0 100vmax var(--scrim-end);
+    clip-path: inset(0 -100vmax -100vmax);
   }
 }
 .soft-card {

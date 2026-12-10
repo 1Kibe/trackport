@@ -2,6 +2,7 @@ import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } fr
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ANDROID, setImmersive } from "../android";
+import { useEconomy } from "../economy";
 import { useLibrary } from "../library";
 import { fadeChrome } from "../motion/chromeFade";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
@@ -164,13 +165,22 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
   useEffect(() => ctl.current?.setPlaying(playing), [made, playing]);
   useEffect(() => ctl.current?.setProgress(duration ? time / duration : 0), [made, time, duration]);
 
-  // Celular: o CD segue o dedo para o lado; ao soltar com decisão, sai, troca a música e volta do lado oposto.
   // O clique que viraria o disco depois do arraste é engolido pelo `useDrag` (captura), e a inclinação
   // para enquanto `data-dragging` está no host (ver `bindPointer`).
+  useArtSwipe(host, song.id);
+
+  return <span ref={host} className="holo-disc-host" />;
+}
+
+/**
+ * Celular: o CD (ou a capa, no modo economia) segue o dedo para o lado; ao soltar com decisão, sai, troca a
+ * música e volta do lado oposto.
+ */
+function useArtSwipe(host: React.RefObject<HTMLElement | null>, songId: string) {
   const phone = usePhone();
   const { next, prev } = usePlayer();
   // a capa nova chega de forma assíncrona: o CD espera escondido até 200 ms antes de voltar
-  const { settle, swap } = useSlideSwap(host, { out: 120, inFrom: 120, unit: "%", songId: song.id, hold: COVER_HOLD_MS });
+  const { settle, swap } = useSlideSwap(host, { out: 120, inFrom: 120, unit: "%", songId, hold: COVER_HOLD_MS });
   useDrag(host, {
     enabled: phone,
     axes: "x",
@@ -190,16 +200,35 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
       swap(act, act === "next" ? next : prev);
     },
   });
-
-  return <span ref={host} className="holo-disc-host" />;
 }
 
-/** O CD da música atual: holográfico com GPU (WebGL2 ou WebGPU), em CSS sem. */
+/** Modo economia: a capa quadrada e parada no lugar do CD, sem GPU nem animação (desliza com o dedo no celular). */
+function StillCover({ song }: { song: LibrarySong }) {
+  const host = useRef<HTMLSpanElement>(null);
+  useArtSwipe(host, song.id);
+  const [a, b] = colorsOf(song.id);
+  return (
+    <span ref={host} className="still-cover-host">
+      <span className="still-cover" style={song.has_cover ? undefined : { background: `linear-gradient(135deg, ${a}, ${b})` }}>
+        {song.has_cover && <img src={coverUrl(song.id)} alt={`Capa de ${song.title}`} draggable={false} decoding="async" />}
+      </span>
+    </span>
+  );
+}
+
+/** O CD da música atual: holográfico com GPU (WebGL2 ou WebGPU), em CSS sem; no modo economia, a capa parada. */
 export function Art({ song, playing, compact = false }: { song: LibrarySong; playing: boolean; compact?: boolean }) {
   const [gpu, setGpu] = useState(canDrawDisc);
+  const [saving] = useEconomy();
   return (
     <div className={`np-art ${compact ? "is-compact" : ""}`}>
-      {gpu ? <HoloDiscView song={song} playing={playing} onFail={() => setGpu(false)} /> : <CssDisc song={song} playing={playing} />}
+      {saving ? (
+        <StillCover song={song} />
+      ) : gpu ? (
+        <HoloDiscView song={song} playing={playing} onFail={() => setGpu(false)} />
+      ) : (
+        <CssDisc song={song} playing={playing} />
+      )}
     </div>
   );
 }

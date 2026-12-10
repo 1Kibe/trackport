@@ -1471,3 +1471,32 @@ describe("desktop: janelas de áudio, avisos e menus", () => {
     expect(decl(rule(".menu-pop.glass"), "border-radius")).toBe("16px");
   });
 });
+
+describe("modo economia (economy.ts, data-economy no <html>)", () => {
+  it("nada desfoca o que está atrás: o vidro vira fundo translúcido simples", () => {
+    const all = block(styles, ":root[data-economy] *, :root[data-economy] *::before, :root[data-economy] *::after");
+    expect(decl(all, "backdrop-filter")).toBe("none !important");
+    expect(decl(all, "-webkit-backdrop-filter")).toBe("none !important");
+  });
+
+  it("o vidro fica mais encorpado nos dois temas, para o texto seguir legível sem o fosco", () => {
+    const alpha = (value: string | undefined) => Number(value?.match(/rgba\([^)]*,\s*([\d.]+)\)/)?.[1]);
+    expect(alpha(decl(block(styles, ":root[data-economy]"), "--glass"))).toBeGreaterThan(alpha(decl(block(styles, ':root, :root[data-theme="dark"]'), "--glass")));
+    expect(alpha(decl(block(styles, ':root[data-economy][data-theme="light"]'), "--glass"))).toBeGreaterThan(alpha(decl(block(styles, ':root[data-theme="light"]'), "--glass")));
+  });
+
+  it("a capa no lugar do CD: quadrada, de canto arredondado, e desliza com o dedo no celular como o CD", () => {
+    const cover = block(styles, ".still-cover");
+    expect(decl(cover, "aspect-ratio")).toBe("1");
+    expect(decl(cover, "overflow")).toBe("hidden");
+    const phone = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === ".still-cover-host"));
+    if (!phone) throw new Error("regra não encontrada no celular: .still-cover-host");
+    const host = block(phone, ".still-cover-host");
+    expect(decl(host, "touch-action")).toBe("none");
+    expect(decl(host, "transition")).toBe(decl(block(phone, ".holo-disc-host"), "transition"));
+    expect(decl(block(phone, ".still-cover-host[data-dragging]"), "transition")).toBe("none");
+    const reduced = medias(layout, "(max-width: 860px) and (prefers-reduced-motion: reduce)").find((x) => x.includes(".still-cover-host"));
+    if (!reduced) throw new Error("bloco de movimento reduzido do celular sem a capa");
+    expect(decl(block(reduced, ".still-cover-host"), "transition-duration")).toBe("150ms");
+  });
+});

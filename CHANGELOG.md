@@ -5,6 +5,16 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Modo economia** em **Ajustes > Geral**, para gastar menos bateria no celular e no notebook. Com ele ligado:
+  - o fundo fica parado nas cores do tema, sem a seda em movimento;
+  - o **Tocando agora** e o mini player mostram a capa quadrada e parada no lugar do CD;
+  - os cartões perdem o desfoque do vidro e ganham um fundo translúcido simples;
+  - o fundo que reage à música fica desligado.
+
+  Ele começa desligado e muda na hora, sem recarregar. Vale no navegador, no Windows e no Android.
+
 ### Corrigido
 
 - Celular: a tela **Início** não corre mais para o lado ao arrastar o dedo na horizontal. A estante **Baixadas há pouco** passava 14 px da borda, e isso deixava a tela inteira deslizar.

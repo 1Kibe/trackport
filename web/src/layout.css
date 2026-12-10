@@ -1729,11 +1729,24 @@ body {
   .holo-disc-host[data-dragging] {
     transition: none;
   }
+  /* a capa do modo economia, no lugar do CD, desliza do mesmo jeito */
+  .still-cover-host {
+    touch-action: none;
+    transition:
+      transform 170ms var(--ease-out),
+      opacity 170ms var(--ease-out);
+  }
+  .still-cover-host[data-dragging] {
+    transition: none;
+  }
 }
 /* movimento reduzido: ao soltar, a volta dura no máximo 150 ms */
 @media (max-width: 860px) and (prefers-reduced-motion: reduce) {
   .mini-dock .mini-open,
   .holo-disc-host {
+    transition-duration: 150ms;
+  }
+  .still-cover-host {
     transition-duration: 150ms;
   }
 }

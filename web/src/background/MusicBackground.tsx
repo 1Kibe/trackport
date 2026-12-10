@@ -5,6 +5,7 @@ import { Icon } from "../components/Icon";
 import { usePhone } from "../components/phone";
 import { Collapse } from "../motion/Collapse";
 import { DETAIL, pop } from "../motion/presence";
+import { useEconomy } from "../economy";
 import { CoverColors, useCoverPalette } from "./CoverColors";
 import { type MusicMode, musicBackground } from "./music";
 
@@ -21,6 +22,7 @@ export function MusicBackground() {
   const percent = Math.round(prefs.intensity * 100);
   const phone = usePhone();
   const palette = useCoverPalette(phone);
+  const [saving] = useEconomy();
 
   return (
     <section className={`settings-section music-bg${phone ? " soft-card" : ""}`} aria-labelledby={`${group}-title`}>
@@ -30,6 +32,11 @@ export function MusicBackground() {
           O fundo do app inteiro acompanha a música aberta no player; sem música, fica o da última que tocou. Com isto ligado, as cores
           abaixo não valem e a seda fica a do tema escuro; no claro, só os painéis ficam claros.
         </p>
+        {saving && (
+          <p className="note small">
+            <Icon name="leaf" size={14} /> Com o modo economia ligado (Ajustes &gt; Geral), o fundo fica parado nas cores do tema e não acompanha a música.
+          </p>
+        )}
       </div>
       <fieldset className="bg-options music-options">
         <legend className="sr-only">Fundo conforme a música</legend>

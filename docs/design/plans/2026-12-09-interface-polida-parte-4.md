@@ -18,7 +18,6 @@
 - Seda, vidro e CD sem mudança de shader. O número de `.pane` não aumenta.
 - Animações só com `transform` e `opacity`.
 - Testes Kotlin: JUnit 4 em `android/app/src/test/java/app/trackport/`, sem Robolectric (`Handler`/`Looper` não rodam lá).
-- Commits, PR, ramos e docs sem menção a ferramenta de IA.
 - No Redmi:
   - nunca instalar por cima, abrir, parar nem desinstalar o `app.trackport`, porque a pessoa ouve música nele;
   - o app de teste nunca toca áudio, porque pegaria o foco de áudio e pausaria a música dela.

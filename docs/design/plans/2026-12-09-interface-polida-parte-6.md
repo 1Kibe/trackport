@@ -23,7 +23,7 @@
 - Tema claro: texto de destaque em `var(--accent-text)`.
 - Textos em português, como no spec. Grupos: `Músicas`, `Playlists`, `Telas`, `Ações`. Ações: `Colar um link e baixar`, `Trocar o tema`, `Abrir a pasta das músicas`. Arraste: `Solte para baixar` e `Link do Spotify, Deezer ou YouTube Music, ou uma lista de músicas`.
 - MIT: nada de código copiado de referências.
-- Commits, ramos, comentários e docs sem menção a ferramenta de IA. Mensagens de commit em português, no estilo do `git log`.
+- Mensagens de commit em português, no estilo do `git log`.
 
 ## Review Focus
 

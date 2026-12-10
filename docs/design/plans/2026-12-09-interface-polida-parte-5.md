@@ -1,7 +1,5 @@
 # Interface polida, parte 5: desktop — plano de implementação
 
-> **Para quem executa:** use superpowers:subagent-driven-development (recomendado) ou superpowers:executing-plans, tarefa por tarefa. Os passos usam caixas (`- [ ]`).
-
 **Objetivo:** o desktop (acima de 860 px) ganha a estrutura e as telas do mockup aprovado: três vidros, o player inteiro à direita, janela estreita e as telas novas.
 
 **Arquitetura:**
@@ -26,7 +24,7 @@
 - Animações só com `transform` e `opacity`; `prefers-reduced-motion` respeitado.
 - Alvos de clique de pelo menos 34 px no desktop; foco de teclado visível em tudo que é clicável.
 - Textos em português, com os acentos. Números com a classe `num`.
-- Commits em português, no estilo "Desktop: …", sem menção a ferramenta de IA. Sem push e sem PR.
+- Commits em português, no estilo "Desktop: …". Sem push e sem PR.
 - `npm test`, `npx tsc --noEmit` e `npm run build` passam ao fim de cada tarefa. Se um teste estourar o tempo com a máquina carregada, repetir com `--testTimeout=30000`.
 - Teste existente que descreve a estrutura antiga do desktop é atualizado na tarefa que a muda, com a mesma intenção. Teste do celular não muda.
 

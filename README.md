@@ -11,7 +11,7 @@ Livre, de código aberto, sem conta e sem servidor de ninguém no meio.
 
 <p>
 <a href="https://github.com/1Kibe/trackport/releases/latest"><img src="https://img.shields.io/github/v/release/1Kibe/trackport?label=vers%C3%A3o&labelColor=1e1e2e&color=313244" alt="Versão"></a>
-<a href="https://github.com/1Kibe/trackport/releases"><img src="https://img.shields.io/github/downloads/1Kibe/trackport/total?label=downloads&labelColor=1e1e2e&color=313244" alt="Downloads"></a>
+<a href="https://github.com/1Kibe/trackport/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2F1kibe.github.io%2Ftrackport%2Fselos%2Fdownloads.json&labelColor=1e1e2e&color=313244" alt="Downloads do instalador do Windows e do APK"></a>
 <a href="https://github.com/1Kibe/trackport/stargazers"><img src="https://img.shields.io/github/stars/1Kibe/trackport?style=flat&label=estrelas&labelColor=1e1e2e&color=313244" alt="Estrelas"></a>
 <img src="https://img.shields.io/badge/Windows%20%C2%B7%20Android%20%C2%B7%20macOS%20%C2%B7%20Linux-313244?labelColor=1e1e2e" alt="Windows, Android, macOS e Linux">
 <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-313244?labelColor=1e1e2e" alt="Licença MIT"></a>

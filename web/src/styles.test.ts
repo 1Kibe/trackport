@@ -1062,8 +1062,14 @@ describe("desktop: Biblioteca", () => {
   });
   it("área ainda mais estreita (janela de 1200 px com o painel): a data também cede o lugar ao título", () => {
     const tiny = find("@container libtable (max-width: 520px)");
-    expect(decl(block(tiny, ".library-list .track"), "grid-template-columns")).toBe("minmax(0, 1fr) 72px 40px");
-    expect(decl(block(tiny, ".library-list .track-added"), "display")).toBe("none");
+    expect(decl(block(tiny, ".library-list .song-list:not(.has-count) .track"), "grid-template-columns")).toBe("minmax(0, 1fr) 72px 40px");
+    expect(decl(block(tiny, ".library-list .song-list:not(.has-count) .track-added"), "display")).toBe("none");
+  });
+  it("nas mais tocadas a coluna é a das vezes: fica mesmo na área mais estreita", () => {
+    const tiny = find("@container libtable (max-width: 520px)");
+    expect(decl(block(tiny, ".library-list .song-list.has-count .track"), "grid-template-columns")).toBe("minmax(0, 1fr) 56px 72px 40px");
+    // nenhuma regra solta esconde a coluna
+    expect(rules(tiny).some((r) => r.prelude === ".library-list .track-added")).toBe(false);
   });
   it("o cabeçalho das colunas fica visível em janela baixa", () => {
     // layout.css esconde `.track-head` até 700 e 500 px de altura (o cartão que rola sozinho)
@@ -1322,10 +1328,7 @@ describe("desktop: Tocando agora em tela cheia", () => {
     expect(decl(cols, "padding")).toBe("70px 90px 60px");
     expect(decl(cols, "gap")).toBe("70px");
     expect(decl(block(wide(), ".np-full .np-info"), "max-width")).toBe("520px");
-    // o disco desenhado ocupa 80% da caixa: 590 de caixa dá o disco de 470 px do mockup, com a borda no fim da coluna
-    const stage = block(wide(), ".np-full .np-stage");
-    expect(decl(stage, "width")).toBe("min(100%, 590px, calc(100dvh - 160px))");
-    expect(decl(stage, "margin-right")).toBe("max(-8%, -48px)");
+    expect(decl(block(wide(), ".np-full .np-stage"), "width")).toBe("min(100%, 470px, calc(100dvh - 160px))");
   });
   it("título de 50 px em até duas linhas, artista de 21 px numa só e tocar de 72 px", () => {
     expect(decl(block(wide(), ".np-full .np-title"), "font-size")).toBe("50px");

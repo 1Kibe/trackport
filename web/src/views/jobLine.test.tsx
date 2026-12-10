@@ -91,7 +91,8 @@ it("cartão, parado ou terminado: o estado no lugar da velocidade", () => {
 });
 
 it("cartão, antes das faixas: sem 0 de 0", () => {
-  expect(jobProgress(card({ status: "resolving" }))).toEqual({ fraction: 0, left: "", right: "Lendo a lista de faixas" });
+  // o nome do cartão já diz "Lendo a lista de faixas…": a barra não repete
+  expect(jobProgress(card({ status: "resolving" }))).toEqual({ fraction: 0, left: "", right: "Preparando" });
   const lendo = jobProgress(card({ status: "resolving", reading: { done: 5, total: 20, waiting: false } }));
   expect(lendo).toEqual({ fraction: 0.25, left: "5 de 20", right: "Lendo" });
 });

@@ -1,9 +1,42 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PasteForm } from "./PasteForm";
 import { PageHead } from "./PageHead";
 import { glass } from "./phone";
 import { renderPhone } from "./phoneTest";
+
+const device = vi.hoisted(() => ({ android: false }));
+vi.mock("../android", async (original) => ({
+  ...(await original<object>()),
+  get ANDROID() {
+    return device.android;
+  },
+}));
+afterEach(() => {
+  device.android = false;
+});
+
+const paste = <PasteForm update={{} as never} fieldRef={{ current: null }} />;
+/** o botão Colar inteiro, sem o desenho do ícone */
+const pasteButton = (html: string) => /<button[^>]*class="paste-btn"[^]*?<\/button>/.exec(html)?.[0].replace(/<svg[^]*?<\/svg>/, "<svg/>");
+
+describe("campo do Início", () => {
+  it("celular: o Colar como sempre foi (sem rótulo à parte, dica nem tecla)", () => {
+    expect(pasteButton(renderPhone(paste))).toBe('<button type="button" class="paste-btn"><svg/>Colar</button>');
+  });
+  it("desktop: o nome no botão e o Ctrl V; a dica fala em arrastar", () => {
+    const html = renderToStaticMarkup(paste);
+    expect(pasteButton(html)).toBe('<button type="button" class="paste-btn" aria-label="Colar" title="Colar"><svg/><span>Colar</span><kbd class="kbd">Ctrl V</kbd></button>');
+    expect(html).toContain("Também dá para arrastar o link para a janela.");
+  });
+  it("Android deitado (layout do desktop): sem tecla e sem arrastar", () => {
+    device.android = true;
+    const html = renderToStaticMarkup(paste);
+    expect(html).not.toContain("Ctrl V");
+    expect(html).not.toContain("arrastar");
+    expect(html).toContain("Playlists do Spotify por link trazem até 100 músicas.</p>");
+  });
+});
 
 describe("glass", () => {
   it("desktop: sem cartão (o vidro é o do próprio painel)", () => expect(glass(false)).toBe(""));

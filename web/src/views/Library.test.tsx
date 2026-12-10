@@ -116,6 +116,9 @@ describe("Biblioteca no desktop", () => {
   it("nas mais tocadas, a coluna da data conta as vezes", () => {
     const html = renderToStaticMarkup(<SongList songs={SONGS} extra={(s) => (s.id === "a" ? "7" : "2")} context="Mais tocadas" />);
     expect(html).toContain(">Vezes</span>");
+    // a marca que segura a coluna na área estreita (desk.css); sem a contagem, não há
+    expect(html).toContain('class="song-list has-count"');
+    expect(desktop()).toContain('class="song-list"');
     expect(html).not.toContain(">Adicionada</span>");
     expect([...html.matchAll(/class="track-added num">([^<]*)<\/span>/g)].map((m) => m[1])).toEqual(["7", "2"]);
   });

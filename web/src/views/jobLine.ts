@@ -37,8 +37,9 @@ export function jobProgress(job: Job): { fraction: number; left: string; right: 
   const { summary: s, reading, status } = job;
   const fraction = reading ? (reading.total ? reading.done / reading.total : 0) : s.progress;
   const left = reading ? `${reading.done} de ${reading.total}` : s.total ? `${s.done} de ${s.total}` : "";
-  const resolving = status === "resolving" ? (reading ? "Lendo" : "Lendo a lista de faixas") : "";
-  return { fraction, left, right: resolving || liveParts(job).join(" · ") || STATE_LABEL[status] };
+  // sem contagem de leitura fica "Preparando": o nome do cartão já diz que a lista está sendo lida
+  const lendo = status === "resolving" && reading ? "Lendo" : "";
+  return { fraction, left, right: lendo || liveParts(job).join(" · ") || STATE_LABEL[status] };
 }
 
 /** "Spotify · 40 músicas · começou às 21:12": o que se sabe da origem do download. */

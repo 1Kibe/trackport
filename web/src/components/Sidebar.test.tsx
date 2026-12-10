@@ -7,6 +7,13 @@ import source from "./Sidebar.tsx?raw";
 
 const fake = vi.hoisted(() => ({ lib: {} as Record<string, unknown>, waiting: 0 }));
 vi.mock("../library", () => ({ FAVORITES: "__favoritas__", useLibrary: () => fake.lib }));
+const device = vi.hoisted(() => ({ android: false }));
+vi.mock("../android", async (original) => ({
+  ...(await original<object>()),
+  get ANDROID() {
+    return device.android;
+  },
+}));
 vi.mock("../review/context", () => ({ useReview: () => ({ total: fake.waiting }) }));
 
 const song = (id: string): LibrarySong => ({ id, file: `${id}.mp3`, title: id, artist: "", album: "", duration: 100, size: 1024 * 1024, added: 0, has_cover: true });
@@ -27,6 +34,7 @@ const playlist = (name: string, songs: string[]) => ({ name, songs, source: null
 
 beforeEach(() => library({ playlists: [playlist("Noites de Galeria", SONGS.map((s) => s.id))], favorites: ["aaaa1"] }));
 afterEach(() => {
+  device.android = false;
   fake.waiting = 0;
   takeLibraryTab();
   vi.unstubAllGlobals();
@@ -58,6 +66,12 @@ const foot = (html: string) => html.slice(html.indexOf('class="sidebar-foot"'));
 const warning = (html: string) => piece(html, /<a [^>]*class="side-warn"[^]*?<\/a>/);
 
 describe("barra lateral: busca, navegação e rodapé", () => {
+  it("a busca mostra o Ctrl K; no Android não há teclado", () => {
+    expect(render()).toContain("Ctrl K");
+    device.android = true;
+    expect(render()).not.toContain("Ctrl K");
+  });
+
   it("botão de busca com o atalho escrito", () => {
     expect(render()).toMatch(/<button [^>]*class="side-search"[^]*?Buscar[^]*?<kbd class="kbd">Ctrl K<\/kbd><\/button>/);
   });

@@ -86,7 +86,8 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
     },
     [chooseAudio, jobId],
   );
-  // "Só falhas" vale para o download em que foi ligado: trocar de download volta a mostrar tudo
+  // "Só falhas" guarda um download só, o último em que foi ligado: os outros mostram tudo, e voltando a
+  // ele o filtro continua ligado
   const [failedFor, setFailedFor] = useState("");
   // celular deitado: resumo e músicas rolam juntos dentro do card parado, com as bordas esmaecendo
   const body = useRef<HTMLDivElement>(null);
@@ -251,7 +252,8 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
             <span>{bar.left}</span>
             <span className={job.status === "failed" ? "tone-danger" : undefined}>{bar.right}</span>
           </p>
-          {countsRow}
+          {/* antes de haver faixa, seriam três zeros */}
+          {job.summary.total > 0 && countsRow}
           {jobNotes}
           <JobDetails job={job} settings={settings} />
         </section>

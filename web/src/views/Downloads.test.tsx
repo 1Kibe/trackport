@@ -80,6 +80,17 @@ describe("Downloads no desktop", () => {
     expect(html).not.toContain("job-card");
   });
 
+  it("lendo a lista: o aviso uma vez só e sem as contagens zeradas", () => {
+    const reading = job("resolving", { name: "", tracks: [], summary: { ...job("resolving").summary, total: 0, done: 0, not_found: 0, active: 0, queued: 0, progress: 0 } });
+    const html = desk(reading);
+    expect(html.match(/<h2[^>]*>Lendo a lista de faixas…<\/h2>/)).not.toBeNull();
+    expect(html).toMatch(/class="dl-bar-text[^"]*"><span><\/span><span>Preparando<\/span>/);
+    expect(html).not.toContain("job-counts");
+    expect(html).not.toContain("na fila");
+    // no celular o cartão continua como é
+    expect(renderPhone(<Downloads {...props(reading, [reading])} />)).toContain("job-counts");
+  });
+
   it("no celular continua o cartão de sempre, sem os botões no cartão (eles moram na barra)", () => {
     const html = renderPhone(<Downloads {...props(job("running"), [job("running")])} />);
     expect(html).toContain("job-header");

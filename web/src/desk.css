@@ -1376,13 +1376,17 @@
       display: none;
     }
   }
-  /* janela de 1200 px com o painel aberto: a data também sai, senão o título fica com uns 100 px */
+  /* janela de 1200 px com o painel aberto: a data também sai, senão o título fica com uns 100 px.
+     Em "Mais tocadas" a coluna é a das vezes, o que explica a ordem: fica, mais estreita */
   @container libtable (max-width: 520px) {
-    .library-list .track {
+    .library-list .song-list:not(.has-count) .track {
       grid-template-columns: minmax(0, 1fr) 72px 40px;
     }
-    .library-list .track-added {
+    .library-list .song-list:not(.has-count) .track-added {
       display: none;
+    }
+    .library-list .song-list.has-count .track {
+      grid-template-columns: minmax(0, 1fr) 56px 72px 40px;
     }
   }
   .view .library-foot {
@@ -1814,7 +1818,6 @@
   }
   .view .settings .tabs .nav-active {
     inset: -1px;
-    border-radius: 17px;
   }
 
   /* ───────────── Ajustes: grupos ───────────── */
@@ -2131,13 +2134,10 @@
     gap: 70px;
     padding: 70px 90px 60px;
   }
-  /* o disco desenhado ocupa 80% da caixa: com 590 ele fica com os 470 px do mockup, e a margem negativa
-     leva a borda dele até o fim da coluna (o que passa é só a parte transparente da caixa) */
   .np-full .np-stage {
     justify-self: end;
     align-self: center;
-    margin-right: max(-8%, -48px);
-    width: min(100%, 590px, calc(100dvh - 160px));
+    width: min(100%, 470px, calc(100dvh - 160px));
     min-height: 0;
     aspect-ratio: 1;
   }

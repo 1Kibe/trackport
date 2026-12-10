@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import { useEffect, useMemo, type CSSProperties } from "react";
+import { ANDROID } from "../android";
 import { folderSize, plural, songsSize } from "../format";
 import { FAVORITES, useLibrary } from "../library";
 import { useReview } from "../review/context";
@@ -208,7 +209,7 @@ export function Sidebar({ view, onNavigate, activeCount, download, narrow, healt
       >
         <Icon name="search" size={18} />
         <span className="side-search-label">Buscar</span>
-        <kbd className="kbd">Ctrl K</kbd>
+        {!ANDROID && <kbd className="kbd">Ctrl K</kbd>}
       </button>
 
       <nav className="nav">

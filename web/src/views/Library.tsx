@@ -316,7 +316,7 @@ export function SongList({
   const now = Date.now();
   const playlists = lib.data?.playlists ?? [];
   return (
-    <div className={phone ? `song-list ${hasAlbum ? "" : "no-album"}` : "song-list"}>
+    <div className={phone ? `song-list ${hasAlbum ? "" : "no-album"}` : `song-list${extra ? " has-count" : ""}`}>
       <div className="track track-head small faint" aria-hidden="true">
         {phone ? (
           <>

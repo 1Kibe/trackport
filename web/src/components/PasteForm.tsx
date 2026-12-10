@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { type RefObject, useEffect, useId, useLayoutEffect } from "react";
-import { bridge, extractLink } from "../android";
+import { ANDROID, bridge, extractLink } from "../android";
 import { Collapse } from "../motion/Collapse";
 import { Icon } from "./Icon";
 import { glass, usePhone } from "./phone";
@@ -114,12 +114,20 @@ export function PasteForm({ update, fieldRef }: Props) {
           aria-describedby={`${id}-hint ${error ? `${id}-error` : ""}`}
         />
         <SourceChip source={source} />
-        {/* o nome fica no botão: em área estreita o desktop deixa só o ícone */}
-        <button type="button" className="paste-btn" aria-label="Colar" title="Colar" onClick={() => void pasteClick()}>
-          <Icon name="copy" size={16} />
-          <span>Colar</span>
-          {!phone && <kbd className="kbd">Ctrl V</kbd>}
-        </button>
+        {phone ? (
+          <button type="button" className="paste-btn" onClick={() => void pasteClick()}>
+            <Icon name="copy" size={16} />
+            Colar
+          </button>
+        ) : (
+          // o nome fica no botão: em área estreita o desktop deixa só o ícone
+          <button type="button" className="paste-btn" aria-label="Colar" title="Colar" onClick={() => void pasteClick()}>
+            <Icon name="copy" size={16} />
+            <span>Colar</span>
+            {/* o app do Android deitado usa este layout, sem teclado */}
+            {!ANDROID && <kbd className="kbd">Ctrl V</kbd>}
+          </button>
+        )}
       </div>
       <motion.button
         type="submit"
@@ -137,7 +145,7 @@ export function PasteForm({ update, fieldRef }: Props) {
           ? `${paste.parsed.ids.length} músicas encontradas`
           : phone
             ? "Spotify, Deezer ou YouTube Music. Links de playlist do Spotify trazem até 100 músicas."
-            : "Playlists do Spotify por link trazem até 100 músicas. Também dá para arrastar o link para a janela."}
+            : `Playlists do Spotify por link trazem até 100 músicas.${ANDROID ? "" : " Também dá para arrastar o link para a janela."}`}
       </p>
       {/* O erro e os avisos do Spotify ficam numa coluna flex, na linha de sempre do erro (vazia, sem
           altura): abrem e fecham pela altura sem o gap pular, o que na grade não dá. */}

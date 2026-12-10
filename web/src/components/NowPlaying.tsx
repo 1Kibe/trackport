@@ -247,8 +247,14 @@ export function NpFechar({ onClose }: { onClose?: () => void }) {
   );
 }
 
-/** Os itens do "⋯" da tela cheia (sem estado, para o teste). `onLyrics` diz se o item foi escolhido pelo teclado. */
-export function NpMoreMenu({ onDetails, onLyrics, onMini }: { onDetails: () => void; onLyrics: (byKey: boolean) => void; onMini?: () => void }) {
+interface MenuProps {
+  onDetails: (byKey: boolean) => void;
+  onLyrics: (byKey: boolean) => void;
+  onMini?: (byKey: boolean) => void;
+}
+
+/** Os itens do "⋯" da tela cheia (sem estado, para o teste). Cada um diz se foi escolhido pelo teclado. */
+export function NpMoreMenu({ onDetails, onLyrics, onMini }: MenuProps) {
   return (
     <motion.div
       className="np-more-menu glass"
@@ -258,14 +264,14 @@ export function NpMoreMenu({ onDetails, onLyrics, onMini }: { onDetails: () => v
       animate={{ opacity: 1, y: 0, transition: { duration: 0.18, ease: EASE_OUT } }}
       exit={{ opacity: 0, y: -4, transition: { duration: 0.12, ease: EASE_IN } }}
     >
-      <button type="button" role="menuitem" className="song-menu-item" autoFocus onClick={onDetails}>
+      <button type="button" role="menuitem" className="song-menu-item" autoFocus onClick={(e) => onDetails(e.detail === 0)}>
         <Icon name="info" size={16} /> Detalhes
       </button>
       <button type="button" role="menuitem" className="song-menu-item" onClick={(e) => onLyrics(e.detail === 0)}>
         <Icon name="lyrics" size={16} /> Letra inteira
       </button>
       {onMini && (
-        <button type="button" role="menuitem" className="song-menu-item" title="Fica por cima das outras janelas" onClick={onMini}>
+        <button type="button" role="menuitem" className="song-menu-item" title="Fica por cima das outras janelas" onClick={(e) => onMini(e.detail === 0)}>
           <Icon name="pip" size={16} /> Mini player
         </button>
       )}
@@ -275,36 +281,45 @@ export function NpMoreMenu({ onDetails, onLyrics, onMini }: { onDetails: () => v
 
 interface TopProps {
   onClose?: () => void;
-  /** `opener` é o botão que recebe o foco quando os Detalhes fecharem */
-  onDetails: (opener: HTMLElement) => void;
+  /** `opener` é o botão que recebe o foco quando os Detalhes fecharem; com o ponteiro, nenhum */
+  onDetails: (opener: HTMLElement | null) => void;
   onLyrics: (byKey: boolean) => void;
   onMini?: () => void;
 }
 
-/** O alto da tela cheia: Fechar num canto e o "⋯" no outro. O menu fecha com um clique fora e com Esc (que fecha só ele). */
-function NpTop({ onClose, onDetails, onLyrics, onMini }: TopProps) {
+/**
+ * O alto da tela cheia: Fechar num canto e o "⋯" no outro. O menu fecha com um clique fora e com Esc (que fecha só ele).
+ * O foco só volta ao ⋯ pelo teclado: depois de um clique, o próximo espaço reabriria o menu em vez de tocar ou pausar.
+ */
+export function NpTop({ onClose, onDetails, onLyrics, onMini }: TopProps) {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const close = usePopover(open, setOpen, anchor, button);
-  // o item escolhido sai junto com o menu: o foco volta ao ⋯ antes
-  const pick = (run: () => void) => {
-    close();
-    run();
+  const close = usePopover(open, setOpen, anchor, button, false);
+  // fechar com o ponteiro: o item que está saindo (ou o próprio ⋯) também não pode ficar com o foco
+  const letGo = () => {
+    setOpen(false);
+    (document.activeElement as HTMLElement | null)?.blur();
+  };
+  // o item escolhido sai junto com o menu: pelo teclado, o foco volta ao ⋯ antes
+  const pick = (byKey: boolean, run: (opener: HTMLElement | null) => void) => {
+    if (byKey) close();
+    else letGo();
+    run(byKey ? button.current : null);
   };
   return (
     <div className="np-toolbar">
       <NpFechar onClose={onClose} />
       <div className="menu-anchor" ref={anchor}>
-        <button ref={button} type="button" className="player-btn" aria-label="Mais opções" aria-haspopup="menu" aria-expanded={open} title="Mais opções" onClick={() => setOpen((o) => !o)}>
+        <button ref={button} type="button" className="player-btn" aria-label="Mais opções" aria-haspopup="menu" aria-expanded={open} title="Mais opções" onClick={(e) => (open && e.detail !== 0 ? letGo() : setOpen((o) => !o))}>
           <Icon name="more" size={22} />
         </button>
         <AnimatePresence>
           {open && (
             <NpMoreMenu
-              onDetails={() => pick(() => onDetails(button.current!))}
-              onLyrics={(byKey) => pick(() => onLyrics(byKey))}
-              onMini={onMini && (() => pick(onMini))}
+              onDetails={(byKey) => pick(byKey, onDetails)}
+              onLyrics={(byKey) => pick(byKey, () => onLyrics(byKey))}
+              onMini={onMini && ((byKey) => pick(byKey, onMini))}
             />
           )}
         </AnimatePresence>

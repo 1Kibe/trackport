@@ -19,7 +19,7 @@ O TrackPort abre numa janela própria. Fechar a janela encerra o programa; se ho
 - Na primeira vez, o Windows pode mostrar **"O Windows protegeu o computador"**, porque o instalador ainda não é assinado digitalmente. Clique em **Mais informações** e em **Executar assim mesmo**. O SHA-256 de cada instalador está no arquivo `SHA256SUMS.txt` da release.
 - O app usa o Microsoft Edge WebView2, que já vem no Windows 11. Em alguns Windows 10 o instalador avisa e indica onde baixá-lo.
 - As músicas e as configurações são os mesmos da linha de comando. A janela guarda o tema e as preferências em `%LOCALAPPDATA%\TrackPort`, junto com o log (`trackport.log`).
-- Para atualizar, abra **Configurações > Sistema** e clique em **Procurar atualização**. O app baixa a versão nova da última release, confere o tamanho e o SHA-256 publicados junto e instala por cima, sem perguntar de novo; o TrackPort fecha e abre sozinho. Com músicas baixando, a instalação espera elas terminarem. Vale a pena de tempos em tempos: o YouTube muda e o yt-dlp, que vem dentro do app, acompanha.
+- Para atualizar, abra **Configurações > Geral** e, no grupo **Sobre**, clique em **Procurar atualização**. O app baixa a versão nova da última release, confere o tamanho e o SHA-256 publicados junto e instala por cima, sem perguntar de novo; o TrackPort fecha e abre sozinho. Com músicas baixando, a instalação espera elas terminarem. Vale a pena de tempos em tempos: o YouTube muda e o yt-dlp, que vem dentro do app, acompanha.
 
 No macOS e no Linux, use a [instalação com uma linha](#instalação-com-uma-linha).
 

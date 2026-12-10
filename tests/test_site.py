@@ -1,5 +1,7 @@
+import json
 import re
 from pathlib import Path
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
@@ -49,7 +51,9 @@ HTML = SITE / "index.html"
 # a linha de cada sistema: cada uma baixa o instalador servido pelo próprio site (site/instalar.*)
 CLI_WINDOWS = "irm https://1kibe.github.io/trackport/instalar.ps1 | iex"
 CLI_UNIX = "curl -fsSL https://1kibe.github.io/trackport/instalar.sh | sh"
-HOSTS_OK = {"github.com", "commons.wikimedia.org", "1kibe.github.io", "open.spotify.com"}
+# schema.org só nomeia o vocabulário dos dados estruturados: nada é baixado de lá
+HOSTS_OK = {"github.com", "commons.wikimedia.org", "1kibe.github.io", "open.spotify.com", "schema.org"}
+URL = "https://1kibe.github.io/trackport/"
 
 
 def page() -> str:
@@ -80,9 +84,26 @@ def test_no_external_loads():
         assert bad not in h, bad
     assert not re.search(r"<script[^>]+src=", h)
     assert not re.search(r"""(?:src=|url\()["']?https?:""", h)
-    assert not re.search(r'<link[^>]+href="https?:', h)
+    # o canonical só diz aos buscadores qual é o endereço da página: o navegador não baixa nada dele
+    assert not re.search(r'<link(?![^>]*rel="canonical")[^>]+href="https?:', h)
     hosts = set(re.findall(r"https://([^/\"'\s)]+)", h))
     assert hosts <= HOSTS_OK, hosts - HOSTS_OK
+
+
+def test_search_engines():
+    h = page()
+    assert f'<link rel="canonical" href="{URL}">' in h
+    assert '<link rel="sitemap" type="application/xml" href="sitemap.xml">' in h
+    blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', h, re.S)
+    assert len(blocks) == 1
+    app = json.loads(blocks[0])
+    assert app["@type"] == "SoftwareApplication" and app["name"] == "TrackPort" and app["url"] == URL
+    assert app["offers"]["price"] == "0"
+    # nota inventada para ganhar estrelinha no Google é proibida pelas regras de dados estruturados
+    assert "aggregateRating" not in app and "review" not in app
+    sitemap = ElementTree.parse(SITE / "sitemap.xml").getroot()
+    ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    assert [loc.text for loc in sitemap.findall("s:url/s:loc", ns)] == [URL]
 
 
 def test_no_draft_leftovers():

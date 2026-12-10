@@ -317,9 +317,9 @@ def test_cd_gl_canvas_square_on_first_draw():
     assert "cdgl.width!==n||cdgl.height!==n" in h
 
 
-
 def test_hero_bars_move_on_compositor():
-    """As barras do herói andam por transform (compositor): width refazia estilo, layout e pintura a cada quadro."""
+    """As barras do herói andam por transform, no compositor: width refazia estilo, layout e pintura
+    a cada quadro."""
     h = page()
     for name in ("prog", "fill", "fillg"):
         kf = re.search(r"@keyframes " + name + r"\{.*?\}\}", h).group(0)
@@ -330,10 +330,12 @@ def test_hero_bars_move_on_compositor():
 
 
 def test_offscreen_chapters_pause_css_animations():
-    """Capítulo longe da tela: as animações do CSS dele param (o Blink refazia o estilo delas a cada quadro)."""
+    """Capítulo longe da tela: as animações do CSS dele param (o Blink refazia o estilo delas
+    a cada quadro)."""
     h = page()
     assert "section.fora *,section.fora ::after{animation-play-state:paused!important}" in h
-    assert 'new IntersectionObserver(es=>es.forEach(e=>e.target.classList.toggle("fora",!e.isIntersecting))' in h
+    toggle = 'e.target.classList.toggle("fora",!e.isIntersecting)'
+    assert "new IntersectionObserver(es=>es.forEach(e=>" + toggle + ")" in h
 
 
 def test_hidden_css_cd_not_written_each_frame():
@@ -359,12 +361,13 @@ def test_covers_start_with_open_chapter():
     assert "await Promise.all" not in init[:start] and "await all" in init
     # a do capítulo aberto baixa primeiro, sozinha; as outras esperam ela (em rede lenta dividiam a banda)
     assert "first=loadImg(COVERS[k0].src)" in init and "first.then(()=>loadImg(c.src))" in init
-    assert "createImageBitmap" not in h  # o Image de sempre: a decodificação em RGB mudava 1 nível em 10% dos pixels
+    # o Image de sempre: a decodificação em RGB mudava 1 nível em 10% dos pixels
+    assert "createImageBitmap" not in h
     assert "requestIdleCallback(run" in h and "gl.activeTexture(gl.TEXTURE2)" in h
     assert "if(!coverIms[i]){ pendingCover=i; return; }" in h
     assert "function dropFailed(ims){" in h  # capa que falhar sai da lista, como antes
-    # miniatura só ganha a capa que já chegou: presa a uma JPEG baixando, o Chrome decodificava por outro caminho
+    # miniatura só ganha a capa que já chegou: presa a uma JPEG baixando, o Chrome decodificava
+    # por outro caminho
     lists = re.search(r"function rebuildLists\(\)\{.*?\n\}", h, re.S).group(0)
     assert "backgroundImage" not in lists and "thumbs(i)" in lists
     assert "function thumbs(i){ if(!coverIms[i]) return;" in h and "upload(); thumbs(i);" in init
-

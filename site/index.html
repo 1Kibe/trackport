@@ -369,7 +369,7 @@ section.fora *,section.fora ::after{animation-play-state:paused!important}
 <script>
 "use strict";
 const RELEASED = true;
-const LATEST = "https://github.com/1Kibe/trackport/releases/latest";
+const APK = "https://github.com/1Kibe/trackport/releases/latest/download/TrackPort-android.apk";
 const COVERS = [
  {src:"capas/01.jpg", title:"Noite Sem Fim", artist:"Aurora Vesper", credit:"A Noite Estrelada — Vincent van Gogh, 1889. Domínio público.", license:"Domínio público", source:"https://commons.wikimedia.org/wiki/File:Van_Gogh_-_Starry_Night_-_Google_Art_Project.jpg", luma:0.116},
  {src:"capas/02.jpg", title:"Mesa Para Dois", artist:"Os Lampiões", credit:"Terraço do Café à Noite — Vincent van Gogh, 1888. Domínio público.", license:"Domínio público", source:"https://commons.wikimedia.org/wiki/File:Vincent_Willem_van_Gogh_-_Cafe_Terrace_at_Night_(Yorck).jpg", luma:0.21},
@@ -863,7 +863,7 @@ $("menuBtn").onclick=()=>{sheet.classList.add("open");$("menuBtn").setAttribute(
 const closeMenu=()=>{sheet.classList.remove("open");$("menuBtn").setAttribute("aria-expanded","false")};
 $("menuClose").onclick=closeMenu; sheet.querySelectorAll("a").forEach(a=>a.addEventListener("click",closeMenu));
 document.querySelectorAll(".opt").forEach(o=>o.onclick=()=>{document.querySelectorAll(".opt").forEach(x=>x.classList.remove("sel"));o.classList.add("sel")});
-if(RELEASED) document.querySelectorAll("[data-dl]").forEach(a=>{ a.href=LATEST; a.textContent=a.dataset.label; });
+if(RELEASED) document.querySelectorAll("[data-dl]").forEach(a=>{ a.href=APK; a.textContent=a.dataset.label; });
 const cpBtn=$("cp"), cli=$("cli"), where=$("where"), tabs=[...document.querySelectorAll('.term [role="tab"]')];
 /* a linha nao cabe numa linha so: quebra depois das barras do endereco (<wbr> nao entra no texto copiado) */
 const showCmd=c=>{ cli.textContent=""; let from=0;

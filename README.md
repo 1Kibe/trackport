@@ -53,7 +53,7 @@ scoop install 1kibe/trackport
 
 ### Android
 
-1. On your phone, open the [latest release](https://github.com/1Kibe/trackport/releases/latest) and download `TrackPort-<version>-android.apk`.
+1. On your phone, download the [APK](https://github.com/1Kibe/trackport/releases/latest/download/TrackPort-android.apk).
 2. Open the file. Android asks you to allow installs from your browser: allow it (you can turn it off afterwards).
 3. Done. Your songs go to `Music/TrackPort`, where the phone's other music players can see them too.
 

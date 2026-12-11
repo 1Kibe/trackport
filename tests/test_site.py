@@ -135,10 +135,26 @@ def test_release_flag_and_download_links():
     # Windows: download direto do instalador da última release (nome fixo publicado pelo windows.yml)
     exe = "https://github.com/1Kibe/trackport/releases/latest/download/TrackPort-windows-x64.exe"
     assert f'<a class="btn gold" href="{exe}">Baixar .exe</a>' in h
-    # Android: a release traz o APK assinado; sem JavaScript, o botão fica com o "Em breve" do HTML
+    # Android: download direto do APK assinado da última release (nome fixo publicado pelo android.yml);
+    # sem JavaScript, o botão fica com o "Em breve" do HTML
     assert re.search(r"\bconst RELEASED = true;", h)
     assert '<a class="btn glass" data-dl="android" data-label="Baixar APK"' in h and "Em breve" in h
-    assert "https://github.com/1Kibe/trackport/releases/latest" in h
+    apk = "https://github.com/1Kibe/trackport/releases/latest/download/TrackPort-android.apk"
+    assert f'const APK = "{apk}";' in h and "a.href=APK;" in h
+
+
+def test_android_release_publishes_the_fixed_name_the_site_downloads():
+    flow = (Path(__file__).parents[1] / ".github/workflows/android.yml").read_text(encoding="utf-8")
+    assert 'cp "$apk" TrackPort-android.apk' in flow
+    # o app atualiza pelo nome com versão e o .sha256 dele; o nome fixo é só para o site e o README
+    assert 'gh release upload "$TAG" "$apk" "$apk.sha256" TrackPort-android.apk' in flow
+
+
+def test_readmes_download_the_apk_directly():
+    root = Path(__file__).parents[1]
+    apk = "https://github.com/1Kibe/trackport/releases/latest/download/TrackPort-android.apk"
+    for name in ("README.md", "README.pt-BR.md"):
+        assert f"[APK]({apk})" in (root / name).read_text(encoding="utf-8")
 
 
 def test_windows_release_publishes_the_fixed_name_the_site_downloads():

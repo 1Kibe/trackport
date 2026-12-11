@@ -379,9 +379,31 @@ class MainActivity : ComponentActivity() {
     private fun connectPlayer(view: WebView, server: TrackPortService.Server) {
         PlayerSession.dispatcher = { script ->
             // só a interface do app recebe comandos
-            if (view === web && PageRules.isHomePage(view.url, serverPort)) view.evaluateJavascript(script, null)
+            if (view === web && PageRules.isHomePage(view.url, serverPort)) {
+                wakePage(view)
+                view.evaluateJavascript(script, null)
+            }
         }
         PlayerSession.coverLoader = { path -> LocalServer.fetchCover(server.port, server.token, path) }
+    }
+
+    /**
+     * Com a tela apagada ou o app no fundo, o Chromium congela a página escondida depois de cerca de
+     * um minuto sem som: o comando da tela de bloqueio chega e o script roda, mas o player espera
+     * tarefas que só voltam a rodar com a página visível (no desbloqueio). A página passa por visível
+     * por um instante, o bastante para o comando terminar; tocando, ela não congela mais. Depois volta
+     * ao que a janela é de verdade, e sem som congela de novo (nada roda com a música parada).
+     */
+    private fun wakePage(view: WebView) {
+        if (view.windowVisibility == View.VISIBLE) return
+        view.dispatchWindowVisibilityChanged(View.VISIBLE)
+        container.removeCallbacks(restorePage)
+        container.postDelayed(restorePage, PAGE_WAKE_MS)
+    }
+
+    // a janela pode ter aparecido nesse meio-tempo (desbloqueio): vale a visibilidade real dela
+    private val restorePage = Runnable {
+        web?.let { it.dispatchWindowVisibilityChanged(it.windowVisibility) }
     }
 
     private fun dropWeb() {
@@ -394,6 +416,7 @@ class MainActivity : ComponentActivity() {
         // sem página não há música tocando nem quem receba os botões
         PlayerSession.dispatcher = null
         PlayerSession.coverLoader = null
+        container.removeCallbacks(restorePage)
         PlaybackController.interfaceGone()
         back.isEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
         // sem página, a tela de espera nativa precisa das barras de volta
@@ -558,6 +581,8 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val TAG = "TrackPort"
         const val WAITING_PAD_DP = 32
+        // quanto a página escondida fica visível para um comando de mídia terminar
+        const val PAGE_WAKE_MS = 3_000L
         const val KEY_LIGHT = "light_theme"
         const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
     }

@@ -603,8 +603,11 @@ body {
   overscroll-behavior: contain;
   padding: 0 16px;
 }
+/* o bloco de fora (Downloads) some quando só tem o de dentro (ListJobNotes) vazio. Nada de :has com
+   :not ou * no argumento ("tem algum filho não vazio"): com ele, cada elemento que entra ou sai da
+   página (menu, aviso, a tela Tocando agora) fazia o navegador recalcular o estilo da página inteira */
 .list-card .job-notes:empty,
-.list-card .job-notes:not(:has(:not(:empty))) {
+.list-card .job-notes:has(> .job-notes:empty:only-child) {
   display: none;
 }
 .job-notes .job-error {

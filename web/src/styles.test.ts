@@ -1546,6 +1546,29 @@ describe("celular: seletor de Músicas na Biblioteca", () => {
   });
 });
 
+describe(":has que recalcula a página inteira", () => {
+  // Com estes padrões, cada elemento que entra ou sai do body (menu, aviso, a tela Tocando agora) fazia
+  // o navegador recalcular o estilo da página inteira (medido: 1073 elementos ao fechar o Tocando agora).
+  const all = [styles, layout, desk, scroll, background];
+  it("sem :not ou * dentro de um :has", () => {
+    for (const css of all) expect(css).not.toMatch(/:has\([^)]*(:not\(|\*)/);
+  });
+  it("sem :has seguido de :first-child, :last-child, :nth-* ou :only-child no mesmo seletor", () => {
+    for (const css of all) expect(css).not.toMatch(/:has\([^)]*\)[^{},;]*:(first|last|nth|only)-/);
+  });
+  it("os blocos de aviso do download somem vazios", () => {
+    expect(decl(block(media(desk, "(min-width: 861px)"), ".view .job-card .job-notes:has(> .job-notes:empty:only-child)"), "display")).toBe("none");
+    expect(decl(block(layout, ".list-card .job-notes:empty, .list-card .job-notes:has(> .job-notes:empty:only-child)"), "display")).toBe("none");
+    expect(decl(block(styles, ".job-notes:empty"), "display")).toBe("none");
+  });
+  it("a linha de atualizar pelo terminal vai embaixo do rótulo pela classe do React", () => {
+    const wide = media(desk, "(min-width: 861px)");
+    expect(decl(block(wide, ".view .setting-card > .kv.kv-stack"), "flex-direction")).toBe("column");
+    expect(decl(block(wide, ".view .setting-card > .kv.kv-stack > :last-child"), "text-align")).toBe("left");
+    expect(raw["./views/Settings.tsx"]).toContain('stack ? "kv kv-stack" : "kv"');
+  });
+});
+
 describe("esmaecer da rolagem", () => {
   it("as variáveis que ligam e desligam com a rolagem não passam para dentro da área", () => {
     // herdadas, ligar um lado (sair do topo) recalculava o estilo de cada linha dentro da área

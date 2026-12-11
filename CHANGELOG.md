@@ -26,7 +26,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
   - o fundo em movimento deixa de atualizar a página entre um passo e outro da seda. No celular, com a música pausada, a página passou de 41 para 20 atualizações por segundo;
   - na troca de música, a capa é preparada em segundo plano, sem travar a tela. Com o **Tocando agora** aberto, a próxima música aparece em 66 ms em vez de 137 ms no celular;
   - rolar a **Biblioteca** e sair do topo de uma lista não recalcula mais a lista inteira. Com o processador desacelerado 4×, sair do topo caiu de 19–32 ms para 1–3 ms, e a rolagem ficou sem quadros travados;
-  - abrir e fechar o **Tocando agora** não mede mais a página no meio da animação, o que forçava a página a se recalcular duas vezes.
+  - abrir e fechar o **Tocando agora** não mede mais a página no meio da animação, o que forçava a página a se recalcular duas vezes;
+  - fechar o **Tocando agora**, abrir um menu ou mostrar um aviso não recalcula mais o estilo da página inteira. Duas regras de estilo (a dos avisos de um download e a da linha de atualizar pelo terminal, nos **Ajustes**) faziam o navegador refazer os ~1.000 elementos da tela toda vez que algo entrava ou saía dela; no fim do fechar eram 42–86 ms com o processador desacelerado 4×.
 - O README ganhou uma versão em inglês, que é a que o GitHub mostra primeiro, com um seletor de idioma no topo. A **Ajuda** do app e o link do site continuam abrindo a versão em português.
 
 ### Corrigido

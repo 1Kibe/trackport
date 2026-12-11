@@ -1651,8 +1651,9 @@
   .view .job-card .job-notes .job-notes {
     margin: 0;
   }
-  /* sem nenhum aviso, os blocos vazios não ocupam o espaço */
-  .view .job-card .job-notes:not(:has(:not(:empty))) {
+  /* sem nenhum aviso, os blocos vazios não ocupam o espaço: o de dentro some pelo :empty e o de fora quando
+     só tem ele (veja a nota em layout.css) */
+  .view .job-card .job-notes:has(> .job-notes:empty:only-child) {
     display: none;
   }
   .view .job-card .job-error {
@@ -1993,12 +1994,14 @@
     color: var(--text);
     font-weight: 560;
   }
-  /* pelo terminal, a linha que atualiza é comprida: vai embaixo do rótulo */
-  .view .setting-card > .kv:has(.update-row-command) {
+  /* pelo terminal, a linha que atualiza é comprida: vai embaixo do rótulo. A classe vem do React: um
+     :has aqui, seguido de "> :last-child", fazia o navegador recalcular o estilo da página inteira
+     quando a tela Tocando agora (ou outro elemento solto no body) saía da página */
+  .view .setting-card > .kv.kv-stack {
     flex-direction: column;
     align-items: flex-start;
   }
-  .view .setting-card > .kv:has(.update-row-command) > :last-child {
+  .view .setting-card > .kv.kv-stack > :last-child {
     text-align: left;
   }
 

@@ -215,8 +215,10 @@ function UpdateRow() {
     );
   }
 
+  // a linha do terminal é comprida: a linha vai embaixo do rótulo (classe, não :has no CSS: veja desk.css)
+  const stack = state.kind === "found" && !state.install && !!state.command;
   return (
-    <div className="kv">
+    <div className={stack ? "kv kv-stack" : "kv"}>
       <span className="muted">Atualização</span>
       <span aria-live="polite">{body}</span>
     </div>

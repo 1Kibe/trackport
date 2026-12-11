@@ -5,6 +5,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.5.0] - 2026-12-11
+
 ### Adicionado
 
 - **Modo economia** em **Ajustes > Geral**, para gastar menos bateria no celular e no notebook. Com ele ligado:

@@ -31,15 +31,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Conta os downloads do instalador e do APK
-        # só o .exe e o .apk entram. O instalador de uma linha e o botão de atualizar baixam o
-        # SHA256SUMS.txt junto com o programa: somar os arquivos de hash contaria a mesma instalação duas vezes
+      - name: Conta os downloads do instalador, do APK e da instalação de uma linha
+        # entram o .exe, o .apk e o .whl (o pacote que o site/instalar.ps1 e o site/instalar.sh baixam).
+        # O instalador de uma linha e o botão de atualizar baixam o SHA256SUMS.txt junto com o programa:
+        # somar os arquivos de hash contaria a mesma instalação duas vezes
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           total=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
-            --jq '.[].assets[] | select(.name | test("\\.(exe|apk)$")) | .download_count' \
+            --jq '.[].assets[] | select(.name | test("\\.(exe|apk|whl)$")) | .download_count' \
             | awk '{s += $1} END {print s + 0}')
           mkdir -p site/selos
           printf '{"schemaVersion":1,"label":"downloads","message":"%s"}\n' "$total" > site/selos/downloads.json

@@ -13,7 +13,7 @@ Free, open source, no account and no one else's server in between.
 
 <p>
 <a href="https://github.com/1Kibe/trackport/releases/latest"><img src="https://img.shields.io/github/v/release/1Kibe/trackport?label=version&labelColor=1e1e2e&color=313244" alt="Version"></a>
-<a href="https://github.com/1Kibe/trackport/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2F1kibe.github.io%2Ftrackport%2Fselos%2Fdownloads.json&labelColor=1e1e2e&color=313244" alt="Downloads of the Windows installer and the APK"></a>
+<a href="https://github.com/1Kibe/trackport/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2F1kibe.github.io%2Ftrackport%2Fselos%2Fdownloads.json&labelColor=1e1e2e&color=313244" alt="Downloads of the Windows installer, the APK and the one-line install"></a>
 <a href="https://github.com/1Kibe/trackport/stargazers"><img src="https://img.shields.io/github/stars/1Kibe/trackport?style=flat&label=stars&labelColor=1e1e2e&color=313244" alt="Stars"></a>
 <img src="https://img.shields.io/badge/Windows%20%C2%B7%20Android%20%C2%B7%20macOS%20%C2%B7%20Linux-313244?labelColor=1e1e2e" alt="Windows, Android, macOS and Linux">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-313244?labelColor=1e1e2e" alt="MIT license"></a>

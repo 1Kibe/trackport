@@ -88,7 +88,7 @@ Também apareceram falhas intermitentes de DNS dentro do app, com uma VPN (Tails
 A interface já sabe quando está no app do Windows (`?desktop=1`) para esconder o que não faz sentido lá. No Android passa a existir o mesmo tipo de marca (`?android=1`) e um objeto `window.TrackPortAndroid` (JavaScript interface do WebView) com:
 
 - `theme(name)`: cor das barras do sistema;
-- `media(estado)`: título, artista, capa, tocando/pausado e posição, para a notificação do player e a tela de bloqueio; os botões da notificação voltam para a interface como eventos;
+- `media(estado)`: título, artista, capa, tocando/pausado e posição, para a notificação do player e a tela de bloqueio; os botões da notificação voltam para a interface como eventos. Escondida e sem som por cerca de um minuto, a página fica congelada pelo WebView: o evento roda, mas o player só anda com ela visível. Por isso a casca deixa a página visível por 3 s a cada comando com a janela escondida; tocando, ela não congela de novo;
 - `checkUpdate()` e `installUpdate()`: o botão "Atualizar";
 - `share()`: receber links compartilhados (ver abaixo).
 

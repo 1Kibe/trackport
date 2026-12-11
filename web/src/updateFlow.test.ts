@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Updater } from "./update";
-import { ANDROID_HIDE_MS, CHECK_EVERY_MS, FIRST_CHECK_MS, POLL_MS, createUpdateFlow, loadNotice, saveNotice, toastView, waitingTitle } from "./updateFlow";
+import { ANDROID_HIDE_MS, CHECK_EVERY_MS, FIRST_CHECK_MS, POLL_MS, RECHECK_MS, createUpdateFlow, loadNotice, saveNotice, toastView, waitingTitle } from "./updateFlow";
 
 const PAGE = "https://github.com/1Kibe/trackport/releases/tag/v0.4.0";
 const found = (install = true) => JSON.stringify({ latest: "0.4.0", url: PAGE, install });
@@ -14,6 +14,26 @@ function fake(over: Partial<Updater> & { checkJson?: string } = {}) {
     ...over,
   };
   return u as Updater & { check: ReturnType<typeof vi.fn>; install: ReturnType<typeof vi.fn> };
+}
+
+/** Página falsa: visível ou escondida, com quem ouve a troca. */
+function fakePage() {
+  const listeners = new Set<() => void>();
+  const page = {
+    visibilityState: "visible" as DocumentVisibilityState,
+    listeners,
+    addEventListener: (_type: "visibilitychange", l: () => void) => void listeners.add(l),
+    removeEventListener: (_type: "visibilitychange", l: () => void) => void listeners.delete(l),
+    show() {
+      page.visibilityState = "visible";
+      listeners.forEach((l) => l());
+    },
+    hide() {
+      page.visibilityState = "hidden";
+      listeners.forEach((l) => l());
+    },
+  };
+  return page;
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -39,7 +59,7 @@ describe("preferência de aviso", () => {
 });
 
 describe("busca automática", () => {
-  it("procura 8 s depois da partida e a cada 12 h", async () => {
+  it("procura 8 s depois da partida e a cada hora", async () => {
     const u = fake();
     const flow = createUpdateFlow(() => u);
     const stop = flow.startAuto();
@@ -71,6 +91,40 @@ describe("busca automática", () => {
     bad.startAuto();
     await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
     expect(bad.get().state).toEqual({ kind: "idle" });
+  });
+
+  it("ao voltar para o app, procura de novo se a última busca foi há 15 min ou mais", async () => {
+    // o app ficou aberto desde antes de a versão sair: sem isto, a próxima busca era dali a até 12 h
+    const u = fake({ checkJson: '{"latest":null}' });
+    const flow = createUpdateFlow(() => u);
+    const page = fakePage();
+    const stop = flow.startAuto(page);
+    // antes da primeira busca, voltar não adianta nada: ela já vem
+    page.show();
+    expect(u.check).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+    expect(u.check).toHaveBeenCalledTimes(1);
+    page.hide();
+    await vi.advanceTimersByTimeAsync(RECHECK_MS - 1);
+    page.show();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(u.check).toHaveBeenCalledTimes(1);
+    page.hide();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(u.check).toHaveBeenCalledTimes(1); // escondida, não procura
+    page.show();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(u.check).toHaveBeenCalledTimes(2);
+    // a versão saiu enquanto o app estava aberto: a volta seguinte, 15 min depois, a encontra
+    u.check.mockImplementation(async () => found());
+    page.hide();
+    await vi.advanceTimersByTimeAsync(RECHECK_MS);
+    page.show();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(u.check).toHaveBeenCalledTimes(3);
+    expect(flow.get().state).toMatchObject({ kind: "found", latest: "0.4.0" });
+    stop();
+    expect(page.listeners.size).toBe(0);
   });
 
   it("não atropela uma instalação em andamento", async () => {

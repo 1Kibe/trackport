@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
 import { ANDROID } from "../android";
@@ -72,7 +72,6 @@ export function SongCover({ song, className = "cover" }: { song: LibrarySong | u
 /** Deslizar a linha para a direita: toca a seguir. */
 export const ROW_NEXT = { axis: "x", distance: 100, velocity: 0.5 } as const;
 const ROW_LIMIT = 156; // daqui o elástico aperta
-const ACTION_W = 200; // largura do fundo da ação (o resto fica cortado)
 const ROW_RETURN_MS = 350;
 const MENU_GAP_MS = 700; // `contextmenu` do Android chega ~500 ms depois do segurar: um menu só
 
@@ -136,33 +135,26 @@ export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, 
       const r = rubberBand(Math.max(0, base.current + dx), ROW_LIMIT);
       if (!("pulling" in el.dataset)) el.dataset.pulling = "";
       el.style.transform = `translateX(${r}px)`;
-      // o fundo fica parado na tela enquanto a linha anda: contra-transform e recorte na parte descoberta
+      // o fundo fica parado na tela enquanto a linha anda (contra-transform). O recorte da parte descoberta é a
+      // janela `.track-action`, que anda junto com a linha: só transform por movimento, tudo no compositor.
       const a = action.current;
-      if (a) {
-        a.style.transform = `translateX(${-r}px)`;
-        a.style.clipPath = `inset(0 ${Math.max(0, ACTION_W - r)}px 0 0 round 16px)`;
-      }
+      if (a) a.style.transform = `translateX(${-r}px)`;
     },
     onEnd: (r) => {
       const el = row.current;
       if (releaseDecision(r, ROW_NEXT) === "commit" && onNext) {
-        onNext(song);
+        // a fila nova re-renderiza o player inteiro: como transição, o React não trava o quadro em que a linha volta
+        startTransition(() => onNext(song));
         showTopNotice(`A seguir: ${song.title}`);
       }
       if (!el) return;
       el.style.transform = ""; // a volta é a transição do CSS (350 ms; 150 ms com menos movimento)
       // o fundo acompanha na mesma transição e fica parado na tela enquanto a linha passa por cima
-      if (action.current) {
-        action.current.style.transform = "translateX(0)";
-        action.current.style.clipPath = `inset(0 ${ACTION_W}px 0 0 round 16px)`;
-      }
+      if (action.current) action.current.style.transform = "translateX(0)";
       back.current = window.setTimeout(() => {
         back.current = null;
         delete el.dataset.pulling;
-        if (action.current) {
-          action.current.style.transform = "";
-          action.current.style.clipPath = "";
-        }
+        if (action.current) action.current.style.transform = "";
       }, reducedMotion() ? 150 : ROW_RETURN_MS);
     },
   });
@@ -223,8 +215,10 @@ export const SongRow = memo(function SongRow({ song, n, state, favorite, extra, 
       }}
     >
       {swipe && (
-        <span className="track-action" ref={action} aria-hidden="true">
-          <Icon name="queue" size={20} /> Tocar a seguir
+        <span className="track-action" aria-hidden="true">
+          <span className="track-action-face" ref={action}>
+            <Icon name="queue" size={20} /> Tocar a seguir
+          </span>
         </span>
       )}
       {phone ? (

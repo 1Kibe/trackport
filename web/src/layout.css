@@ -1720,8 +1720,11 @@ body {
       transform 170ms var(--ease-out),
       opacity 170ms var(--ease-out);
   }
+  /* no arraste, transform e opacity mudam a cada movimento: com camada própria, só o compositor trabalha
+     (sem ela, cada quadro repinta a linha dentro do vidro desfocado da barra) */
   .mini-row[data-dragging] .mini-open {
     transition: none;
+    will-change: transform, opacity;
   }
   /* CD do Tocando agora: o host vira caixa (no desktop é display: contents) e desliza com o dedo */
   .holo-disc-host {
@@ -2668,24 +2671,38 @@ body {
       background-color 0.15s;
   }
   .track[data-swipe][data-dragging],
-  .track[data-swipe][data-dragging] > .track-action {
+  .track[data-swipe][data-dragging] .track-action-face {
     transition: none;
   }
-  /* o fundo da ação fica fora da caixa da linha: a contenção de pintura do content-visibility cortaria ele */
+  /* o fundo da ação fica fora da caixa da linha: a contenção de pintura do content-visibility cortaria ele.
+     Enquanto puxa, a linha e o fundo ganham camada própria: cada movimento só move camadas, sem repintar. */
   .track[data-swipe][data-pulling] {
     content-visibility: visible;
+    will-change: transform;
   }
   .track-scroll {
     overflow-x: clip;
   }
+  /* A janela do recorte: termina na borda esquerda da linha e anda junto com ela, então mostra só a parte
+     descoberta do fundo sem animar clip-path (que repintaria a cada quadro). Larga o bastante para o elástico. */
   .track-action {
-    transition:
-      transform 350ms var(--ease-out),
-      clip-path 350ms var(--ease-out);
     position: absolute;
-    left: 0;
+    right: 100%;
     top: 4px;
     bottom: 4px;
+    width: 400px;
+    overflow: hidden;
+    border-radius: 16px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* o fundo em si: em repouso logo depois da janela (escondido); o contra-transform deixa ele parado na tela */
+  .track-action-face {
+    transition: transform 350ms var(--ease-out);
+    position: absolute;
+    left: 100%;
+    top: 0;
+    bottom: 0;
     width: 200px;
     box-sizing: border-box;
     display: flex;
@@ -2699,11 +2716,12 @@ body {
     font-size: 14px;
     line-height: 1;
     white-space: nowrap;
-    opacity: 0;
-    pointer-events: none;
   }
   .track[data-pulling] > .track-action {
     opacity: 1;
+  }
+  .track[data-pulling] .track-action-face {
+    will-change: transform;
   }
   .top-notice {
     position: fixed;
@@ -2744,13 +2762,11 @@ body {
       transform 150ms var(--ease-out),
       background-color 0.15s;
   }
-  .track-action {
-    transition:
-      transform 150ms var(--ease-out),
-      clip-path 150ms var(--ease-out);
+  .track-action-face {
+    transition: transform 150ms var(--ease-out);
   }
   .track[data-swipe][data-dragging],
-  .track[data-swipe][data-dragging] > .track-action {
+  .track[data-swipe][data-dragging] .track-action-face {
     transition: none;
   }
   .top-notice,

@@ -9,8 +9,12 @@ import { inProgress, parseStatus, parseUpdate, percent, type UpdateStatus, type 
 export const NOTICE_KEY = "trackport:update-notice";
 /** Primeira busca automática: depois da partida, para não competir com ela. */
 export const FIRST_CHECK_MS = 8_000;
-/** Depois da primeira, a cada 12 horas com o app aberto. */
-export const CHECK_EVERY_MS = 12 * 60 * 60 * 1000;
+/** Depois da primeira, a cada hora com o app aberto (a janela do Windows fica aberta atrás das outras o
+ * dia todo, sem a página ficar escondida). */
+export const CHECK_EVERY_MS = 60 * 60 * 1000;
+/** Ao voltar para o app, procura de novo se a última busca foi há tanto ou mais. A versão sai aos poucos:
+ * a release aparece com o instalador do Windows e o APK chega minutos depois. */
+export const RECHECK_MS = 15 * 60 * 1000;
 /** No Android o app nativo mostra o andamento: o aviso some depois disto. */
 export const ANDROID_HIDE_MS = 8_000;
 /** De quanto em quanto tempo se pergunta o andamento na janela do Windows. */
@@ -52,8 +56,15 @@ export interface UpdateFlow {
   check(): Promise<void>;
   install(): Promise<void>;
   dismiss(): void;
-  /** Liga a busca automática (8 s depois, e a cada 12 h); devolve quem a desliga. */
-  startAuto(): () => void;
+  /** Liga a busca automática (8 s depois, a cada hora e ao voltar para a página); devolve quem a desliga. */
+  startAuto(page?: PageVisibility | null): () => void;
+}
+
+/** O que a busca automática usa da página (document): se está visível e o aviso de quando muda. */
+export interface PageVisibility {
+  readonly visibilityState: DocumentVisibilityState;
+  addEventListener(type: "visibilitychange", listener: () => void): void;
+  removeEventListener(type: "visibilitychange", listener: () => void): void;
 }
 
 export function createUpdateFlow(getUpdater: () => Updater | null): UpdateFlow {
@@ -62,6 +73,8 @@ export function createUpdateFlow(getUpdater: () => Updater | null): UpdateFlow {
   let poller: ReturnType<typeof setInterval> | null = null;
   let installing = false;
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
+  // quando a última busca começou (null: nenhuma ainda)
+  let lastCheck: number | null = null;
 
   const set = (patch: Partial<UpdateSnapshot>) => {
     snap = { ...snap, ...patch };
@@ -101,6 +114,7 @@ export function createUpdateFlow(getUpdater: () => Updater | null): UpdateFlow {
     }
     // uma instalação em andamento não é trocada por uma busca
     if (snap.state.kind === "progress" && inProgress(snap.state.status)) return;
+    lastCheck = Date.now();
     if (!silent) setState({ kind: "checking" });
     try {
       const res = parseUpdate(await u.check());
@@ -158,12 +172,20 @@ export function createUpdateFlow(getUpdater: () => Updater | null): UpdateFlow {
         setState({ kind: "idle" });
       }
     },
-    startAuto() {
+    startAuto(page = typeof document === "undefined" ? null : document) {
       const first = setTimeout(() => void runCheck(true), FIRST_CHECK_MS);
       const every = setInterval(() => void runCheck(true), CHECK_EVERY_MS);
+      // o app ficou aberto (no fundo, no celular) desde antes de a versão sair: procura ao voltar. Antes da
+      // primeira busca não precisa, ela já vem
+      const onVisible = () => {
+        if (page?.visibilityState !== "visible" || lastCheck === null) return;
+        if (Date.now() - lastCheck >= RECHECK_MS) void runCheck(true);
+      };
+      page?.addEventListener("visibilitychange", onVisible);
       return () => {
         clearTimeout(first);
         clearInterval(every);
+        page?.removeEventListener("visibilitychange", onVisible);
       };
     },
   };

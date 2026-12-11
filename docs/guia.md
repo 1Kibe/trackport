@@ -41,7 +41,7 @@ A linha do [Baixar](../README.pt-BR.md#como-instalar) roda um script do site do 
 2. baixa o pacote do TrackPort da última release e confere o SHA-256 dele no `SHA256SUMS.txt` publicado junto; se não bater, para sem instalar nada;
 3. instala o comando `trackport` com o uv, junto com o Deno, o runtime JavaScript que o yt-dlp usa para o YouTube. Não precisa de Node.js nem de clonar o repositório.
 
-No Windows, o comando já funciona na mesma janela; no macOS e no Linux, abra um terminal novo. Para atualizar o TrackPort e o yt-dlp, cole a mesma linha de novo. Quando sai versão nova, o `trackport` avisa ao abrir, no terminal e na interface (que procura de novo a cada 12 horas), com a linha pronta para copiar; o aviso desliga em **Configurações > Sistema > Avisar quando houver versão nova**. Para desinstalar, `uv tool uninstall trackport` (as músicas ficam onde estão).
+No Windows, o comando já funciona na mesma janela; no macOS e no Linux, abra um terminal novo. Para atualizar o TrackPort e o yt-dlp, cole a mesma linha de novo. Quando sai versão nova, o `trackport` avisa ao abrir, no terminal e na interface (que procura de novo a cada hora e quando você volta para ela), com a linha pronta para copiar; o aviso desliga em **Configurações > Sistema > Avisar quando houver versão nova**. Para desinstalar, `uv tool uninstall trackport` (as músicas ficam onde estão).
 
 Rode `trackport` e a interface abre no navegador. As músicas ficam na pasta Músicas do seu sistema, em `TrackPort/` (dá para trocar em Configurações):
 

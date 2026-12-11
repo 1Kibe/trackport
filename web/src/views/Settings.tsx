@@ -120,7 +120,7 @@ function NoticeSetting() {
     <div className="setting-row">
       <label htmlFor={id} className="setting-text">
         <span>Avisar quando houver versão nova</span>
-        <span className="small faint">Procura sozinho ao abrir e a cada 12 horas, e {how}.</span>
+        <span className="small faint">Procura sozinho ao abrir, a cada hora e quando você volta para o app, e {how}.</span>
       </label>
       <input id={id} type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => setOn(e.target.checked)} />
     </div>

@@ -53,7 +53,7 @@ scoop install 1kibe/trackport
 
 ### Android
 
-1. No celular, abra a [última versão](https://github.com/1Kibe/trackport/releases/latest) e baixe o `TrackPort-<versão>-android.apk`.
+1. No celular, baixe o [APK](https://github.com/1Kibe/trackport/releases/latest/download/TrackPort-android.apk).
 2. Abra o arquivo. O Android pede para liberar instalações pelo navegador: aceite (dá para desligar depois).
 3. Pronto. As músicas ficam em `Música/TrackPort`, onde os outros players do celular também enxergam.
 

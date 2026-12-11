@@ -406,4 +406,8 @@ jobs:
             exit 1
           fi
           "$build_tools/apksigner" verify "$apk"
-          gh release upload "$TAG" "$apk" "$apk.sha256" --repo "$GITHUB_REPOSITORY"
+          # o mesmo APK também com nome fixo: o botão do site baixa direto de
+          # releases/latest/download/TrackPort-android.apk, sempre na versão mais nova
+          # (o app atualiza pelo nome com versão e o .sha256 dele, como antes)
+          cp "$apk" TrackPort-android.apk
+          gh release upload "$TAG" "$apk" "$apk.sha256" TrackPort-android.apk --repo "$GITHUB_REPOSITORY"

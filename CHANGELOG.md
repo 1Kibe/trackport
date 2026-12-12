@@ -8,6 +8,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 ### Corrigido
 
 - O aviso de versão nova demorava até 12 horas para aparecer com o app aberto: a busca só se repetia nesse intervalo. Agora o app procura a cada hora e também quando você volta para ele, se a última busca foi há 15 minutos ou mais. Isso também cobre o APK, que chega à release alguns minutos depois do instalador do Windows. Vale no Android, no Windows e na interface pelo terminal.
+- No Android, o aviso "Pronto para baixar e tocar" aparecia na barra de notificações toda vez que o app abria, mesmo sem nada baixando. Agora ele só aparece enquanto uma playlist ou música está baixando e sai uns segundos depois que o download termina. O app continua baixando com a tela apagada, e o tempo com o app aberto e parado deixou de gastar o limite diário que o Android 15 dá para downloads em segundo plano.
 
 ## [0.5.0] - 2026-12-11
 

@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import socket
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
-__all__ = ["start"]
+__all__ = ["start", "watch_downloads"]
+
+log = logging.getLogger("trackport.android")
 
 # O Android só deixa executar o que está em nativeLibraryDir, com nome lib<x>.so
 EXECUTABLES = ("ffmpeg", "qjs")
 READY_TIMEOUT = 15.0
+DOWNLOADS_POLL = 2.0  # segundos entre as conferências de download em andamento
 
 
 def link_executables(native_dir: Path, bin_dir: Path) -> dict[str, Path]:
@@ -70,6 +75,42 @@ def _notify_media_index(paths: list[str]) -> None:
     from java import jclass  # só existe dentro do Chaquopy
 
     jclass("app.trackport.MediaIndex").scan([str(p) for p in paths])
+
+
+def _report_downloads(busy: bool) -> None:
+    """Avisa a casca Kotlin (DownloadController) se há download em andamento: só então ela liga o serviço em
+    primeiro plano, com o aviso fixo na barra de notificações."""
+    from java import jclass  # só existe dentro do Chaquopy
+
+    jclass("app.trackport.DownloadController").report(busy)
+
+
+def watch_downloads(
+    busy: Callable[[], bool],
+    report: Callable[[bool], None],
+    poll: float = DOWNLOADS_POLL,
+    stop: threading.Event | None = None,
+) -> threading.Thread:
+    """Confere busy() a cada `poll` segundos e chama report() só quando o estado muda. Começa em "sem
+    download", o mesmo que a casca supõe ao abrir. Uma falha de busy() ou de report() não para a conferência:
+    o relato que falhou sai de novo na volta seguinte."""
+    stop = stop or threading.Event()
+
+    def run() -> None:
+        last = False
+        while not stop.is_set():
+            try:
+                now = bool(busy())
+                if now != last:
+                    report(now)
+                    last = now
+            except Exception:  # a conferência não pode morrer
+                log.warning("não consegui conferir os downloads", exc_info=True)
+            stop.wait(poll)
+
+    thread = threading.Thread(target=run, name="trackport-downloads", daemon=True)
+    thread.start()
+    return thread
 
 
 def start(
@@ -133,4 +174,5 @@ def start(
         if not thread.is_alive():  # ainda subindo, a casca espera por ele (ServerStart.Plan.Reuse)
             sock.close()
         raise
+    watch_downloads(prepared.manager.busy, _report_downloads)
     return port

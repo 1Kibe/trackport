@@ -7,6 +7,11 @@ import type { Library, LibraryPlaylist, LibraryStats, LibrarySong } from "./type
 /** Playlist virtual com as músicas favoritas (não é uma pasta). */
 export const FAVORITES = "__favoritas__";
 
+/** As mesmas favoritas, na mesma ordem: a resposta do servidor que só confirma o que já está na tela. */
+export function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id, i) => id === b[i]);
+}
+
 interface LibraryState {
   data: Library | null;
   error: string;
@@ -54,9 +59,12 @@ export function LibraryProvider({ finished, children }: { finished: number; chil
     void reload();
   }, [reload, finished]);
 
-  const byId = useMemo(() => new Map((data?.songs ?? []).map((s) => [s.id, s])), [data]);
-  const fileIndex = useMemo(() => new Map((data?.songs ?? []).map((s) => [s.file, s])), [data]);
-  const favorites = useMemo(() => new Set(data?.favorites ?? []), [data]);
+  // favoritar troca só `data.favorites`: os índices das músicas continuam os mesmos (sem remontar a cada coração)
+  const songs = data?.songs;
+  const byId = useMemo(() => new Map((songs ?? []).map((s) => [s.id, s])), [songs]);
+  const fileIndex = useMemo(() => new Map((songs ?? []).map((s) => [s.file, s])), [songs]);
+  const favoriteIds = data?.favorites;
+  const favorites = useMemo(() => new Set(favoriteIds ?? []), [favoriteIds]);
 
   const toggleFavorite = useCallback(
     async (id: string) => {
@@ -65,7 +73,8 @@ export function LibraryProvider({ finished, children }: { finished: number; chil
       setData((d) => (d ? { ...d, favorites: on ? [id, ...d.favorites] : d.favorites.filter((f) => f !== id) } : d));
       try {
         const res = await api.favorite(id, on);
-        setData((d) => (d ? { ...d, favorites: res.favorites } : d));
+        // a confirmação igual ao que já está na tela não redesenha a biblioteca de novo
+        setData((d) => (d && !sameIds(d.favorites, res.favorites) ? { ...d, favorites: res.favorites } : d));
       } catch {
         void reload();
       }

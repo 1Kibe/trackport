@@ -32,7 +32,7 @@ import { canChooseFailed } from "../review/logic";
 import { useMedia } from "../useMedia";
 import type { DeleteResult, Job, LibraryPlaylist, LibrarySong } from "../types";
 import { libraryLine } from "./libraryLine";
-import { addedLabel, playlistNameOf, resetViewScroll, sortSongs, type SortKey } from "./libraryTable";
+import { addedLabel, firstPlaylists, resetViewScroll, sortSongs, type SortKey } from "./libraryTable";
 
 type Tab = "todas" | "playlists" | "favoritas" | "recentes" | "mais";
 
@@ -307,14 +307,18 @@ export function SongList({
   // celular deitado: o card fica parado e só esta área rola, com as bordas esmaecendo
   const scroll = useRef<HTMLDivElement>(null);
   useScrollFade(scroll, "y", undefined, useMedia(SHORT_SCREEN));
-  const playAt = useCallback((i: number) => player.playList(songs, i, context), [player.playList, songs, context]);
+  // `playList` muda com o aleatório: pela ref, ligar o aleatório não redesenha as 200 linhas
+  const playListRef = useRef(player.playList);
+  playListRef.current = player.playList;
+  const playAt = useCallback((i: number) => playListRef.current(songs, i, context), [songs, context]);
   // volta ao começo quando as músicas ou a ordem mudam; favoritar (que só relê os mesmos itens) não recolhe
   const ids = useMemo(() => songs.map((s) => s.id).join(), [songs]);
   useEffect(() => setShown(PAGE), [ids]);
   // sem álbum nas tags (playlists do Spotify sem login não trazem), a coluna some
   const hasAlbum = useMemo(() => songs.some((s) => s.album), [songs]);
   const now = Date.now();
-  const playlists = lib.data?.playlists ?? [];
+  const playlists = lib.data?.playlists;
+  const playlistOf = useMemo(() => firstPlaylists(playlists ?? []), [playlists]);
   return (
     <div className={phone ? `song-list ${hasAlbum ? "" : "no-album"}` : `song-list${extra ? " has-count" : ""}`}>
       <div className="track track-head small faint" aria-hidden="true">
@@ -350,7 +354,7 @@ export function SongList({
             onPlay={playAt}
             onMenu={menu.openAt}
             onNext={onNext}
-            playlist={phone ? undefined : (openName ?? playlistNameOf(s.id, playlists))}
+            playlist={phone ? undefined : (openName ?? playlistOf.get(s.id) ?? "—")}
             addedText={phone ? undefined : extra ? extra(s) : addedLabel(s.added, now)}
             onFavorite={phone ? undefined : onFavorite}
           />

@@ -20,6 +20,7 @@ const fake = vi.hoisted(() => ({
 vi.mock("../player", () => ({
   usePlayer: () => fake.player,
   usePlayerTime: () => fake.time,
+  usePlayerVolume: () => fake.player.volume,
   coverUrl: (id: string) => `/api/library/cover/${id}`,
 }));
 vi.mock("../library", () => ({ useLibrary: () => ({ favorites: fake.favorites, toggleFavorite: async () => {} }) }));

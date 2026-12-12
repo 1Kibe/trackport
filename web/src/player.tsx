@@ -60,7 +60,6 @@ interface PlayerState {
   index: number;
   current: LibrarySong | null;
   playing: boolean;
-  volume: number;
   error: string;
   shuffle: boolean;
   repeat: Repeat;
@@ -117,6 +116,8 @@ interface Session {
 const Player = createContext<PlayerState | null>(null);
 // o tempo muda várias vezes por segundo: fica num contexto à parte para não redesenhar a lista
 const Time = createContext<PlayerTime>({ time: 0, duration: 0 });
+// o volume muda a cada passo do slider: à parte pelo mesmo motivo (só o slider e o mudo leem)
+const Volume = createContext(0.9);
 
 function load<T>(key: string, fallback: T): T {
   try {
@@ -230,6 +231,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const reload = useRef<{ id: string; time: number } | null>(null);
   const srcOf = useCallback((song: LibrarySong) => audioSrc(song.id, song.size, versions.current[song.id] ?? 0), []);
   const lastVolume = useRef(volume || 0.9);
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
   const autoplay = useRef(false); // a música restaurada ao abrir começa pausada
   const counted = useRef(""); // id da música já contada como tocada
   const sleepTimer = useRef(0);
@@ -719,11 +722,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       else if (action === "prev") prev();
       else if (action === "next") next();
       else if (action === "back" || action === "forward") seek((engine.current?.time ?? 0) + (action === "back" ? -5 : 5));
-      else setVolume(volume + (action === "volumeUp" ? 0.05 : -0.05));
+      else setVolume(volumeRef.current + (action === "volumeUp" ? 0.05 : -0.05));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, toggle, prev, next, seek, setVolume, toggleMute, volume]);
+  }, [current, toggle, prev, next, seek, setVolume, toggleMute]);
 
   const analyser = useCallback(() => engine.current?.analyser() ?? null, []);
 
@@ -733,7 +736,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       index,
       current,
       playing,
-      volume,
       error,
       shuffle,
       repeat,
@@ -769,7 +771,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       index,
       current,
       playing,
-      volume,
       error,
       shuffle,
       repeat,
@@ -803,7 +804,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   return (
     <Player.Provider value={state}>
-      <Time.Provider value={time}>{children}</Time.Provider>
+      <Volume.Provider value={volume}>
+        <Time.Provider value={time}>{children}</Time.Provider>
+      </Volume.Provider>
     </Player.Provider>
   );
 }
@@ -816,4 +819,9 @@ export function usePlayer(): PlayerState {
 
 export function usePlayerTime(): PlayerTime {
   return useContext(Time);
+}
+
+/** Volume de 0 a 1. Separado de `usePlayer`: arrastar o slider redesenhava o app inteiro a cada passo. */
+export function usePlayerVolume(): number {
+  return useContext(Volume);
 }

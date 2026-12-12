@@ -5,9 +5,17 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Mudado
+
+- A fila (**A seguir**) abre já na música que está tocando, no computador e no celular. Antes ela abria no começo, e numa playlist longa era preciso rolar por todas as que já tocaram para ver as próximas.
+- O topo da fila mostra quantas músicas faltam e quanto tempo elas dão (por exemplo, "12 músicas a seguir · 48 min").
+- No celular, **Tocar a seguir** e **Adicionar à fila** pelo menu da música mostram o aviso no topo, como já acontecia ao arrastar a música para a direita.
+
 ### Corrigido
 
 - O aviso de versão nova demorava até 12 horas para aparecer com o app aberto: a busca só se repetia nesse intervalo. Agora o app procura a cada hora e também quando você volta para ele, se a última busca foi há 15 minutos ou mais. Isso também cobre o APK, que chega à release alguns minutos depois do instalador do Windows. Vale no Android, no Windows e na interface pelo terminal.
+- Na fila, tocar na música atual com o player pausado não fazia nada. Agora ela volta a tocar.
+- Com a mesma música duas vezes na fila (a da playlist e a que você pôs com **Tocar a seguir**), tirar uma delas da fila podia apagar a outra da ordem da playlist, e desligar o aleatório podia voltar para a posição errada. Isso também vale depois de fechar e abrir o app.
 
 ## [0.5.0] - 2026-12-11
 

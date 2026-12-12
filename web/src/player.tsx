@@ -201,12 +201,43 @@ export function withoutSongs<T extends { id: string }>(queue: T[], index: number
   return { queue: kept, index: before < kept.length ? before : -1 };
 }
 
+/**
+ * Onde está esta entrada da fila numa lista: pelo próprio objeto, porque a mesma música pode estar duas
+ * vezes (a da playlist e a cópia de "Tocar a seguir"); sem ele, pela primeira com o mesmo id.
+ */
+export function findEntry<T extends { id: string }>(list: readonly T[], song: T): number {
+  const at = list.indexOf(song);
+  return at >= 0 ? at : list.findIndex((s) => s.id === song.id);
+}
+
+/** A lista sem esta entrada (a mesma de `findEntry`). Se ela não está lá, a mesma lista. */
+export function withoutEntry<T extends { id: string }>(list: T[], song: T): T[] {
+  const at = findEntry(list, song);
+  return at < 0 ? list : [...list.slice(0, at), ...list.slice(at + 1)];
+}
+
+/**
+ * A ordem original restaurada do aparelho volta a apontar para os mesmos objetos da fila (o JSON cria
+ * objetos à parte para cada uma), para `findEntry` achar a entrada certa mesmo com músicas repetidas.
+ */
+export function relink<T extends { id: string }>(queue: readonly T[], original: T[]): T[] {
+  const pool = new Map<string, T[]>();
+  for (const s of queue) {
+    const same = pool.get(s.id);
+    if (same) same.push(s);
+    else pool.set(s.id, [s]);
+  }
+  return original.map((s) => pool.get(s.id)?.shift() ?? s);
+}
+
 const HISTORY_MAX = 50;
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const session = useRef<Session | null>(load<Session | null>(SESSION_KEY, null));
   const [queue, setQueue] = useState<LibrarySong[]>(() => session.current?.queue ?? []);
-  const [original, setOriginal] = useState<LibrarySong[]>(() => session.current?.original ?? session.current?.queue ?? []);
+  const [original, setOriginal] = useState<LibrarySong[]>(() =>
+    relink(session.current?.queue ?? [], session.current?.original ?? session.current?.queue ?? []),
+  );
   const [index, setIndex] = useState(() => session.current?.index ?? -1);
   const [shuffle, setShuffle] = useState(() => session.current?.shuffle ?? false);
   const [repeat, setRepeat] = useState<Repeat>(() => session.current?.repeat ?? "off");
@@ -450,7 +481,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       manual.current.add(song);
       setQueue((q) => [...q.slice(0, index + 1), song, ...q.slice(index + 1)]);
       setOriginal((o) => {
-        const at = current ? o.findIndex((s) => s.id === current.id) : -1;
+        const at = current ? findEntry(o, current) : -1;
         return [...o.slice(0, at + 1), song, ...o.slice(at + 1)];
       });
     },
@@ -474,12 +505,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const song = queue[i];
       setQueue((q) => q.filter((_, k) => k !== i));
       if (i < index) setIndex((x) => x - 1);
-      if (song) {
-        setOriginal((o) => {
-          const at = o.findIndex((s) => s.id === song.id);
-          return at < 0 ? o : [...o.slice(0, at), ...o.slice(at + 1)];
-        });
-      }
+      // a entrada tirada, e não a primeira com o mesmo id (a mesma música pode estar duas vezes)
+      if (song) setOriginal((o) => withoutEntry(o, song));
     },
     [index, queue],
   );
@@ -516,6 +543,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
   const jumpTo = useCallback(
     (i: number) => {
+      // a própria atual ("Tocar agora" na linha dela): pausada, volta a tocar; tocando, segue como está
+      if (i === index) {
+        if (!playing) void resume();
+        return;
+      }
       autoplay.current = true;
       const skipped = i > index ? queue.slice(index + 1, i).filter((s) => manual.current.has(s)) : [];
       if (!skipped.length) return setIndex(i);
@@ -524,7 +556,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setOriginal((o) => o.filter((s) => !gone.has(s)));
       setIndex(i - skipped.length);
     },
-    [index, queue],
+    [index, queue, playing, resume],
   );
 
   const prepareSwap = useCallback(async (songId: string) => {
@@ -574,7 +606,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       } else {
         // desliga: volta a ordem original, na posição da atual
         setQueue(original);
-        if (current) setIndex(Math.max(0, original.findIndex((s) => s.id === current.id)));
+        if (current) setIndex(Math.max(0, findEntry(original, current)));
       }
       return !on;
     });

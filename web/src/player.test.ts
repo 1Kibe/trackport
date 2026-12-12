@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeGain } from "./audio/engine";
-import { nextIndex, prevStep, shuffled, startQueue } from "./player";
+import { findEntry, nextIndex, prevStep, relink, shuffled, startQueue, withoutEntry } from "./player";
 
 describe("fila", () => {
   it("avança até o fim e para, ou volta ao começo com repetir tudo", () => {
@@ -53,6 +53,45 @@ describe("fila", () => {
     expect(firsts.size).toBeGreaterThan(1);
 
     expect(startQueue([9], -1, true)).toEqual({ queue: [9], index: 0 });
+  });
+});
+
+describe("fila: música repetida", () => {
+  const song = (id: string) => ({ id });
+
+  it("tirar da fila tira a entrada certa, não a primeira com o mesmo id", () => {
+    const a = song("a");
+    const b = song("b");
+    const copy = { ...a }; // "Tocar a seguir" põe uma cópia
+    const original = [a, b, copy];
+    const out = withoutEntry(original, copy);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toBe(a); // a da playlist fica
+    expect(out[1]).toBe(b);
+    expect(original).toHaveLength(3); // a lista de antes não muda
+  });
+
+  it("sem o objeto, acha pelo id; sem nada, devolve a mesma lista", () => {
+    const list = [song("a"), song("b")];
+    expect(findEntry(list, song("b"))).toBe(1);
+    expect(withoutEntry(list, song("z"))).toBe(list);
+  });
+
+  it("desligar o aleatório volta para a entrada certa", () => {
+    const a = song("a");
+    const copy = { ...a };
+    expect(findEntry([a, song("b"), copy], copy)).toBe(2);
+  });
+
+  it("a ordem restaurada do aparelho volta a usar os objetos da fila", () => {
+    // o JSON cria objetos à parte para a fila e para a ordem original
+    const queue = [song("b"), song("a"), song("a")];
+    const original = [song("a"), song("b"), song("a"), song("x")];
+    const out = relink(queue, original);
+    expect(out[0]).toBe(queue[1]);
+    expect(out[1]).toBe(queue[0]);
+    expect(out[2]).toBe(queue[2]);
+    expect(out[3]).toBe(original[3]); // fora da fila: fica como veio
   });
 });
 

@@ -13,6 +13,12 @@ export interface HoloDisc {
   setProgress(progress: number): void;
   flip(): void;
   dispose(): void;
+  /**
+   * Resolve quando o CD parou de desenhar de vez: a GPU perdeu o contexto (o Android faz isso, por
+   * exemplo, com o app no fundo) ou o worker de desenho caiu. O canvas fica em branco, então quem
+   * mostra o CD cria outro.
+   */
+  lost?: Promise<void>;
 }
 
 /** O que o shader lê a cada quadro (os campos de Params em holoDisc.wgsl, menos a resolução). */
@@ -239,6 +245,10 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
   let coverId = 0;
   let firstCover = true;
   return {
+    lost: backend.lost.then(
+      () => undefined,
+      () => undefined,
+    ),
     // ponteiro perto do disco: ele inclina e a luz segue
     pointer(x, y) {
       px = x;

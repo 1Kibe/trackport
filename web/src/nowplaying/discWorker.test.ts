@@ -253,6 +253,32 @@ describe("CD no lado do worker", () => {
     expect(port.close).toHaveBeenCalled();
   });
 
+  it("GPU perdida depois de pronto: avisa a página para criar outro CD", async () => {
+    const { port, out, send } = fakePort();
+    let markLost: () => void = () => {};
+    const disc = Object.assign(fakeDisc(), { lost: new Promise<void>((r) => (markLost = r)) });
+    serveDisc(port, async () => disc);
+    send(init(["webgl"]));
+    await flush();
+    expect(out).toEqual([{ type: "ready", mode: "webgl" }]);
+    markLost();
+    await flush();
+    expect(out.at(-1)).toEqual({ type: "lost" });
+  });
+
+  it("GPU perdida depois de fechar: não avisa nada", async () => {
+    const { port, out, send } = fakePort();
+    let markLost: () => void = () => {};
+    const disc = Object.assign(fakeDisc(), { lost: new Promise<void>((r) => (markLost = r)) });
+    serveDisc(port, async () => disc);
+    send(init(["webgl"]));
+    await flush();
+    send({ type: "dispose" });
+    markLost();
+    await flush();
+    expect(out).not.toContainEqual({ type: "lost" });
+  });
+
   it("a página desistiu durante a criação: o CD criado é liberado", async () => {
     const { port, out, send } = fakePort();
     const disc = fakeDisc();
@@ -322,6 +348,25 @@ describe("CD no lado da página", () => {
     expect(worker.release).toHaveBeenCalled();
   });
 
+  it("pronto e depois a GPU do worker se perdeu ou o worker caiu: o CD avisa que parou de desenhar", async () => {
+    for (const stop of ["lost", "crash"] as const) {
+      const { canvas } = fakeCanvas();
+      const worker = new FakeLink();
+      const made = createDiscInWorker(canvas, { reducedMotion: false }, worker.connect);
+      worker.reply({ type: "ready", mode: "webgl" });
+      const disc = await made;
+      let lost = false;
+      void disc.lost?.then(() => (lost = true));
+      await flush();
+      expect(lost).toBe(false);
+      if (stop === "lost") worker.reply({ type: "lost" });
+      else worker.crash(new Error("o worker caiu"));
+      await flush();
+      expect(lost).toBe(true);
+      disc.dispose();
+    }
+  });
+
   it("worker caiu antes de ficar pronto: rejeita do mesmo jeito", async () => {
     const { canvas } = fakeCanvas();
     const worker = new FakeLink();
@@ -337,6 +382,9 @@ describe("tela do Tocando agora com o worker", () => {
     expect(view).toContain('el.ownerDocument.createElement("canvas")');
     expect(view).toContain("mountDisc(make,");
     expect(view).not.toContain("<canvas");
+    // CD que parou de desenhar (GPU perdida, worker caído) é trocado por outro; o canvas não fica vazio
+    expect(view).toContain("disc.lost?.then(");
+    expect(view).toContain("[reduced, round]");
     expect(vite).toContain('format: "es"');
     expect(vite).toContain("plugins: () => [wgslVitePlugin()]");
   });

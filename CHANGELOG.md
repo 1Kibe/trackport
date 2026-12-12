@@ -8,6 +8,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 ### Corrigido
 
 - O aviso de versão nova demorava até 12 horas para aparecer com o app aberto: a busca só se repetia nesse intervalo. Agora o app procura a cada hora e também quando você volta para ele, se a última busca foi há 15 minutos ou mais. Isso também cobre o APK, que chega à release alguns minutos depois do instalador do Windows. Vale no Android, no Windows e na interface pelo terminal.
+- No Android, com a internet lenta, o app chegava a travar por até 8 segundos enquanto procurava versão nova: a música não passava para a próxima, os botões não respondiam e o fundo e o CD ficavam parados ou cinza. A busca agora corre por fora e a tela segue respondendo enquanto ela espera.
+- O CD do **Tocando agora** às vezes sumia e não voltava, quando o celular tirava a placa de vídeo do app (por exemplo, depois de um tempo no fundo). Agora o TrackPort cria outro CD na hora; se isso se repetir várias vezes seguidas, fica a capa simples.
 
 ## [0.5.0] - 2026-12-11
 

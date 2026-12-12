@@ -87,6 +87,7 @@ class MainActivity : ComponentActivity() {
         onTheme = ::applyTheme,
         onOpenExternal = ::openInBrowser,
         onCheckUpdate = { Updater.answerCheck(BuildConfig.VERSION_NAME) },
+        onStartUpdateCheck = ::startUpdateCheck,
         onInstallUpdate = ::installUpdate,
         onMedia = { info ->
             // a sessão primeiro: o serviço, ao subir, já encontra a notificação pronta
@@ -171,6 +172,22 @@ class MainActivity : ComponentActivity() {
             null
         }
         if (!shared.offer(text)) toast(R.string.share_rejected)
+    }
+
+    /**
+     * Procura versão nova sem segurar a página: com a internet lenta, a busca levava até 8 s, e a
+     * interface ficava parada esse tempo todo (sem trocar de faixa, sem responder aos toques).
+     */
+    private fun startUpdateCheck() {
+        Updater.answerCheckLater(BuildConfig.VERSION_NAME) { answer -> runOnUiThread { deliverUpdateAnswer(answer) } }
+    }
+
+    /** Guarda a resposta e avisa a interface, que a lê pela ponte (takeUpdateAnswer). */
+    private fun deliverUpdateAnswer(answer: String) {
+        bridge.offerUpdateAnswer(answer)
+        val view = web ?: return
+        if (!PageRules.isHomePage(view.url, serverPort)) return
+        view.evaluateJavascript(UPDATE_SCRIPT, null)
     }
 
     /** Só avisa quando a interface está carregada; antes disso ela busca o texto sozinha ao abrir. */
@@ -583,6 +600,8 @@ class MainActivity : ComponentActivity() {
         const val WAITING_PAD_DP = 32
         // quanto a página escondida fica visível para um comando de mídia terminar
         const val PAGE_WAKE_MS = 3_000L
+        // a resposta da busca de versão está pronta: a interface a lê pela ponte
+        const val UPDATE_SCRIPT = "window.dispatchEvent(new Event('trackport-update'))"
         const val KEY_LIGHT = "light_theme"
         const val KEY_ASKED_NOTIFICATIONS = "asked_notifications"
     }

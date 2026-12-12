@@ -13,14 +13,19 @@ export type ToWorker =
   | { type: "pointer"; x: number; y: number }
   | { type: "leave" }
   | { type: "click"; x: number; y: number }
-  | { type: "cover"; url: string | null; colors: [string, string] }
+  | { type: "cover"; id: number; url: string | null; colors: [string, string]; instantMs?: number }
   | { type: "playing"; value: boolean }
   | { type: "progress"; value: number }
   | { type: "flip" }
   | { type: "dispose" };
 
 /** Do worker para a página. */
-export type FromWorker = { type: "ready"; mode: RenderMode } | { type: "error"; message: string } | { type: "disposed" };
+export type FromWorker =
+  | { type: "ready"; mode: RenderMode }
+  | { type: "error"; message: string }
+  | { type: "disposed" }
+  /** A capa `id` (e as de antes) já está no disco: a página pode trazer o CD de volta. */
+  | { type: "cover-shown"; id: number };
 
 /** A porta do CD no worker (uma MessagePort). */
 export interface DiscPort {
@@ -76,9 +81,13 @@ export function serveDisc(port: DiscPort, create: CreateDisc = createDisc, caden
       case "click":
         disc?.click(msg.x, msg.y);
         return;
-      case "cover":
-        disc?.setCover(msg.url, msg.colors);
+      case "cover": {
+        const done = disc?.setCover(msg.url, msg.colors, { instantMs: msg.instantMs });
+        void Promise.resolve(done).then(() => {
+          if (!closed) port.postMessage({ type: "cover-shown", id: msg.id });
+        });
         return;
+      }
       case "playing":
         disc?.setPlaying(msg.value);
         return;

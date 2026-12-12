@@ -286,10 +286,19 @@ describe("modo economia: a capa no lugar do CD", () => {
     expect(html).not.toContain("still-cover");
   });
 
+  it("troca por gesto: o CD só volta com a capa nova, pedida com ele fora da tela (sem a volta de 360°)", () => {
+    const holo = source.slice(source.indexOf("function HoloDiscView"));
+    const body = holo.slice(0, holo.indexOf("\n}\n"));
+    // efeito de layout: roda dentro do flushSync da troca, enquanto o CD ainda está escondido
+    expect(body).toMatch(/useLayoutEffect\(\(\) => \{\s*const disc = ctl\.current;/);
+    expect(body).toContain('phase.current === "hidden" ? { instantMs: COVER_HOLD_MS }');
+    expect(body).toContain("useArtSwipe(host, song.id, () => coverShown.current)");
+  });
+
   it("a capa desliza com o dedo como o CD: o mesmo gesto nos dois", () => {
     const at = source.indexOf("function StillCover");
-    expect(source.slice(at, source.indexOf("\n}\n", at))).toContain("useArtSwipe(host, song.id)");
+    expect(source.slice(at, source.indexOf("\n}\n", at))).toContain("useArtSwipe(host, song.id, ");
     const holo = source.indexOf("function HoloDiscView");
-    expect(source.slice(holo, source.indexOf("\n}\n", holo))).toContain("useArtSwipe(host, song.id)");
+    expect(source.slice(holo, source.indexOf("\n}\n", holo))).toContain("useArtSwipe(host, song.id, ");
   });
 });

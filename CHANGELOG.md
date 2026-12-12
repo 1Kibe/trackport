@@ -8,6 +8,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 ### Corrigido
 
 - O aviso de versão nova demorava até 12 horas para aparecer com o app aberto: a busca só se repetia nesse intervalo. Agora o app procura a cada hora e também quando você volta para ele, se a última busca foi há 15 minutos ou mais. Isso também cobre o APK, que chega à release alguns minutos depois do instalador do Windows. Vale no Android, no Windows e na interface pelo terminal.
+- No celular, trocar de música arrastando o CD no **Tocando agora** ficou mais fluido: a música troca enquanto o CD está fora da tela e ele volta já com a capa nova, assim que ela fica pronta, sem dar a volta de 360° na sua frente. Passar uma faixa no fim dessa volta (depois de um toque em próxima, por exemplo) também não faz mais a capa nova aparecer de repente: ou ela troca fora da tela, ou ganha a volta dela. No modo economia, a capa parada também volta só depois de a nova estar carregada.
 
 ## [0.5.0] - 2026-12-11
 

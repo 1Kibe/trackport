@@ -108,12 +108,19 @@ function CssDisc({ song, playing }: { song: LibrarySong; playing: boolean }) {
 }
 
 /** CD holográfico (WebGL2 no toque, WebGPU no resto): inclina com o ponteiro, vira com um clique, gira tocando. */
+/** Um CD que se perde antes disso conta como perda seguida; com LOST_GIVE_UP seguidas, vale o CD simples. */
+const LOST_QUICK_MS = 15_000;
+const LOST_GIVE_UP = 3;
+
 function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: boolean; onFail: () => void }) {
   const host = useRef<HTMLSpanElement>(null);
   const ctl = useRef<HoloDisc | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   // muda a cada CD criado: a capa, o play e o progresso vão para o CD novo
   const [made, setMade] = useState(0);
+  // muda quando o CD parou de desenhar (GPU perdida, worker caído): o efeito abaixo cria outro
+  const [round, setRound] = useState(0);
+  const quickLosses = useRef(0);
   const { time, duration } = usePlayerTime();
   const reduced = useReducedMotion() ?? false;
   const failRef = useRef(onFail);
@@ -147,6 +154,14 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
         ctl.current = disc;
         canvas.current?.classList.add("is-ready");
         setMade((n) => n + 1);
+        const madeAt = Date.now();
+        void disc.lost?.then(() => {
+          if (!alive) return;
+          // perdas seguidas logo depois de criar: a GPU não está aguentando, fica o CD simples
+          quickLosses.current = Date.now() - madeAt < LOST_QUICK_MS ? quickLosses.current + 1 : 1;
+          if (quickLosses.current >= LOST_GIVE_UP) failRef.current();
+          else setRound((n) => n + 1);
+        });
       })
       .catch(() => alive && failRef.current());
     return () => {
@@ -156,7 +171,7 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
       canvas.current = null;
       for (const c of mine) c.remove();
     };
-  }, [reduced]);
+  }, [reduced, round]);
 
   useEffect(() => {
     canvas.current?.setAttribute("aria-label", label);

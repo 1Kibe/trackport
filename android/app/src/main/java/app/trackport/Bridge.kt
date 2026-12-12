@@ -6,6 +6,7 @@ import android.os.Looper
 import android.webkit.JavascriptInterface
 import androidx.core.net.toUri
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * A ponte window.TrackPortAndroid entre a interface e o Android; recebe e devolve só texto.
@@ -22,12 +23,15 @@ class Bridge(
     private val onTheme: (light: Boolean) -> Unit,
     private val onOpenExternal: (Uri) -> Unit,
     private val onCheckUpdate: () -> String,
+    private val onStartUpdateCheck: () -> Unit,
     private val onInstallUpdate: () -> Unit,
     private val onMedia: (MediaInfo) -> Unit,
     private val onImmersive: (Boolean) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val trusted = AtomicBoolean(false)
+    // a resposta da última busca de versão, esperando a interface vir buscá-la (takeUpdateAnswer)
+    private val updateAnswer = AtomicReference("")
 
     /** Chamado na thread da tela a cada navegação: true só para a página do servidor. */
     fun setTrusted(value: Boolean) = trusted.set(value)
@@ -58,10 +62,28 @@ class Bridge(
 
     /**
      * Versão mais nova no Releases: {"latest":"x.y.z","url":...} ou {"latest":null}; "" se não deu
-     * para procurar. A interface espera a resposta, então a busca tem tempo curto.
+     * para procurar. Trava a página enquanto procura (até 8 s com a internet lenta): fica só para uma
+     * interface antiga. A de agora usa [startUpdateCheck].
      */
     @JavascriptInterface
     fun checkUpdate(): String = if (trusted.get()) onCheckUpdate() else ""
+
+    /**
+     * Começa a busca de versão nova sem segurar a página: a interface segue tocando e respondendo.
+     * Com a resposta pronta, o app avisa a página (evento "trackport-update") e ela a lê em
+     * [takeUpdateAnswer].
+     */
+    @JavascriptInterface
+    fun startUpdateCheck() {
+        if (trusted.get()) onStartUpdateCheck()
+    }
+
+    /** A resposta guardada por [offerUpdateAnswer], entregue uma única vez; "" se não há. */
+    @JavascriptInterface
+    fun takeUpdateAnswer(): String = if (trusted.get()) updateAnswer.getAndSet("") else ""
+
+    /** Guarda a resposta da busca para a interface ler (chamado fora da ponte, pelo app). */
+    fun offerUpdateAnswer(answer: String) = updateAnswer.set(answer)
 
     /** Baixa a versão nova, confere e abre o instalador do Android, que pede a confirmação. */
     @JavascriptInterface

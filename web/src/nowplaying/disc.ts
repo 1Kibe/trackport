@@ -32,6 +32,7 @@ function withPointer(canvas: HTMLCanvasElement, loop: DiscLoop): HoloDisc {
     setPlaying: (playing) => loop.setPlaying(playing),
     setProgress: (progress) => loop.setProgress(progress),
     flip: () => loop.flip(),
+    lost: loop.lost,
     dispose() {
       unbind();
       loop.dispose();
@@ -85,7 +86,13 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
     conn.release();
     throw err;
   }
-  crashed = () => {};
+  // pronto: daqui em diante, GPU perdida no worker ou worker caído deixam o CD em branco (ver HoloDisc.lost)
+  let markLost: () => void = () => {};
+  const lost = new Promise<void>((resolve) => (markLost = resolve));
+  crashed = () => markLost();
+  port.onmessage = (e: MessageEvent<FromWorker>) => {
+    if (e.data.type === "lost" || e.data.type === "error") markLost();
+  };
   drawClient.setLive("disc", true);
 
   const stopSize = layout.onChange(([w, h]) => post({ type: "size", size: [w, h] }));
@@ -116,9 +123,11 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
     flip() {
       post({ type: "flip" });
     },
+    lost,
     dispose() {
       if (disposed) return;
       disposed = true;
+      crashed = () => {};
       drawClient.setLive("disc", false);
       unbind();
       stopSize();

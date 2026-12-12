@@ -12,7 +12,12 @@ export const ANDROID = typeof location !== "undefined" && isAndroid(location.sea
 export interface AndroidBridge {
   theme(name: string): void;
   media(json: string): void;
+  /** Busca de versão que trava a página até responder (até 8 s): só sem `startUpdateCheck`. */
   checkUpdate(): string;
+  /** Começa a busca de versão sem travar a página; o app avisa com o evento "trackport-update". Ausente em versões antigas do app. */
+  startUpdateCheck?(): void;
+  /** A resposta da última busca (uma vez só); "" se não há. Ausente em versões antigas do app. */
+  takeUpdateAnswer?(): string;
   installUpdate(): void;
   openExternal(url: string): void;
   takeSharedText(): string;

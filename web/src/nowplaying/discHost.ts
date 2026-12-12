@@ -20,7 +20,7 @@ export type ToWorker =
   | { type: "dispose" };
 
 /** Do worker para a página. */
-export type FromWorker = { type: "ready"; mode: RenderMode } | { type: "error"; message: string } | { type: "disposed" };
+export type FromWorker = { type: "ready"; mode: RenderMode } | { type: "error"; message: string } | { type: "lost" } | { type: "disposed" };
 
 /** A porta do CD no worker (uma MessagePort). */
 export interface DiscPort {
@@ -50,6 +50,10 @@ export function serveDisc(port: DiscPort, create: CreateDisc = createDisc, caden
         if (closed) return made.dispose(); // a página desistiu no meio
         disc = made;
         port.postMessage({ type: "ready", mode });
+        // a GPU se perdeu: o laço parou e o canvas ficou em branco; a página cria outro CD
+        void made.lost?.then(() => {
+          if (!closed && disc === made) port.postMessage({ type: "lost" });
+        });
         return;
       } catch (err) {
         error = err;

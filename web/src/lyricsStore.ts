@@ -1,6 +1,10 @@
 import type { Lyrics, LyricsSource } from "./types";
 
-export type LyricsState = { status: "loading" } | { status: "none"; message: string } | { status: "ok"; lyrics: Lyrics };
+/** `retry`: a busca falhou por falta de conexão (não fica guardada); tenta de novo quando a internet volta. */
+export type LyricsState =
+  | { status: "loading" }
+  | { status: "none"; message: string; retry?: boolean }
+  | { status: "ok"; lyrics: Lyrics };
 
 const cache = new Map<string, LyricsState>(); // letras já buscadas nesta sessão
 const listeners = new Map<string, Set<(s: LyricsState) => void>>();

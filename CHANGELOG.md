@@ -5,6 +5,14 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Mudado
+
+- Os botões do **Tocando agora** respondem mais rápido:
+  - **tocar** troca o ícone no toque. Depois de alguns segundos pausado, ele esperava o áudio do aparelho acordar antes de mudar, e o botão parecia não ter pegado o toque;
+  - arrastar o **volume** redesenhava o app inteiro a cada passo; agora só o slider muda;
+  - **favoritar** não remonta mais a biblioteca inteira, nem duas vezes (no toque e na resposta do servidor);
+  - no computador, a lista de músicas por trás não procura mais a playlist de cada linha a cada toque num botão, e ligar o **aleatório** não redesenha todas as linhas.
+
 ### Corrigido
 
 - O aviso de versão nova demorava até 12 horas para aparecer com o app aberto: a busca só se repetia nesse intervalo. Agora o app procura a cada hora e também quando você volta para ele, se a última busca foi há 15 minutos ou mais. Isso também cobre o APK, que chega à release alguns minutos depois do instalador do Windows. Vale no Android, no Windows e na interface pelo terminal.

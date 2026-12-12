@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryPlaylist, LibrarySong } from "../types";
-import { addedLabel, playlistNameOf, resetViewScroll, sortSongs } from "./libraryTable";
+import { addedLabel, firstPlaylists, playlistNameOf, resetViewScroll, sortSongs } from "./libraryTable";
 
 describe("coluna Adicionada", () => {
   // meio-dia local de 20/10; `added` vem em segundos, como no servidor
@@ -62,6 +62,19 @@ describe("coluna Playlist", () => {
   it("sem playlist, traço", () => {
     expect(playlistNameOf("a", [])).toBe("—");
     expect(playlistNameOf("a", [playlist("Um", ["b"])])).toBe("—");
+  });
+});
+
+describe("playlist de cada música, de uma vez", () => {
+  const playlist = (name: string, songs: string[]) => ({ name, songs, source: "", updated_at: null, failed: [] }) as LibraryPlaylist;
+
+  it("dá a mesma resposta que procurar música por música", () => {
+    const lists = [playlist("Um", ["b", "c"]), playlist("Dois", ["a", "c"]), playlist("Três", ["a", "d"])];
+    const map = firstPlaylists(lists);
+    for (const id of ["a", "b", "c", "d", "e"]) expect(map.get(id) ?? "—").toBe(playlistNameOf(id, lists));
+  });
+  it("sem playlists, vazio", () => {
+    expect(firstPlaylists([]).size).toBe(0);
   });
 });
 

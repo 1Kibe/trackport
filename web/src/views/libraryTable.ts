@@ -30,6 +30,16 @@ export function addedLabel(added: number, now: number): string {
   return plural(Math.floor(days / 365), "ano", "anos");
 }
 
+/**
+ * A primeira playlist de cada música, montada uma vez para a lista inteira. Antes cada linha procurava em
+ * todas as playlists a cada redesenho da lista (tocar, pausar, volume, favoritar), 200 linhas por vez.
+ */
+export function firstPlaylists(playlists: readonly LibraryPlaylist[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const p of playlists) for (const id of p.songs) if (!out.has(id)) out.set(id, p.name);
+  return out;
+}
+
 /** A primeira playlist que tem a música; sem nenhuma, um traço. */
 export function playlistNameOf(id: string, playlists: LibraryPlaylist[]): string {
   return playlists.find((p) => p.songs.includes(id))?.name ?? "—";

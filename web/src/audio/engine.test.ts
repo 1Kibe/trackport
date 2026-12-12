@@ -212,6 +212,45 @@ describe("motor de áudio", () => {
     expect(ctx.state).toBe("running");
   });
 
+  // O botão tocar ficava parado até o Web Audio voltar da suspensão: o ícone só trocava com o evento "play".
+  it("o botão tocar avisa que está tocando no toque, antes de o Web Audio voltar", async () => {
+    const { engine, ctx } = await playing();
+    const seen = vi.spyOn(events, "playing");
+    let release = () => {};
+    ctx.hold = new Promise<void>((r) => (release = r));
+    engine.pause();
+    await vi.advanceTimersByTimeAsync(SUSPEND_AFTER_MS);
+    seen.mockClear();
+    engine.toggle();
+    expect(seen).toHaveBeenCalledWith(true);
+    expect(calls).not.toContain("play");
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toEqual(["suspend", "resume", "play"]);
+    seen.mockRestore();
+  });
+
+  it("pausar pelo botão avisa na hora", async () => {
+    const { engine } = await playing();
+    const seen = vi.spyOn(events, "playing");
+    engine.toggle();
+    expect(seen).toHaveBeenLastCalledWith(false);
+    expect(decksOf(engine)[0].paused).toBe(true);
+    seen.mockRestore();
+  });
+
+  it("sem música carregada, o botão tocar não finge que toca", () => {
+    vi.stubGlobal("window", globalThis);
+    vi.stubGlobal("AudioContext", FakeAudioContext);
+    vi.stubGlobal("Audio", FakeAudio);
+    vi.stubGlobal("navigator", { userAgent: "Android", platform: "Linux", maxTouchPoints: 5 });
+    const seen = vi.spyOn(events, "playing");
+    const engine = new AudioEngine(events);
+    engine.toggle();
+    expect(seen).not.toHaveBeenCalledWith(true);
+    seen.mockRestore();
+  });
+
   describe("equalizador plano", () => {
     /** para onde vai o som das músicas depois do ganho de cada uma (a entrada do equalizador) */
     const eqTarget = (ctx: FakeAudioContext) => {

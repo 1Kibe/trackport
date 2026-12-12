@@ -36,6 +36,7 @@ const letra = vi.hoisted(() => ({ state: { status: "none", message: "" } as unkn
 vi.mock("../player", () => ({
   usePlayer: () => state,
   usePlayerTime: () => ({ time: 0, duration: 0 }),
+  usePlayerVolume: () => state.volume,
   coverUrl: (id: string) => `/api/library/cover/${id}`,
 }));
 // o que o Info desenha por dentro não importa aqui (e puxaria a janela e o armazenamento do navegador)

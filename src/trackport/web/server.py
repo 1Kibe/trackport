@@ -118,6 +118,7 @@ def prepare(
         token=token,
         android=android,
         ui_prefs=UiPrefs(data_dir),  # ao lado do settings.json
+        save_lyrics=True,  # letra das músicas baixadas guardada para tocar sem internet
     )
 
     def sync_library() -> None:

@@ -211,6 +211,11 @@ class LyricsStore:
                 self._memory[song.id] = found
         return found
 
+    def known(self, song_id: str) -> bool:
+        """A faixa já foi buscada desde que o programa abriu (com ou sem letra achada)."""
+        with self._lock:
+            return song_id in self._memory
+
     def switch(self, song: Song, lrc: Path, source: str, video_id: str | None) -> Lyrics | None:
         """Busca só em `source` e, se achar, troca o .lrc. None (e o .lrc fica) se a fonte não tem."""
         with self._song_lock(song.id):

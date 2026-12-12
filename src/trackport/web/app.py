@@ -67,6 +67,7 @@ from trackport.errors import LIST_EMPTY, LIST_PAGE_TEXT, LIST_TOO_LONG, PLAYLIST
 from trackport.folders import FolderSettings
 from trackport.jobs import JobManager
 from trackport.lyrics import LyricsStore, SourceError, saved_unknown
+from trackport.lyrics_saver import LyricsSaver, Pending
 from trackport.models import Collection
 from trackport.refresh import Refresh, RefreshError
 from trackport.sources import check_saved_source, resolve, spotify_list
@@ -367,9 +368,11 @@ def create_app(
     ui_prefs: UiPrefs | None = None,
     update_check: notice.Checker | None = None,
     trash_bin: Callable[[Path], trash.Trash] | None = None,
+    save_lyrics: bool = False,
 ) -> FastAPI:
     """token: exigido em todo pedido (cookie ou cabeçalho). android: modo do app no celular, sem
-    as rotas que só fazem sentido no computador; exige o token."""
+    as rotas que só fazem sentido no computador; exige o token. save_lyrics: guarda em segundo plano a
+    letra das músicas baixadas, para tocar sem internet (o servidor de verdade liga; os testes, não)."""
     if (android or token is not None) and not token:
         # vazio bateria com um cookie vazio; no Android, sem token, qualquer app usaria o servidor
         raise ValueError("o modo Android exige um token, e ele não pode ser vazio")
@@ -416,6 +419,8 @@ def create_app(
         except (preview.PreviewError, OSError) as e:
             # sem pasta de prévias o Ouvir fica indisponível (a rota responde 409), mas o app sobe
             logging.getLogger("trackport.web").warning("Pasta das prévias indisponível: %s", e)
+        if saver is not None:
+            saver.start()
         yield
         try:
             await asyncio.to_thread(refresh.close)
@@ -423,6 +428,10 @@ def create_app(
             logging.getLogger("trackport.web").warning(
                 "Não consegui parar a conferência: %s", e.__class__.__name__
             )
+        if saver is not None:
+            if stop_saver_events is not None:
+                stop_saver_events()
+            await asyncio.to_thread(saver.close)
         await asyncio.to_thread(previews.close)
         await asyncio.to_thread(manager.close)  # a fila de escolhas para de forma limpa
 
@@ -802,6 +811,58 @@ def create_app(
         if not found:
             raise HTTPException(404, "Esta fonte não tem a letra.")
         return lyrics_reply(song_id, found, video)
+
+    # ───────────── letras guardadas para tocar sem internet ─────────────
+
+    def lyrics_pending() -> list[Pending]:
+        """As músicas da biblioteca sem .lrc e ainda não buscadas desde que o app abriu, das mais novas
+        para as mais antigas. Nada enquanto músicas saem da biblioteca: a rodada seguinte confere."""
+        if manager.deleting.wide():
+            return []
+        root = Path(manager.out_root)
+        lib = library.all_songs_dir(root)
+        if not lib.is_dir() or lib.is_symlink():
+            return []
+        out = []
+        for s in index.scan(root)["songs"]:
+            path = index.path(s["id"])
+            if path is None or lyrics.known(s["id"]):
+                continue
+            lrc = lib / f"{path.stem}.lrc"
+            if not (lrc.exists() or lrc.is_symlink()):
+                out.append(Pending(str(path), s["id"]))
+        return out
+
+    def lyrics_fetch(song_id: str) -> bool | None:
+        """Busca e guarda a letra (a mesma busca da tela da letra). True: o .lrc existe agora."""
+        if manager.deleting.wide():
+            return None
+        try:
+            song, lrc, video = lyrics_target(song_id)
+        except HTTPException:
+            return None  # saiu da biblioteca
+        had = lrc.exists()
+        lyrics.get(song, lrc, video)
+        if index.path(song_id) is None:  # a música saiu enquanto a letra era buscada: a letra sai junto
+            if not had:
+                with contextlib.suppress(OSError):
+                    if lrc.is_file() and not lrc.is_symlink():
+                        lrc.unlink()
+            return None
+        return lrc.is_file()
+
+    saver = LyricsSaver(lyrics_pending, lyrics_fetch) if save_lyrics else None
+    app.state.lyrics_saver = saver
+
+    def kick_saver(event: str, data: dict) -> None:
+        """Música nova na biblioteca (download de playlist ou escolha que terminou): rodada logo."""
+        track = data.get("track") if event == "track" else None
+        if saver is not None and (
+            (isinstance(track, dict) and track.get("status") == "done") or event == "review"
+        ):
+            saver.kick()
+
+    stop_saver_events = manager.subscribe(kick_saver) if saver is not None else None
 
     @app.post("/api/library/played")
     def library_played(body: PlayedIn) -> dict:

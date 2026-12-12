@@ -7,11 +7,13 @@ from pathlib import Path
 
 import pytest
 import requests
+from fastapi.testclient import TestClient
 from mutagen.id3 import ID3
 
 import fakes
 from test_library import SAME_ORIGIN, client, mp3
 from trackport import downloader, library, loudness, lyrics, matcher, userdata
+from trackport.jobs import JobManager
 from trackport.models import Track
 from trackport.web import app as web
 
@@ -290,6 +292,64 @@ def test_lyrics_prefers_existing_lrc_file(tmp_path, monkeypatch):
     body = c.get(f"/api/library/lyrics/{sid}").json()
     assert body["source"] == "arquivo" and body["lines"] == [{"time": 3.0, "text": "do arquivo"}]
     assert calls == []
+
+
+def saver_client(tmp_path, monkeypatch, router):
+    """Como o servidor de verdade: com as letras guardadas em segundo plano (a rodada é chamada no teste)."""
+    m = JobManager(tmp_path / "musicas", resolver=lambda link: None, download=lambda *a, **k: None)
+    app = web.create_app(m, allowed_hosts=["testserver"], static_dir=None, save_lyrics=True)
+    c = TestClient(app)
+    calls = []
+
+    def get(url, **kw):
+        calls.append((url, kw))
+        return router(url, kw)
+
+    monkeypatch.setattr(lyrics.requests, "get", get)
+    app.state.lyrics_saver.pause = 0
+    return c, m, app.state.lyrics_saver, calls
+
+
+def test_downloaded_songs_get_lyrics_for_offline(tmp_path, monkeypatch):
+    _c, m, saver, calls = saver_client(
+        tmp_path, monkeypatch, lambda u, kw: Resp(data={"syncedLyrics": "[00:01.00] oi"})
+    )
+    mp3(lib_dir(m) / "Art - Faixa.mp3", "Faixa", "Art")
+    mp3(lib_dir(m) / "Art - Outra.mp3", "Outra", "Art")
+    (lib_dir(m) / "Art - Outra.lrc").write_text("[00:02.00]já tinha", encoding="utf-8")
+    assert saver.sweep() == 1
+    assert (lib_dir(m) / "Art - Faixa.lrc").read_text(encoding="utf-8").startswith("[trackport:lrclib]")
+    assert (lib_dir(m) / "Art - Outra.lrc").read_text(encoding="utf-8") == "[00:02.00]já tinha"
+    assert [kw["params"]["track_name"] for _u, kw in calls] == ["Faixa"]
+
+    # sem internet, a letra continua lá
+    def down(url, **kw):
+        raise requests.ConnectionError("sem rede")
+
+    monkeypatch.setattr(lyrics.requests, "get", down)
+    assert saver.sweep() == 0  # nada mais a buscar
+    again, _m = client(tmp_path)  # o app aberto de novo, sem nada na memória
+    sid = song_ids(again)["Art - Faixa.mp3"]
+    body = again.get(f"/api/library/lyrics/{sid}").json()
+    assert body["source"] == "arquivo" and body["lines"] == [{"time": 1.0, "text": "oi"}]
+
+
+def test_lyrics_saver_waits_when_offline(tmp_path, monkeypatch):
+    def down(url, kw):
+        raise requests.ConnectionError("sem rede")
+
+    _c, m, saver, calls = saver_client(tmp_path, monkeypatch, down)
+    mp3(lib_dir(m) / "Art - Faixa.mp3", "Faixa", "Art")
+    assert saver.sweep() == 0 and calls
+    assert not (lib_dir(m) / "Art - Faixa.lrc").exists()
+    # a internet voltou: a rodada seguinte guarda
+    monkeypatch.setattr(lyrics.requests, "get", lambda url, **kw: Resp(data={"plainLyrics": "oi"}))
+    assert saver.sweep() == 1 and (lib_dir(m) / "Art - Faixa.lrc").is_file()
+
+
+def test_lyrics_saver_is_off_unless_asked(tmp_path):
+    c, _m = client(tmp_path)
+    assert c.app.state.lyrics_saver is None
 
 
 def test_lyrics_unknown_id(tmp_path):

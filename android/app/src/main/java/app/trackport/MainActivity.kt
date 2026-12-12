@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
 
     // o serviço já subiu sem a permissão, e a notificação dele ficou escondida: posta de novo
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) TrackPortService.startInForeground(this)
+        if (granted) TrackPortService.repostNotification(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -180,11 +180,11 @@ class MainActivity : ComponentActivity() {
         view.evaluateJavascript(SharedTextInbox.DELIVERY_SCRIPT, null)
     }
 
-    // o limite diário do dataSync (Android 15) volta a valer quando a tela abre: se o serviço de
-    // download parou por causa dele, tenta subir de novo
+    // o limite diário do dataSync (Android 15) volta a valer quando a tela abre: se há download e o
+    // serviço parou por causa dele (ou foi recusado com o app no fundo), tenta subir de novo
     override fun onStart() {
         super.onStart()
-        if (web != null && !TrackPortService.running) TrackPortService.startInForeground(this)
+        if (web != null) DownloadController.retry()
     }
 
     override fun onDestroy() {

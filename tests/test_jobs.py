@@ -116,6 +116,34 @@ def test_pause_requeues_and_resume_finishes(tmp_path):
     assert statuses(m, job.id) == ["done", "done"]
 
 
+def test_busy_only_while_something_downloads(tmp_path):
+    # no Android, o aviso fixo na barra de notificações acompanha este estado
+    gate = threading.Event()
+    m, _ = manager(tmp_path, blocking_download(gate), n=2, workers=2)
+    assert not m.busy()
+    job = m.create("x")
+    assert m.busy()
+    assert wait_until(lambda: m.snapshot(job.id)["summary"]["active"] == 2)
+    assert m.busy()
+    assert m.pause(job.id)
+    # pausado não baixa nada: as vagas voltam e o aviso pode sair
+    assert wait_until(lambda: not m.busy())
+    assert m.resume(job.id)
+    assert m.busy()
+    gate.set()
+    assert m.wait(job.id, 5)
+    assert wait_until(lambda: not m.busy())
+
+
+def test_busy_while_a_download_holds_or_waits_for_a_slot(tmp_path):
+    # escolhas e trocas de áudio não são jobs, mas usam as mesmas vagas
+    m, _ = manager(tmp_path, fake_download, workers=1)
+    m.slots.acquire("review")
+    assert m.busy()
+    m.slots.release()
+    assert not m.busy()
+
+
 def test_cancel_then_remove(tmp_path):
     gate = threading.Event()
     m, events = manager(tmp_path, blocking_download(gate), n=4, workers=2)

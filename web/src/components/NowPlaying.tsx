@@ -44,8 +44,12 @@ const SHEET_EASE = [0.32, 0.72, 0, 1] as const;
 const NP_DRAG_IGNORE = "button, a, input, select, textarea, [role=slider]";
 /** px de CSS: cobre a barra de status (24–34 dp) com folga, só no APK, onde o Tocando agora fica em tela cheia. */
 export const NP_TOP_EDGE = 40;
-/** Quanto o CD espera, escondido, a capa da música nova antes de voltar da troca, em ms. */
-const COVER_HOLD_MS = 200;
+/**
+ * Troca por gesto: quanto o CD espera, no máximo, escondido fora da tela, a capa da música nova antes de voltar,
+ * em ms. Ele volta assim que ela está no disco (em geral bem antes); o disco usa o mesmo prazo para trocar a capa
+ * seca, sem a volta de 360°, porque até ali ninguém o vê.
+ */
+const COVER_HOLD_MS = 300;
 const glowCache = new Map<string, string>();
 
 /** Cor média da capa (para o brilho atrás dela). Sem capa, a primeira cor do gradiente. */
@@ -161,28 +165,38 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
   useEffect(() => {
     canvas.current?.setAttribute("aria-label", label);
   }, [label]);
-  useEffect(() => {
-    ctl.current?.setCover(song.has_cover ? coverUrl(song.id) : null, colorsOf(song.id));
-  }, [made, song]);
-  useEffect(() => ctl.current?.setPlaying(playing), [made, playing]);
-  useEffect(() => ctl.current?.setProgress(duration ? time / duration : 0), [made, time, duration]);
-
+  // a capa ainda não está no disco: a troca por gesto espera isto, com o CD fora da tela, antes de trazê-lo
+  const coverShown = useRef<Promise<void> | undefined>(undefined);
   // O clique que viraria o disco depois do arraste é engolido pelo `useDrag` (captura), e a inclinação
   // para enquanto `data-dragging` está no host (ver `bindPointer`).
-  useArtSwipe(host, song.id);
+  // `useArtSwipe` troca a música dentro de um `flushSync`: o efeito de layout roda ali mesmo, e a capa nova é pedida
+  // ainda com o CD fora da tela (`phase` = "hidden"), para entrar seca, sem a volta
+  const { phase } = useArtSwipe(host, song.id, () => coverShown.current);
+  useLayoutEffect(() => {
+    const disc = ctl.current;
+    if (!disc) return;
+    const how = phase.current === "hidden" ? { instantMs: COVER_HOLD_MS } : undefined;
+    const shown = disc.setCover(song.has_cover ? coverUrl(song.id) : null, colorsOf(song.id), how);
+    coverShown.current = shown;
+    void shown.then(() => {
+      if (coverShown.current === shown) coverShown.current = undefined;
+    });
+  }, [made, song, phase]);
+  useEffect(() => ctl.current?.setPlaying(playing), [made, playing]);
+  useEffect(() => ctl.current?.setProgress(duration ? time / duration : 0), [made, time, duration]);
 
   return <span ref={host} className="holo-disc-host" />;
 }
 
 /**
  * Celular: o CD (ou a capa, no modo economia) segue o dedo para o lado; ao soltar com decisão, sai, troca a
- * música e volta do lado oposto.
+ * música fora da tela e volta do lado oposto já com a capa nova. `ready` é a capa nova ainda a caminho: o CD
+ * espera, escondido, até ela chegar (no máximo `COVER_HOLD_MS`).
  */
-function useArtSwipe(host: React.RefObject<HTMLElement | null>, songId: string) {
+function useArtSwipe(host: React.RefObject<HTMLElement | null>, songId: string, ready: () => PromiseLike<unknown> | undefined) {
   const phone = usePhone();
   const { next, prev } = usePlayer();
-  // a capa nova chega de forma assíncrona: o CD espera escondido até 200 ms antes de voltar
-  const { settle, swap } = useSlideSwap(host, { out: 120, inFrom: 120, unit: "%", songId, hold: COVER_HOLD_MS });
+  const { settle, swap, phase } = useSlideSwap(host, { out: 120, inFrom: 120, unit: "%", songId, hold: COVER_HOLD_MS, ready });
   useDrag(host, {
     enabled: phone,
     axes: "x",
@@ -202,17 +216,20 @@ function useArtSwipe(host: React.RefObject<HTMLElement | null>, songId: string) 
       swap(act, act === "next" ? next : prev);
     },
   });
+  return { phase };
 }
 
 /** Modo economia: a capa quadrada e parada no lugar do CD, sem GPU nem animação (desliza com o dedo no celular). */
 function StillCover({ song }: { song: LibrarySong }) {
   const host = useRef<HTMLSpanElement>(null);
-  useArtSwipe(host, song.id);
+  const img = useRef<HTMLImageElement>(null);
+  // a capa nova decodificada antes de a capa voltar para a tela (sem capa, volta na hora)
+  useArtSwipe(host, song.id, () => img.current?.decode());
   const [a, b] = colorsOf(song.id);
   return (
     <span ref={host} className="still-cover-host">
       <span className="still-cover" style={song.has_cover ? undefined : { background: `linear-gradient(135deg, ${a}, ${b})` }}>
-        {song.has_cover && <img src={coverUrl(song.id)} alt={`Capa de ${song.title}`} draggable={false} decoding="async" />}
+        {song.has_cover && <img ref={img} src={coverUrl(song.id)} alt={`Capa de ${song.title}`} draggable={false} decoding="async" />}
       </span>
     </span>
   );

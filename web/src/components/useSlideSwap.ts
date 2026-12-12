@@ -13,8 +13,13 @@ export interface SlideSwapOptions {
   fade?: boolean;
   /** A música mostrada agora: se mudar por fora no meio da troca, a troca não pula mais uma. */
   songId: string;
-  /** Quanto o elemento fica invisível depois da troca, esperando algo assíncrono (a capa nova), em ms. Padrão: 0. */
+  /** Quanto o elemento fica, no máximo, invisível depois da troca, esperando algo assíncrono (a capa nova), em ms. Padrão: 0. */
   hold?: number;
+  /**
+   * O que esperar, com o elemento escondido, depois da troca (a capa nova já aplicada): ele volta assim que
+   * isto termina, ou em `hold` ms, o que vier antes. Sem isto (ou devolvendo nada), volta na hora.
+   */
+  ready?: () => PromiseLike<unknown> | undefined;
 }
 
 export type SwapDir = "next" | "prev";
@@ -25,20 +30,112 @@ export function slideValues(dir: SwapDir, o: Pick<SlideSwapOptions, "out" | "inF
   return { exit: `translateX(${sign * o.out}${o.unit})`, enter: `translateX(${-sign * o.inFrom}${o.unit})` };
 }
 
-interface Running {
+export interface Running {
   finish: () => void;
   cancel: () => void;
+}
+
+/** Onde o elemento está na troca: `hidden` vai do fim da saída ao começo da volta (fora da tela, invisível). */
+export type SwapPhase = "idle" | "out" | "hidden" | "in";
+
+/** O que a troca mexe no elemento. */
+export type SlideTarget = { style: Pick<CSSStyleDeclaration, "transition" | "transform" | "opacity">; readonly offsetWidth: number };
+
+interface SlideRun {
+  /** Troca a música (já dentro do `flushSync`); não chamada se ela mudou por fora no meio. */
+  go: () => void;
+  /** As opções de agora (a música mostrada muda a cada render). */
+  latest: () => SlideSwapOptions;
+  phase: { current: SwapPhase };
+  /** A troca acabou sozinha (a volta terminou). */
+  done: () => void;
+}
+
+/**
+ * Uma troca deslizando, sem React: sai em `MINI_SLIDE_MS`, troca a música fora da tela, espera escondido a capa
+ * nova (`ready`, até `hold` ms) e volta pelo lado oposto. Devolve como concluir na hora ou cancelar.
+ */
+export function startSlide(el: SlideTarget, dir: SwapDir, run: SlideRun): Running {
+  const o = run.latest();
+  const { exit, enter } = slideValues(dir, o);
+  const shownId = o.songId;
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  let fired = false;
+  let over = false;
+  const clear = () => {
+    run.phase.current = "idle";
+    el.style.transition = "";
+    el.style.transform = "";
+    el.style.opacity = "";
+  };
+  const fire = () => {
+    if (fired) return;
+    fired = true;
+    // a música já mudou por fora (acabou, outro controle): não pula mais uma
+    if (run.latest().songId === shownId) run.go();
+  };
+  const enterNow = () => {
+    if (over) return;
+    over = true;
+    run.phase.current = "in";
+    el.style.transition = "none";
+    el.style.transform = enter;
+    void el.offsetWidth; // fixa o ponto de partida antes de religar a transição
+    el.style.transition = "";
+    el.style.transform = "";
+    el.style.opacity = "";
+    timers.push(
+      setTimeout(() => {
+        run.phase.current = "idle";
+        run.done();
+      }, MINI_SLIDE_MS),
+    );
+  };
+  run.phase.current = "out";
+  el.style.transform = exit;
+  if (o.fade !== false) el.style.opacity = "0";
+  timers.push(
+    setTimeout(() => {
+      // fora da tela: quem renderiza a música nova pode trocar sem animação (ver `phase`)
+      run.phase.current = "hidden";
+      fire();
+      const wait = o.hold ? run.latest().ready?.() : undefined;
+      if (!wait) return enterNow();
+      // a música nova já está na tela; o elemento espera, escondido, o que chega depois (a capa)
+      el.style.transition = "none";
+      el.style.transform = enter;
+      el.style.opacity = "0";
+      timers.push(setTimeout(enterNow, o.hold));
+      wait.then(enterNow, enterNow);
+    }, MINI_SLIDE_MS),
+  );
+  return {
+    finish: () => {
+      timers.forEach(clearTimeout);
+      over = true;
+      fire();
+      clear();
+    },
+    cancel: () => {
+      timers.forEach(clearTimeout);
+      over = true;
+      clear();
+    },
+  };
 }
 
 /**
  * A troca de música deslizando (mini player e CD): sai pelo lado do gesto em 170 ms, troca a música, e volta pelo
  * lado oposto. Sem movimento reduzido, troca no lugar. `settle` conclui a troca em andamento na hora (um arraste
  * novo); desmontar cancela sem trocar. O React renderiza a música nova (`flushSync`) antes de a entrada começar.
+ * `phase` diz, a quem renderiza a música nova, se o elemento está fora da tela (`hidden`): aí a troca pode ser
+ * seca, sem animação, porque ninguém vê.
  */
 export function useSlideSwap(ref: RefObject<HTMLElement | null>, options: SlideSwapOptions) {
   const latest = useRef(options);
   latest.current = options;
   const running = useRef<Running | null>(null);
+  const phase = useRef<SwapPhase>("idle");
 
   const settle = useCallback(() => {
     running.current?.finish();
@@ -49,6 +146,7 @@ export function useSlideSwap(ref: RefObject<HTMLElement | null>, options: SlideS
     () => () => {
       running.current?.cancel();
       running.current = null;
+      phase.current = "idle";
     },
     [],
   );
@@ -56,64 +154,26 @@ export function useSlideSwap(ref: RefObject<HTMLElement | null>, options: SlideS
   const swap = useCallback(
     (dir: SwapDir, go: (() => void) | null | undefined) => {
       const el = ref.current;
-      const o = latest.current;
-      const clear = () => {
-        if (!el) return;
+      if (!el) return;
+      if (!go || reducedMotion()) {
+        phase.current = "idle";
         el.style.transition = "";
         el.style.transform = "";
         el.style.opacity = "";
-      };
-      if (!el || !go) return clear();
-      if (reducedMotion()) {
-        clear();
-        return go();
+        return go?.();
       }
-      const { exit, enter } = slideValues(dir, o);
-      const shownId = o.songId;
-      let fired = false;
-      const fire = () => {
-        if (fired) return;
-        fired = true;
-        // a música já mudou por fora (acabou, outro controle): não pula mais uma
-        if (latest.current.songId === shownId) flushSync(go);
-      };
-      const timers: number[] = [];
-      const enterNow = () => {
-        el.style.transition = "none";
-        el.style.transform = enter;
-        void el.offsetWidth; // fixa o ponto de partida antes de religar a transição
-        el.style.transition = "";
-        el.style.transform = "";
-        el.style.opacity = "";
-        timers.push(window.setTimeout(() => (running.current = null), MINI_SLIDE_MS));
-      };
-      el.style.transform = exit;
-      if (o.fade !== false) el.style.opacity = "0";
-      timers.push(
-        window.setTimeout(() => {
-          fire();
-          if (!o.hold) return enterNow();
-          // a música nova já está na tela; o elemento espera, escondido, o que chega depois (a capa)
-          el.style.transition = "none";
-          el.style.transform = enter;
-          el.style.opacity = "0";
-          timers.push(window.setTimeout(enterNow, o.hold));
-        }, MINI_SLIDE_MS),
-      );
-      running.current = {
-        finish: () => {
-          timers.forEach(window.clearTimeout);
-          fire();
-          clear();
+      const me = startSlide(el, dir, {
+        go: () => flushSync(go),
+        latest: () => latest.current,
+        phase,
+        done: () => {
+          if (running.current === me) running.current = null;
         },
-        cancel: () => {
-          timers.forEach(window.clearTimeout);
-          clear();
-        },
-      };
+      });
+      running.current = me;
     },
     [ref],
   );
 
-  return useMemo(() => ({ settle, swap }), [settle, swap]);
+  return useMemo(() => ({ settle, swap, phase }), [settle, swap]);
 }

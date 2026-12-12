@@ -8,6 +8,7 @@ import type { LibrarySong } from "../types";
 import { Icon, type IconName } from "./Icon";
 import { usePhone } from "./phone";
 import { Sheet } from "./Sheet";
+import { showTopNotice } from "./topNotice";
 import { COVERS } from "./TrackList";
 
 interface MenuState {
@@ -127,8 +128,15 @@ export function useSongMenu() {
         song: shown.song,
         fav: lib.favorites.has(shown.song.id),
         canSwap: review.canSwap,
-        playNext: p.playNext,
-        addToQueue: p.addToQueue,
+        // no celular o menu fecha na hora: o aviso no topo confirma (o mesmo do arraste para a direita)
+        playNext: (song) => {
+          p.playNext(song);
+          showTopNotice(`A seguir: ${song.title}`);
+        },
+        addToQueue: (song) => {
+          p.addToQueue(song);
+          showTopNotice(`Na fila: ${song.title}`);
+        },
         toggleFavorite: (id) => void lib.toggleFavorite(id),
         openSwap: (song) => review.openSwap(song, shown.opener),
         openDetails: (id) => review.openDetails(id, shown.opener),

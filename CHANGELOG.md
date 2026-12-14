@@ -5,6 +5,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.6.2] - 2026-12-14
+
 ### Adicionado
 
 - **Adicionar a uma playlist** no menu ⋮ de cada música: escolha uma playlist sua ou crie uma **Nova playlist** ali mesmo. O aviso que aparece tem **Desfazer**. Nas músicas que você colocou à mão, o menu ganha também **Tirar desta playlist**; o arquivo continua em "Todas as músicas". Se a playlist veio de um link, **Atualizar** não tira as músicas que você colocou nem diz que elas saíram da origem.

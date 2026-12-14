@@ -5,6 +5,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.6.1] - 2026-12-14
+
 ### Mudado
 
 - Com a fila (**A seguir**) aberta, a lista acompanha a música: quando uma termina ou você pula, a que está tocando volta para o topo sozinha. Se você tiver rolado para ver outra parte, a lista fica onde está e só volta para a atual na troca de música depois de 10 segundos sem mexer nela. Vale no computador e no celular.

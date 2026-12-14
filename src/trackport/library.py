@@ -284,6 +284,19 @@ def write_playlist(playlist: Path, names: list[str], root: Path | None = None) -
     return m3u
 
 
+def _replace(tmp: str, path: Path) -> None:
+    """Troca o arquivo. No Windows a troca é recusada enquanto alguém o lê (outra thread, o antivírus): como
+    a leitura acaba logo, tenta de novo por menos de meio segundo antes de desistir."""
+    for wait in (0.02, 0.05, 0.1, 0.2):
+        try:
+            return os.replace(tmp, path)
+        except PermissionError:
+            if os.name != "nt":
+                raise
+            time.sleep(wait)
+    os.replace(tmp, path)
+
+
 def _write_atomic(path: Path, text: str) -> None:
     """Grava num temporário e troca o nome: um symlink no lugar do arquivo é substituído, não seguido. Se
     algo falhar, o arquivo fica como estava, e só o temporário desta chamada é apagado."""
@@ -296,7 +309,7 @@ def _write_atomic(path: Path, text: str) -> None:
                 f.write(text)
         finally:
             os.close(fd)
-        os.replace(tmp, path)
+        _replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp)

@@ -977,3 +977,14 @@ def test_store_rejects_entry_whose_name_or_id_does_not_fit(tmp_path, monkeypatch
     result = library.LibraryIndex(store=store).scan(tmp_path)
     assert calls == ["m0.mp3"]
     assert sorted(s["file"] for s in result["songs"]) == ["m0.mp3", "m1.mp3", "m2.mp3"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="só o Windows recusa trocar um arquivo que está sendo lido")
+def test_write_waits_for_a_reader_to_finish(tmp_path):
+    path = tmp_path / "dados.json"
+    path.write_text("antes", encoding="utf-8")
+    reader = path.open("rb")
+    threading.Timer(0.06, reader.close).start()
+    library._write_atomic(path, "depois")
+    assert path.read_text(encoding="utf-8") == "depois"
+    assert [p.name for p in tmp_path.iterdir()] == ["dados.json"]

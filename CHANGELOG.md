@@ -9,6 +9,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 - O aviso de versão nova demorava até 12 horas para aparecer com o app aberto: a busca só se repetia nesse intervalo. Agora o app procura a cada hora e também quando você volta para ele, se a última busca foi há 15 minutos ou mais. Isso também cobre o APK, que chega à release alguns minutos depois do instalador do Windows. Vale no Android, no Windows e na interface pelo terminal.
 - Trocando o áudio de várias músicas de uma vez, de vez em quando uma delas dava "Não consegui guardar o áudio antigo" sem motivo. Nada se perdia, mas era preciso tentar de novo.
+- No Windows, gravar a lista de pendências ou a de uma playlist podia falhar quando o próprio app a estava lendo naquele instante. Agora ele espera a leitura terminar e grava.
 
 ## [0.5.0] - 2026-12-11
 

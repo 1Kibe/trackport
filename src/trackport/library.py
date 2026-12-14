@@ -31,7 +31,7 @@ from pathlib import Path
 from trackport import downloader, loudness, naming, places, songlock
 from trackport.models import Collection, Track
 from trackport.sources import LIST_SOURCE
-from trackport.utils import publish_new, safe_name
+from trackport.utils import os_error, publish_new, safe_name
 
 ALL_SONGS = "Todas as músicas"
 
@@ -891,22 +891,31 @@ def song_id(path: Path) -> str:
 
 
 def read_song(path: Path) -> Song:
-    """Lê título, artista, álbum, duração e se há capa no MP3 (ID3). Sem tags, usa o nome."""
+    """Lê título, artista, álbum, duração e se há capa no MP3 (ID3). Sem tags, usa o nome. OSError se o
+    arquivo não abriu (sumiu, ou outro programa o segura): aí não dá para dizer que ele não tem tags."""
     from mutagen.id3 import ID3
     from mutagen.mp3 import MP3
 
     st = path.stat()
-    title, artist, album, duration, cover = path.stem, "", "", 0, False
-    gain = peak = None
-    tags = None
+    duration, tags = 0, None
     try:  # uma leitura só devolve as tags e a duração (ler o arquivo duas vezes custava o triplo)
         audio = MP3(path)
         tags = audio.tags
         with contextlib.suppress(Exception):
             duration = int(audio.info.length)
-    except Exception:  # noqa: BLE001 — áudio corrompido ou sem tags: tenta só as tags, a duração fica desconhecida
+    except Exception as e:  # áudio corrompido ou sem tags: tenta só as tags, a duração fica desconhecida
+        held = os_error(e)
+        if held is not None:
+            raise held from e
         with contextlib.suppress(Exception):
             tags = ID3(path)
+    return _song_of(path, st, tags, duration)
+
+
+def _song_of(path: Path, st: os.stat_result, tags, duration: int) -> Song:
+    """A música com o que as tags dizem; sem tags (None), com o nome do arquivo."""
+    title, artist, album, cover = path.stem, "", "", False
+    gain = peak = None
     if tags is not None:  # sem tags: fica com o nome do arquivo
         with contextlib.suppress(Exception):
             title = str(tags.get("TIT2") or title)
@@ -966,6 +975,12 @@ def _entry_from_json(name: object, item: object) -> _Cached | None:
     return _Cached((key[0], key[1], key[2]), song, path)
 
 
+def _only_the_name(entry: _Cached) -> bool:
+    """Só o nome do arquivo e 0:00: até a 0.6.2, a música presa por outro programa na hora da leitura ficava
+    guardada assim. Vale ler de novo em vez de repetir o engano."""
+    return entry.song.duration == 0 and entry.song.title == entry.path.stem.split(" - ", 1)[-1]
+
+
 @dataclass
 class LibraryIndex:
     """Lista as músicas e playlists da pasta, com cache por arquivo (data, tamanho e número), e guarda o
@@ -996,7 +1011,7 @@ class LibraryIndex:
             for name, item in entries.items():
                 with contextlib.suppress(Exception):
                     entry = _entry_from_json(name, item)
-                    if entry:
+                    if entry and not _only_the_name(entry):
                         self._cache.setdefault(entry.path, entry)
 
     def _save_store(self, seen: set[Path]) -> None:
@@ -1031,9 +1046,15 @@ class LibraryIndex:
         key = (st.st_mtime_ns, st.st_size, st.st_ino)
         hit = self._cache.get(path)
         if not hit or hit.key != key:
-            hit = _Cached(key, read_song(path), path)
-            self._cache[path] = hit
-            self._dirty = True
+            try:
+                hit = _Cached(key, read_song(path), path)
+            except FileNotFoundError:
+                raise
+            except OSError:  # preso por outro programa: aparece pelo nome, e a próxima listagem lê de novo
+                hit = _Cached(key, _song_of(path, st, None, 0), path)
+            else:
+                self._cache[path] = hit
+                self._dirty = True
         self._seen.add(path)
         self._paths[hit.song.id] = path
         return hit.song

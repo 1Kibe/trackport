@@ -23,6 +23,13 @@ _RESERVED = {
 }
 
 
+def os_error(e: BaseException) -> OSError | None:
+    """O erro do sistema por trás de um erro do mutagen (o arquivo sumiu, está preso por outro programa, o
+    disco falhou), ou None se o problema é o conteúdo. EINVAL é conteúdo: posição que não há no arquivo."""
+    found = next((x for x in (e, *e.args) if isinstance(x, OSError)), None)
+    return None if found is None or found.errno == errno.EINVAL else found
+
+
 def clean_name(s: str) -> str:
     """O texto como entra num nome de arquivo, ainda sem o corte do tamanho."""
     return _BAD.sub("_", s).strip()

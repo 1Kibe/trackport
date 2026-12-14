@@ -5,6 +5,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Corrigido
+
+- Um arquivo preso por um instante por outro programa (antivírus, cópia de segurança) deixava um engano guardado:
+  - com duas gravações de mesmo nome (a de estúdio e a ao vivo, por exemplo), a playlist podia apontar para a errada, e a outra não era baixada;
+  - na Biblioteca, a música podia ficar sem capa, sem artista e com 0:00, mesmo depois de reabrir o app. Quem já está com uma assim não precisa fazer nada: ela é lida de novo.
+
 ## [0.6.2] - 2026-12-14
 
 ### Adicionado

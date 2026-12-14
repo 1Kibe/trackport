@@ -7,6 +7,7 @@ próprio arquivo antes de ser devolvido: ele pode deixar de achar uma música, n
 
 from __future__ import annotations
 
+import math
 import os
 import threading
 import time
@@ -18,14 +19,16 @@ from trackport.models import Track
 
 # Uma pasta mexida há menos que isto é sempre listada de novo: a data dela não muda quando um arquivo
 # entra no mesmo tique do relógio (cerca de 15 ms no Windows, 2 s num pendrive em FAT)
-_SETTLED_NS = 3_000_000_000
+_SETTLED_NS = identity.SETTLED_NS
+_AGAIN = 3.0  # segundos até tentar de novo os arquivos que não deram para ler
 
 
 @dataclass
 class _Folder:
     stamp: int = -1  # data de modificação da pasta (ns) na última listagem
-    # nome do arquivo -> ((data, tamanho), códigos)
-    files: dict[str, tuple[tuple[int, int], dict[str, str]]] = field(default_factory=dict)
+    # nome do arquivo -> ((data, tamanho), códigos; None se não deu para saber: ver `identity.sure_codes`)
+    files: dict[str, tuple[tuple[int, int], dict[str, str] | None]] = field(default_factory=dict)
+    again: float = math.inf  # quando ler de novo os que ficaram em None
 
 
 _folders: dict[str, _Folder] = {}
@@ -36,7 +39,8 @@ def _refresh(folder: Path) -> _Folder:
     """Chamado com a trava. OSError se a pasta não dá para ler."""
     stamp = os.stat(folder).st_mtime_ns
     known = _folders.setdefault(str(folder), _Folder())
-    if known.stamp == stamp:
+    retry = time.monotonic() >= known.again
+    if known.stamp == stamp and not retry:
         return known
     files = {}
     with os.scandir(folder) as entries:
@@ -49,9 +53,13 @@ def _refresh(folder: Path) -> _Folder:
             st = entry.stat()
             key = (st.st_mtime_ns, st.st_size)
             old = known.files.get(entry.name)
-            unchanged = old is not None and old[0] == key
-            files[entry.name] = old if unchanged else (key, identity.file_codes(folder / entry.name))
+            unchanged = old is not None and old[0] == key and not (retry and old[1] is None)
+            files[entry.name] = old if unchanged else (key, identity.sure_codes(folder / entry.name))
     known.files = files
+    if all(codes is not None for _, codes in files.values()):
+        known.again = math.inf
+    elif retry or known.again == math.inf:
+        known.again = time.monotonic() + _AGAIN
     known.stamp = stamp if time.time_ns() - stamp > _SETTLED_NS else -1
     return known
 
@@ -67,5 +75,5 @@ def find(folder: Path, track: Track) -> list[str]:
             files = _refresh(folder).files
         except OSError:
             return []
-        names = sorted(n for n, (_, codes) in files.items() if identity.same_code(wanted, codes))
+        names = sorted(n for n, (_, codes) in files.items() if identity.same_code(wanted, codes or {}))
     return [n[:-4] for n in names if identity.same_code(wanted, identity.file_codes(folder / n))]

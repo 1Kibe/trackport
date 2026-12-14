@@ -7,12 +7,15 @@ Por isso os códigos só provam quando batem; códigos diferentes sozinhos não 
 
 from __future__ import annotations
 
+import os
 import threading
+import time
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
 from trackport.models import Track
+from trackport.utils import os_error
 
 SPOTIFY_TAG, ISRC_TAG, VIDEO_TAG, DURATION_TAG = (
     "TRACKPORT_SPOTIFY",
@@ -72,12 +75,19 @@ def same_code(a: dict[str, str], b: dict[str, str]) -> bool:
 
 def file_codes(path: Path) -> dict[str, str]:
     """Os códigos gravados no MP3; vazio se não tem, se não dá para ler ou se não é um arquivo comum."""
+    return sure_codes(path) or {}
+
+
+def sure_codes(path: Path) -> dict[str, str] | None:
+    """Como `file_codes`, mas None quando a resposta só vale para agora (ver `_info`): não dá para guardar."""
     if path.is_symlink() or not path.is_file():
         return {}
     try:
-        info = _info(path)
+        info, sure = _info(path)
     except OSError:
         return {}
+    if not sure:
+        return None
     return info.codes if info else {}
 
 
@@ -108,12 +118,42 @@ class _Info:
     artist: str
 
 
-def _parse(path: Path) -> _Info | None:
-    """Lê as tags do arquivo; None se ilegíveis (tratado como arquivo de antes)."""
+# No Windows, o antivírus e a cópia de segurança abrem um arquivo sem deixar mais ninguém ler. Acaba logo:
+# esperar menos de meio segundo evita tratar uma gravação como outra. Se nem assim ele abriu, os próximos
+# não esperam por um tempo: numa pasta sem permissão de leitura, seria uma espera por música
+_WAITS = (0.02, 0.05, 0.1, 0.2)
+_HURRY = 5.0
+_hurry_until = 0.0
+
+
+def _open_tags(path: Path):
+    """As tags (ID3) do arquivo. OSError se ele não abriu; outro erro se as tags são ilegíveis."""
+    global _hurry_until
     from mutagen.id3 import ID3
 
+    waits = _WAITS if os.name == "nt" and time.monotonic() >= _hurry_until else ()
+    for wait in (*waits, None):
+        try:
+            return ID3(path)
+        except Exception as e:
+            held = os_error(e)
+            if held is None:
+                raise
+            if not isinstance(held, PermissionError):
+                raise held from e
+            if wait is None:
+                if waits:
+                    _hurry_until = time.monotonic() + _HURRY
+                raise held from e
+            time.sleep(wait)
+
+
+def _parse(path: Path) -> _Info | None:
+    """Lê as tags do arquivo; None se ilegíveis (tratado como arquivo de antes). OSError se ele não abriu."""
     try:
-        tags = ID3(path)
+        tags = _open_tags(path)
+    except OSError:
+        raise
     except Exception:  # noqa: BLE001 — tag ilegível
         return None
     return _Info(
@@ -134,23 +174,38 @@ _CACHE_MAX = 20000
 _cache: dict[str, _Hit] = {}
 _cache_lock = threading.Lock()
 
+# Um arquivo mexido há menos que isto ainda pode mudar sem mudar de data: o relógio dos arquivos anda aos
+# saltos (cerca de 15 ms no Windows, 2 s num pendrive em FAT)
+SETTLED_NS = 3_000_000_000
 
-def _info(path: Path) -> _Info | None:
+
+def _info(path: Path) -> tuple[_Info | None, bool]:
     """`_parse` com cache por arquivo: o mesmo arquivo, sem mudar de data e tamanho, não é lido de
-    novo (o `compare` e a escolha de nomes olham cada arquivo a cada conferência)."""
+    novo (o `compare` e a escolha de nomes olham cada arquivo a cada conferência).
+
+    O segundo valor diz se a resposta é firme. Não é, e não fica guardada, quando o arquivo não abriu
+    (outro programa o segura) ou quando ele acabou de ser mexido e está sem tags (pode estar no meio da
+    gravação): guardar um desses enganos valeria até o arquivo mudar. FileNotFoundError se ele sumiu."""
     st = path.stat()
     key, name = (st.st_mtime_ns, st.st_size), str(path)
     with _cache_lock:
         hit = _cache.get(name)
     if hit is not None and hit.key == key:
-        return hit.info
-    info = _parse(path)
+        return hit.info, True
+    try:
+        info = _parse(path)
+    except FileNotFoundError:
+        raise
+    except OSError:
+        return None, False
+    if info is None and abs(time.time_ns() - st.st_mtime_ns) < SETTLED_NS:
+        return None, False
     with _cache_lock:
         if len(_cache) >= _CACHE_MAX:
             for old in list(_cache)[: _CACHE_MAX // 4]:  # as mais antigas entraram primeiro
                 del _cache[old]
         _cache[name] = _Hit(key, info)
-    return info
+    return info, True
 
 
 def _text_differs(info: _Info, t: Track) -> bool:
@@ -172,7 +227,7 @@ def recording_match(path: Path, t: Track, check_text: bool = False) -> int:
     if path.is_symlink() or not path.is_file():
         return NONE
     try:
-        info = _info(path)
+        info, _ = _info(path)
     except OSError:
         return NONE
     if info is None:

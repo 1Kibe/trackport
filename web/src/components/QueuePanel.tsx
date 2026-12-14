@@ -49,7 +49,7 @@ export function QueuePanel({ open, onClose }: { open: boolean; onClose: () => vo
   // celular: folha alta de baixo (uma só aberta por vez), com a mesma lista do desktop dentro
   if (phone) {
     return (
-      <Sheet id="queue" open={open} tall title="A seguir" sub={queueSummary(p.queue, p.index) || undefined} onClose={onClose}>
+      <Sheet id="queue" open={open} tall title="A seguir" sub={queueSummary(p.queue, p.index) || undefined} onClose={onClose} panelProps={{ "data-queue": "" }}>
         <QueueInSheet />
       </Sheet>
     );

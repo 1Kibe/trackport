@@ -94,8 +94,8 @@ export function rowShift(i: number, from: number, to: number): number {
   return 0;
 }
 
-/** Entre `min` e `max` acompanha o ponteiro; fora, resiste e para em 10 px. */
+/** Entre `min` e `max` acompanha o ponteiro; fora, resiste e para em 6 px: mais que isso sairia pelo canto da folha. */
 export function rubber(y: number, min: number, max: number): number {
   const over = y < min ? y - min : y > max ? y - max : 0;
-  return Math.min(Math.max(y, min), max) + Math.sign(over) * 10 * (1 - Math.exp(-Math.abs(over) / 40));
+  return Math.min(Math.max(y, min), max) + Math.sign(over) * 6 * (1 - Math.exp(-Math.abs(over) / 24));
 }

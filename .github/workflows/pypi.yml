@@ -1,7 +1,7 @@
 name: PyPI
 
 # Publica no PyPI o pacote Python de uma release que já existe: o mesmo arquivo da release, conferido
-# pela linha dele no SHA256SUMS.txt. O windows.yml chama este workflow depois de criar a release (a
+# pelo SHA-256 que o GitHub guarda dele. O windows.yml chama este workflow depois de criar a release (a
 # release criada com o GITHUB_TOKEN não dispara o evento "release"); à mão, publica uma release antiga.
 # O PyPI confia neste arquivo e no ambiente "pypi" pelo trusted publishing: nenhuma senha fica no GitHub.
 
@@ -28,10 +28,13 @@ jobs:
       name: pypi
       url: https://pypi.org/project/trackport/
     permissions:
+      actions: read # pegar o pacote no artefato do windows.yml
       contents: read
       id-token: write # só para o PyPI conferir que o envio vem deste workflow
     steps:
-      - name: Baixa o pacote da release
+      - name: Pega o pacote da release
+        # o artefato do windows.yml que criou a release é o mesmo arquivo; baixar da release somaria um
+        # download no contador a cada tentativa. Sem o artefato (ele expira), baixa da release mesmo
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
@@ -42,11 +45,20 @@ jobs:
             exit 1
           fi
           wheel="trackport-${TAG#v}-py3-none-any.whl"
+          digest=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" \
+            --jq ".assets[] | select(.name == \"$wheel\") | .digest")
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::A release $TAG não traz o SHA-256 de $wheel"
+            exit 1
+          fi
           mkdir -p dist
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist \
-            --pattern "$wheel" --pattern SHA256SUMS.txt
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow windows.yml --branch "$TAG" --event push \
+            --limit 1 --json databaseId --jq '.[0].databaseId // empty') || run=""
+          if [[ -z "$run" ]] || ! gh run download "$run" --repo "$GITHUB_REPOSITORY" --name TrackPort-python --dir dist; then
+            echo "::warning::Sem o artefato: baixando da release. Some 1 em .github/contagem/nossos.json"
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist --pattern "$wheel"
+          fi
           cd dist
-          grep -E "^[0-9a-f]{64}  ${wheel//./\\.}\$" SHA256SUMS.txt | sha256sum --check --strict -
-          rm SHA256SUMS.txt
+          echo "${digest#sha256:}  $wheel" | sha256sum --check --strict -
           ls -l
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

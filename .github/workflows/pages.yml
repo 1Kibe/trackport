@@ -6,6 +6,7 @@ on:
     paths:
       - "site/**"
       - ".github/workflows/pages.yml"
+      - ".github/contagem/**"
   schedule:
     # o selo de downloads do README lê selos/downloads.json daqui: publicar de novo atualiza o número
     - cron: "17 */6 * * *"
@@ -32,18 +33,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Conta os downloads do instalador, do APK e da instalação de uma linha
-        # entram o .exe, o .apk e o .whl (o pacote que o site/instalar.ps1 e o site/instalar.sh baixam).
-        # O instalador de uma linha e o botão de atualizar baixam o SHA256SUMS.txt junto com o programa:
-        # somar os arquivos de hash contaria a mesma instalação duas vezes
+        # o contar.py tira os downloads do próprio projeto (testes e robôs) e separa instalação de
+        # atualização pelo nome do arquivo baixado. A tabela fica no resumo desta execução, na aba Actions
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          total=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
-            --jq '.[].assets[] | select(.name | test("\\.(exe|apk|whl)$")) | .download_count' \
-            | awk '{s += $1} END {print s + 0}')
-          mkdir -p site/selos
-          printf '{"schemaVersion":1,"label":"downloads","message":"%s"}\n' "$total" > site/selos/downloads.json
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" \
+            | python3 .github/contagem/contar.py --selo site/selos/downloads.json >> "$GITHUB_STEP_SUMMARY"
           cat site/selos/downloads.json
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

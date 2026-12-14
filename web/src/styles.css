@@ -736,7 +736,6 @@ h2 {
 .job-tabs {
   display: flex;
   gap: 8px;
-  overflow-x: auto;
   padding-bottom: 2px;
 }
 .job-tab {
@@ -2617,7 +2616,6 @@ h2 {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  scrollbar-width: thin;
 }
 .side-playlist {
   position: relative;
@@ -2868,7 +2866,6 @@ h2 {
   max-height: 260px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
   mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
 }

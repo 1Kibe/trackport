@@ -3,8 +3,9 @@ import { contrast as contrastRgb, hexToRgb } from "./background/color";
 
 // O Vitest entrega CSS vazio até com `?raw`, e o projeto não tem os tipos do Node: os arquivos são lidos
 // por um import dinâmico do módulo `node:fs`, como em `background/mini.test.ts`.
-const { readFileSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as {
+const { readFileSync, readdirSync } = (await import(/* @vite-ignore */ ["node", "fs"].join(":"))) as {
   readFileSync(path: URL, encoding: "utf8"): string;
+  readdirSync(path: URL, options: { recursive: true }): string[];
 };
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const styles = read("./styles.css");
@@ -1608,5 +1609,76 @@ describe("esmaecer da rolagem", () => {
     // quem usa as variáveis é a própria área marcada
     const both = block(scroll, "[data-fade-start], [data-fade-end]");
     expect(decl(both, "mask-image")).toContain("var(--fade-c0)");
+  });
+});
+
+describe("barras de rolagem", () => {
+  // todo o CSS do app, inclusive o dos componentes: uma área nova entra na conta sozinha
+  const files = readdirSync(new URL("./", import.meta.url), { recursive: true })
+    .filter((f) => f.endsWith(".css"))
+    .map((f) => ({ file: f, css: read(`./${f.replaceAll("\\", "/")}`) }));
+  const compounds = (selector: string) => selector.split(/[\s>+~]+/).filter(Boolean);
+  const split = (prelude: string) => prelude.split(/,(?![^(]*\))/).map(squash);
+  /** O seletor aponta para a área `area` (a mesma, com mais classes ou dentro de outra coisa)? */
+  const targets = (selector: string, area: string) => {
+    const want = compounds(area);
+    const have = compounds(selector);
+    return have.at(-1)!.includes(want.at(-1)!) && (want.length === 1 || selector.includes(area));
+  };
+  const own = rules(scroll).find((r) => r.depth === 0 && r.prelude.startsWith(":is(") && r.body.includes("::-webkit-scrollbar"))!;
+  const styled = split(own.prelude.slice(":is(".length, -1));
+  const hidden = files.flatMap(({ css }) =>
+    rules(css)
+      .filter((r) => !r.prelude.startsWith("@") && decl(r.body, "scrollbar-width") === "none")
+      .flatMap((r) => split(r.prelude)),
+  );
+
+  it("toda área que rola tem a barra do app ou nenhuma: a do sistema (com setas, no Windows) nunca aparece", () => {
+    const scrollers = files.flatMap(({ file, css }) =>
+      rules(css)
+        .filter((r) => !r.prelude.startsWith("@") && ["overflow", "overflow-y", "overflow-x"].some((p) => /\b(auto|scroll)\b/.test(decl(r.body, p) ?? "")))
+        .flatMap((r) => split(r.prelude).map((selector) => ({ file, selector }))),
+    );
+    expect(scrollers.length).toBeGreaterThan(30);
+    const loose = scrollers.filter(({ selector }) => ![...styled, ...hidden].some((area) => targets(selector, area)));
+    expect(loose).toEqual([]);
+  });
+  it("scrollbar-width: thin só no Firefox: no Chromium ele desliga a barra do app e traz a do sistema", () => {
+    const thin = files.flatMap(({ file, css }) =>
+      rules(css)
+        .filter((r) => !r.prelude.startsWith("@") && (decl(r.body, "scrollbar-width") === "thin" || decl(r.body, "scrollbar-color")))
+        .map((r) => `${file}: ${r.prelude}`),
+    );
+    expect(thin).toEqual([]);
+    const firefox = rules(own.body).find((r) => r.prelude === "@supports not selector(::-webkit-scrollbar)")!;
+    expect(decl(firefox.body, "scrollbar-width")).toBe("thin");
+  });
+  it("celular e toque ficam com a barra do sistema, que flutua e some sozinha", () => {
+    const outside = rules(own.body).filter((r) => r.depth === 0).map((r) => r.prelude);
+    expect(outside).toEqual(["@media (hover: hover) and (pointer: fine)"]);
+    const view = rules(scroll).filter((r) => split(r.prelude).some((x) => x === ".view"));
+    expect(view).toHaveLength(1);
+    expect(medias(scroll, "(hover: hover) and (pointer: fine)").some((m) => rules(m).some((r) => r.prelude === ".view"))).toBe(true);
+  });
+  it("painel da direita, paleta e playlists da lateral: a barra mora na margem e o conteúdo não anda quando ela aparece", () => {
+    const palette = files.find((f) => f.file.endsWith("palette.css"))!.css;
+    for (const [css, area, room, value] of [
+      [desk, ":root[data-side] .now-side", "padding-right", "6px"], // + 14 da barra = os 20 do outro lado
+      [desk, ".sidebar .side-playlists ul", "margin-right", "-14px"],
+      [palette, ".palette-list", "padding-right", "0"],
+    ] as const) {
+      const all = rules(css);
+      const own = all.findLast((r) => r.prelude === area && decl(r.body, room) !== undefined)!;
+      expect(decl(own.body, "scrollbar-gutter")).toBe("stable");
+      expect(decl(own.body, room)).toBe(value);
+      // só com mouse e onde a barra é a do app: com a do sistema, que flutua, o respiro fica como era
+      const around = all.filter((r) => r.prelude.startsWith("@") && r.start < own.start && r.start + r.body.length > own.start).map((r) => r.prelude);
+      expect(around).toContain("@media (hover: hover) and (pointer: fine)");
+      expect(around).toContain("@supports selector(::-webkit-scrollbar) and (scrollbar-gutter: stable)");
+    }
+  });
+  it("Ajustes: a nota do rodapé não passa da borda (margem dos lados com 100% de largura fazia a tela rolar para o lado)", () => {
+    const foot = rules(layout).find((r) => r.prelude === ".settings-phone .settings-body > .setting-foot")!;
+    expect(decl(foot.body, "width")).toBe("auto");
   });
 });

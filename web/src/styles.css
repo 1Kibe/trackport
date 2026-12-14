@@ -2437,6 +2437,50 @@ h2 {
   flex: none;
   list-style: none;
 }
+/* arrastando (queueDrag.ts): a linha de origem vira o espaço aberto, as outras deslizam para dar lugar e a
+   cópia da música segue o ponteiro por cima da lista, fora da rolagem dela */
+.queue-item.is-lifted {
+  opacity: 0 !important; /* na fila curta o motion escreve a opacidade na linha */
+}
+.queue-list[data-moving] {
+  cursor: grabbing;
+}
+.queue-list[data-moving] > .queue-item {
+  transition: translate 0.18s cubic-bezier(0.2, 0, 0, 1);
+}
+.queue-sheet {
+  position: relative; /* a cópia se posiciona por aqui, na folha do celular */
+  overflow: clip; /* encostada na ponta ela passa uns px da lista: sem isto a folha ganharia barra de rolagem */
+}
+.queue-ghost {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  will-change: transform;
+}
+.queue-ghost > .queue-item {
+  /* sem transparência: as outras linhas passam por baixo */
+  background: linear-gradient(var(--glass-2), var(--glass-2)), var(--sheet-solid);
+  box-shadow: 0 0 0 1px var(--line-2);
+  transition:
+    scale 0.16s cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 0.16s cubic-bezier(0.2, 0, 0, 1);
+}
+.queue-ghost.is-held > .queue-item {
+  box-shadow:
+    0 0 0 1px var(--line-2),
+    0 12px 28px -8px rgba(0, 0, 0, 0.45);
+  @starting-style {
+    box-shadow: 0 0 0 1px transparent;
+  }
+}
+/* no painel do computador sobra margem para a música crescer um pouco na mão */
+.queue-panel .queue-ghost.is-held > .queue-item {
+  scale: 1.015;
+  @starting-style {
+    scale: 1;
+  }
+}
 .queue-item.is-current {
   background: var(--glass-2);
 }

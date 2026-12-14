@@ -895,15 +895,27 @@ describe("celular: linha da lista e aviso do topo", () => {
     expect(decl(phoneBlock(".track[data-swipe]"), "touch-action")).toBe("pan-y");
   });
   it("a linha segue o dedo sem transição", () => {
-    expect(decl(phoneBlock(".track[data-swipe][data-dragging], .track[data-swipe][data-dragging] > .track-action"), "transition")).toBe("none");
+    expect(decl(phoneBlock(".track[data-swipe][data-dragging], .track[data-swipe][data-dragging] .track-action-face"), "transition")).toBe("none");
   });
   it("a linha mantém o fundo no transition e o recorte não cria rolagem", () => {
     expect(decl(phoneBlock(".track[data-swipe]"), "transition")).toContain("background-color");
     expect(layout).toMatch(/\.track-scroll \{\s*overflow-x: clip;/);
   });
   it("o fundo da ação volta com a mesma curva e para de animar no arraste", () => {
-    expect(decl(phoneBlock(".track-action"), "transition")).toContain("clip-path 350ms");
-    expect(decl(phoneBlock(".track[data-swipe][data-dragging], .track[data-swipe][data-dragging] > .track-action"), "transition")).toBe("none");
+    expect(decl(phoneBlock(".track-action-face"), "transition")).toBe("transform 350ms var(--ease-out)");
+    expect(decl(phoneBlock(".track[data-swipe][data-dragging], .track[data-swipe][data-dragging] .track-action-face"), "transition")).toBe("none");
+  });
+  it("puxar a linha só move camadas: sem clip-path animado, linha e fundo com camada própria", () => {
+    expect(decl(phoneBlock(".track-action"), "transition")).toBeUndefined();
+    expect(decl(phoneBlock(".track-action"), "clip-path")).toBeUndefined();
+    expect(decl(phoneBlock(".track-action"), "overflow")).toBe("hidden");
+    expect(decl(phoneBlock(".track-action"), "right")).toBe("100%");
+    expect(decl(phoneBlock(".track-action-face"), "left")).toBe("100%");
+    expect(decl(phoneBlock(".track[data-swipe][data-pulling]"), "will-change")).toBe("transform");
+    expect(decl(phoneBlock(".track[data-pulling] .track-action-face"), "will-change")).toBe("transform");
+  });
+  it("o mini player ganha camada própria só enquanto arrasta", () => {
+    expect(decl(phoneBlock(".mini-row[data-dragging] .mini-open"), "will-change")).toBe("transform, opacity");
   });
   it("o aviso do topo fica acima do aviso de versão (z-index 30)", () => {
     expect(decl(phoneBlock(".top-notice"), "z-index")).toBe("30");

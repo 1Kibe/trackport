@@ -844,6 +844,20 @@ describe("celular: arraste da folha", () => {
   });
 });
 
+describe("fila: rolar com o dedo e arrastar pela alça", () => {
+  it("a linha deixa rolar e a alça segura o toque", () => {
+    expect(decl(block(styles, ".queue-item"), "touch-action")).toBe("pan-y");
+    expect(decl(block(styles, ".queue-grip"), "touch-action")).toBe("none");
+    expect(decl(block(styles, ".queue-item.is-current .queue-grip"), "touch-action")).toBe("pan-y");
+  });
+  it("no toque, a alça tem pelo menos 44 px de largura", () => {
+    const m = medias(styles, "(pointer: coarse)").find((x) => x.includes(".queue-grip::before"));
+    if (!m) throw new Error("área de toque da alça não encontrada");
+    const [, side] = (decl(block(m, ".queue-grip::before"), "inset") ?? "").split(/\s+/);
+    expect(parseFloat(decl(block(styles, ".queue-grip"), "width") ?? "") + 2 * Math.abs(parseFloat(side))).toBeGreaterThanOrEqual(44);
+  });
+});
+
 describe("celular: arraste do mini player", () => {
   const phoneBlock = (selector: string) => {
     const m = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === selector));

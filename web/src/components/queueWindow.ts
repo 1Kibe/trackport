@@ -33,3 +33,24 @@ export function queueWindow(o: { count: number; scrollTop: number; viewport: num
 export function spliceWindow<T>(order: readonly T[], start: number, end: number, shown: readonly T[]): T[] {
   return [...order.slice(0, start), ...shown, ...order.slice(end)];
 }
+
+/**
+ * Para onde a fila aberta rola quando a música muda de `from` para `to` (linhas; -1 = nenhuma): a nova
+ * atual vai para o topo, como ao abrir. Se a pessoa rolou para longe da atual, a lista só sai do lugar
+ * com `idle` (ela largou a fila faz um tempo). Perto, desliza; longe, vai direto.
+ */
+export function followScroll(o: { from: number; to: number; scrollTop: number; viewport: number; row: number; gap: number; idle: boolean }): { top: number; smooth: boolean } | null {
+  if (o.to < 0) return null;
+  const pitch = o.row + o.gap;
+  const top = o.to * pitch;
+  if (o.from < 0) return { top, smooth: false };
+  const was = o.from * pitch;
+  const seen = was + o.row > o.scrollTop && was < o.scrollTop + o.viewport;
+  if (!seen && !o.idle) return null;
+  return { top, smooth: Math.abs(top - o.scrollTop) <= o.viewport };
+}
+
+/** Se apertar ali pega a música: com o mouse, a linha toda; com o dedo ou a caneta, só a alça (o resto da linha rola a lista). */
+export function grabsRow(pointerType: string, onGrip: boolean): boolean {
+  return onGrip || pointerType === "mouse";
+}

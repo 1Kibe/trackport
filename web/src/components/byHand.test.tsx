@@ -121,6 +121,20 @@ describe("músicas ignoradas na playlist", () => {
 });
 
 describe("aviso com Desfazer", () => {
+  it("dois cliques seguidos desfazem uma vez só", () => {
+    const undo = vi.fn();
+    let seen: UndoView | null = null;
+    const stop = subscribeUndo((v) => {
+      seen = v ?? seen;
+    });
+    showUndo({ text: "Adicionada a Noites", undo });
+    const shown = seen as UndoView | null;
+    shown?.undo?.();
+    shown?.undo?.();
+    hideUndo();
+    stop();
+    expect(undo).toHaveBeenCalledOnce();
+  });
   it("mostra Desfazer só quando há o que desfazer", () => {
     const html = (view: UndoView) => renderToStaticMarkup(<UndoCard view={view} from={0} />);
     expect(html({ text: "Adicionada a Noites", undo: noop })).toContain("Desfazer");

@@ -20,10 +20,19 @@ function emit(view: UndoView | null) {
   for (const fn of [...listeners]) fn(view);
 }
 
-/** Mostra o aviso no lugar do anterior e reinicia a contagem. */
+/**
+ * Mostra o aviso no lugar do anterior e reinicia a contagem. O `undo` só roda uma vez: o cartão ainda recebe
+ * cliques enquanto some, e desfazer de novo acusaria um erro que não houve.
+ */
 export function showUndo(view: UndoView): void {
   if (timer !== null) clearTimeout(timer);
-  emit(view);
+  let left = view.undo;
+  const undo = left && (() => {
+    const run = left;
+    left = undefined;
+    run?.();
+  });
+  emit({ ...view, undo });
   timer = setTimeout(hideUndo, UNDO_MS);
 }
 

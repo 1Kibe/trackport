@@ -5,6 +5,14 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Mudado
+
+- Com a fila (**A seguir**) aberta, a lista acompanha a música: quando uma termina ou você pula, a que está tocando volta para o topo sozinha. Se você tiver rolado para ver outra parte, a lista fica onde está e só volta para a atual na troca de música depois de 10 segundos sem mexer nela. Vale no computador e no celular.
+
+### Corrigido
+
+- No celular, não dava para rolar a fila: o dedo no meio de uma música pegava a música e mudava a ordem. Agora o dedo na linha rola a lista, e para mudar a ordem você arrasta pela alça (os pontinhos à esquerda). No computador nada muda: com o mouse, a linha toda continua arrastando.
+
 ## [0.6.0] - 2026-12-13
 
 ### Adicionado

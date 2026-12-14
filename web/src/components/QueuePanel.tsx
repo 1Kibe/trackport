@@ -1,15 +1,15 @@
-import { AnimatePresence, motion, Reorder, useIsPresent } from "motion/react";
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, Reorder, useDragControls, useIsPresent } from "motion/react";
+import { type ComponentProps, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { clock } from "../format";
-import { EASE_IN, EASE_OUT } from "../motion/tokens";
+import { EASE_IN, EASE_OUT, reducedMotion } from "../motion/tokens";
 import { coverUrl, usePlayer } from "../player";
 import { Icon } from "./Icon";
 import { usePhone } from "./phone";
 import { Sheet } from "./Sheet";
 import { createQueueKeys, movedTo } from "./queueKeys";
 import { queueSummary } from "./queueSummary";
-import { queueWindow, spliceWindow } from "./queueWindow";
+import { followScroll, grabsRow, queueWindow, spliceWindow } from "./queueWindow";
 import { COVERS } from "./TrackList";
 import { useDialog } from "./useDialog";
 
@@ -25,6 +25,8 @@ const ROW_HEIGHT = 56;
 const ROW_GAP = 4;
 /** Linhas desenhadas além das que aparecem, de cada lado: dão folga à rolagem rápida e ao foco. */
 const OVERSCAN = 8;
+/** Sem toque, roda ou tecla na lista por este tempo (ms), a próxima troca de música leva de volta à atual. */
+const IDLE_MS = 10_000;
 
 /** Entrada e saída de uma linha da fila (só em filas até ROW_MOTION_LIMIT). */
 const ROW_MOTION = {
@@ -36,8 +38,8 @@ const ROW_TRANSITION = { layout: { duration: 0.25, ease: EASE_OUT } };
 
 /**
  * Fila ("A seguir"): a música atual em destaque e as próximas, que dá para arrastar para mudar a
- * ordem (mouse ou dedo, pela alça; no teclado, espaço pega e as setas movem), tocar na hora ou tirar
- * da fila. É uma janela de verdade: o foco fica preso nela e o Esc fecha só ela.
+ * ordem (mouse na linha toda, dedo pela alça; no teclado, espaço pega e as setas movem), tocar na hora
+ * ou tirar da fila. É uma janela de verdade: o foco fica preso nela e o Esc fecha só ela.
  */
 export function QueuePanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const phone = usePhone();
@@ -110,7 +112,7 @@ function QueueSheet({ onClose }: { onClose: () => void }) {
 }
 
 /** A lista da fila (arrastar, tocar, tirar), a mesma no painel do desktop e na folha do celular. `root` é o elemento que a contém (a busca da linha vizinha parte dele). */
-function QueueList({ root }: { root: RefObject<HTMLElement | null> }) {
+export function QueueList({ root }: { root: RefObject<HTMLElement | null> }) {
   const p = usePlayer();
   // chave de cada música da fila (não muda quando outra sai ou muda de lugar)
   const [keysOf] = useState(createQueueKeys);
@@ -139,16 +141,43 @@ function QueueList({ root }: { root: RefObject<HTMLElement | null> }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [p.queue.length === 0]);
+  const scrollList = (top: number, smooth: boolean) => {
+    const el = list.current;
+    if (!el) return;
+    el.scrollTo({ top, behavior: smooth ? "smooth" : "instant" });
+    // de uma vez só: as linhas de lá entram no mesmo quadro, sem esperar o evento de rolagem
+    if (!smooth && !rowMotion) setScrolled(Math.floor(el.scrollTop / (ROW_HEIGHT + ROW_GAP)));
+  };
   // abre com a música atual no topo: numa playlist longa, as já tocadas ficam acima, fora da vista
   // (todas as linhas têm a mesma altura, então a posição sai da conta, sem medir o DOM)
   useLayoutEffect(() => {
-    const el = list.current;
-    if (!el || p.index <= 0) return;
-    el.scrollTop = p.index * (ROW_HEIGHT + ROW_GAP);
-    if (!rowMotion) setScrolled(Math.floor(el.scrollTop / (ROW_HEIGHT + ROW_GAP)));
-    // só ao abrir: depois, a rolagem é de quem usa
+    if (p.index > 0) scrollList(p.index * (ROW_HEIGHT + ROW_GAP), false);
+    // só ao abrir: depois, a rolagem é de quem usa (e da troca de música, abaixo)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // a música mudou com a fila aberta: a lista acompanha, a não ser que a pessoa esteja vendo outra parte dela
+  const currentKey = keys[p.index];
+  const was = useRef({ key: currentKey, index: p.index });
+  const usedAt = useRef(-Infinity);
+  const used = () => {
+    usedAt.current = performance.now();
+  };
+  useLayoutEffect(() => {
+    const before = was.current;
+    was.current = { key: currentKey, index: p.index };
+    const el = list.current;
+    if (!el || before.key === currentKey || dragging.current) return;
+    const go = followScroll({
+      from: before.key === undefined ? -1 : before.index,
+      to: currentKey === undefined ? -1 : p.index,
+      scrollTop: el.scrollTop,
+      viewport: el.clientHeight,
+      row: ROW_HEIGHT,
+      gap: ROW_GAP,
+      idle: performance.now() - usedAt.current >= IDLE_MS,
+    });
+    if (go) scrollList(go.top, go.smooth && !reducedMotion());
+  }, [currentKey, p.index]);
   const frozen = useRef<ReturnType<typeof queueWindow> | null>(null); // janela travada durante o arraste
   const live = queueWindow({ count: order.length, scrollTop: scrolled * (ROW_HEIGHT + ROW_GAP), viewport, row: ROW_HEIGHT, gap: ROW_GAP, overscan: OVERSCAN });
   const win = !rowMotion ? (frozen.current ?? live) : { start: 0, end: order.length, before: 0, after: 0 };
@@ -182,6 +211,9 @@ function QueueList({ root }: { root: RefObject<HTMLElement | null> }) {
               if (!dragging.current) commit(next, moved); // setas do teclado: muda a fila na hora
             }}
             onScroll={rowMotion ? undefined : (e) => setScrolled(Math.floor(e.currentTarget.scrollTop / (ROW_HEIGHT + ROW_GAP)))}
+            onPointerDown={used}
+            onWheel={used}
+            onKeyDown={used}
             className="queue-list"
           >
             {win.before > 0 && <li aria-hidden="true" className="queue-gap" style={{ height: win.before }} />}
@@ -195,8 +227,9 @@ function QueueList({ root }: { root: RefObject<HTMLElement | null> }) {
                 const played = qi < p.index;
                 const [a, b] = COVERS[parseInt(song.id.slice(0, 4), 16) % COVERS.length];
                 return (
-                  <Reorder.Item
+                  <QueueRow
                     key={key}
+                    fixed={isCurrent}
                     value={key}
                     data-key={key}
                     className={`queue-item ${isCurrent ? "is-current" : ""} ${played ? "is-played" : ""}`}
@@ -211,14 +244,13 @@ function QueueList({ root }: { root: RefObject<HTMLElement | null> }) {
                       frozen.current = null;
                       commit(order, key);
                     }}
-                    dragListener={!isCurrent}
                   >
                     <span className="queue-grip faint" aria-hidden="true">
                       {isCurrent ? <Icon name="disc" size={14} /> : "⋮⋮"}
                     </span>
                     <button type="button" className="queue-main" onClick={() => p.jumpTo(qi)} title="Tocar agora">
                       {song.has_cover ? (
-                        <img className="queue-cover" src={coverUrl(song.id)} alt="" loading="lazy" />
+                        <img className="queue-cover" src={coverUrl(song.id)} alt="" loading="lazy" draggable={false} />
                       ) : (
                         <span className="queue-cover" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} />
                       )}
@@ -233,7 +265,7 @@ function QueueList({ root }: { root: RefObject<HTMLElement | null> }) {
                         <Icon name="close" size={14} />
                       </button>
                     )}
-                  </Reorder.Item>
+                  </QueueRow>
                 );
               })}
             </RowPresence>
@@ -241,6 +273,25 @@ function QueueList({ root }: { root: RefObject<HTMLElement | null> }) {
           </Reorder.Group>
         )}
     </>
+  );
+}
+
+/**
+ * Uma linha da fila, que se arrasta por `dragControls` e não pelo `dragListener`: com ele ligado, o motion
+ * põe `touch-action: pan-x` no estilo da linha, e o dedo não rola a lista. `fixed`: a atual, que não sai do lugar.
+ */
+function QueueRow({ fixed, ...props }: ComponentProps<typeof Reorder.Item<string>> & { fixed: boolean }) {
+  const controls = useDragControls();
+  return (
+    <Reorder.Item
+      {...props}
+      dragListener={false}
+      dragControls={controls}
+      onPointerDown={(e) => {
+        const onGrip = e.target instanceof Element && e.target.closest(".queue-grip") !== null;
+        if (!fixed && grabsRow(e.pointerType, onGrip)) controls.start(e);
+      }}
+    />
   );
 }
 

@@ -2412,7 +2412,7 @@ h2 {
   list-style: none;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
+  overflow: hidden auto; /* a área de toque do X passa da borda: sem barra para o lado */
   overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
@@ -2425,8 +2425,10 @@ h2 {
   padding: 4px 6px;
   border-radius: 14px;
   background: transparent;
-  touch-action: pan-y;
+  touch-action: pan-y; /* o dedo na linha rola a lista; quem arrasta é a alça */
+  -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
   /* a janela da fila longa (QueuePanel) conta com 56px por linha e 4px de vão */
   box-sizing: border-box;
   height: 56px;
@@ -2448,6 +2450,11 @@ h2 {
   cursor: grab;
   letter-spacing: -2px;
   touch-action: none;
+}
+/* a atual não sai do lugar: ali o dedo também rola */
+.queue-item.is-current .queue-grip {
+  cursor: default;
+  touch-action: pan-y;
 }
 .queue-main {
   flex: 1;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { type Cover, coverLightVeil, coverVeil, silkLightVeil, lerpPalette, loadCover, toShaderPalette } from "../background/cover";
+import { type Cover, coverLightVeil, coverVeil, forgetCovers, silkLightVeil, lerpPalette, loadCover, toShaderPalette } from "../background/cover";
 import { musicBackground, pickBackdrop } from "../background/music";
 import { background, type ShaderPalette } from "../background/store";
 import { useLibrary } from "../library";
@@ -9,6 +9,7 @@ import { coverUrl, usePlayer } from "../player";
 import { chooseRender, type RenderMode } from "../renderBackend";
 import { afterFirstPaint, isRevealed, reveal } from "../reveal";
 import type { Theme } from "../theme";
+import { whenVisible } from "../whenVisible";
 import { createBackdrop, type Look, veilAt } from "./backdrop";
 import { glassScale } from "./field";
 import { createFluid } from "./fluid";
@@ -19,6 +20,11 @@ import { createWebGLRenderer } from "./webgl";
 
 const OPENING_MS = 4000; // até aqui, depois de abrir o app, a primeira capa entra sem troca suave
 const LIGHT_EASE_MS = 260; // troca de tema: a seda acompanha a revelação em círculo
+// o celular tira a GPU da página (por exemplo, com o app no fundo): o canvas da seda fica vazio e o
+// fundo aparece cinza. Ele é trocado por um novo; perder de novo antes de LOST_QUICK_MS conta como
+// perda seguida, e com LOST_GIVE_UP seguidas o fundo fica no CSS
+const LOST_QUICK_MS = 15_000;
+const LOST_GIVE_UP = 3;
 
 type Mode = RenderMode;
 
@@ -58,6 +64,9 @@ export function SilkBackground({ theme }: { theme: Theme }) {
   const [twin] = useState(canTransfer);
   const twinRef = useRef<HTMLCanvasElement>(null);
   const lightTarget = useRef(theme === "light" ? 1 : 0);
+  // muda quando o canvas da seda perde o contexto da GPU: nasce outro canvas (um contexto perdido não volta sozinho)
+  const [round, setRound] = useState(0);
+  const quickLosses = useRef(0);
   // acorda o laço de quadros, que dorme quando nada muda (o tema e a capa mudam por aqui)
   const wakeRef = useRef(() => {});
   // a seda reage à música: com o grave mais forte, ela corre mais rápido (Configurações > Player)
@@ -100,7 +109,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     return () => {
       alive = false;
     };
-  }, [wantedId]);
+  }, [wantedId, round]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -381,6 +390,23 @@ export function SilkBackground({ theme }: { theme: Theme }) {
     const STARTS = ["transitionrun", "animationstart"] as const;
     const onStart = () => wake();
 
+    // GPU perdida: o canvas fica vazio (sem erro ao desenhar). Um canvas novo pega outro contexto
+    const madeAt = performance.now();
+    let stopWaiting = () => {};
+    const onLost = () => {
+      if (stopped) return;
+      quickLosses.current = performance.now() - madeAt < LOST_QUICK_MS ? quickLosses.current + 1 : 1;
+      if (quickLosses.current >= LOST_GIVE_UP) return fail();
+      stopped = true;
+      // com o app no fundo, o Android tiraria a GPU do canvas novo também: ele nasce quando a tela volta
+      stopWaiting = whenVisible(() => {
+        // a capa pronta pode ter se apagado junto com a GPU (o fundo voltava cinza): ela é preparada de novo
+        forgetCovers();
+        desired.current = { cover: null, version: desired.current.version + 1 };
+        setRound((n) => n + 1);
+      });
+    };
+
     const fail = () => {
       stopped = true;
       cancelTwin();
@@ -547,6 +573,7 @@ export function SilkBackground({ theme }: { theme: Theme }) {
 
     const observer = new ResizeObserver(fit);
     observer.observe(canvas);
+    canvas.addEventListener("webglcontextlost", onLost);
     window.addEventListener("resize", onResize);
     motion.addEventListener("change", onResize);
     document.addEventListener("visibilitychange", onVisibility);
@@ -579,6 +606,8 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       delete root.dataset.glass;
       delete root.dataset.eq;
       observer.disconnect();
+      canvas.removeEventListener("webglcontextlost", onLost);
+      stopWaiting();
       mutations.disconnect();
       for (const off of unsubscribe) off();
       window.removeEventListener("resize", onResize);
@@ -595,13 +624,13 @@ export function SilkBackground({ theme }: { theme: Theme }) {
       dropRemote();
       renderer?.dispose();
     };
-  }, [mode]);
+  }, [mode, round]);
 
   if (mode === "css") return null;
   return (
     <>
-      <canvas key={mode} ref={canvasRef} className="silk" data-mode={mode} aria-hidden="true" />
-      {mode === "webgl" && twin && <canvas ref={twinRef} className="silk silk-twin" aria-hidden="true" />}
+      <canvas key={`${mode}-${round}`} ref={canvasRef} className="silk" data-mode={mode} aria-hidden="true" />
+      {mode === "webgl" && twin && <canvas key={`worker-${round}`} ref={twinRef} className="silk silk-twin" aria-hidden="true" />}
     </>
   );
 }

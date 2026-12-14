@@ -152,6 +152,9 @@ export async function decodeCover(url: string): Promise<ImageBitmap> {
   return createImageBitmap(await res.blob());
 }
 
+/** Esquece as capas prontas. Elas ficam na memória da GPU: se o celular a tira do app, apagam-se em silêncio. */
+export const forgetCovers = () => cache.clear();
+
 /** Baixa a capa (o navegador já a tem, do disco do player) e prepara a imagem e a paleta. */
 export async function loadCover(url: string): Promise<Cover> {
   const hit = cache.get(url);

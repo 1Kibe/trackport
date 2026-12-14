@@ -28,6 +28,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - No Windows, gravar a lista de pendências ou a de uma playlist podia falhar quando o próprio app a estava lendo naquele instante. Agora ele espera a leitura terminar e grava.
 - Na fila, tocar na música atual com o player pausado não fazia nada. Agora ela volta a tocar.
 - Com a mesma música duas vezes na fila (a da playlist e a que você pôs com **Tocar a seguir**), tirar uma delas da fila podia apagar a outra da ordem da playlist, e desligar o aleatório podia voltar para a posição errada. Isso também vale depois de fechar e abrir o app.
+- O fundo animado podia ficar cinza e parado de vez quando o celular tirava a placa de vídeo do app (por exemplo, depois de um tempo no fundo). Agora o TrackPort cria o fundo de novo, com as cores da capa, assim que o app está na tela; se isso se repetir várias vezes seguidas, fica o fundo simples nas cores do tema.
 
 ## [0.5.0] - 2026-12-11
 

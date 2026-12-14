@@ -379,6 +379,7 @@
     /* contorno para as amostras muito claras ou muito escuras não sumirem no cartão */
     box-shadow: 0 0 0 1px color-mix(in oklab, var(--text) 28%, transparent);
     pointer-events: none;
+    transition: box-shadow 0.15s;
   }
   /* a escolhida: anel por fora e a marca no meio (não depende só da cor) */
   .bg-radio:checked + .bg-dot {
@@ -398,6 +399,13 @@
     border-radius: 50%;
     background: var(--accent);
     color: var(--on-accent);
+    transition:
+      opacity 0.15s,
+      scale 0.15s;
+    @starting-style {
+      opacity: 0;
+      scale: 0.6;
+    }
   }
   .bg-swatch-opt .bg-name {
     justify-content: center;

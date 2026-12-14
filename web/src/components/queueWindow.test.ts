@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { followScroll, grabsRow, queueWindow, spliceWindow } from "./queueWindow";
+import { dropIndex, EDGE_SPEED, edgeSpeed, edgeZone, followScroll, grabsRow, queueWindow, rowShift, rubber, spliceWindow } from "./queueWindow";
 
 const base = { row: 56, gap: 4, overscan: 2 };
 
@@ -92,5 +92,65 @@ describe("fila: de onde o arraste começa", () => {
     expect(grabsRow("pen", false)).toBe(false);
     expect(grabsRow("touch", true)).toBe(true);
     expect(grabsRow("pen", true)).toBe(true);
+  });
+});
+
+describe("fila: rolagem sozinha perto das pontas, com uma música na mão", () => {
+  it("a zona tem perto de uma linha e meia, e encolhe numa lista baixa", () => {
+    expect(edgeZone(740)).toBe(88);
+    expect(edgeZone(500)).toBeCloseTo(70);
+    expect(edgeZone(200)).toBe(48);
+  });
+
+  it("fora da zona não rola; dentro, quanto mais perto da ponta, mais rápido", () => {
+    expect(edgeSpeed(89, 88)).toBe(0);
+    expect(edgeSpeed(88, 88)).toBe(0);
+    const speeds = [80, 66, 44, 22, 10, 0].map((d) => edgeSpeed(d, 88));
+    for (let i = 1; i < speeds.length; i++) expect(speeds[i]).toBeGreaterThan(speeds[i - 1]);
+    expect(speeds[0]).toBeLessThan(20); // entra devagar
+    expect(edgeSpeed(44, 88)).toBeCloseTo(EDGE_SPEED / 4);
+  });
+
+  it("encostada na ponta ou além dela, fica na máxima", () => {
+    expect(edgeSpeed(0, 88)).toBe(EDGE_SPEED);
+    expect(edgeSpeed(-300, 88)).toBe(EDGE_SPEED);
+  });
+
+  it("pega já dentro da zona, não sai correndo: só rola indo mais para a ponta", () => {
+    expect(edgeSpeed(30, 22)).toBe(0);
+    expect(edgeSpeed(8, 22)).toBeGreaterThan(0);
+    expect(edgeSpeed(2, -6)).toBe(0); // pega quase na borda: só depois de passar dela
+    expect(edgeSpeed(-40, -6)).toBe(EDGE_SPEED);
+  });
+});
+
+describe("fila: o lugar da música na mão", () => {
+  const at = (y: number, current: number) => dropIndex({ y, pitch: 60, count: 100, current });
+
+  it("segue o meio da música, e na divisa não fica indo e voltando", () => {
+    expect(at(150, 2)).toBe(2);
+    expect(at(182, 2)).toBe(2); // passou 2 px da divisa: ainda não
+    expect(at(185, 2)).toBe(3);
+    expect(at(178, 3)).toBe(3); // e para voltar, o mesmo
+    expect(at(175, 3)).toBe(2);
+  });
+
+  it("pula várias de uma vez quando a lista rola, e não sai da fila", () => {
+    expect(at(3030, 2)).toBe(50);
+    expect(at(-50, 2)).toBe(0);
+    expect(at(99999, 2)).toBe(99);
+  });
+
+  it("as linhas entre a origem e o destino abrem espaço, e as outras ficam", () => {
+    expect([0, 1, 2, 3, 4, 5].map((i) => rowShift(i, 1, 4))).toEqual([0, 3, -1, -1, -1, 0]);
+    expect([0, 1, 2, 3, 4, 5].map((i) => rowShift(i, 4, 1))).toEqual([0, 1, 1, 1, -3, 0]);
+    expect([0, 1, 2].map((i) => rowShift(i, 1, 1))).toEqual([0, 0, 0]);
+  });
+
+  it("dentro da lista acompanha o ponteiro; fora, resiste e para em 10 px", () => {
+    expect(rubber(120, 0, 500)).toBe(120);
+    expect(rubber(-20, 0, 500)).toBeLessThan(0);
+    expect(rubber(-9999, 0, 500)).toBeCloseTo(-10);
+    expect(rubber(9999, 0, 500)).toBeCloseTo(510);
   });
 });

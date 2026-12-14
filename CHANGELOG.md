@@ -5,8 +5,15 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Mudado
+
+- Arrastando uma música na fila (**A seguir**) para perto da borda de cima ou de baixo, a lista rola sozinha. Quanto mais perto da borda, mais rápido; longe dela, fica parada. Vale no computador e no celular.
+- A opção escolhida agora desliza de uma para a outra em todo o app, como já era no menu: playlists da lateral, seções de **Ajustes** no celular, tema, modos do equalizador, guia de colar lista e a lista de **Conferir áudios**. O conteúdo de **Ajustes** e o download escolhido em **Downloads** entram com um fade curto.
+
 ### Corrigido
 
+- Numa fila longa, segurar uma música e rolar para longe deixava a lista vazia.
+- Com uma música na mão, o **Esc** fechava a fila. Agora ele só desiste do arraste, e a música volta para o lugar.
 - No computador, a barra de rolagem do Windows (cinza, com setas) aparecia por cima dos cantos do painel Tocando agora e empurrava o conteúdo para o lado. O mesmo acontecia na busca (**Ctrl+K**), na letra, nas playlists da lateral, na tela cheia do player, em Trocar áudio e, com a janela estreita, na página inteira. Agora todas usam a barra fina do app, e o conteúdo não anda quando ela aparece; com a janela estreita, a página rola sem barra, como na larga.
 - Em **Ajustes › Geral**, no celular e na janela estreita, a tela andava um pouco para o lado e cortava os cartões.
 

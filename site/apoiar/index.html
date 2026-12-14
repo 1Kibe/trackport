@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Apoie o TrackPort</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="O TrackPort é grátis e de código aberto. Quem quiser pode apoiar o projeto pelo GitHub Sponsors.">
+<meta name="theme-color" content="#08080a">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://1kibe.github.io/trackport/apoiar/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:url" content="https://1kibe.github.io/trackport/apoiar/">
+<meta property="og:title" content="Apoie o TrackPort">
+<meta property="og:description" content="O TrackPort é grátis e de código aberto. Quem quiser pode apoiar o projeto pelo GitHub Sponsors.">
+<meta property="og:image" content="https://1kibe.github.io/trackport/og.jpg">
+<script>
+/* antes de desenhar a página: quem usa o navegador em outra língua já vê tudo em inglês */
+if(!/^pt/i.test(navigator.language||"pt")){const r=document.documentElement;r.classList.add("fora");r.lang="en";document.title="Support TrackPort"}
+</script>
+<style>
+@font-face{font-family:"Geist Variable";font-display:swap;font-weight:100 900;src:url(../fontes/geist-latin.woff2) format("woff2-variations")}
+:root{--gold:#ffc94d;--ink:#f4f3f8;--muted:rgba(244,243,248,.74);--line:rgba(255,255,255,.15);--pad:clamp(20px,6vw,90px)}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;background:#08080a;color:var(--ink);font:400 17px/1.45 "Geist Variable",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit}
+a:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+/* só para leitor de tela */
+.leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* as duas línguas estão na página; a classe "fora" escolhe */
+html:not(.fora) .en,.fora .pt{display:none!important}
+
+header{display:flex;justify-content:space-between;align-items:center;padding:22px clamp(18px,3.2vw,44px)}
+.logo{display:flex;align-items:center;gap:12px;text-decoration:none;font-weight:800;font-size:19px;letter-spacing:-.01em}
+.logo img{width:40px;height:40px;border-radius:11px}
+.back{display:inline-flex;align-items:center;height:46px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:rgba(8,10,20,.5);font-weight:600;font-size:16px;text-decoration:none}
+
+/* tudo num eixo só, no centro */
+main{flex:1;display:flex;flex-direction:column;justify-content:center;width:100%;max-width:1360px;margin:0 auto;padding:8px var(--pad) clamp(28px,5vh,56px);text-align:center}
+h1{margin:0;font-weight:800}
+.ap{display:block;font-size:clamp(34px,4vw,58px);letter-spacing:-.035em;line-height:1}
+/* a seda parada, só dentro das letras; cada tamanho de tela baixa uma imagem só */
+.tp{display:block;font-size:min(calc((100vw - 2*var(--pad))*.1735),204px);letter-spacing:-.045em;line-height:.86;text-transform:uppercase;white-space:nowrap;margin:.05em -.02em 0;padding:0 .02em .05em;text-indent:-.05em;color:transparent;background:#c9c3b4 url(seda.webp) center/100% 100%;-webkit-background-clip:text;background-clip:text}
+.sub{margin:clamp(10px,2vh,20px) auto 0;font-size:clamp(17px,1.5vw,21px);color:var(--muted);text-wrap:balance}
+/* no celular a segunda frase começa na linha dela */
+.sub span{display:inline-block}
+
+.way{display:flex;align-items:center;justify-content:center;width:100%;max-width:640px;margin:clamp(24px,4.4vh,44px) auto 0;min-height:252px;padding:26px;border-radius:24px;border:1px solid var(--line);background:rgba(255,255,255,.045);box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
+h2{margin:0;font-size:clamp(26px,2.4vw,34px);font-weight:800;letter-spacing:-.03em;line-height:1.1}
+h2 i{font-style:normal;color:var(--gold)}
+.way p{margin:8px 0 0;color:var(--muted);text-wrap:balance}
+/* o botão do GitHub Sponsors, desenhado aqui: mesmo coração (Octicons, MIT), cores e destino do oficial, sem os 113 KB dele */
+.sp{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:54px;min-width:218px;margin-top:20px;padding:0 26px;border:1px solid #3d444d;border-radius:10px;background:#212830;color:#f0f6fc;font-weight:700;font-size:16px;line-height:1;text-decoration:none;white-space:nowrap;transition:transform .12s}
+.sp svg{width:21px;height:21px;fill:#db61a2}
+.sp:active{transform:scale(.98)}
+@media (hover:hover) and (pointer:fine){.sp:hover{filter:brightness(1.1)}.back:hover{border-color:#fff}}
+.star{margin:clamp(14px,2.6vh,26px) 0 0;font-size:16px;color:var(--muted)}
+.star a{display:inline-block;padding:10px 0;color:var(--ink);text-underline-offset:4px}
+
+@media (max-width:820px){
+  header{padding:14px var(--pad) 10px}
+  .logo span{display:none}
+  .back{height:44px;padding:0 17px;font-size:15px}
+  main{padding-top:12px;padding-bottom:calc(max(16px,100svh - 660px)*.5 + env(safe-area-inset-bottom))}
+  .sub{margin-top:22px}
+  /* no celular o cartão some: fica o botão e uma linha embaixo */
+  .way{display:flex;max-width:none;margin-top:26px;min-height:0;padding:0;border:0;background:none;box-shadow:none}
+  .way>div{display:flex;flex-direction:column;width:100%}
+  h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .sp{order:-1;width:100%;height:58px;margin:0;font-size:17px}
+  .way p{margin-top:10px;font-size:16px}
+  .star{margin-top:22px}
+}
+/* e o nome vira duas linhas, cada uma na largura toda: é onde a seda aparece de verdade */
+@media (max-width:560px){
+  .ap{font-size:38px}
+  .tp{--w:calc(100vw - 2*var(--pad));margin:8px -12px 0;padding:0 12px;text-align:left;text-indent:0;background-image:url(seda-cel.webp)}
+  .tp span{display:block;letter-spacing:-.05em}
+  .tp .a{font-size:calc(var(--w)*.3101);line-height:.76;margin-left:-.01em}
+  .tp .b{font-size:calc(var(--w)*.3953);line-height:.8;margin-left:-.07em}
+}
+</style>
+</head>
+<body>
+<header>
+  <a class="logo" href="../" aria-label="TrackPort"><img src="../favicon.svg" alt="" width="40" height="40"><span>TrackPort</span></a>
+  <a class="back" href="../"><span class="pt">Voltar ao site</span><span class="en" lang="en">Back to site</span></a>
+</header>
+<main>
+  <h1><span class="ap"><span class="pt">Apoie o</span><span class="en" lang="en">Support</span></span> <span class="leitor">TrackPort</span><span class="tp" aria-hidden="true"><span class="a">Track</span><span class="b">Port</span></span></h1>
+  <p class="sub pt">O app é grátis e vai continuar assim, com ou sem apoio. <span>Quer retribuir? Qualquer valor vale.</span></p>
+  <p class="sub en" lang="en">The app is free and will stay that way, with or without support. <span>Want to give back? Any amount is great.</span></p>
+  <section class="way">
+    <div>
+      <h2>GitHub Sponsors<i>.</i></h2>
+      <p><span class="pt">Uma vez ou todo mês, com conta no GitHub.</span><span class="en" lang="en">Once or monthly, with a GitHub account.</span></p>
+      <a class="sp" href="https://github.com/sponsors/1Kibe" target="_blank" rel="noreferrer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m8 14.25.345.666a.75.75 0 0 1-.69 0l-.008-.004-.018-.01a7.152 7.152 0 0 1-.31-.17 22.055 22.055 0 0 1-3.434-2.414C2.045 10.731 0 8.35 0 5.5 0 2.836 2.086 1 4.25 1 5.797 1 7.153 1.802 8 3.02 8.847 1.802 10.203 1 11.75 1 13.914 1 16 2.836 16 5.5c0 2.85-2.045 5.231-3.885 6.818a22.066 22.066 0 0 1-3.744 2.584l-.018.01-.006.003h-.002ZM4.25 2.5c-1.336 0-2.75 1.164-2.75 3 0 2.15 1.58 4.144 3.365 5.682A20.58 20.58 0 0 0 8 13.393a20.58 20.58 0 0 0 3.135-2.211C12.92 9.644 14.5 7.65 14.5 5.5c0-1.836-1.414-3-2.75-3-1.373 0-2.609.986-3.029 2.456a.749.749 0 0 1-1.442 0C6.859 3.486 5.623 2.5 4.25 2.5Z"/></svg>Sponsor</a>
+    </div>
+  </section>
+  <p class="star"><a href="https://github.com/1Kibe/trackport" target="_blank" rel="noreferrer"><span class="pt">Ou deixe uma estrela no GitHub</span><span class="en" lang="en">Or leave a star on GitHub</span></a></p>
+</main>
+</body>
+</html>

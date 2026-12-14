@@ -232,6 +232,7 @@ footer{position:relative;z-index:10;text-align:center;padding:36px 20px 90px;fon
 footer a{margin:0 2px;display:inline-block;padding:12px 6px}
 
 @media (max-width:820px){
+  footer a,footer button{margin:0;padding:12px 3px} /* os quatro links cabem numa linha */
   :root{--cd:min(66vw,40vh)}
   .word{font-size:30vw}
   section{padding:90px 20px 84px;align-items:flex-end}
@@ -298,6 +299,7 @@ section.fora *,section.fora ::after{animation-play-state:paused!important}
   <button class="menu glass" id="menuClose">Fechar</button>
   <a href="#s1">Como funciona</a>
   <a href="#s4">Baixar</a>
+  <a href="apoiar/">Apoiar</a>
   <a href="https://github.com/1Kibe/trackport">Código no GitHub</a>
 </nav>
 <nav class="dots" id="dots" aria-label="Capítulos"></nav>
@@ -364,7 +366,7 @@ section.fora *,section.fora ::after{animation-play-state:paused!important}
     </div>
   </section>
 </main>
-<footer><span class="fcred">Capas: obras em domínio público (Van Gogh, Böcklin, Hokusai, Kiyochika, Mucha) e imagem da NASA (Cassini). Artistas e faixas são fictícios.</span><button id="credBtn">Créditos das capas</button> · <a href="https://github.com/1Kibe/trackport/blob/main/LICENSE">Licença MIT</a> · <a href="https://github.com/1Kibe/trackport">GitHub</a></footer>
+<footer><span class="fcred">Capas: obras em domínio público (Van Gogh, Böcklin, Hokusai, Kiyochika, Mucha) e imagem da NASA (Cassini). Artistas e faixas são fictícios.</span><a href="apoiar/">Apoiar</a> · <button id="credBtn">Créditos das capas</button> · <a href="https://github.com/1Kibe/trackport/blob/main/LICENSE">Licença MIT</a> · <a href="https://github.com/1Kibe/trackport">GitHub</a></footer>
 
 <script>
 "use strict";

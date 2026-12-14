@@ -42,6 +42,11 @@ describe("Sobre", () => {
     expect(html).toContain('rel="noreferrer"');
     expect(html).toContain("Novidades");
   });
+  it("Apoiar leva à página de apoio do site, pelo navegador", () => {
+    expect(html).toContain(">Apoiar<");
+    expect(html).toContain(">GitHub Sponsors<");
+    expect(html).toMatch(/<a [^>]*href="https:\/\/1kibe\.github\.io\/trackport\/apoiar\/" target="_blank" rel="noreferrer">Ver como</);
+  });
 });
 
 describe("amostras de cor", () => {
@@ -107,5 +112,6 @@ describe("Sobre sem versão", () => {
     const html = renderPhone(<AboutGroup version="" />);
     expect(html).not.toContain("Novidades");
     expect(html).not.toContain("/tag/v");
+    expect(html).toContain(">Apoiar<");
   });
 });

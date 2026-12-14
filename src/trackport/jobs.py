@@ -385,6 +385,15 @@ class JobManager:
         """Para a fila de escolhas de forma limpa (as pendências continuam guardadas)."""
         self.review.close()
 
+    def busy(self) -> bool:
+        """Há download em andamento: playlist sendo lida ou baixada, ou música (escolha, troca) com vaga ou
+        esperando uma. Um job pausado não conta. No Android, enquanto for verdade, o app fica em primeiro
+        plano para o sistema não encerrá-lo com a tela apagada."""
+        with self._lock:
+            if any(j.status in (RESOLVING, RUNNING) for j in self._jobs.values()):
+                return True
+        return bool(self.slots.in_use or self.slots.waiting)
+
     def recover(self) -> list[str]:
         """Na abertura: desfaz uma troca de áudio interrompida no meio (só nas cópias que ainda têm exatamente
         o áudio novo daquela troca; nunca recria uma música apagada) e termina a limpeza do áudio antigo que

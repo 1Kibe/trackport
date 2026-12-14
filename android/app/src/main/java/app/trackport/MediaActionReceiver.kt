@@ -17,6 +17,7 @@ class MediaActionReceiver : BroadcastReceiver() {
             ACTION_PREVIOUS -> MediaCommands.Command.PREVIOUS
             ACTION_DISMISSED -> {
                 PlayerSession.dismissed()
+                PlaybackController.dismissed()
                 return
             }
             else -> return

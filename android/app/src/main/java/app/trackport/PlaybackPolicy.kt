@@ -6,7 +6,8 @@ package app.trackport
  *
  * Entre uma música e outra o player relata "parado" por instantes. Perder o serviço aí não tem volta
  * com a tela apagada (o Android não deixa criar um serviço em primeiro plano em segundo plano), então
- * o fim só vale depois de uma espera sem nenhum relato de "tocando".
+ * o fim só vale depois de uma espera sem nenhum relato de "tocando". Quem chama escolhe a espera: longa
+ * no player (o play da tela de bloqueio depende do app de pé), curta nos downloads ([DownloadController]).
  *
  * Não mexe em thread nem em relógio: quem chama é que agenda a espera e executa a ação devolvida.
  */
@@ -31,7 +32,7 @@ class PlaybackPolicy {
         return Action.SCHEDULE_STOP
     }
 
-    /** A espera terminou sem que a música voltasse. */
+    /** A espera terminou sem que a música voltasse (ou a pessoa dispensou a notificação no meio dela). */
     fun graceElapsed(): Action {
         if (!requested || !stopPending) return Action.NONE
         return release()

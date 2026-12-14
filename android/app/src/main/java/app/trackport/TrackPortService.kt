@@ -16,11 +16,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import java.io.File
+import java.lang.ref.WeakReference
 import java.security.SecureRandom
 
 /**
- * Serviço em primeiro plano dono do Python e do servidor do TrackPort. Com ele o Android não
- * encerra o processo com a tela apagada ou o app em segundo plano; em troca, exige a notificação.
+ * Dono do Python e do servidor do TrackPort. O serviço em si só fica em primeiro plano enquanto há
+ * download ([DownloadController]): com ele o Android não encerra o processo com a tela apagada ou o
+ * app em segundo plano; em troca, exige a notificação.
  */
 class TrackPortService : Service() {
 
@@ -33,6 +35,9 @@ class TrackPortService : Service() {
         override fun toString() = "Server(port=$port, bridgeAllowed=$bridgeAllowed)"
     }
 
+    // a parada veio do DownloadController (ou o serviço já nasceu dispensado): o controle já sabe
+    private var stopAsked = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -40,6 +45,8 @@ class TrackPortService : Service() {
         // enquanto a interface relata que está tocando: sem esse relato o app não declara reprodução.
         // Android 15: esgotado o limite diário do dataSync, o sistema recusa o tipo e o serviço para
         // (o servidor continua enquanto o app estiver aberto; o limite volta quando a tela abre).
+        // Quem chamou startForegroundService() tem poucos segundos para chamar startForeground(): isso
+        // vem antes de qualquer decisão de parar.
         try {
             startForeground(
                 ServiceNotification.ID,
@@ -47,10 +54,16 @@ class TrackPortService : Service() {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
             running = true
+            instance = WeakReference(this)
         } catch (e: RuntimeException) {
             Log.w(TAG, "primeiro plano de download recusado", e)
+            DownloadController.refused()
+            stopAsked = true
             stopSelf()
+            return START_NOT_STICKY
         }
+        // os downloads acabaram antes de o serviço subir
+        if (!DownloadController.wanted) dismiss()
         // se o processo morrer, o Python morre junto: não adianta o sistema recriar só o serviço
         return START_NOT_STICKY
     }
@@ -63,8 +76,20 @@ class TrackPortService : Service() {
     }
 
     override fun onDestroy() {
-        running = false
+        if (instance?.get() === this) {
+            instance = null
+            running = false
+        }
+        // parou sozinho (limite diário, sistema): o controle sobe de novo quando a tela voltar
+        if (!stopAsked) DownloadController.ended()
         super.onDestroy()
+    }
+
+    /** Sai do primeiro plano, tira o aviso da barra e encerra o serviço (o Python continua). */
+    private fun dismiss() {
+        stopAsked = true
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     companion object {
@@ -78,39 +103,49 @@ class TrackPortService : Service() {
         @Volatile
         private var attemptToken: String? = null
 
-        /** O serviço está no ar em primeiro plano (ele para no fim do limite diário do dataSync). */
+        /** O serviço está no ar em primeiro plano (só durante downloads; para no fim do limite diário). */
         @Volatile
         var running = false
             private set
+
+        // o serviço no ar, sem segurá-lo na memória; só a thread da tela mexe aqui
+        private var instance: WeakReference<TrackPortService>? = null
+
+        /** Pede ao serviço no ar (se houver) que pare: acabaram os downloads. */
+        fun stop() {
+            instance?.get()?.dismiss()
+        }
 
         // vive enquanto o processo vive, como o Python
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private var server: Deferred<Server>? = null
 
         /**
-         * Põe o serviço em primeiro plano e sobe o Python com o servidor, uma vez por processo. Se a
-         * última tentativa falhou, tenta de novo, com outro token.
+         * Sobe o Python com o servidor, uma vez por processo. Se a última tentativa falhou, tenta de
+         * novo, com outro token. O primeiro plano (e o aviso na barra) só vem quando o servidor relata
+         * download ([DownloadController]).
          */
         @Synchronized
         fun ensureStarted(ctx: Context): Deferred<Server> {
             val app = ctx.applicationContext
-            startInForeground(app)
+            DownloadController.attach(app)
             // isCancelled também vale para a tentativa que terminou com erro
             server?.let { if (!it.isCancelled) return it }
             return scope.async { startServer(app) }.also { server = it }
         }
 
         /**
-         * Sobe o serviço ou, se ele já está no ar, posta a notificação de novo: a primeira sai
-         * escondida quando a permissão de notificações só é dada depois.
+         * Posta a notificação do serviço no ar de novo: a primeira sai escondida quando a permissão
+         * de notificações só é dada depois.
          */
-        fun startInForeground(ctx: Context) {
+        fun repostNotification(ctx: Context) {
+            instance?.get() ?: return
             val app = ctx.applicationContext
             try {
+                // o onStartCommand chama startForeground de novo, que posta o aviso
                 ContextCompat.startForegroundService(app, Intent(app, TrackPortService::class.java))
             } catch (e: RuntimeException) {
-                // o Android pode recusar o primeiro plano; o servidor sobe mesmo assim
-                Log.w(TAG, "serviço em primeiro plano recusado", e)
+                Log.w(TAG, "não consegui postar o aviso do download de novo", e)
             }
         }
 

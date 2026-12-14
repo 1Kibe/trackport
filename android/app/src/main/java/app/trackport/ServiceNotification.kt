@@ -8,8 +8,8 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * O aviso fixo que o Android exige dos serviços em primeiro plano. Os dois serviços (download e
- * reprodução) usam o mesmo número: o Android o mantém enquanto algum deles estiver no ar.
+ * O aviso fixo que o Android exige do serviço de download ([TrackPortService]), só enquanto algo baixa.
+ * A reprodução tem a notificação dela ([PlayerNotification]).
  */
 internal object ServiceNotification {
     const val ID = 1

@@ -16,9 +16,9 @@
     <string name="update_failed">Não consegui atualizar o TrackPort. Tente de novo mais tarde.</string>
     <string name="update_allow_install">Permita que o TrackPort instale apps e toque em Atualizar de novo.</string>
     <string name="share_rejected">Não consegui receber esse texto: ele está vazio ou é grande demais.</string>
-    <string name="notification_channel">TrackPort aberto</string>
-    <string name="notification_channel_description">Aviso fixo que mantém o TrackPort funcionando com a tela apagada.</string>
-    <string name="notification_text">Pronto para baixar e tocar</string>
+    <string name="notification_channel">Downloads</string>
+    <string name="notification_channel_description">Aparece enquanto o TrackPort baixa músicas, para continuar com a tela apagada.</string>
+    <string name="notification_text">Baixando músicas</string>
     <string name="player_channel">Player</string>
     <string name="player_channel_description">Música tocando, com capa e botões na tela de bloqueio.</string>
     <string name="media_previous">Anterior</string>

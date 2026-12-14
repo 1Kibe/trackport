@@ -162,3 +162,59 @@ def test_start_fails_fast_when_the_server_dies(tmp_path, monkeypatch):
     monkeypatch.setattr(uvicorn.Server, "run", broken)
     with pytest.raises(RuntimeError, match="não subiu"):
         android.start(*_dirs(tmp_path, monkeypatch), "tk")
+
+
+def test_watch_downloads_reports_only_changes():
+    states = iter([False, True, True, True, False, False, True])
+    seen: list[bool] = []
+    done = threading.Event()
+    stop = threading.Event()
+
+    def busy():
+        try:
+            return next(states)
+        except StopIteration:
+            done.set()
+            return True
+
+    android.watch_downloads(busy, seen.append, poll=0.001, stop=stop)
+    assert done.wait(5)
+    stop.set()
+    # começa em "sem download", o mesmo que a casca supõe: o primeiro False não vira relato
+    assert seen == [True, False, True]
+
+
+def test_watch_downloads_retries_a_report_that_failed():
+    calls: list[bool] = []
+    stop = threading.Event()
+
+    def report(busy):
+        calls.append(busy)
+        if len(calls) == 1:
+            raise RuntimeError("a casca ainda não respondeu")
+        stop.set()
+
+    thread = android.watch_downloads(lambda: True, report, poll=0.001, stop=stop)
+    thread.join(5)
+    assert not thread.is_alive()
+    assert calls == [True, True]
+
+
+def test_watch_downloads_survives_a_failing_check():
+    seen: list[bool] = []
+    stop = threading.Event()
+    answers = iter([RuntimeError("travou"), True])
+
+    def busy():
+        answer = next(answers, True)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def report(value):
+        seen.append(value)
+        stop.set()
+
+    thread = android.watch_downloads(busy, report, poll=0.001, stop=stop)
+    thread.join(5)
+    assert seen == [True]

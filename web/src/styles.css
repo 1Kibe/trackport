@@ -2451,9 +2451,17 @@ h2 {
 .queue-list[data-moving] > .queue-item {
   transition: translate 0.18s cubic-bezier(0.2, 0, 0, 1);
 }
+/* folha do celular: a cópia se posiciona por aqui. A área passa 8 px da lista em toda a volta (nos lados e
+   embaixo, até a borda da folha) para a música encostada na ponta e a sombra não saírem cortadas; a lista fica
+   no mesmo lugar */
+.sheet[data-queue] .sheet-body {
+  margin: -8px;
+}
 .queue-sheet {
-  position: relative; /* a cópia se posiciona por aqui, na folha do celular */
-  overflow: clip; /* encostada na ponta ela passa uns px da lista: sem isto a folha ganharia barra de rolagem */
+  position: relative;
+  padding: 8px;
+  border-radius: 0 0 29px 29px; /* o canto de dentro da folha (30 px menos o fio) */
+  overflow: clip; /* sem isto a música na ponta daria barra de rolagem à folha */
 }
 .queue-ghost {
   position: absolute;

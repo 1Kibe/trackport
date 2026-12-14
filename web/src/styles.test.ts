@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contrast as contrastRgb, hexToRgb } from "./background/color";
+import { rubber } from "./components/queueWindow";
 
 // O Vitest entrega CSS vazio até com `?raw`, e o projeto não tem os tipos do Node: os arquivos são lidos
 // por um import dinâmico do módulo `node:fs`, como em `background/mini.test.ts`.
@@ -855,6 +856,12 @@ describe("fila: rolar com o dedo e arrastar pela alça", () => {
     if (!m) throw new Error("área de toque da alça não encontrada");
     const [, side] = (decl(block(m, ".queue-grip::before"), "inset") ?? "").split(/\s+/);
     expect(parseFloat(decl(block(styles, ".queue-grip"), "width") ?? "") + 2 * Math.abs(parseFloat(side))).toBeGreaterThanOrEqual(44);
+  });
+  it("na folha, a música na mão tem folga em volta para não sair cortada, e a lista não muda de lugar", () => {
+    const room = parseFloat((decl(block(layout, ".sheet"), "padding") ?? "").split(/\s+/)[1]); // o recuo lateral da folha
+    expect(decl(block(styles, ".sheet[data-queue] .sheet-body"), "margin")).toBe(`-${room}px`);
+    expect(decl(block(styles, ".queue-sheet"), "padding")).toBe(`${room}px`);
+    expect(rubber(9999, 0, 500) - 500).toBeLessThan(room);
   });
 });
 

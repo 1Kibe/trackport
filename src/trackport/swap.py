@@ -337,7 +337,8 @@ def _run_locked(root, lib, name, old, video_id, fetch_audio, bitrate, on_progres
     track = replace(track_from_file(old), audio_id=video_id)
     before = _signature(old)
     try:
-        _backup_parent(root, create=False)  # antes de baixar: se a pasta dos antigos não presta, nada muda
+        with _parent_lock:  # antes de baixar: se a pasta dos antigos não presta, nada muda
+            _backup_parent(root, create=False)
     except OSError:
         raise SwapError("backup_failed", MSG_BACKUP) from None
     work = Path(tempfile.mkdtemp(prefix=downloader.TMP_PREFIX, dir=lib))
@@ -556,6 +557,11 @@ def _real_dir(path: Path) -> bool:
     return path.is_dir() and not path.is_symlink() and not isjunction(path)
 
 
+# A troca que termina apaga a pasta dos áudios antigos quando ela fica vazia. Sem esta trava, outra troca
+# que acabou de conferir a pasta a via sumir antes de criar a subpasta dela, e falhava sem motivo.
+_parent_lock = threading.Lock()
+
+
 def _backup_parent(root: Path, create: bool = True) -> Path:
     """A pasta única dos áudios antigos. Levanta OSError se existe e é link ou não é pasta."""
     parent = old_audios_dir(root)
@@ -570,6 +576,20 @@ def _backup_parent(root: Path, create: bool = True) -> Path:
             if not _real_dir(parent):
                 raise OSError("a pasta dos áudios antigos não é uma pasta comum") from None
     return parent
+
+
+def _new_backup_folder(root: Path) -> Path:
+    """Uma subpasta nova na pasta dos áudios antigos, sem que outra troca a apague vazia no meio."""
+    with _parent_lock:
+        folder = _backup_parent(root) / f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
+        folder.mkdir()
+    return folder
+
+
+def _drop_empty_parent(parent: Path) -> None:
+    """Tira a pasta dos áudios antigos se ela está vazia."""
+    with _parent_lock, contextlib.suppress(OSError):
+        _rmdir(parent)
 
 
 def _durable_write(path: Path, text: str) -> None:
@@ -597,9 +617,8 @@ def _make_backup(root: Path, name: str, old: Path, labels: list[str], ready: Pat
     """Guarda o antigo em `<antigos>/<AAAAMMDD-HHMMSS>-<aleatório>/<nome>.mp3` (link físico ou cópia
     conferida) com o `manifest.json` (estado `created`: nada foi trocado ainda). Se não deu, a subpasta
     pela metade sai (o original nunca foi tocado)."""
-    parent = _backup_parent(root)
-    folder = parent / f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}"
-    folder.mkdir()
+    folder = _new_backup_folder(root)
+    parent = folder.parent
     try:
         kept = folder / name
         _stage(old, kept)
@@ -780,8 +799,7 @@ def _cleanup_checked(root: Path, folder: Path, expect: str) -> bool:
         if n in present:
             _unlink(folder / n)
     _rmdir(folder)
-    with contextlib.suppress(OSError):
-        _rmdir(folder.parent)  # só sai se estiver vazia
+    _drop_empty_parent(folder.parent)
     return True
 
 
@@ -903,8 +921,7 @@ def recover(root: Path) -> list[str]:
             restored += _recover_one(Path(root), folder)
         except Exception:  # noqa: BLE001 — qualquer problema: esta troca fica como está
             continue
-    with contextlib.suppress(OSError):
-        _rmdir(parent)  # só sai se estiver vazia
+    _drop_empty_parent(parent)
     return restored
 
 

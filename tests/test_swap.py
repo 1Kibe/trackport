@@ -1285,3 +1285,26 @@ def test_two_swaps_creating_the_old_audios_folder_together_both_work(tmp_path, m
     for t in threads:
         t.join(10)
     assert results == [swap.old_audios_dir(root)] * 2
+
+
+def test_a_swap_that_ends_does_not_take_the_folder_from_one_that_is_starting(tmp_path, monkeypatch):
+    """Uma troca termina e apaga a pasta dos áudios antigos, vazia, bem na hora em que outra acabou de
+    conferi-la e vai criar a subpasta dela. A que está começando não pode falhar por isso."""
+    root = tmp_path / "TrackPort"
+    parent = swap.old_audios_dir(root)
+    parent.mkdir(parents=True)
+    real = swap._backup_parent
+    ending: list[threading.Thread] = []
+
+    def checked(*args, **kw):
+        found = real(*args, **kw)
+        t = threading.Thread(target=swap._drop_empty_parent, args=(parent,))
+        ending.append(t)
+        t.start()
+        t.join(0.3)  # sem a trava, a pasta some aqui
+        return found
+
+    monkeypatch.setattr(swap, "_backup_parent", checked)
+    folder = swap._new_backup_folder(root)
+    ending[0].join(5)
+    assert folder.is_dir() and folder.parent == parent

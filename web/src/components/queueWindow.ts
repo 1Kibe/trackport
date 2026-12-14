@@ -54,3 +54,48 @@ export function followScroll(o: { from: number; to: number; scrollTop: number; v
 export function grabsRow(pointerType: string, onGrip: boolean): boolean {
   return onGrip || pointerType === "mouse";
 }
+
+/**
+ * Altura (px) da zona em cada ponta da lista onde a rolagem sozinha liga, com uma música na mão: cerca de uma
+ * linha e meia. Menor, é difícil de acertar com o dedo; maior, a lista anda quando a pessoa só quer soltar ali perto.
+ */
+export function edgeZone(viewport: number): number {
+  return Math.min(Math.max(viewport * 0.14, 48), 88);
+}
+
+/** Velocidade (px/s) da rolagem sozinha encostado na ponta: umas 23 músicas por segundo. */
+export const EDGE_SPEED = 1400;
+
+/**
+ * Velocidade conforme a distância da ponta (px; negativa = passou dela). Na entrada da zona é quase nada e sobe
+ * com o quadrado do caminho andado: no meio dela, um quarto da máxima. `reach` é quanto da zona já vale: a
+ * inteira, ou menos, se a música foi pega já ali dentro.
+ */
+export function edgeSpeed(distance: number, reach: number): number {
+  const way = Math.min(Math.max((reach - distance) / Math.max(reach, 24), 0), 1);
+  return EDGE_SPEED * way * way;
+}
+
+/**
+ * Lugar da fila para o meio da música na mão (`y`, px do começo da lista). Só troca 4 px depois da divisa,
+ * para não ficar indo e voltando com o ponteiro parado em cima dela.
+ */
+export function dropIndex(o: { y: number; pitch: number; count: number; current: number }): number {
+  const fromMiddle = o.y / o.pitch - (o.current + 0.5);
+  if (Math.abs(fromMiddle) <= 0.5 + 4 / o.pitch) return o.current;
+  return Math.min(Math.max(Math.floor(o.y / o.pitch), 0), o.count - 1);
+}
+
+/** Quantas linhas a linha `i` anda para abrir espaço enquanto a `from` vai para o lugar `to`. */
+export function rowShift(i: number, from: number, to: number): number {
+  if (i === from) return to - from;
+  if (i > from && i <= to) return -1;
+  if (i < from && i >= to) return 1;
+  return 0;
+}
+
+/** Entre `min` e `max` acompanha o ponteiro; fora, resiste e para em 6 px: mais que isso sairia pelo canto da folha. */
+export function rubber(y: number, min: number, max: number): number {
+  const over = y < min ? y - min : y > max ? y - max : 0;
+  return Math.min(Math.max(y, min), max) + Math.sign(over) * 6 * (1 - Math.exp(-Math.abs(over) / 24));
+}

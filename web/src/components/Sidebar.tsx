@@ -7,7 +7,7 @@ import { useReview } from "../review/context";
 import { noticeHeadline } from "../review/logic";
 import type { Theme } from "../theme";
 import type { Health } from "../types";
-import { ActiveMark } from "./ActiveMark";
+import { ActiveMark, useMarkSpot } from "./ActiveMark";
 import { coverBackground } from "./covers";
 import { downloadsDot, type DownloadProgress } from "./dockLogic";
 import { Icon, type IconName } from "./Icon";
@@ -99,6 +99,8 @@ function SidebarPlaylists({ view, onNavigate }: { view: View; onNavigate: (v: Vi
     if (top.length) list.push({ key: "top", label: "Mais tocadas", sub: "Mais ouvidas", covers: covers(top), target: { tab: "mais" } });
     return list;
   }, [data, byId, stats]);
+  const chosen = view === "biblioteca" ? items.find((it) => "open" in it.target && it.target.open === lib.open) : undefined;
+  const spot = useMarkSpot(chosen?.key ?? null);
   return (
     <section className="side-playlists" aria-label="Playlists">
       <div className="side-head">
@@ -110,10 +112,10 @@ function SidebarPlaylists({ view, onNavigate }: { view: View; onNavigate: (v: Vi
       </div>
       <ul>
         {items.map((it) => {
-          const active = view === "biblioteca" && "open" in it.target && lib.open === it.target.open;
           return (
             <li key={it.key}>
-              <button type="button" className="side-playlist" aria-current={active ? "true" : undefined} onClick={() => openSideItem(it.target, lib.setOpen, onNavigate)}>
+              <button type="button" className="side-playlist" aria-current={it === chosen ? "true" : undefined} onClick={() => openSideItem(it.target, lib.setOpen, onNavigate)}>
+                <ActiveMark on={it.key === spot.key} spot={spot} layoutId="side-playlist-active" className="side-active" radius={12} />
                 {it.covers ? (
                   <Mosaic covers={it.covers} className="side-art" oneClass="side-art-one" />
                 ) : (
@@ -224,9 +226,7 @@ export function Sidebar({ view, onNavigate, activeCount, download, narrow, healt
             onClick={() => onNavigate(item.view)}
             whileTap={{ scale: 0.97 }}
           >
-            {view === item.view && (
-              <motion.span layoutId="nav-active" className="nav-active" transition={{ type: "spring", stiffness: 500, damping: 40 }} />
-            )}
+            <ActiveMark on={view === item.view} layoutId="nav-active" className="nav-active" radius={12} />
             <Icon name={item.icon} />
             <span className="nav-label">{item.label}</span>
             {item.view === "downloads" && download && <NavProgress {...download} />}

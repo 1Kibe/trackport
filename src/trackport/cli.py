@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures as cf
+import contextlib
 import shutil
 import sys
 import time
 
 import requests
 
-from trackport import __version__, downloader, library, matcher, naming, review
+from trackport import __version__, downloader, library, listjob, matcher, naming, review
 from trackport.datadir import remove_old_spotify_files
 from trackport.downloader import download
 from trackport.errors import MESSAGES, PLAYLIST_NOT_SAVED
@@ -164,9 +165,12 @@ def main(argv: list[str] | None = None) -> int:
                     name = f"{track.artist} - {track.title}"
                     try:
                         slot = naming.choose_name(library.all_songs_dir(out), track, outdir)[0]
-                        review.add(out, track, outdir.name, slot, e.options)
-                        status = "para conferir"
-                        pending.append(name)
+                        if review.still_ignored(out, track, outdir.name, slot):
+                            status = "ignorada"
+                        else:
+                            review.add(out, track, outdir.name, slot, e.options)
+                            status = "para conferir"
+                            pending.append(name)
                     except Exception:  # noqa: BLE001 — essa faixa falha, o resto da playlist segue
                         status = "erro: não consegui guardar para conferir"
                 except matcher.SearchError:
@@ -177,7 +181,10 @@ def main(argv: list[str] | None = None) -> int:
                 stats[key] = stats.get(key, 0) + 1
                 print(f"  [{n}/{len(futs)}] {status:14} {name}")
         # a lista é um extra: sem ela, os MP3 ficam e os próximos links seguem
-        listed = library.saved(library.write_playlist, outdir, [saved[i] for i in sorted(saved)])
+        names = [saved[i] for i in sorted(saved)]
+        with contextlib.suppress(OSError):  # as que a pessoa pôs à mão continuam na lista
+            names = listjob.with_mine(outdir, names, library.load_meta(outdir))
+        listed = library.saved(library.write_playlist, outdir, names)
         print(f"  ✔ {stats} em {time.time() - t0:.0f}s → {outdir}")
         if not listed:
             print(f"  ⚠ {MESSAGES[PLAYLIST_NOT_SAVED]}")

@@ -1,0 +1,404 @@
+/* Playlists à mão: a lista de playlists no menu da música (PlaylistPicker.tsx), a janela "Onde guardar?"
+   (WhereToSave.tsx), as músicas ignoradas (IgnoredNote.tsx) e o aviso com Desfazer (UndoNotice.tsx). */
+
+/* ───────────── a lista de playlists ───────────── */
+.menu-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.item-more {
+  margin-left: auto;
+}
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+}
+.pick-back {
+  font-weight: 620;
+}
+.pick-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+.pick-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* a que já tem a música: quieta, mas legível (o padrão dos botões desligados apagaria o nome) */
+.pick-row:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.pick-row:disabled .pick-art {
+  opacity: 0.5;
+}
+.pick-row:disabled .pick-name {
+  color: var(--muted);
+}
+.pick-row:is(button):focus-visible,
+.pick-row:has(input:focus-visible) {
+  background: var(--glass-2);
+  outline: none;
+}
+.pick-art {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background-position: center;
+  background-size: cover;
+}
+.pick-new {
+  border: 1px dashed var(--line);
+  color: var(--muted);
+}
+.pick-text {
+  flex: 1;
+  min-width: 0;
+}
+.pick-name,
+.pick-sub {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pick-name {
+  font-size: 14px;
+  font-weight: 560;
+  line-height: 1.3;
+}
+.pick-sub {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.pick-row > .icon {
+  flex: none;
+}
+.pick-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px;
+}
+.pick-form .field-input {
+  width: 100%;
+}
+.pick-form p {
+  margin: 0;
+}
+.pick-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.pick-form .pick-form-actions > button {
+  justify-content: center;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 11px;
+  font-size: 13.5px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pick-row:not(:disabled):hover {
+    background: var(--glass-2);
+  }
+}
+
+/* ───────────── onde guardar ───────────── */
+.where-song {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.where-song .ac-cover {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  background: var(--glass-2);
+  object-fit: cover;
+}
+.where-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.where-title {
+  overflow-wrap: anywhere;
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.where-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.where-opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  cursor: pointer;
+}
+/* o destaque desliza por baixo do conteúdo da opção */
+.where-active {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--accent);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+}
+.where-opt > span:not(.where-active),
+.where-pick .pick-row > :not(.where-chosen, input) {
+  position: relative;
+}
+/* o botão de rádio some da vista, mas continua recebendo o foco e as setas do teclado */
+.where-opt > input,
+.where-pick input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.where-opt:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.where-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--glass-2);
+  color: var(--muted);
+  transition: color 0.15s;
+}
+.where-opt:has(input:checked) .where-icon {
+  color: var(--accent-text, var(--accent));
+}
+.where-chosen {
+  position: absolute;
+  inset: 0;
+  background: var(--glass-2);
+}
+.where-pick {
+  max-height: 216px;
+  margin: 4px 0 6px;
+}
+.where-name {
+  padding: 6px 2px 8px;
+}
+.where-name .field-input {
+  width: 100%;
+}
+
+/* ───────────── músicas ignoradas ───────────── */
+.ignored-note {
+  padding: 2px 0;
+}
+.ignored-note p,
+.ignored-note ul {
+  margin: 0;
+}
+.ignored-note ul {
+  list-style: none;
+  padding: 6px 0 0;
+}
+.ignored-note li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 14px;
+  padding: 4px 0;
+}
+.ignored-note li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ignored-note .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* em "Qual é o áudio certo?": Ignorar fica longe dos outros botões, e o que foi ignorado, na lista do fim */
+.modal-actions > .ac-ignore {
+  margin-right: auto;
+}
+.ac-gone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ac-gone > .icon {
+  flex: none;
+}
+.ac-gone > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ───────────── aviso com Desfazer ───────────── */
+/* acima das janelas e do Tocando agora: responde ao que a pessoa acabou de fazer */
+.undo-notice {
+  position: fixed;
+  z-index: 60;
+  bottom: calc(24px + var(--safe-b));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  max-width: min(460px, calc(100vw - 28px));
+  min-height: 46px;
+  padding: 5px 6px 5px 16px;
+  border: 1px solid var(--line);
+  border-radius: 23px;
+  background: var(--bg);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--hi);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 560;
+}
+.undo-notice > .icon {
+  flex: none;
+}
+.undo-text {
+  min-width: 0;
+  overflow: hidden;
+  padding-right: 10px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* um erro se lê inteiro */
+.undo-notice:has(> .tone-danger) .undo-text {
+  white-space: normal;
+}
+.undo-btn {
+  flex: none;
+  height: 36px;
+  margin-left: -10px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--glass-2);
+  color: var(--accent-text, var(--accent));
+  font: 620 14px/1 var(--font);
+  cursor: pointer;
+}
+.undo-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (min-width: 861px) {
+  /* a lista de playlists ocupa a mesma altura das opções (o nome e linhas de 38 px): o menu não pula */
+  .song-menu .pick {
+    height: calc(29px + var(--rows) * 38px);
+  }
+  .song-menu .pick-form {
+    flex: 1;
+  }
+  .song-menu .pick-form-actions {
+    margin-top: auto;
+  }
+  .song-menu .pick-list {
+    flex: 1;
+  }
+  .song-menu .pick-row {
+    min-height: 44px;
+    padding: 4px 8px;
+  }
+  /* o que rola some aos poucos nas pontas, sem corte seco embaixo da opção */
+  .where-pick {
+    padding-block: 8px;
+    margin-block: 0;
+    mask-image: linear-gradient(transparent, #000 10px, #000 calc(100% - 10px), transparent);
+  }
+  .modal.ac-modal.where-modal {
+    width: min(460px, 100%);
+  }
+  /* com o mini player na base da janela, acima dele */
+  body:has(.desk-mini) .undo-notice {
+    bottom: calc(112px + var(--safe-b));
+  }
+}
+
+@media (max-width: 860px) {
+  .pick-row {
+    min-height: 56px;
+    padding: 6px 12px;
+    border-radius: 14px;
+  }
+  .pick-art {
+    width: 42px;
+    height: 42px;
+  }
+  .pick-name {
+    font-size: 16px;
+  }
+  .pick-sub {
+    font-size: 13.5px;
+  }
+  .pick-form .pick-form-actions > button {
+    flex: 1;
+    height: 48px;
+    border-radius: 14px;
+    font-size: 15px;
+  }
+  .where-song {
+    padding: 10px 8px 2px;
+  }
+  /* na folha, quem rola é o corpo dela */
+  .pick-list,
+  .where-pick {
+    max-height: none;
+    overflow: visible;
+  }
+  /* no mesmo recuo do título da página */
+  .ignored-note {
+    padding: 2px 12px;
+  }
+  .ignored-note .link-btn {
+    min-height: var(--hit, 44px);
+  }
+  .undo-notice {
+    top: calc(12px + var(--safe-t));
+    bottom: auto;
+    min-height: 48px;
+  }
+  .undo-btn {
+    height: 40px;
+  }
+}

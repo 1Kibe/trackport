@@ -51,21 +51,31 @@ from trackport import (
     datadir,
     deletion,
     library,
+    listjob,
     loudness,
     matcher,
     notice,
     origin,
     preview,
     review,
+    songlock,
     swap,
     trash,
     userdata,
     ytdlp,
 )
 from trackport import folders as fold
-from trackport.errors import LIST_EMPTY, LIST_PAGE_TEXT, LIST_TOO_LONG, PLAYLIST_BUSY, CodedError
+from trackport.errors import (
+    LIST_EMPTY,
+    LIST_PAGE_TEXT,
+    LIST_TOO_LONG,
+    PLAYLIST_BUSY,
+    PLAYLIST_DELETING,
+    PLAYLIST_EXISTS,
+    CodedError,
+)
 from trackport.folders import FolderSettings
-from trackport.jobs import JobManager
+from trackport.jobs import Dest, JobManager
 from trackport.lyrics import LyricsStore, SourceError, saved_unknown
 from trackport.lyrics_saver import LyricsSaver, Pending
 from trackport.models import Collection
@@ -135,6 +145,9 @@ MSG_BUSY_REVIEW = "Há escolhas ou trocas de áudio na fila. Espere terminarem e
 MSG_BUSY_LOUDNESS = "A medição de volume está rodando. Espere terminar e tente de novo."
 MSG_DELETING_LOUDNESS = "Uma playlist está sendo excluída. Tente de novo em instantes."
 MSG_INVALID_AUDIO = "áudio inválido"
+MSG_NAME_TAKEN = "Já existe uma playlist com esse nome. Escolha outro nome."
+MSG_SONG_BUSY = "Essa música está em uso agora. Tente de novo em instantes."
+MSG_DELETING_ADD = "Essa playlist está sendo excluída."
 # no Android a troca de áudio e a análise de volume (arquivos que a pasta Música recusa) ainda não existem
 ANDROID_UNSUPPORTED = "android_unsupported"
 MSG_ANDROID_SWAP = "Trocar o áudio de uma música ainda não está disponível no Android."
@@ -160,6 +173,21 @@ class LinkIn(BaseModel):
 
 class JobIn(LinkIn):
     remove_missing: bool = False  # tirar da playlist as faixas que saíram dela na origem
+    # onde guardar, só para link de uma música (um dos três; sem nenhum, a playlist com o nome do link)
+    loose: bool = False  # só em "Todas as músicas"
+    playlist: str | None = Field(default=None, max_length=255)  # a pasta de uma playlist que existe
+    new_playlist: str | None = Field(default=None, max_length=255)
+
+
+class SongToPlaylistIn(BaseModel):
+    song_id: str = Field(min_length=1, max_length=64)
+    playlist: str | None = Field(default=None, max_length=255)  # a pasta de uma playlist que existe
+    new_playlist: str | None = Field(default=None, max_length=255)  # ou o nome de uma nova
+
+
+class SongFromPlaylistIn(BaseModel):
+    song_id: str = Field(min_length=1, max_length=64)
+    playlist: str = Field(min_length=1, max_length=255)
 
 
 class CheckIn(BaseModel):
@@ -669,11 +697,27 @@ def create_app(
             raise HTTPException(404, "música não encontrada")
         return path
 
+    def add_ignored(root: Path, data: dict) -> None:
+        """Em cada playlist, as músicas que a pessoa mandou ignorar e que ela ainda pede (`ignored`)."""
+        skipped = review.ignored(root)
+        for item in data["playlists"]:
+            found = []
+            names = [(pid, e) for pid, e in skipped.items() if item["name"] in e["playlists"]]
+            order = library.read_meta(root / item["name"]).get("order") if names else None
+            for pid, entry in names:
+                # a que saiu da lista na origem não aparece mais aqui (a posta à mão não está em `order`)
+                if order and entry["slots"].get(item["name"]) not in order and not entry.get("by_hand"):
+                    continue
+                t = review.track_of(entry)
+                found.append({"id": pid, "title": t.title, "artist": t.artist})
+            item["ignored"] = found
+
     @app.get("/api/library")
     def get_library(request: Request) -> dict:
         root = Path(manager.out_root)
         data = index.scan(root)
         data["favorites"] = favorite_ids(root, data)
+        add_ignored(root, data)
         if from_here(request):
             data["trash_notice"] = trash_notice["value"]
         else:  # na rede ou por proxy, sem caminhos completos do servidor
@@ -904,6 +948,73 @@ def create_app(
         _open_folder(folder.resolve())
         return {"ok": True}
 
+    # ───────────── músicas e playlists à mão ─────────────
+
+    def new_playlist_folder(root: Path, name: str) -> Path:
+        """A pasta para uma playlist nova com esse nome. 422 se o nome não serve; 409 se ela já existe. Uma
+        feita à mão que ficou sem nada (e por isso não aparece na Biblioteca) dá lugar à nova."""
+        name = playlist_name(name)
+        found = library.find_playlist(root, name)
+        if found is not None and not library.drop_if_empty(found):
+            raise CodedError(PLAYLIST_EXISTS, MSG_NAME_TAKEN, status=409)
+        # o nome já vem limpo (`safe_name`); o caminho pronto é conferido de novo antes de criar a pasta
+        base = os.path.join(os.path.abspath(root), "")
+        path = os.path.normpath(os.path.join(base, library.playlist_dir(root, name).name))
+        if not path.startswith(base):
+            raise HTTPException(422, BAD_REQUEST)
+        return root / path[len(base) :]
+
+    @app.post("/api/playlists/add")
+    def add_to_playlist(body: SongToPlaylistIn):
+        """Põe uma música da biblioteca numa playlist que existe (`playlist`) ou numa nova
+        (`new_playlist`). `added` falso: ela já estava lá. As atualizações da playlist não a tiram."""
+        root = Path(manager.out_root)
+        if (body.playlist is None) == (body.new_playlist is None):
+            raise HTTPException(422, BAD_REQUEST)
+        src = known_song(body.song_id)
+        created = body.new_playlist is not None
+        if created:
+            folder = new_playlist_folder(root, body.new_playlist)
+        else:
+            folder = playlist_to_delete(root, body.playlist)
+        if manager.deleting.blocks(folder):
+            raise CodedError(PLAYLIST_DELETING, MSG_DELETING_ADD, status=409)
+        try:
+            if created and not library.create_playlist(folder):
+                raise CodedError(PLAYLIST_EXISTS, MSG_NAME_TAKEN, status=409)
+            added = library.add_song(root, folder, src, copy=manager.playlist_copies)
+        except songlock.Busy:
+            if created:
+                library.drop_if_empty(folder)
+            return coded(409, "in_use", MSG_SONG_BUSY)
+        except OSError:
+            if created:
+                library.drop_if_empty(folder)
+            return coded(500, "save_failed", "não consegui pôr a música na playlist")
+        return {"playlist": folder.name, "added": added, "created": created}
+
+    @app.post("/api/playlists/remove")
+    def remove_from_playlist(body: SongFromPlaylistIn):
+        """Tira da playlist uma música que a pessoa pôs à mão (ela continua em "Todas as músicas"). As da
+        origem não saem por aqui: voltariam na próxima atualização. Sem nada dentro, uma playlist feita à
+        mão deixa de existir."""
+        root = Path(manager.out_root)
+        src = known_song(body.song_id)
+        folder = playlist_to_delete(root, body.playlist)
+        try:
+            removed = listjob.remove_mine(folder, root, src.stem)
+        except OSError:
+            return coded(500, "save_failed", "não consegui tirar a música da playlist")
+        if removed is None:
+            return coded(409, "not_mine", "só dá para tirar daqui as músicas que você adicionou")
+        if not removed:
+            return coded(409, "in_use", MSG_SONG_BUSY)
+        gone = False
+        with contextlib.suppress(review.StoreError):
+            if not review.in_playlist(root, folder.name):  # uma música pode estar esperando a escolha nela
+                gone = library.drop_if_empty(folder)
+        return {"ok": True, "gone": gone}
+
     # ───────────── excluir playlist ─────────────
 
     def playlist_to_delete(root: Path, name: str) -> Path:
@@ -1037,6 +1148,19 @@ def create_app(
         hit = checked.pop(link, None)
         return hit[1] if hit and time.monotonic() - hit[0] < CHECK_TTL else None
 
+    def job_dest(body: JobIn) -> Dest | None:
+        """Onde guardar a música de um link de uma música só, ou None (a playlist com o nome do link)."""
+        root = Path(manager.out_root)
+        if sum((body.loose, body.playlist is not None, body.new_playlist is not None)) > 1:
+            raise HTTPException(422, BAD_REQUEST)
+        if body.loose:
+            return Dest()
+        if body.new_playlist is not None:
+            return Dest(new_playlist_folder(root, body.new_playlist), new=True)
+        if body.playlist is not None:
+            return Dest(playlist_to_delete(root, body.playlist))
+        return None
+
     @app.post("/api/jobs", status_code=201)
     def create_job(body: JobIn, request: Request) -> dict:
         link = body.link.strip()
@@ -1047,6 +1171,7 @@ def create_app(
             take_checked(link),
             body.remove_missing,
             check_link=True,
+            dest=job_dest(body),
         )
         if job is None:  # a mesma playlist já está atualizando (inclusive pelo Atualizar tudo)
             raise CodedError(PLAYLIST_BUSY, status=409)
@@ -1078,6 +1203,10 @@ def create_app(
         name, text, update = body.get("name"), body.get("text"), body.get("update", False)
         if not isinstance(name, str) or not isinstance(text, str) or not isinstance(update, bool):
             raise HTTPException(422, BAD_REQUEST)
+        return playlist_name(name), text, update
+
+    def playlist_name(name: str) -> str:
+        """O nome de uma playlist nova, conferido. 422 com um texto fixo se não serve."""
         name = name.strip()
         if not name:
             raise HTTPException(422, "Dê um nome para a playlist.")
@@ -1090,7 +1219,7 @@ def create_app(
         # pasta escondida: some da Biblioteca e pode ser uma das pastas internas do TrackPort
         if name.startswith(".") or library.playlist_dir(manager.out_root, name).name.startswith("."):
             raise HTTPException(422, "O nome da playlist não pode começar com ponto.")
-        return name, text, update
+        return name
 
     @app.post("/api/lists", status_code=201)
     async def create_list(request: Request) -> dict:
@@ -1186,7 +1315,13 @@ def create_app(
         # trava da playlist e depois as pendências: a mesma ordem de quem grava
         with library.playlist_lock(folder):
             waiting = {e["id"] for e in review.entries(root)}
-            diff = library.compare(folder, col, pending=lambda t: review.track_key(t) in waiting)
+            skipped = review.ignored(root)
+            diff = library.compare(
+                folder,
+                col,
+                pending=lambda t: review.track_key(t) in waiting,
+                ignored=lambda t: review.track_key(t) in skipped,
+            )
         brief = [{"title": t.title, "artist": t.artist} for t in diff["added"]]
         suspects = find_suspects(root, folder, diff["present"])
         return {
@@ -1201,6 +1336,16 @@ def create_app(
             "review": [
                 {"id": review.track_key(t), "title": t.title, "artist": t.artist} for t in diff["review"]
             ],
+            # a pessoa mandou ignorar: também à parte
+            "ignored": [
+                {"id": review.track_key(t), "title": t.title, "artist": t.artist} for t in diff["ignored"]
+            ],
+            # link de uma música: a pessoa escolhe onde guardar antes de baixar
+            "single": col.single,
+            "duration": col.tracks[0].duration if col.single else 0,
+            "cover_url": col.tracks[0].cover_url if col.single else "",
+            "title": col.tracks[0].title if col.single else "",
+            "artist": col.tracks[0].artist if col.single else "",
             "kept": diff["kept"],
             "truncated": diff["truncated"],
             # já baixadas, mas com a duração do áudio diferente da da origem (a pessoa decide)
@@ -1379,6 +1524,32 @@ def create_app(
         except review.Conflict as e:
             return coded(409, "conflict", str(e))
         return Response(status_code=204)
+
+    @app.post("/api/review/{pid}/ignore")
+    def review_ignore(pid: str):
+        """A pessoa desistiu desta música: o aviso sai e nenhum download pergunta por ela de novo."""
+        if pending_track(pid) is None:
+            return coded(404, "not_found", "música não encontrada")
+        try:
+            manager.review.ignore(pid)
+        except review.Conflict as e:
+            return coded(409, "conflict", str(e))
+        except review.StoreError:
+            return coded(500, "save_failed", "não consegui guardar que essa música foi ignorada")
+        return {"id": pid}
+
+    @app.post("/api/review/{pid}/restore")
+    def review_restore(pid: str):
+        """Volta atrás: a música ignorada espera a escolha do áudio de novo."""
+        if not re.fullmatch(r"[0-9a-f]{16}", pid):
+            return coded(404, "not_found", "música não encontrada")
+        try:
+            restored = manager.review.restore(pid)
+        except review.StoreError as e:
+            return review_store_error(e)
+        if not restored and pending_track(pid) is None:
+            return coded(404, "not_found", "música não encontrada")
+        return {"id": pid}
 
     def manual_lookup(pid: str, lookup):
         """Consulta manual (busca ou link): a faixa pela pendência, no máximo 2 consultas ao mesmo tempo."""

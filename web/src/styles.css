@@ -748,11 +748,14 @@ h2 {
   font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
+  position: relative;
+  transition: color 0.15s;
 }
 .job-tab[aria-selected="true"] {
   color: var(--chip-on-text);
-  background: var(--chip-on-bg);
-  border-color: transparent;
+}
+.job-tab > :not(.chip-active) {
+  position: relative;
 }
 .panel {
   border-radius: 24px;
@@ -2437,6 +2440,58 @@ h2 {
   flex: none;
   list-style: none;
 }
+/* arrastando (queueDrag.ts): a linha de origem vira o espaço aberto, as outras deslizam para dar lugar e a
+   cópia da música segue o ponteiro por cima da lista, fora da rolagem dela */
+.queue-item.is-lifted {
+  opacity: 0 !important; /* na fila curta o motion escreve a opacidade na linha */
+}
+.queue-list[data-moving] {
+  cursor: grabbing;
+}
+.queue-list[data-moving] > .queue-item {
+  transition: translate 0.18s cubic-bezier(0.2, 0, 0, 1);
+}
+/* folha do celular: a cópia se posiciona por aqui. A área passa 8 px da lista em toda a volta (nos lados e
+   embaixo, até a borda da folha) para a música encostada na ponta e a sombra não saírem cortadas; a lista fica
+   no mesmo lugar */
+.sheet[data-queue] .sheet-body {
+  margin: -8px;
+}
+.queue-sheet {
+  position: relative;
+  padding: 8px;
+  border-radius: 0 0 29px 29px; /* o canto de dentro da folha (30 px menos o fio) */
+  overflow: clip; /* sem isto a música na ponta daria barra de rolagem à folha */
+}
+.queue-ghost {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  will-change: transform;
+}
+.queue-ghost > .queue-item {
+  /* sem transparência: as outras linhas passam por baixo */
+  background: linear-gradient(var(--glass-2), var(--glass-2)), var(--sheet-solid);
+  box-shadow: 0 0 0 1px var(--line-2);
+  transition:
+    scale 0.16s cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 0.16s cubic-bezier(0.2, 0, 0, 1);
+}
+.queue-ghost.is-held > .queue-item {
+  box-shadow:
+    0 0 0 1px var(--line-2),
+    0 12px 28px -8px rgba(0, 0, 0, 0.45);
+  @starting-style {
+    box-shadow: 0 0 0 1px transparent;
+  }
+}
+/* no painel do computador sobra margem para a música crescer um pouco na mão */
+.queue-panel .queue-ghost.is-held > .queue-item {
+  scale: 1.015;
+  @starting-style {
+    scale: 1;
+  }
+}
 .queue-item.is-current {
   background: var(--glass-2);
 }
@@ -2633,11 +2688,18 @@ h2 {
   cursor: pointer;
   transition: background-color 0.15s;
 }
-.side-playlist[aria-current="true"] {
+/* a playlist aberta: o destaque desliza de uma para a outra, como no menu (ActiveMark) */
+.side-active {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
   background: var(--glass-2);
 }
+.side-playlist > :not(.side-active) {
+  position: relative;
+}
 @media (hover: hover) and (pointer: fine) {
-  .side-playlist:hover {
+  .side-playlist:not([aria-current="true"]):hover {
     background: var(--glass-2);
   }
 }
@@ -2706,12 +2768,21 @@ h2 {
   gap: 6px;
 }
 .eq-presets .menu-chip {
+  position: relative;
   padding: 0 12px;
+  transition: color 0.15s;
 }
 .eq-presets .menu-chip[aria-checked="true"] {
-  border-color: transparent;
-  background: var(--chip-on-bg);
   color: var(--chip-on-text);
+}
+/* opção escolhida numa fila de botões (modos do equalizador, tema): o fundo claro que desliza (ActiveMark) */
+.seg-active {
+  position: absolute;
+  inset: -1px;
+  background: var(--chip-on-bg);
+}
+:is(.eq-presets .menu-chip, .theme-seg button) > :not(.seg-active) {
+  position: relative;
 }
 .eq-graph {
   position: relative;
@@ -2905,9 +2976,13 @@ button.lyrics-line:focus-visible {
 .lyrics.is-synced li.is-past .lyrics-line {
   opacity: 0.55;
 }
+/* o mesmo peso em todas: se só a linha da vez engrossasse, o texto mudaria de largura de uma vez e uma linha
+   longa quebraria em duas, empurrando as de baixo. Quem destaca a linha da vez é a cor */
+.lyrics.is-synced .lyrics-line {
+  font-weight: 600;
+}
 .lyrics.is-synced li.is-active .lyrics-line {
   color: var(--text);
-  font-weight: 600;
 }
 .lyrics.is-compact .lyrics-line {
   font-size: 15px;
@@ -2923,6 +2998,70 @@ button.lyrics-line:focus-visible {
 }
 .lyrics-source-error {
   color: var(--danger);
+}
+
+/* As linhas da vez nos cartões da letra (components/LyricRoll.tsx). Cada cartão diz o tamanho da linha da vez
+   (--lr-size), quanto as outras encolhem (--lr-rest), o passo entre as linhas (--lr-step), a altura da caixa
+   (--lr-h) e onde fica a primeira (--lr-top). O texto é sempre desenhado no tamanho maior e encolhe com
+   `scale`: animar o font-size faria as letras tremerem. A largura compensa a escala, para as reticências
+   caírem na borda do cartão nos dois tamanhos. */
+.lyric-roll {
+  position: relative;
+  display: block;
+  height: var(--lr-h);
+  overflow: hidden;
+  contain: layout paint;
+}
+.lyric-set {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.lyric-row,
+.lyric-note {
+  position: absolute;
+  left: 0;
+  display: block;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--lr-size);
+  font-weight: 500;
+  line-height: var(--lr-step);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lyric-row {
+  top: var(--lr-top);
+  width: calc(100% / var(--lr-rest));
+  height: var(--lr-step);
+  transform: translateY(calc(var(--slot) * var(--lr-step))) scale(var(--lr-rest));
+  transform-origin: 0 50%;
+  transition:
+    transform 0.5s var(--ease-out),
+    width 0.5s var(--ease-out),
+    font-weight 0.5s var(--ease-out),
+    color 0.3s,
+    opacity 0.3s;
+}
+.lyric-row.is-now {
+  width: 100%;
+  color: var(--text);
+  font-weight: 650;
+  transform: translateY(calc(var(--slot) * var(--lr-step)));
+}
+.lyric-row.is-off {
+  opacity: 0;
+}
+.lyric-note {
+  top: 50%;
+  width: 100%;
+  font-size: calc(var(--lr-size) * var(--lr-rest));
+  transform: translateY(-50%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lyric-row {
+    transition: none;
+  }
 }
 
 /* ───────────── mini player ───────────── */
@@ -3772,6 +3911,7 @@ button.lyrics-line:focus-visible {
   gap: 6px;
 }
 .ab-item {
+  position: relative;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -3787,13 +3927,19 @@ button.lyrics-line:focus-visible {
   background: transparent;
 }
 @media (hover: hover) and (pointer: fine) {
-  .ab-item:hover {
+  .ab-item:not(.is-active):hover {
     background: var(--glass-2);
   }
 }
-.ab-item.is-active {
-  border-color: var(--accent);
+/* a música aberta: o destaque desliza pela lista (ActiveMark) */
+.ab-active {
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--accent);
   background: color-mix(in oklab, var(--accent) 12%, transparent);
+}
+.ab-item > :not(.ab-active) {
+  position: relative;
 }
 .ab-item:focus-visible {
   outline: 2px solid var(--accent);

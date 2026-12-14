@@ -42,12 +42,13 @@ export function jobProgress(job: Job): { fraction: number; left: string; right: 
   return { fraction, left, right: lendo || liveParts(job).join(" · ") || STATE_LABEL[status] };
 }
 
-/** "Spotify · 40 músicas · começou às 21:12": o que se sabe da origem do download. */
+/** "Spotify · 40 músicas · começou às 21:12": de onde veio e, na música avulsa, em que playlist entrou. */
 export function jobOrigin(job: Job): string {
   const tracks = job.tracks?.length ?? 0;
   return [
     job.kind === "list" ? "Lista colada" : detectSource(job.link)?.name,
     tracks ? plural(tracks, "música", "músicas") : "",
+    job.dest ? `em ${job.dest}` : "",
     job.started_at ? `começou às ${new Date(job.started_at * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "",
   ]
     .filter(Boolean)

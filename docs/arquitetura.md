@@ -67,6 +67,14 @@ Pendências ficam em `<pasta das músicas>/.trackport-review.json` (junto das ou
 
 **Escolher o áudio** de uma música não encontrada cria a mesma pendência, sem opções (a pessoa busca nos dois serviços ou cola um link): pelo download (`POST /api/jobs/{id}/tracks/{n}/choose`, a faixa passa a "Para conferir") ou pelo aviso da playlist na Biblioteca (`POST /api/library/failed/choose`, achada pelo nome planejado). Para isso, cada falha do `.trackport.json` guarda também a faixa inteira (`track`); falhas de antes só têm título e artista, e a pendência é montada com eles.
 
+**Ignorar** (`POST /api/review/{id}/ignore`) move a pendência inteira, com as opções, de `items` para `ignored` no mesmo arquivo; `restore` a devolve. No começo de um download, a faixa ignorada que ainda não está na biblioteca termina como `ignored` sem ser buscada, e `library.compare` a devolve à parte, fora de novas e falhas. Pedir a música de propósito (o link dela ou **Escolher o áudio**) a tira das ignoradas. Uma versão antiga do app descarta `ignored` e só volta a perguntar.
+
+### Músicas postas à mão numa playlist
+
+`POST /api/playlists/add` liga o arquivo de "Todas as músicas" à pasta da playlist (existente ou nova) e grava o nome dele, sem `.mp3`, em `mine` no `.trackport.json`. Toda gravação dos dados mantém `mine`; `library.compare` não conta essas músicas como removidas, e a lista refeita no fim de um download as deixa no lugar em que estavam (no Android, o `.m3u8` é a única ligação da música com a playlist). `POST /api/playlists/remove` só aceita uma música de `mine` que não esteja em `order`: a da origem voltaria na próxima atualização. Uma playlist criada à mão tem `source` vazio e nenhum `order`; se ficar sem músicas, a pasta some (`gone` na resposta).
+
+O link de uma música só (`Collection.single`) pode levar o destino em `POST /api/jobs`: `loose`, `playlist` ou `new_playlist`. Solta, nenhuma lista é gravada; com playlist, a música é baixada para "Todas as músicas" e entra pela mesma função do menu. Se ela ficar esperando a escolha do áudio, a pendência guarda a playlist em `by_hand`, para entrar em `mine` quando for baixada.
+
 ### Trocar o áudio (`swap.py`)
 
 Mexe na música da pessoa e apaga o áudio antigo, e a API não tem senha. Por isso, as opções, a busca, o link e a escolha da troca só valem neste computador (`require_local`), e a interface esconde a troca quando `health.local` é falso. "Está certa" e as pendências continuam valendo de fora. A ordem é fixa, e cada passo que muda algo tem volta:

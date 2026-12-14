@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contrast as contrastRgb, hexToRgb } from "./background/color";
+import { rubber } from "./components/queueWindow";
 
 // O Vitest entrega CSS vazio até com `?raw`, e o projeto não tem os tipos do Node: os arquivos são lidos
 // por um import dinâmico do módulo `node:fs`, como em `background/mini.test.ts`.
@@ -257,14 +258,14 @@ describe("chips", () => {
   });
   it("abas de Ajustes e da importação: a escolhida também é clara sobre escuro, sem amarelo", () => {
     const job = block(styles, '.job-tab[aria-selected="true"]');
-    expect(decl(job, "background")).toBe("var(--chip-on-bg)");
+    expect(decl(job, "background")).toBeUndefined(); // o fundo é o destaque que desliza (.chip-active)
     expect(decl(job, "color")).toBe("var(--chip-on-text)");
     expect(decl(block(layout, ".tabs .nav-active"), "background")).toBe("var(--chip-on-bg)");
     expect(decl(block(layout, '.tab-btn[aria-selected="true"]'), "color")).toBe("var(--chip-on-text)");
   });
   it("predefinição do equalizador escolhida: clara sobre escuro, como os outros chips", () => {
     const on = block(styles, '.eq-presets .menu-chip[aria-checked="true"]');
-    expect(decl(on, "background")).toBe("var(--chip-on-bg)");
+    expect(decl(block(styles, ".seg-active"), "background")).toBe("var(--chip-on-bg)");
     expect(decl(on, "color")).toBe("var(--chip-on-text)");
   });
   it("pontos do menu (⋮) com traço grosso e visíveis no toque", () => {
@@ -591,11 +592,10 @@ describe("celular: Ajustes, abas e título recolhido", () => {
   it("a linha das abas deixa folga no fim para a última aba aparecer inteira", () => {
     expect(decl(phoneBlock(".settings-phone .tabs.chips"), "padding-inline-end")).toBe("32px");
   });
-  it("a aba escolhida tem o fundo claro dos chips (contraste da parte 1), sem depender do ActiveMark", () => {
-    const b = phoneBlock(".settings-phone .tabs.chips .tab-chip.on");
-    expect(decl(b, "background")).toBe("var(--chip-on-bg)");
-    expect(decl(b, "color")).toBe("var(--chip-on-text)");
-    expect(decl(b, "border-color")).toBe("transparent");
+  it("a aba escolhida usa o destaque dos chips, sem fundo próprio", () => {
+    expect(layout).not.toContain(".tab-chip.on");
+    expect(decl(block(styles, ".chip-active"), "background")).toBe("var(--chip-on-bg)");
+    expect(decl(block(styles, ".chips .chip-btn.on"), "color")).toBe("var(--chip-on-text)");
   });
   it("recolhido, a zona transparente do topo cobre o título e a linha de abas (56 px)", () => {
     const m = medias(layout, "(max-width: 860px) and (min-height: 501px)").find((x) => rules(x).some((r) => r.prelude === ".view[data-collapsed][data-fade-start]:has(.settings-phone)"));
@@ -856,6 +856,12 @@ describe("fila: rolar com o dedo e arrastar pela alça", () => {
     if (!m) throw new Error("área de toque da alça não encontrada");
     const [, side] = (decl(block(m, ".queue-grip::before"), "inset") ?? "").split(/\s+/);
     expect(parseFloat(decl(block(styles, ".queue-grip"), "width") ?? "") + 2 * Math.abs(parseFloat(side))).toBeGreaterThanOrEqual(44);
+  });
+  it("na folha, a música na mão tem folga em volta para não sair cortada, e a lista não muda de lugar", () => {
+    const room = parseFloat((decl(block(layout, ".sheet"), "padding") ?? "").split(/\s+/)[1]); // o recuo lateral da folha
+    expect(decl(block(styles, ".sheet[data-queue] .sheet-body"), "margin")).toBe(`-${room}px`);
+    expect(decl(block(styles, ".queue-sheet"), "padding")).toBe(`${room}px`);
+    expect(rubber(9999, 0, 500) - 500).toBeLessThan(room);
   });
 });
 
@@ -1412,7 +1418,7 @@ describe("desktop: Ajustes", () => {
   it("seletor de tema: botões de pelo menos 34 px, o apertado no claro dos chips", () => {
     expect(parseFloat(decl(find(".view .theme-seg button"), "min-height")!)).toBeGreaterThanOrEqual(34);
     const on = find('.view .theme-seg button[aria-pressed="true"]');
-    expect(decl(on, "background")).toBe("var(--chip-on-bg)");
+    expect(decl(on, "background")).toBeUndefined(); // o fundo é o destaque que desliza (.seg-active)
     expect(decl(on, "color")).toBe("var(--chip-on-text)");
   });
   it("Cores do fundo em cartões de tinta, com as paletas quebrando em área estreita", () => {
@@ -1509,7 +1515,7 @@ describe("desktop: janelas de áudio, avisos e menus", () => {
   });
   it("na capa como fundo, a letra do cartão também ganha a sombra de leitura", () => {
     const veil = rules(background).find((r) => r.prelude.startsWith(":root[data-music-veil] .np-info > .eyebrow"));
-    expect(veil?.prelude).toContain(":root[data-music-veil] .np-info .np-letra-lines > *");
+    expect(veil?.prelude).toContain(":root[data-music-veil] .np-info .np-letra-lines :is(.lyric-row, .lyric-note)");
     expect(veil?.prelude).toContain(":root[data-music-veil] .np-info .np-letra-head");
   });
   it("avisos embaixo à direita, acima do mini player e do aviso de versão, e somem no Tocando agora", () => {
@@ -1680,5 +1686,30 @@ describe("barras de rolagem", () => {
   it("Ajustes: a nota do rodapé não passa da borda (margem dos lados com 100% de largura fazia a tela rolar para o lado)", () => {
     const foot = rules(layout).find((r) => r.prelude === ".settings-phone .settings-body > .setting-foot")!;
     expect(decl(foot.body, "width")).toBe("auto");
+  });
+});
+
+describe("destaque da opção escolhida", () => {
+  const sources = readdirSync(new URL("./", import.meta.url), { recursive: true })
+    .map((f) => String(f).replaceAll("\\", "/"))
+    .filter((f) => f.endsWith(".tsx") && !f.endsWith(".test.tsx"))
+    .map((f) => ({ f, text: read(`./${f}`) }));
+
+  it("só o ActiveMark desliza o destaque: ninguém refaz a animação por fora", () => {
+    const loose = sources.filter(({ f, text }) => !f.endsWith("ActiveMark.tsx") && /<motion\.[a-z]+[^>]*layoutId/.test(text));
+    expect(loose.map((x) => x.f)).toEqual([]);
+  });
+
+  it("todo grupo em que se escolhe uma opção tem o destaque que desliza", () => {
+    // o grupo novo entra aqui; as que só trocam de cor (cartões com borda) ficam fora, com transition
+    const groups = ["nav-active", "tab-active", "side-playlist-active", "settings-tab-active", "theme-active", "lg-device-active", "eq-preset-active", "ab-item-active"];
+    const all = sources.map((x) => x.text).join("\n");
+    for (const id of groups) expect(all, id).toContain(`layoutId="${id}"`);
+    for (const { f, text } of sources) if (text.includes('role="tab"')) expect(text, f).toContain("<ActiveMark");
+  });
+
+  it("o texto do item fica por cima do destaque", () => {
+    for (const s of [".nav-item > :not(.nav-active)", ".side-playlist > :not(.side-active)", ".job-tab > :not(.chip-active)", ".ab-item > :not(.ab-active)"])
+      expect(decl(block(styles, s), "position"), s).toBe("relative");
   });
 });

@@ -44,7 +44,7 @@ def fetch(kind: str, did: str) -> Collection:
             )
         raise RuntimeError(f"Deezer: {err.get('message')}")
     if kind == "track":
-        return Collection(data.get("title", "Deezer"), [_track(data)])
+        return Collection(data.get("title", "Deezer"), [_track(data)], single=True)
     album = data if kind == "album" else None
     tr = data.get("tracks", {})
     raw = list(tr.get("data", [])) + _pages(tr.get("next"))

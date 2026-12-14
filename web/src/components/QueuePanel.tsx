@@ -1,11 +1,13 @@
-import { AnimatePresence, motion, Reorder, useDragControls, useIsPresent } from "motion/react";
-import { type ComponentProps, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, Reorder, useIsPresent } from "motion/react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { clock } from "../format";
 import { EASE_IN, EASE_OUT, reducedMotion } from "../motion/tokens";
 import { coverUrl, usePlayer } from "../player";
+import type { LibrarySong } from "../types";
 import { Icon } from "./Icon";
 import { usePhone } from "./phone";
+import { useQueueDrag } from "./queueDrag";
 import { Sheet } from "./Sheet";
 import { createQueueKeys, movedTo } from "./queueKeys";
 import { queueSummary } from "./queueSummary";
@@ -47,7 +49,7 @@ export function QueuePanel({ open, onClose }: { open: boolean; onClose: () => vo
   // celular: folha alta de baixo (uma só aberta por vez), com a mesma lista do desktop dentro
   if (phone) {
     return (
-      <Sheet id="queue" open={open} tall title="A seguir" sub={queueSummary(p.queue, p.index) || undefined} onClose={onClose}>
+      <Sheet id="queue" open={open} tall title="A seguir" sub={queueSummary(p.queue, p.index) || undefined} onClose={onClose} panelProps={{ "data-queue": "" }}>
         <QueueInSheet />
       </Sheet>
     );
@@ -118,15 +120,7 @@ export function QueueList({ root }: { root: RefObject<HTMLElement | null> }) {
   const [keysOf] = useState(createQueueKeys);
   const keys = useMemo(() => keysOf(p.queue), [keysOf, p.queue]);
   const at = useMemo(() => new Map(keys.map((k, i) => [k, i])), [keys]);
-  // ordem na tela durante o arraste; volta à da fila quando a fila muda
-  const [order, setOrder] = useState(keys);
-  const [shownKeys, setShownKeys] = useState(keys);
-  if (shownKeys !== keys) {
-    setShownKeys(keys);
-    setOrder(keys);
-  }
-  const dragging = useRef(false);
-  const rowMotion = order.length <= ROW_MOTION_LIMIT;
+  const rowMotion = keys.length <= ROW_MOTION_LIMIT;
 
   // fila longa: só as linhas perto da área visível existem no DOM (o resto é um espaço da altura delas)
   const list = useRef<HTMLUListElement>(null);
@@ -162,11 +156,12 @@ export function QueueList({ root }: { root: RefObject<HTMLElement | null> }) {
   const used = () => {
     usedAt.current = performance.now();
   };
+  const drag = useQueueDrag({ list, keys, row: ROW_HEIGHT, gap: ROW_GAP, onMove: p.move, onEnd: used });
   useLayoutEffect(() => {
     const before = was.current;
     was.current = { key: currentKey, index: p.index };
     const el = list.current;
-    if (!el || before.key === currentKey || dragging.current) return;
+    if (!el || before.key === currentKey || drag.busy()) return;
     const go = followScroll({
       from: before.key === undefined ? -1 : before.index,
       to: currentKey === undefined ? -1 : p.index,
@@ -178,19 +173,15 @@ export function QueueList({ root }: { root: RefObject<HTMLElement | null> }) {
     });
     if (go) scrollList(go.top, go.smooth && !reducedMotion());
   }, [currentKey, p.index]);
-  const frozen = useRef<ReturnType<typeof queueWindow> | null>(null); // janela travada durante o arraste
-  const live = queueWindow({ count: order.length, scrollTop: scrolled * (ROW_HEIGHT + ROW_GAP), viewport, row: ROW_HEIGHT, gap: ROW_GAP, overscan: OVERSCAN });
-  const win = !rowMotion ? (frozen.current ?? live) : { start: 0, end: order.length, before: 0, after: 0 };
-  const shown = rowMotion ? order : order.slice(win.start, win.end);
+  const win = rowMotion
+    ? { start: 0, end: keys.length, before: 0, after: 0 }
+    : queueWindow({ count: keys.length, scrollTop: scrolled * (ROW_HEIGHT + ROW_GAP), viewport, row: ROW_HEIGHT, gap: ROW_GAP, overscan: OVERSCAN });
+  const shown = rowMotion ? keys : keys.slice(win.start, win.end);
+  const lifted = drag.lifted && p.queue[at.get(drag.lifted.key) ?? -1];
 
-  const commit = (next: readonly string[], key: string) => {
-    const m = movedTo(keys, next, key);
-    if (m) p.move(m.from, m.to);
-  };
   // o botão clicado sai junto com a música: o foco passa antes para a vizinha (a de baixo, ou a de cima)
-  const remove = (qi: number, key: string) => {
-    const i = order.indexOf(key);
-    const near = order[i + 1] ?? order[i - 1];
+  const remove = (qi: number) => {
+    const near = keys[qi + 1] ?? keys[qi - 1];
     const row = near ? root.current?.querySelector<HTMLElement>(`[data-key="${near}"]`) : null;
     (row?.querySelector<HTMLElement>(".queue-remove") ?? row?.querySelector<HTMLElement>(".queue-main"))?.focus({ preventScroll: true });
     p.removeAt(qi);
@@ -198,100 +189,119 @@ export function QueueList({ root }: { root: RefObject<HTMLElement | null> }) {
 
   return (
     <>
-        {p.queue.length === 0 ? (
-          <p className="muted small">Nada na fila.</p>
-        ) : (
-          <Reorder.Group
-            axis="y"
-            ref={list}
-            values={shown}
-            onReorder={(part, moved) => {
-              const next = rowMotion ? part : spliceWindow(order, win.start, win.end, part);
-              setOrder(next);
-              if (!dragging.current) commit(next, moved); // setas do teclado: muda a fila na hora
-            }}
-            onScroll={rowMotion ? undefined : (e) => setScrolled(Math.floor(e.currentTarget.scrollTop / (ROW_HEIGHT + ROW_GAP)))}
-            onPointerDown={used}
-            onWheel={used}
-            onKeyDown={used}
-            className="queue-list"
-          >
-            {win.before > 0 && <li aria-hidden="true" className="queue-gap" style={{ height: win.before }} />}
-            {/* quem sai da fila esmaece no lugar enquanto as de baixo sobem (transform, pelo layout) */}
-            <RowPresence on={rowMotion}>
-              {shown.map((key) => {
-                const qi = at.get(key);
-                const song = qi === undefined ? undefined : p.queue[qi];
-                if (qi === undefined || !song) return null;
-                const isCurrent = qi === p.index;
-                const played = qi < p.index;
-                const [a, b] = COVERS[parseInt(song.id.slice(0, 4), 16) % COVERS.length];
-                return (
-                  <QueueRow
-                    key={key}
-                    fixed={isCurrent}
-                    value={key}
-                    data-key={key}
-                    className={`queue-item ${isCurrent ? "is-current" : ""} ${played ? "is-played" : ""}`}
-                    {...(rowMotion ? ROW_MOTION : null)}
-                    transition={ROW_TRANSITION}
-                    onDragStart={() => {
-                      dragging.current = true;
-                      frozen.current = rowMotion ? null : win; // a linha arrastada não pode sair do DOM
-                    }}
-                    onDragEnd={() => {
-                      dragging.current = false;
-                      frozen.current = null;
-                      commit(order, key);
-                    }}
-                  >
-                    <span className="queue-grip faint" aria-hidden="true">
-                      {isCurrent ? <Icon name="disc" size={14} /> : "⋮⋮"}
-                    </span>
-                    <button type="button" className="queue-main" onClick={() => p.jumpTo(qi)} title="Tocar agora">
-                      {song.has_cover ? (
-                        <img className="queue-cover" src={coverUrl(song.id)} alt="" loading="lazy" draggable={false} />
-                      ) : (
-                        <span className="queue-cover" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} />
-                      )}
-                      <span className="queue-text">
-                        <span className="queue-title">{song.title}</span>
-                        <span className="small muted">{song.artist || "Artista desconhecido"}</span>
-                      </span>
-                      <span className="num faint small">{song.duration ? clock(song.duration) : ""}</span>
+      {p.queue.length === 0 ? (
+        <p className="muted small">Nada na fila.</p>
+      ) : (
+        <Reorder.Group
+          axis="y"
+          ref={list}
+          values={shown}
+          // só o teclado passa por aqui (espaço pega, as setas movem): o ponteiro arrasta pelo useQueueDrag
+          onReorder={(part, moved) => {
+            const m = movedTo(keys, rowMotion ? part : spliceWindow(keys, win.start, win.end, part), moved);
+            if (m) p.move(m.from, m.to);
+          }}
+          onScroll={rowMotion ? undefined : (e) => setScrolled(Math.floor(e.currentTarget.scrollTop / (ROW_HEIGHT + ROW_GAP)))}
+          onPointerDown={used}
+          onWheel={used}
+          onKeyDown={used}
+          onPointerDownCapture={drag.onPointerDownCapture}
+          onClickCapture={drag.onClickCapture}
+          className="queue-list"
+        >
+          {win.before > 0 && <li aria-hidden="true" className="queue-gap" style={{ height: win.before }} />}
+          {/* quem sai da fila esmaece no lugar enquanto as de baixo sobem (transform, pelo layout) */}
+          <RowPresence on={rowMotion}>
+            {shown.map((key) => {
+              const qi = at.get(key);
+              const song = qi === undefined ? undefined : p.queue[qi];
+              if (qi === undefined || !song) return null;
+              const isCurrent = qi === p.index;
+              const played = qi < p.index;
+              return (
+                <Reorder.Item
+                  key={key}
+                  value={key}
+                  data-key={key}
+                  data-index={qi}
+                  // o arraste da biblioteca fica desligado: além de travar a rolagem, ele põe `touch-action: pan-x` na linha
+                  drag={false}
+                  // com uma música na mão, medir só quando a ordem muda; fora disso sempre, senão a biblioteca não
+                  // conhece as linhas e as setas do teclado não movem nada
+                  layoutDependency={drag.lifted ? keys : undefined}
+                  className={`queue-item ${isCurrent ? "is-current" : ""} ${played ? "is-played" : ""} ${drag.lifted?.key === key ? "is-lifted" : ""}`}
+                  {...(rowMotion ? ROW_MOTION : null)}
+                  transition={ROW_TRANSITION}
+                  onPointerDown={(e) => {
+                    const on = e.target instanceof Element ? e.target : null;
+                    // a atual não sai do lugar, e apertar o X é para tirar
+                    if (isCurrent || on?.closest(".queue-remove")) return;
+                    if (grabsRow(e.pointerType, on?.closest(".queue-grip") != null)) drag.onPointerDown(e, key, qi);
+                  }}
+                >
+                  <Grip current={isCurrent} />
+                  <button type="button" className="queue-main" onClick={() => p.jumpTo(qi)} title="Tocar agora">
+                    <SongFace song={song} />
+                  </button>
+                  {!isCurrent && (
+                    <button type="button" className="player-btn queue-remove" aria-label={`Tirar ${song.title} da fila`} onClick={() => remove(qi)}>
+                      <Icon name="close" size={14} />
                     </button>
-                    {!isCurrent && (
-                      <button type="button" className="player-btn queue-remove" aria-label={`Tirar ${song.title} da fila`} onClick={() => remove(qi, key)}>
-                        <Icon name="close" size={14} />
-                      </button>
-                    )}
-                  </QueueRow>
-                );
-              })}
-            </RowPresence>
-            {win.after > 0 && <li aria-hidden="true" className="queue-gap" style={{ height: win.after }} />}
-          </Reorder.Group>
-        )}
+                  )}
+                </Reorder.Item>
+              );
+            })}
+          </RowPresence>
+          {win.after > 0 && <li aria-hidden="true" className="queue-gap" style={{ height: win.after }} />}
+        </Reorder.Group>
+      )}
+      {/* a música na mão: uma cópia por cima da lista, que segue rolando e desenhando as linhas por baixo */}
+      {lifted && (
+        <div
+          ref={drag.ghost}
+          aria-hidden="true"
+          className={`queue-ghost ${drag.lifted?.held ? "is-held" : ""}`}
+          style={{ top: list.current?.offsetTop, left: list.current?.offsetLeft, width: list.current?.clientWidth }}
+        >
+          <div className="queue-item">
+            <Grip current={false} />
+            <span className="queue-main">
+              <SongFace song={lifted} now />
+            </span>
+            <span className="player-btn queue-remove">
+              <Icon name="close" size={14} />
+            </span>
+          </div>
+        </div>
+      )}
     </>
   );
 }
 
-/**
- * Uma linha da fila, que se arrasta por `dragControls` e não pelo `dragListener`: com ele ligado, o motion
- * põe `touch-action: pan-x` no estilo da linha, e o dedo não rola a lista. `fixed`: a atual, que não sai do lugar.
- */
-function QueueRow({ fixed, ...props }: ComponentProps<typeof Reorder.Item<string>> & { fixed: boolean }) {
-  const controls = useDragControls();
+function Grip({ current }: { current: boolean }) {
   return (
-    <Reorder.Item
-      {...props}
-      dragListener={false}
-      dragControls={controls}
-      onPointerDown={(e) => {
-        const onGrip = e.target instanceof Element && e.target.closest(".queue-grip") !== null;
-        if (!fixed && grabsRow(e.pointerType, onGrip)) controls.start(e);
-      }}
-    />
+    <span className="queue-grip faint" aria-hidden="true">
+      {current ? <Icon name="disc" size={14} /> : "⋮⋮"}
+    </span>
+  );
+}
+
+/** Capa, nome, artista e duração: igual na linha e na música que está na mão (`now`: a capa aparece já no primeiro quadro). */
+function SongFace({ song, now = false }: { song: LibrarySong; now?: boolean }) {
+  const [a, b] = COVERS[parseInt(song.id.slice(0, 4), 16) % COVERS.length];
+  return (
+    <>
+      {song.has_cover ? (
+        <img className="queue-cover" src={coverUrl(song.id)} alt="" loading={now ? "eager" : "lazy"} decoding={now ? "sync" : "auto"} draggable={false} />
+      ) : (
+        <span className="queue-cover" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} />
+      )}
+      <span className="queue-text">
+        <span className="queue-title">{song.title}</span>
+        <span className="small muted">{song.artist || "Artista desconhecido"}</span>
+      </span>
+      <span className="num faint small">{song.duration ? clock(song.duration) : ""}</span>
+    </>
   );
 }
 

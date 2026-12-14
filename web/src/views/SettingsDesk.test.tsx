@@ -95,10 +95,10 @@ describe("Ajustes no desktop: Geral", () => {
 
   it("o tema é um seletor Claro | Escuro, com o atual apertado", () => {
     const dark = desk({ theme: "dark" });
-    expect(dark).toMatch(/aria-pressed="false"[^>]*>Claro<\/button><button[^>]*aria-pressed="true"[^>]*>Escuro<\/button>/);
+    expect(dark).toMatch(/aria-pressed="false"[^>]*><span>Claro<\/span><\/button><button[^>]*aria-pressed="true"[^>]*><span class="seg-active"[^>]*><\/span><span>Escuro<\/span><\/button>/);
     expect(dark).not.toContain("theme-toggle");
     const light = desk({ theme: "light" });
-    expect(light).toMatch(/aria-pressed="true"[^>]*>Claro<\/button><button[^>]*aria-pressed="false"[^>]*>Escuro<\/button>/);
+    expect(light).toMatch(/aria-pressed="true"[^>]*><span class="seg-active"[^>]*><\/span><span>Claro<\/span><\/button><button[^>]*aria-pressed="false"[^>]*><span>Escuro<\/span><\/button>/);
   });
 
   it("o seletor só troca o tema quando se escolhe o outro, a partir do botão tocado", () => {

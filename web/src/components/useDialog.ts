@@ -12,6 +12,19 @@ const inertBy = new Map<HTMLElement, number>();
 const focusables = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
 
 /**
+ * Um gesto em andamento dentro da janela (uma música na mão, na fila) fica com o Esc para ele: a janela só
+ * volta a responder depois de chamar a função devolvida.
+ */
+export function holdEscape(): () => void {
+  const me = Symbol("gesto");
+  stack.push(me);
+  return () => {
+    const at = stack.indexOf(me);
+    if (at >= 0) stack.splice(at, 1);
+  };
+}
+
+/**
  * Comportamento de janela de verdade (WAI-ARIA dialog): o foco entra na janela, fica preso nela,
  * Esc fecha, o resto da página fica inerte para leitores de tela e o foco volta ao botão que
  * abriu a janela quando ela fecha. Redesenhos da página por trás (eventos do servidor) não mexem

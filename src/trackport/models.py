@@ -38,3 +38,5 @@ class Collection:
     truncated: bool = False
     # quando a lista veio da página pública e chegou ao limite dela: o tamanho do limite (100); senão 0
     page_limit: int = 0
+    # o link é de uma música só (nunca uma playlist ou um álbum de uma faixa): a pessoa escolhe onde guardar
+    single: bool = False

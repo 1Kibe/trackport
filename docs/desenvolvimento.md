@@ -77,4 +77,21 @@ iscc "/DAppVersion=$(uv version --short)" packaging\windows\trackport.iss   # di
 
 O ícone (`src/trackport/assets/trackport.ico`) sai de `web/public/icon.svg` e, até 24 px, de `assets/brand/trackport-icon-mini.svg`: `node packaging/windows/make-icon.mjs`.
 
+### Contador de downloads
+
+O selo do README e a tabela por versão saem de [`.github/contagem/contar.py`](../.github/contagem/contar.py), rodado a cada 6 horas pelo workflow [Site](https://github.com/1Kibe/trackport/actions/workflows/pages.yml): abra a execução mais recente e veja o resumo. Ele lê só o total que o GitHub já guarda por arquivo da release, e o app não envia nada. Para ver agora:
+
+```bash
+gh api --paginate --slurp repos/1Kibe/trackport/releases | python .github/contagem/contar.py
+```
+
+Baixar um arquivo da release para testar entra na conta. Para conferir uma versão sem isso, use o artefato do workflow que a montou e compare com o SHA-256 que o GitHub guarda:
+
+```bash
+gh run download <id da execução>   # o mesmo arquivo, sem somar download
+gh api repos/1Kibe/trackport/releases/latest --jq '.assets[] | "\(.digest) \(.name)"'
+```
+
+Se precisar mesmo baixar da release, some em [`nossos.json`](../.github/contagem/nossos.json), que o contador desconta.
+
 Veja o [guia de contribuição](../CONTRIBUTING.md) e o [histórico de mudanças](../CHANGELOG.md).

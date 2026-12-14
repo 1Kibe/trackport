@@ -142,8 +142,9 @@ describe("laço do CD sem canvas", () => {
   function run() {
     const draws: DiscParams[] = [];
     const tex: DiscTexture = { dispose: vi.fn() };
+    let made = 0;
     const backend: DiscBackend<DiscTexture> = {
-      makeTexture: () => tex,
+      makeTexture: () => Object.assign({ dispose: vi.fn() }, { n: ++made }),
       setCovers: vi.fn(),
       draw: (p) => draws.push({ ...p }),
       onResize: (cb) => (cb(), () => {}),
@@ -172,6 +173,90 @@ describe("laço do CD sem canvas", () => {
     vi.advanceTimersByTime(500);
     expect(draws.at(-1)!.hover).toBe(0);
     loop.dispose();
+  });
+
+  /** Qual capa (pela ordem em que foi feita; 0 = a primeira do desenho) o disco mostra agora. */
+  const shownCover = (backend: DiscBackend<DiscTexture>) => {
+    const calls = (backend.setCovers as ReturnType<typeof vi.fn>).mock.calls;
+    return (calls.at(-1)?.[0] as { n?: number } | undefined)?.n ?? 0;
+  };
+  const flips = (draws: DiscParams[], from = 0) => draws.slice(from).map((d) => d.flip);
+
+  describe("troca de capa", () => {
+    // a capa é desenhada num OffscreenCanvas antes de ir para a GPU (sem endereço: só o gradiente)
+    beforeEach(() => {
+      const ctx = { createLinearGradient: () => ({ addColorStop() {} }), fillRect() {}, drawImage() {}, fillStyle: "" };
+      vi.stubGlobal(
+        "OffscreenCanvas",
+        class {
+          getContext() {
+            return ctx;
+          }
+          transferToImageBitmap() {
+            return { close: vi.fn() };
+          }
+        },
+      );
+    });
+    afterEach(() => vi.unstubAllGlobals());
+    const A: [string, string] = ["#111", "#222"];
+    const B: [string, string] = ["#333", "#444"];
+    const C: [string, string] = ["#555", "#666"];
+
+    it("sem gesto, a capa nova entra com a volta de 360° e troca de costas", async () => {
+      const { loop, draws, backend } = run();
+      await loop.setCover(null, A);
+      expect(shownCover(backend)).toBe(1); // a primeira capa entra direto
+      const from = draws.length;
+      await loop.setCover(null, B);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(Math.max(...flips(draws, from))).toBeGreaterThan(1); // deu a volta
+      expect(draws.at(-1)!.flip).toBe(0);
+      expect(shownCover(backend)).toBe(2);
+      loop.dispose();
+    });
+
+    it("troca por gesto (CD fora da tela): a capa entra seca, sem a volta", async () => {
+      const { loop, draws, backend } = run();
+      await loop.setCover(null, A);
+      const from = draws.length;
+      await loop.setCover(null, B, { instantMs: 300 });
+      expect(shownCover(backend)).toBe(2); // já trocada quando o CD volta
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(flips(draws, from).every((f) => f === 0)).toBe(true);
+      loop.dispose();
+    });
+
+    it("gesto no fim de uma volta: a volta para e a capa nova entra na hora", async () => {
+      const { loop, draws, backend } = run();
+      await loop.setCover(null, A);
+      await loop.setCover(null, B);
+      await vi.advanceTimersByTimeAsync(1100); // quase no fim da volta da capa B
+      await loop.setCover(null, C, { instantMs: 300 });
+      expect(shownCover(backend)).toBe(3);
+      await vi.advanceTimersByTimeAsync(50);
+      const from = draws.length;
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(flips(draws, from).every((f) => f === 0)).toBe(true); // nenhuma volta depois
+      loop.dispose();
+    });
+
+    it("capa que chega depois de o disco passar de costas ganha uma volta própria, sem aparecer de repente", async () => {
+      const { loop, draws, backend } = run();
+      await loop.setCover(null, A);
+      await loop.setCover(null, B);
+      await vi.advanceTimersByTimeAsync(900); // a capa B já entrou de costas; o disco volta de frente
+      expect(shownCover(backend)).toBe(2);
+      await loop.setCover(null, C);
+      await vi.advanceTimersByTimeAsync(400); // fim da primeira volta
+      expect(shownCover(backend)).toBe(2); // a capa C não pula na frente
+      const from = draws.length;
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(Math.max(...flips(draws, from))).toBeGreaterThan(1); // a segunda volta
+      expect(shownCover(backend)).toBe(3);
+      expect(draws.at(-1)!.flip).toBe(0);
+      loop.dispose();
+    });
   });
 
   it("clique no disco vira; fora dele, não", () => {
@@ -235,15 +320,17 @@ describe("CD no lado do worker", () => {
     send({ type: "pointer", x: 0.1, y: 0.2 });
     send({ type: "click", x: 0.3, y: 0.4 });
     send({ type: "leave" });
-    send({ type: "cover", url: "http://x/api/library/cover/1", colors: ["#000", "#fff"] });
+    send({ type: "cover", id: 7, url: "http://x/api/library/cover/1", colors: ["#000", "#fff"], instantMs: 300 });
     send({ type: "playing", value: true });
     send({ type: "progress", value: 0.5 });
     send({ type: "flip" });
+    await flush();
+    expect(out).toContainEqual({ type: "cover-shown", id: 7 }); // a capa está no disco: a página traz o CD de volta
     expect(size!.current).toEqual([450, 450]);
     expect(disc.pointer).toHaveBeenCalledWith(0.1, 0.2);
     expect(disc.click).toHaveBeenCalledWith(0.3, 0.4);
     expect(disc.leave).toHaveBeenCalled();
-    expect(disc.setCover).toHaveBeenCalledWith("http://x/api/library/cover/1", ["#000", "#fff"]);
+    expect(disc.setCover).toHaveBeenCalledWith("http://x/api/library/cover/1", ["#000", "#fff"], { instantMs: 300 });
     expect(disc.setPlaying).toHaveBeenCalledWith(true);
     expect(disc.setProgress).toHaveBeenCalledWith(0.5);
     expect(disc.flip).toHaveBeenCalled();
@@ -296,10 +383,16 @@ describe("CD no lado da página", () => {
     expect(first.transfer).toEqual([offscreen]);
     worker.reply({ type: "ready", mode: "webgl" });
     const disc = await made;
-    disc.setCover("/api/library/cover/abc", ["#111", "#222"]);
-    expect(worker.last()).toEqual({ type: "cover", url: "http://127.0.0.1:8765/api/library/cover/abc", colors: ["#111", "#222"] });
-    disc.setCover(null, ["#111", "#222"]);
-    expect(worker.last()).toEqual({ type: "cover", url: null, colors: ["#111", "#222"] });
+    let one = false;
+    let second = false;
+    void disc.setCover("/api/library/cover/abc", ["#111", "#222"]).then(() => (one = true));
+    expect(worker.last()).toEqual({ type: "cover", id: 1, url: "http://127.0.0.1:8765/api/library/cover/abc", colors: ["#111", "#222"] });
+    void disc.setCover(null, ["#111", "#222"], { instantMs: 300 }).then(() => (second = true));
+    expect(worker.last()).toEqual({ type: "cover", id: 2, url: null, colors: ["#111", "#222"], instantMs: 300 });
+    worker.reply({ type: "cover-shown", id: 1 });
+    await flush();
+    expect([one, second]).toEqual([true, false]); // só a primeira já está no disco
+    const pending = disc.setCover(null, ["#333", "#444"]);
     const before = worker.sent.length;
     disc.setProgress(0.25);
     disc.setProgress(0.25);
@@ -307,6 +400,8 @@ describe("CD no lado da página", () => {
     disc.setPlaying(true);
     expect(worker.sent.length - before).toBe(2); // repetidos não viram mensagem
     disc.dispose();
+    await pending; // fechar não deixa ninguém esperando a capa
+    expect(second).toBe(true);
     expect(worker.last()).toEqual({ type: "dispose" });
     expect(worker.release).not.toHaveBeenCalled();
     worker.reply({ type: "disposed" });

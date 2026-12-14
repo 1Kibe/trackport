@@ -28,7 +28,7 @@ export function canDrawDisc(): boolean {
 function withPointer(canvas: HTMLCanvasElement, loop: DiscLoop): HoloDisc {
   const unbind = bindPointer(canvas, loop);
   return {
-    setCover: (url, colors) => loop.setCover(url, colors),
+    setCover: (url, colors, how) => loop.setCover(url, colors, how),
     setPlaying: (playing) => loop.setPlaying(playing),
     setProgress: (progress) => loop.setProgress(progress),
     flip: () => loop.flip(),
@@ -94,14 +94,29 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
     leave: () => post({ type: "leave" }),
     click: (x, y) => post({ type: "click", x, y }),
   });
+  // cada capa pedida espera o worker avisar que ela já está no disco (ou foi trocada por outra mais nova)
+  let coverSeq = 0;
+  const shown = new Map<number, () => void>();
+  const coversShown = (upTo: number) => {
+    for (const [id, done] of shown) {
+      if (id > upTo) continue;
+      shown.delete(id);
+      done();
+    }
+  };
+  port.onmessage = (e: MessageEvent<FromWorker>) => {
+    if (e.data.type === "cover-shown") coversShown(e.data.id);
+  };
   // o player avisa o tempo várias vezes por segundo: só o que mudou vira mensagem
   let playing: boolean | null = null;
   let progress = Number.NaN;
   let disposed = false;
   return {
-    setCover(url, colors) {
+    setCover(url, colors, how) {
+      const id = ++coverSeq;
       // o worker resolve endereços a partir do arquivo dele (/assets/...): vai o endereço completo
-      post({ type: "cover", url: url && new URL(url, location.href).href, colors });
+      post({ type: "cover", id, url: url && new URL(url, location.href).href, colors, instantMs: how?.instantMs });
+      return disposed ? Promise.resolve() : new Promise<void>((resolve) => shown.set(id, resolve));
     },
     setPlaying(value) {
       if (value === playing) return;
@@ -119,6 +134,7 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
     dispose() {
       if (disposed) return;
       disposed = true;
+      coversShown(Infinity);
       drawClient.setLive("disc", false);
       unbind();
       stopSize();

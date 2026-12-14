@@ -152,8 +152,13 @@ export function serveSilk(port: SilkPort, create: CreateSilk = createWebGLRender
         } catch {
           renderer = null;
         }
-        if (renderer) port.postMessage({ type: "ready" });
-        else fail(new Error("sem WebGL2 para a seda"));
+        if (renderer) {
+          // GPU perdida no worker: o canvas dele fica vazio; a página volta a desenhar a seda ela mesma
+          (msg.canvas as Partial<EventTarget>).addEventListener?.("webglcontextlost", () => {
+            if (!failed) fail(new Error("a GPU perdeu o contexto da seda"));
+          });
+          port.postMessage({ type: "ready" });
+        } else fail(new Error("sem WebGL2 para a seda"));
         return;
       case "size":
         renderer?.resize(msg.size[0], msg.size[1]);

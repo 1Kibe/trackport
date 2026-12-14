@@ -209,6 +209,20 @@ describe("seda no lado do worker", () => {
     expect(port.close).toHaveBeenCalled();
   });
 
+  it("GPU perdida no worker: avisa a página uma vez (ela volta a desenhar a seda)", () => {
+    const r = fakeRenderer();
+    const { port, out, send } = fakeSilkPort();
+    const canvas = new EventTarget();
+    serveSilk(port, () => r, fakeCadence(false, true));
+    send({ type: "init", canvas: canvas as unknown as OffscreenCanvas, scale: 0.6 });
+    expect(out).toEqual([{ type: "ready" }]);
+    canvas.dispatchEvent(new Event("webglcontextlost"));
+    canvas.dispatchEvent(new Event("webglcontextlost"));
+    expect(out.slice(1)).toEqual([{ type: "error", message: "a GPU perdeu o contexto da seda" }]);
+    send({ type: "draw", scene: scene(1) });
+    expect(r.drawn).toEqual([]); // depois da perda, nada mais é desenhado ali
+  });
+
   it("erro ao desenhar: avisa a página (ela volta para a thread principal)", () => {
     const r = fakeRenderer();
     r.draw = () => {
@@ -415,6 +429,21 @@ describe("seda e CD na página", () => {
     expect(silkView).toMatch(/target\.draw\(scene\);\s*void target\.flush\?\.\(\)\.then\(\(\) => \{\s*const ready = handover\.landed\(\);/);
     // as capas vão para os dois desenhos
     expect(silkView).toContain("remote?.setCover(image);");
+  });
+
+  it("canvas da seda que perdeu a GPU é trocado por outro; perdas seguidas deixam o fundo no CSS", () => {
+    expect(silkView).toContain('canvas.addEventListener("webglcontextlost", onLost);');
+    expect(silkView).toContain('canvas.removeEventListener("webglcontextlost", onLost);');
+    expect(silkView).toContain("key={`${mode}-${round}`}");
+    expect(silkView).toContain("}, [mode, round]);");
+    expect(silkView).toContain("if (quickLosses.current >= LOST_GIVE_UP) return fail();");
+    // no fundo, o Android tiraria a GPU do novo também: ele nasce quando a tela volta
+    expect(silkView).toContain("stopWaiting = whenVisible(() => {");
+    // a capa pronta mora na GPU e pode ter se apagado junto: é preparada de novo, ou o fundo voltaria cinza
+    expect(silkView).toContain("forgetCovers();");
+    expect(silkView).toContain("}, [wantedId, round]);");
+    // o canvas do worker só é transferido uma vez: sem um novo, a seda ficaria na página para sempre
+    expect(silkView).toContain("<canvas key={`worker-${round}`} ref={twinRef}");
   });
 
   it("o CD só vai para o worker quando a seda já está lá", () => {

@@ -341,6 +341,7 @@ _META_TEXTS = ("source", "name", "previous_source")
 _META_LISTS = {
     "files": lambda v: isinstance(v, str),
     "order": lambda v: isinstance(v, str),
+    "mine": lambda v: isinstance(v, str),  # as que a pessoa pôs à mão: a atualização não as tira
     "failed": lambda v: isinstance(v, dict) and isinstance(v.get("file", ""), str),
 }
 
@@ -463,11 +464,12 @@ def write_meta(
     truncated: bool,
     order: list[str] | None = None,
     current: SavedMeta | None = None,
+    mine: list[str] | None = None,
 ) -> None:
     """`order`: todos os nomes planejados, na ordem da lista, inclusive os que ainda esperam escolha.
-    `current`: a leitura em que estes dados se basearam (sem ela, o arquivo é lido agora). OSError, sem
-    mudar nada, se o que existe não pôde ser lido, se é um link (KeptLink) ou se não deu para copiar antes o
-    que está danificado."""
+    `current`: a leitura em que estes dados se basearam (sem ela, o arquivo é lido agora). `mine`: as músicas
+    que a pessoa pôs à mão (sem ele, continuam as que já estavam). OSError, sem mudar nada, se o que existe
+    não pôde ser lido, se é um link (KeptLink) ou se não deu para copiar antes o que está danificado."""
     data = {
         "source": source,
         "name": name,
@@ -483,6 +485,9 @@ def write_meta(
         previous = previous_source(current.data, source)
         if previous:
             data["previous_source"] = previous
+        kept = current.data.get("mine", []) if mine is None else mine
+        if kept:
+            data["mine"] = kept
         _save_meta(folder, current, data)
 
 
@@ -512,11 +517,12 @@ def _insert_after_neighbor(items: list[str], item: str, order: list[str] | None,
     items.insert(0, item)
 
 
-def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
+def add_to_playlist(folder: Path, name: str, slot: str | None = None, *, mine: bool = False) -> None:
     """Põe o MP3 `name` (sem extensão), que acabou de entrar na pasta, na lista .m3u8 e no
     `.trackport.json` da playlist, no lugar que ele tem na ordem original (`order`). `slot` é o nome
-    planejado para a faixa em `order`, se for diferente de `name`. Nada é recriado: só entra o que
-    foi pedido, e o resto da ordem fica como está. OSError, sem mudar nada, se não deu para ler os dois."""
+    planejado para a faixa em `order`, se for diferente de `name`. `mine`: a pessoa a pôs à mão. Nada é
+    recriado: só entra o que foi pedido, e o resto da ordem fica como está. OSError, sem mudar nada, se não
+    deu para ler os dois."""
     with playlist_lock(folder):
         current = load_meta(folder)
         meta = dict(current.data)
@@ -535,12 +541,100 @@ def add_to_playlist(folder: Path, name: str, slot: str | None = None) -> None:
             _insert_after_neighbor(files, f"{name}.mp3", names, f"{key}.mp3")
             lines = [f"{_LIB_PREFIX}{n}" if n in outside else n for n in files]
             _write_atomic(m3u, "#EXTM3U\n" + "\n".join(lines) + "\n")
+        if mine and not meta and not current.link:  # pasta sem dados: passa a ter, para a marca não se perder
+            meta = {"source": "", "name": folder.name, "updated_at": time.time(), "truncated": False}
+            meta["files"] = [Path(n).stem for n in _m3u_names(folder)]
         if meta:  # vazio também se for um link, que fica como está
+            if mine and name not in meta.get("mine", []):
+                meta["mine"] = [*meta.get("mine", []), name]
             listed = list(meta.get("files", []))
             _insert_after_neighbor(listed, name, order, key)
             meta["files"] = listed
             meta["failed"] = [f for f in meta.get("failed", []) if f.get("file") not in (name, key)]
             _save_meta(folder, current, meta)
+
+
+# ───────────── músicas postas à mão ─────────────
+
+
+def mine(folder: Path) -> set[str]:
+    """As músicas que a pessoa pôs nesta playlist (chaves de `naming.name_key`, sem o .mp3)."""
+    return {naming.name_key(n) for n in read_meta(folder).get("mine", [])}
+
+
+def removable(meta: dict) -> set[str]:
+    """As que a pessoa pôs e pode tirar: as da origem (`order`) voltariam na próxima atualização."""
+    order = {naming.name_key(n) for n in meta.get("order", [])}
+    return {k for k in map(naming.name_key, meta.get("mine", [])) if k not in order}
+
+
+def create_playlist(folder: Path) -> bool:
+    """Cria a pasta de uma playlist feita à mão, sem músicas ainda. False se já havia algo com esse nome."""
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    with playlist_lock(folder):
+        try:
+            folder.mkdir()
+        except FileExistsError:
+            return False
+        write_meta(folder, source="", name=folder.name, files=[], failed=[], truncated=False)
+    return True
+
+
+def drop_if_empty(folder: Path) -> bool:
+    """Apaga a pasta de uma playlist feita à mão que ficou sem nada (desfeita logo depois de criada, ou a
+    música não veio). Só se nela há, no máximo, os dados do TrackPort e a lista, já sem músicas: qualquer
+    outro arquivo a mantém."""
+    with playlist_lock(folder):
+        if not folder.is_dir() or folder.is_symlink():
+            return False
+        try:
+            meta = load_meta(folder)
+            path = places.control(folder / META)
+            m3u = folder / f"{folder.name}.m3u8"
+            extra = [e for e in os.listdir(folder) if e not in (META, m3u.name)]
+            if extra or _load_m3u(folder) or meta.link or meta.damaged:
+                return False
+            if meta.data.get("source") or meta.data.get("failed"):
+                return False
+            m3u.unlink(missing_ok=True)
+            path.unlink(missing_ok=True)
+            if path.parent != folder:  # no Android, os dados ficam noutra pasta
+                with contextlib.suppress(OSError):
+                    path.parent.rmdir()
+            folder.rmdir()
+        except OSError:
+            return False
+    return True
+
+
+def add_song(root: Path, folder: Path, src: Path, *, copy: bool = True) -> bool:
+    """Põe na playlist uma música da biblioteca, à mão: ela fica depois das outras e as atualizações não a
+    tiram. False, sem mudar nada, se a playlist já tem uma música com esse nome. `copy` como em `fetch`.
+    songlock.Busy se a música está em uso (troca de áudio, exclusão); OSError se não deu para gravar."""
+    lib = all_songs_dir(root)
+    with songlock.hold_all([name_lock_key(lib, src.name)], wait=False), playlist_lock(folder):
+        if not folder.is_dir() or folder.is_symlink():
+            raise FileNotFoundError(folder.name)
+        there = {naming.name_key(p.name) for p in members(folder, root)}
+        if naming.name_key(src.name) in there or os.path.lexists(folder / src.name):
+            return False
+        if src.parent != lib:  # música que só está na pasta de outra playlist
+            src = place(src, lib)
+        placed = None
+        try:
+            placed = place(src, folder, copy=copy)
+        except OSError:
+            if copy:
+                raise
+        try:
+            add_to_playlist(folder, src.stem, mine=True)
+        except OSError:
+            if placed is not None:  # o arquivo é deste pedido: sem a lista, ele não fica pela metade
+                with contextlib.suppress(OSError):
+                    placed.unlink()
+            raise
+        places.changed(*([placed] if placed else []))
+    return True
 
 
 def dismiss_failed(folder: Path) -> int:
@@ -597,6 +691,7 @@ def compare(
     col: Collection,
     root: Path | None = None,
     pending: Callable[[Track], bool] | None = None,
+    ignored: Callable[[Track], bool] | None = None,
 ) -> dict:
     """O que mudou entre a lista atual (col) e a pasta da playlist: faixas novas, as que falharam
     da outra vez (serão tentadas de novo) e as que saíram da playlist. Com a lista cortada
@@ -605,7 +700,8 @@ def compare(
     nomes esperados são os de `naming.plan_names`, os mesmos do download: gravações
     diferentes com o mesmo nome contam separadas, e faixas repetidas, uma vez.
     `pending(faixa)`: faixas que esperam a escolha da pessoa; vêm à parte, em `review`, e não contam como
-    novas, falhas nem removidas."""
+    novas, falhas nem removidas. O mesmo vale para `ignored(faixa)`: as que a pessoa mandou ignorar. Uma
+    música que a pessoa pôs à mão nunca conta como removida."""
     real = folder.is_dir() and not folder.is_symlink()
     lib = all_songs_dir(root if root is not None else folder.parent)
     planned = naming.plan_names(col.tracks, lib, folder if real else None)
@@ -617,18 +713,24 @@ def compare(
         for f in read_meta(folder).get("failed", [])
         if isinstance(f, dict)
     }
+    by_hand = mine(folder) if real else set()
     present = [(t, local[k]) for k, t in expected.items() if k in local]
     missing = [(k, t) for k, t in expected.items() if k not in local]
     waiting = [(k, t) for k, t in missing if pending is not None and pending(t)]
     missing = [(k, t) for k, t in missing if (k, t) not in waiting]
+    skipped = [(k, t) for k, t in missing if ignored is not None and ignored(t)]
+    missing = [(k, t) for k, t in missing if (k, t) not in skipped]
     return {
         "exists": folder.is_dir(),
         "added": [t for k, t in missing if k not in failed],
         "retry": [t for k, t in missing if k in failed],
         "review": [t for _, t in waiting],
+        "ignored": [t for _, t in skipped],
         "removed": []
         if col.truncated
-        else sorted((n for k, n in local.items() if k not in expected), key=str.casefold),
+        else sorted(
+            (n for k, n in local.items() if k not in expected and k not in by_hand), key=str.casefold
+        ),
         "present": present,  # (faixa, nome do arquivo sem extensão) das que já estão na pasta
         "kept": len(present),
         "truncated": col.truncated,
@@ -663,7 +765,7 @@ def remove_from_playlist(folder: Path, root: Path, names: list[str]) -> int:
     Uma música ocupada (troca de áudio, exclusão de playlist) também fica, sem esperar, e sai na próxima
     atualização: um link a menos no meio de um envio para a Lixeira pareceria um arquivo apagado de vez."""
     lib = all_songs_dir(root)
-    removed = 0
+    removed: list[str] = []
     with playlist_lock(folder):
         if not _mp3s(folder):
             return _remove_from_m3u8(folder, names)
@@ -685,9 +787,12 @@ def remove_from_playlist(folder: Path, root: Path, names: list[str]) -> int:
                         os.replace(path, keep)
             except (OSError, songlock.Busy):
                 continue
-            removed += 1
+            removed.append(name)
             places.changed(path, keep)
-    return removed
+        if removed and not _mp3s(folder):
+            # saiu a última: sem MP3 na pasta, quem diz o que há na playlist é o .m3u8, e elas voltariam
+            _remove_from_m3u8(folder, removed)
+    return len(removed)
 
 
 def _remove_from_m3u8(folder: Path, names: list[str]) -> int:
@@ -948,12 +1053,13 @@ class LibraryIndex:
             playlists = []
             for folder in playlist_dirs(root):
                 files = members(folder, root)
-                ids = []
+                ids, shown = [], []
                 for mp3 in files:
                     with contextlib.suppress(OSError):
                         song = by_file.get(mp3.name) or self._song(mp3)
                         by_file.setdefault(mp3.name, song)
                         ids.append(song.id)
+                        shown.append(mp3)
                 meta = read_meta(folder)
                 have = {p.stem for p in files}
                 failed = [
@@ -968,6 +1074,7 @@ class LibraryIndex:
                     if isinstance(f, dict) and f.get("file") not in have
                 ]
                 if ids or failed:
+                    own = removable(meta)
                     playlists.append(
                         {
                             "name": folder.name,
@@ -976,6 +1083,12 @@ class LibraryIndex:
                             "previous_source": str(meta.get("previous_source", "")),
                             "updated_at": meta.get("updated_at"),
                             "failed": failed,
+                            # as que a pessoa pôs à mão e pode tirar pelo menu da música
+                            "mine": [
+                                i
+                                for i, p in zip(ids, shown, strict=True)
+                                if own and naming.name_key(p.stem) in own
+                            ],
                         }
                     )
             self._save_store(self._seen)

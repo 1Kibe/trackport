@@ -1258,26 +1258,20 @@ body {
     letter-spacing: 0.07em;
     text-transform: uppercase;
   }
-  .np-lyrics-now,
-  .np-lyrics-next {
-    display: block;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .np-lyrics-now {
+  /* duas linhas, sempre na mesma altura (styles.css, .lyric-roll) */
+  .np-lyrics-lines {
+    --lr-size: 18px;
+    --lr-rest: 0.889;
+    --lr-step: 25px;
+    --lr-top: -1px;
+    --lr-h: 47px;
     margin-top: 9px;
-    font-size: 18px;
-    font-weight: 650;
-    line-height: 1.3;
     letter-spacing: -0.01em;
   }
-  .np-lyrics-next {
-    margin-top: 3px;
-    color: var(--faint);
-    font-size: 16px;
-    font-weight: 500;
-    line-height: 1.3;
+  .np-lyrics-lines .lyric-note {
+    color: var(--text);
+    font-size: 18px;
+    font-weight: 650;
   }
   .np-bottom {
     flex: none;
@@ -1822,6 +1816,8 @@ body {
   overflow-y: auto;
   overscroll-behavior: contain;
   min-height: 0;
+  /* um pouco por dentro da curva das ações (22px): sem isso, o que rola aparece por fora dela */
+  border-radius: 0 0 24px 24px;
 }
 .sheet-tall .ab-list,
 .sheet-tall .swap-card-list {

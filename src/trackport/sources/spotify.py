@@ -86,7 +86,13 @@ def parse_embed(html: str, kind: str = "playlist", strict: bool = False) -> Coll
             )
         )
     truncated = len(tracks) >= EMBED_LIMIT
-    return Collection(name, tracks, truncated=truncated, page_limit=EMBED_LIMIT if truncated else 0)
+    return Collection(
+        name,
+        tracks,
+        truncated=truncated,
+        page_limit=EMBED_LIMIT if truncated else 0,
+        single=kind == "track" and len(tracks) == 1,
+    )
 
 
 def from_embed(kind: str, sid: str, strict: bool = False, **limits) -> Collection:

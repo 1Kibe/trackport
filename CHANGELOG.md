@@ -5,8 +5,16 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Adicionar a uma playlist** no menu ⋮ de cada música: escolha uma playlist sua ou crie uma **Nova playlist** ali mesmo. O aviso que aparece tem **Desfazer**. Nas músicas que você colocou à mão, o menu ganha também **Tirar desta playlist**; o arquivo continua em "Todas as músicas". Se a playlist veio de um link, **Atualizar** não tira as músicas que você colocou nem diz que elas saíram da origem.
+- Ao baixar o link de uma música só, a janela **Onde guardar?** pergunta o destino: **Sem playlist** (fica em "Todas as músicas"), **Nova playlist** ou **Numa playlist** que você já tem. Antes, cada música avulsa criava uma playlist só para ela. As que já foram criadas assim não mudam.
+- **Ignorar música** na janela **Qual é o áudio certo?**. O aviso some, e baixar ou atualizar de novo não pergunta mais por ela. Para voltar atrás: **Desfazer** na hora, **Ver** em "1 música ignorada" na página da playlist, ou baixar o link dessa música.
+
 ### Mudado
 
+- As linhas da letra rolam de uma para a outra no painel lateral e nos cartões do **Tocando agora**, em vez de o texto trocar de uma vez.
+- O disco não mostra mais a dica "Clique para virar o disco" ao passar o mouse. O clique continua virando.
 - Arrastando uma música na fila (**A seguir**) para perto da borda de cima ou de baixo, a lista rola sozinha. Quanto mais perto da borda, mais rápido; longe dela, fica parada. Vale no computador e no celular.
 - A opção escolhida agora desliza de uma para a outra em todo o app, como já era no menu: playlists da lateral, seções de **Ajustes** no celular, tema, modos do equalizador, guia de colar lista e a lista de **Conferir áudios**. O conteúdo de **Ajustes** e o download escolhido em **Downloads** entram com um fade curto.
 

@@ -1,12 +1,15 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLibrary } from "../library";
+import { EASE_OUT, reducedMotion } from "../motion/tokens";
 import { coverUrl, usePlayer } from "../player";
 import { useReview } from "../review/context";
 import type { LibrarySong } from "../types";
 import { Icon, type IconName } from "./Icon";
+import { PlaylistPicker } from "./PlaylistPicker";
 import { usePhone } from "./phone";
+import { usePlaylistEdit } from "./playlistEdit";
 import { Sheet } from "./Sheet";
 import { showTopNotice } from "./topNotice";
 import { COVERS } from "./TrackList";
@@ -23,6 +26,8 @@ export interface SongMenuItem {
   icon: IconName;
   label: string;
   run: () => void;
+  /** abre outra tela dentro do próprio menu, que continua aberto */
+  more?: boolean;
 }
 
 interface ItemDeps {
@@ -32,6 +37,9 @@ interface ItemDeps {
   playNext: (song: LibrarySong) => void;
   addToQueue: (song: LibrarySong) => void;
   toggleFavorite: (id: string) => void;
+  openPlaylists: () => void;
+  /** só na playlist aberta, para a música que a pessoa pôs nela */
+  removeFromPlaylist?: () => void;
   openSwap: (song: { id: string; title: string; artist: string }) => void;
   openDetails: (id: string) => void;
 }
@@ -47,6 +55,8 @@ export function songMenuItems(d: ItemDeps): SongMenuItem[] {
       label: d.fav ? "Tirar das favoritas" : "Adicionar às favoritas",
       run: () => d.toggleFavorite(song.id),
     },
+    { icon: "plus", label: "Adicionar a uma playlist", run: d.openPlaylists, more: true },
+    ...(d.removeFromPlaylist ? [{ icon: "close" as const, label: "Tirar desta playlist", run: d.removeFromPlaylist }] : []),
     ...(d.canSwap ? [{ icon: "repeat" as const, label: "Trocar áudio", run: () => d.openSwap({ id: song.id, title: song.title, artist: song.artist }) }] : []),
     { icon: "info", label: "Detalhes", run: () => d.openDetails(song.id) },
   ];
@@ -70,9 +80,28 @@ export function SongMenuList({ items, onPick }: { items: SongMenuItem[]; onPick:
       {items.map((it, i) => (
         <button key={it.label} type="button" role="menuitem" className="sheet-op" data-autofocus={i === 0 ? "" : undefined} onClick={() => onPick(it)}>
           <Icon name={it.icon} size={22} /> {it.label}
+          {it.more && <Icon name="chevronRight" size={18} className="item-more" />}
         </button>
       ))}
     </div>
+  );
+}
+
+/** As duas telas do menu (as opções e as playlists): a nova entra do lado para onde se foi. */
+function MenuScreen({ screen, children }: { screen: "menu" | "playlists"; children: ReactNode }) {
+  const [start] = useState(screen);
+  const moved = useRef(false);
+  if (screen !== start) moved.current = true;
+  const from = reducedMotion() ? 0 : screen === "playlists" ? 18 : -18;
+  return (
+    <motion.div
+      key={screen}
+      className="menu-screen"
+      initial={moved.current ? { opacity: 0, x: from } : false}
+      animate={{ opacity: 1, x: 0, transition: { duration: 0.22, ease: EASE_OUT } }}
+    >
+      {children}
+    </motion.div>
   );
 }
 
@@ -85,21 +114,26 @@ function SheetCover({ song }: { song: LibrarySong }) {
 
 /**
  * Menu de uma música: clique direito na linha, ou o botão "⋯" (no celular, onde não há clique
- * direito). Tocar a seguir, adicionar à fila e favoritar.
+ * direito). Tocar a seguir, adicionar à fila, favoritar e pôr numa playlist. `playlist`: a que está aberta
+ * na tela.
  */
-export function useSongMenu() {
+export function useSongMenu(playlist?: string) {
   const [menu, setMenu] = useState<MenuState | null>(null);
+  const [picking, setPicking] = useState(false); // a lista de playlists no lugar das opções
   const p = usePlayer();
   const lib = useLibrary();
   const review = useReview();
+  const edit = usePlaylistEdit();
   const phone = usePhone();
   // a música do último menu: a folha ainda a mostra enquanto desce
   const last = useRef<MenuState | null>(null);
   if (menu) last.current = menu;
 
   const openAt = useCallback(
-    (song: LibrarySong, x: number, y: number) =>
-      setMenu({ song, x, y, opener: document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null }),
+    (song: LibrarySong, x: number, y: number) => {
+      setPicking(false);
+      setMenu({ song, x, y, opener: document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null });
+    },
     [],
   );
   const close = useCallback(() => setMenu(null), []);
@@ -123,6 +157,7 @@ export function useSongMenu() {
   }, [menu, close, phone]);
 
   const shown = menu ?? last.current;
+  const mine = !!shown && !!playlist && !!lib.playlist(playlist)?.mine?.includes(shown.song.id);
   const items = shown
     ? songMenuItems({
         song: shown.song,
@@ -138,6 +173,8 @@ export function useSongMenu() {
           showTopNotice(`Na fila: ${song.title}`);
         },
         toggleFavorite: (id) => void lib.toggleFavorite(id),
+        openPlaylists: () => setPicking(true),
+        removeFromPlaylist: mine && playlist ? () => void edit.remove(shown.song, playlist) : undefined,
         openSwap: (song) => review.openSwap(song, shown.opener),
         openDetails: (id) => review.openDetails(id, shown.opener),
       })
@@ -146,15 +183,37 @@ export function useSongMenu() {
   // fica dentro da tela (no celular é a folha, sem posição)
   const spot = menu && !phone ? menuSpot(menu.x, menu.y, items.length) : { left: 0, top: 0 };
 
+  const run = (it: SongMenuItem) => {
+    it.run();
+    if (!it.more) close();
+  };
+  const picker = shown && (
+    <PlaylistPicker
+      song={shown.song}
+      onBack={phone ? undefined : () => setPicking(false)}
+      onPick={(name) => {
+        close();
+        void edit.addOrWarn(shown.song, { playlist: name });
+      }}
+      onCreate={async (name) => {
+        const error = await edit.add(shown.song, { new_playlist: name });
+        if (!error) close();
+        return error;
+      }}
+    />
+  );
+
   const sheet = (
-    <Sheet id="song-menu" open={!!menu} onClose={close} title={shown?.song.title} opener={shown?.opener} art={shown && <SheetCover song={shown.song} />}>
-      <SongMenuList
-        items={items}
-        onPick={(it) => {
-          it.run();
-          close();
-        }}
-      />
+    <Sheet
+      id="song-menu"
+      open={!!menu}
+      onClose={close}
+      title={picking ? "Adicionar a uma playlist" : shown?.song.title}
+      sub={picking ? shown?.song.title : undefined}
+      opener={shown?.opener}
+      art={shown && <SheetCover song={shown.song} />}
+    >
+      <MenuScreen screen={picking ? "playlists" : "menu"}>{picking ? picker : <SongMenuList items={items} onPick={run} />}</MenuScreen>
     </Sheet>
   );
   const element = phone ? sheet : createPortal(
@@ -163,31 +222,30 @@ export function useSongMenu() {
         <motion.div className="song-menu-backdrop" onClick={close} onContextMenu={(e) => (e.preventDefault(), close())} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>
           <motion.div
             className="song-menu glass"
-            role="menu"
-            aria-label={`Opções de ${menu.song.title}`}
-            style={spot}
+            role={picking ? "dialog" : "menu"}
+            aria-label={picking ? `Adicionar ${menu.song.title} a uma playlist` : `Opções de ${menu.song.title}`}
+            style={{ ...spot, "--rows": items.length } as CSSProperties}
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
             transition={{ duration: 0.12 }}
             onClick={(e) => e.stopPropagation()}
           >
-            <span className="song-menu-title small muted">{menu.song.title}</span>
-            {items.map((it, i) => (
-              <button
-                key={it.label}
-                type="button"
-                role="menuitem"
-                className="song-menu-item"
-                autoFocus={i === 0}
-                onClick={() => {
-                  it.run();
-                  close();
-                }}
-              >
-                <Icon name={it.icon} size={15} /> {it.label}
-              </button>
-            ))}
+            <MenuScreen screen={picking ? "playlists" : "menu"}>
+              {picking ? (
+                picker
+              ) : (
+                <>
+                  <span className="song-menu-title small muted">{menu.song.title}</span>
+                  {items.map((it, i) => (
+                    <button key={it.label} type="button" role="menuitem" className="song-menu-item" autoFocus={i === 0} aria-haspopup={it.more ? "dialog" : undefined} onClick={() => run(it)}>
+                      <Icon name={it.icon} size={15} /> {it.label}
+                      {it.more && <Icon name="chevronRight" size={15} className="item-more" />}
+                    </button>
+                  ))}
+                </>
+              )}
+            </MenuScreen>
           </motion.div>
         </motion.div>
       )}

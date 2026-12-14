@@ -34,6 +34,7 @@ import { bridge } from "./android";
 import { syncWindowTheme } from "./desktop";
 import { ACTIVE_JOB, type Health, type Job, type Settings as SettingsData } from "./types";
 import { TopNotice } from "./components/NoticePill";
+import { UndoNotice } from "./components/UndoNotice";
 import { Downloads } from "./views/Downloads";
 import { Home } from "./views/Home";
 import { Library } from "./views/Library";
@@ -259,6 +260,7 @@ export function App() {
       {!phone && <DropLink onLink={startLink} />}
       {!phone && <CommandPalette local={health?.local ?? false} theme={theme} onNavigate={navigate} onToggleTheme={toggle} onPaste={startLink} />}
       {phone && <TopNotice />}
+      <UndoNotice />
       </ReviewProvider>
       </PreviewProvider>
       </LibraryProvider>

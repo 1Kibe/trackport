@@ -295,13 +295,15 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
                 {art}
               </div>
               <div className="job-meta">
-                <span className="eyebrow">Playlist</span>
+                <span className="eyebrow">{job.dest == null ? "Playlist" : "Música"}</span>
                 <h2 id="job-title" className="job-name">
                   {name}
                 </h2>
                 {tracks.length > 0 && (
                   <span className="small muted ellipsis">
-                    {plural(tracks.length, "faixa", "faixas")} · {totalDuration(minutes)}
+                    {job.dest == null && `${plural(tracks.length, "faixa", "faixas")} · `}
+                    {totalDuration(minutes)}
+                    {job.dest && ` · em ${job.dest}`}
                   </span>
                 )}
               </div>

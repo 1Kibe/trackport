@@ -3,7 +3,8 @@
 Quando nenhum resultado é certo, a música não é baixada: vira uma pendência com as opções, guardada
 no arquivo `.trackport-review.json` na raiz da biblioteca (junto das outras anotações da biblioteca,
 como as favoritas; trocar a pasta de músicas troca as pendências). A mesma música em várias playlists
-é uma pendência só. Junto ficam as escolhas já feitas (`choices`), usadas nos próximos downloads.
+é uma pendência só. Junto ficam as escolhas já feitas (`choices`), usadas nos próximos downloads, e as
+músicas que a pessoa mandou ignorar (`ignored`: a pendência inteira, para poder voltar atrás).
 Uma escolha guarda o id do áudio (`video_id`: o vídeo do YouTube ou `artista/faixa` do SoundCloud) e o
 serviço dele (`service`); as de antes, sem o serviço, valem como YouTube Music.
 
@@ -51,6 +52,7 @@ if TYPE_CHECKING:
 FILE = ".trackport-review.json"
 MAX_PENDING = 5000
 MAX_CHOICES = 20000
+MAX_IGNORED = 5000  # passou disso, saem as ignoradas há mais tempo
 MAX_ROUNDS = 20  # voltas ao pôr a música nas playlists que entraram durante o trabalho
 EMIT_GAP = 0.5  # segundos entre dois avisos de mudança na lista (o progresso não inunda a interface)
 
@@ -116,7 +118,7 @@ def track_key(t: Track) -> str:
 
 
 def _empty() -> dict:
-    return {"version": VERSION, "items": {}, "choices": {}}
+    return {"version": VERSION, "items": {}, "choices": {}, "ignored": {}}
 
 
 def _all(value: object, kind: type) -> bool:
@@ -148,6 +150,7 @@ def _valid_entry(pid: object, entry: object) -> bool:
         and _all(entry.get("playlists"), str)
         and isinstance(entry.get("slots", {}), dict)
         and isinstance(entry.get("added", {}), dict)
+        and _all(entry.get("by_hand", []), str)
         and _all(entry.get("options"), dict)
     )
 
@@ -191,7 +194,7 @@ def _read(root: Path) -> tuple[dict, Path | None]:
         data = json.loads(raw.decode("utf-8"))  # texto que não é UTF-8 também é arquivo corrompido
         if not isinstance(data, dict) or not isinstance(data.get("items", {}), dict):
             raise ValueError("formato inesperado")
-        if not isinstance(data.get("choices", {}), dict):
+        if not isinstance(data.get("choices", {}), dict) or not isinstance(data.get("ignored", {}), dict):
             raise ValueError("formato inesperado")
     except (ValueError, RecursionError):
         try:
@@ -202,11 +205,16 @@ def _read(root: Path) -> tuple[dict, Path | None]:
     version = data.get("version", VERSION)
     if not isinstance(version, int) or version > VERSION:
         raise StoreError("o arquivo de pendências é de uma versão mais nova")
-    raw_items, raw_choices = data.get("items", {}), data.get("choices", {})
+    raw_items, raw_choices, raw_ignored = (data.get(k, {}) for k in ("items", "choices", "ignored"))
     items = {k: _clean(v) for k, v in raw_items.items() if _valid_entry(k, v)}
+    skipped = {k: _clean(v) for k, v in raw_ignored.items() if _valid_entry(k, v)}
     choices = {k: v for k, v in raw_choices.items() if _valid_choice(v)}
-    dropped = len(items) != len(raw_items) or len(choices) != len(raw_choices)
-    return {"version": VERSION, "items": items, "choices": choices}, (path if dropped else None)
+    dropped = any(
+        len(good) != len(raw)
+        for good, raw in ((items, raw_items), (choices, raw_choices), (skipped, raw_ignored))
+    )
+    data = {"version": VERSION, "items": items, "choices": choices, "ignored": skipped}
+    return data, (path if dropped else None)
 
 
 def _view(root: Path) -> dict:
@@ -277,18 +285,39 @@ def failed_track(failed: dict) -> Track:
     return Track(title=str(failed.get("title") or ""), artists=artists)
 
 
-def add(root: Path, t: Track, playlist: str, slot: str, options: list[matcher.Candidate] | None) -> str:
+def _wait_in(entry: dict, playlist: str, slot: str) -> None:
+    """Esta playlist passa a esperar a música, com o nome planejado `slot`."""
+    if playlist not in entry["playlists"]:
+        entry["playlists"].append(playlist)
+    entry.setdefault("slots", {})[playlist] = slot
+    # muda a cada vez que ela entra nesta playlist: a conferência antes de tirá-la percebe
+    entry.setdefault("added", {})[playlist] = secrets.token_hex(8)
+
+
+def add(
+    root: Path,
+    t: Track,
+    playlist: str | None,
+    slot: str,
+    options: list[matcher.Candidate] | None,
+    *,
+    by_hand: bool = False,
+) -> str:
     """Cria a pendência da faixa, ou acrescenta a playlist a que já existe (sem duplicar). `slot` é o
     nome planejado do arquivo nessa playlist. As opções ficam as da busca mais recente; com `options`
-    None (a pessoa pediu para escolher o áudio de uma não encontrada), as que já havia continuam."""
+    None (a pessoa pediu para escolher o áudio de uma não encontrada), as que já havia continuam.
+    `playlist` None: a música vai só para "Todas as músicas". `by_hand`: a pessoa a está pondo nesta
+    playlist (não veio do link dela). Uma música ignorada volta a esperar a escolha."""
     pid = track_key(t)
 
     def change(data: dict) -> None:
         items = data["items"]
         entry = items.get(pid)
+        if entry is None and len(items) >= MAX_PENDING:
+            raise StoreFull("há pendências demais")
+        if entry is None and pid in data["ignored"]:
+            entry = items[pid] = data["ignored"].pop(pid)
         if entry is None:
-            if len(items) >= MAX_PENDING:
-                raise StoreFull("há pendências demais")
             entry = items[pid] = {
                 "id": pid,
                 "track": asdict(t),
@@ -298,16 +327,79 @@ def add(root: Path, t: Track, playlist: str, slot: str, options: list[matcher.Ca
                 "created_at": time.time(),
                 "error": "",
             }
-        if playlist not in entry["playlists"]:
-            entry["playlists"].append(playlist)
-        entry.setdefault("slots", {})[playlist] = slot
-        # muda a cada vez que ela entra nesta playlist: a conferência antes de tirá-la percebe
-        entry.setdefault("added", {})[playlist] = secrets.token_hex(8)
+        if playlist is not None:
+            _wait_in(entry, playlist, slot)
+            if by_hand and playlist not in entry.setdefault("by_hand", []):
+                entry["by_hand"].append(playlist)
         if options is not None:
             entry["options"] = [asdict(o) for o in options]
 
     _update(root, change)
     return pid
+
+
+# ───────────── músicas ignoradas ─────────────
+
+
+def ignored(root: Path) -> dict[str, dict]:
+    """As músicas que a pessoa mandou ignorar (id -> a pendência que elas eram)."""
+    with _store_lock:
+        return dict(_view(root)["ignored"])
+
+
+def ignore(root: Path, pid: str) -> bool:
+    """A pendência sai da lista e fica guardada como ignorada: nenhum download pergunta por ela de novo.
+    False se ela não existe."""
+
+    def change(data: dict) -> bool:
+        entry = data["items"].pop(pid, None)
+        if entry is None:
+            return False
+        kept = data["ignored"]
+        kept.pop(pid, None)
+        kept[pid] = {**entry, "error": ""}
+        while len(kept) > MAX_IGNORED:
+            del kept[next(iter(kept))]
+        return True
+
+    return bool(_update(root, change))
+
+
+def restore(root: Path, pid: str) -> bool:
+    """A música ignorada volta a esperar a escolha, com as opções e as playlists que tinha. False se ela não
+    está ignorada. StoreFull se já há pendências demais."""
+
+    def change(data: dict) -> bool:
+        if pid not in data["ignored"]:
+            return False
+        if pid not in data["items"] and len(data["items"]) >= MAX_PENDING:
+            raise StoreFull("há pendências demais")
+        entry = data["ignored"].pop(pid)
+        data["items"].setdefault(pid, entry)
+        return True
+
+    if pid not in ignored(root):  # o normal: não grava nada
+        return False
+    return bool(_update(root, change))
+
+
+def still_ignored(root: Path, t: Track, playlist: str | None, slot: str) -> bool:
+    """A faixa está ignorada? Se está, esta playlist passa a constar nela: a página da playlist mostra a
+    música ignorada, e a que voltar a esperar a escolha entra também aqui."""
+    pid = track_key(t)
+    entry = ignored(root).get(pid)
+    if entry is None:
+        return False
+    if playlist is None or (entry.get("slots") or {}).get(playlist) == slot:
+        return True
+
+    def change(data: dict) -> bool:
+        if pid not in data["ignored"]:
+            return False
+        _wait_in(data["ignored"][pid], playlist, slot)
+        return True
+
+    return bool(_update(root, change))
 
 
 def same_folder(root: Path, a: str, b: str) -> bool:
@@ -468,6 +560,7 @@ class ReviewQueue:
         fetch_audio: Callable[..., tuple[Path | None, dict]] | None = None,
         playlist_copies: bool = True,
         on_swapped: Callable[[Path, str], None] | None = None,
+        on_ignored: Callable[[Path, str, bool], None] | None = None,
         slots: DownloadSlots | None = None,
         marks: Marks | None = None,
     ) -> None:
@@ -476,6 +569,7 @@ class ReviewQueue:
         # playlists sendo excluídas: enquanto músicas saem de "Todas as músicas", nada da fila começa
         self._marks = marks
         self._on_resolved, self._on_discarded, self._on_swapped = on_resolved, on_discarded, on_swapped
+        self._on_ignored = on_ignored  # (pasta, id, ignorada?): o mesmo aviso para ignorar e voltar atrás
         self._fetch_audio = fetch_audio or downloader.fetch_audio
         self._slots = slots or DownloadSlots(1)
         # trocas de áudio (só em memória): id da música -> item. Entram na mesma fila das escolhas
@@ -689,6 +783,16 @@ class ReviewQueue:
             is_swap = pid in self._swaps and self._swaps[pid]["_root"] == root
         if is_swap:
             return self._discard_swap(root, pid)
+        self._unqueue(root, pid)
+        removed = remove(root, pid)
+        if removed:
+            if self._on_discarded:
+                self._on_discarded(root, pid)
+            self.notify()
+        return removed
+
+    def _unqueue(self, root: Path, pid: str) -> None:
+        """Tira da fila a escolha desta pendência. Conflict se ela está baixando agora."""
         key = (root, pid)
         with self._cv:
             if key in self._running:
@@ -698,12 +802,28 @@ class ReviewQueue:
                 del self._queued[key]
                 self._cv.notify_all()
             self._last_video.pop(key, None)
-        removed = remove(root, pid)
-        if removed:
-            if self._on_discarded:
-                self._on_discarded(root, pid)
-            self.notify()
-        return removed
+
+    def ignore(self, pid: str) -> bool:
+        """A pessoa desistiu desta música: ela sai das que esperam e nenhum download pergunta de novo.
+        Conflict se está baixando agora; False se não existe; StoreError se não deu para guardar."""
+        root = Path(self._root())
+        self._unqueue(root, pid)
+        if not ignore(root, pid):
+            return False
+        if self._on_ignored:
+            self._on_ignored(root, pid, True)
+        self.notify()
+        return True
+
+    def restore(self, pid: str) -> bool:
+        """Volta atrás: a música ignorada espera a escolha de novo. False se ela não está ignorada."""
+        root = Path(self._root())
+        if not restore(root, pid):
+            return False
+        if self._on_ignored:
+            self._on_ignored(root, pid, False)
+        self.notify()
+        return True
 
     def retry(self, pid: str) -> str:
         """Põe de volta na fila, com o mesmo vídeo, uma troca ou escolha que deu erro. Unknown se não há
@@ -793,6 +913,7 @@ class ReviewQueue:
                     entry["playlists"].remove(name)
                     for key in ("slots", "added"):
                         (entry.get(key) or {}).pop(name, None)
+                    entry["by_hand"] = [n for n in entry.get("by_hand", []) if n != name]
                 if not entry["playlists"]:  # nenhuma outra playlist precisa dela
                     del items[pid]
                 gone.add(pid)
@@ -1064,7 +1185,9 @@ class ReviewQueue:
                             else:
                                 with contextlib.suppress(OSError):
                                     library.place(source, folder, copy=False)
-                            library.add_to_playlist(folder, name, slots.get(playlist))
+                            library.add_to_playlist(
+                                folder, name, slots.get(playlist), mine=playlist in current.get("by_hand", [])
+                            )
                     done.add(playlist)
             if remove_if_playlists(root, pid, list(current["playlists"])):
                 break

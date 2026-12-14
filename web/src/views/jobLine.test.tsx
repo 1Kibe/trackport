@@ -68,6 +68,8 @@ const card = (over: Partial<Job>, s: Partial<Job["summary"]> = {}) => ({ ...job(
 it("cartão: origem, quantidade e a hora em que começou", () => {
   const tracks = Array.from({ length: 40 }, () => missing);
   expect(jobOrigin(card({ tracks }))).toBe("Spotify · 40 músicas · começou às 21:12");
+  expect(jobOrigin(card({ tracks: [missing], dest: "Para dirigir" }))).toBe("Spotify · 1 música · em Para dirigir · começou às 21:12");
+  expect(jobOrigin(card({ tracks: [missing], dest: "" }))).toBe("Spotify · 1 música · começou às 21:12");
   expect(jobOrigin(card({ link: "https://www.deezer.com/br/playlist/1", tracks: [missing] }))).toBe("Deezer · 1 música · começou às 21:12");
 });
 

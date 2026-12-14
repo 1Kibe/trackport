@@ -301,7 +301,7 @@
 :root[data-music-veil] .np-info .lyrics-line,
 :root[data-music-veil] .np-info .lyrics-empty,
 :root[data-music-veil] .np-info .np-letra-head,
-:root[data-music-veil] .np-info .np-letra-lines > * {
+:root[data-music-veil] .np-info .np-letra-lines :is(.lyric-row, .lyric-note) {
   color: color-mix(in srgb, var(--text) 88%, var(--faint)); /* o cinza apagado perde para a capa clara: sobe para quase o branco */
   text-shadow:
     0 0 1px rgb(var(--glyph-shadow) / var(--glyph-a)),
@@ -309,8 +309,10 @@
     0 0 3px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.8)),
     0 1px 6px rgb(var(--glyph-shadow) / calc(var(--glyph-a) * 0.7));
 }
-:root[data-music-veil] .np-info .lyrics.is-synced li.is-past .lyrics-line {
-  opacity: 0.75; /* a linha que já passou não some na capa clara */
+/* aqui todas têm quase a mesma cor: quem destaca a linha da vez é a opacidade das outras, que ainda assim
+   não somem na capa clara */
+:root[data-music-veil] .np-info .lyrics.is-synced li:not(.is-active) .lyrics-line {
+  opacity: 0.75;
 }
 /* Ícones e barra sem filtros encadeados: cada drop-shadow é um desenho fora da tela, refeito sempre que
    algo perto muda. Com quatro deles, a troca de faixa (a camada de leitura anda) e a barra de progresso

@@ -110,4 +110,5 @@ def fetch(url: str) -> Collection:
                 source_id=e.get("id", "") or "",
             )
         )
-    return Collection(info.get("title") or "YouTube", tracks)
+    single = len(tracks) == 1 and not info.get("entries")
+    return Collection(info.get("title") or "YouTube", tracks, single=single)

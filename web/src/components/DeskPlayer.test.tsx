@@ -212,9 +212,10 @@ describe("player inteiro no painel", () => {
     expect(render()).not.toContain("ns-lyrics");
     fake.lyrics = { status: "ok", lyrics: { synced: true, instrumental: false, lines: [{ time: 0, text: "Linha de agora" }, { time: 30, text: "Linha seguinte" }, { time: 60, text: "Linha distante" }] } };
     const html = render();
-    expect(html).toMatch(/<b[^>]*>Linha de agora<\/b>/);
-    expect(html).toContain("Linha seguinte");
-    expect(html).not.toContain("Linha distante");
+    expect(html).toMatch(/class="lyric-row is-now"[^>]*>Linha de agora</);
+    expect(html).toMatch(/class="lyric-row"[^>]*>Linha seguinte</);
+    // a de depois fica pronta, transparente e fora do leitor de tela, para entrar rolando
+    expect(html).toMatch(/class="lyric-row is-off" aria-hidden="true"[^>]*>Linha distante</);
     expect(html).toContain(">Letra<");
   });
 
@@ -226,7 +227,7 @@ describe("player inteiro no painel", () => {
       const html = render();
       expect(html).toContain("Primeira linha");
       expect(html).toContain("Segunda linha");
-      expect(html).not.toContain("ns-lyrics-now");
+      expect(html).not.toContain("is-now");
     }
   });
 });

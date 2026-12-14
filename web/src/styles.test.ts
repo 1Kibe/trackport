@@ -1515,7 +1515,7 @@ describe("desktop: janelas de áudio, avisos e menus", () => {
   });
   it("na capa como fundo, a letra do cartão também ganha a sombra de leitura", () => {
     const veil = rules(background).find((r) => r.prelude.startsWith(":root[data-music-veil] .np-info > .eyebrow"));
-    expect(veil?.prelude).toContain(":root[data-music-veil] .np-info .np-letra-lines > *");
+    expect(veil?.prelude).toContain(":root[data-music-veil] .np-info .np-letra-lines :is(.lyric-row, .lyric-note)");
     expect(veil?.prelude).toContain(":root[data-music-veil] .np-info .np-letra-head");
   });
   it("avisos embaixo à direita, acima do mini player e do aviso de versão, e somem no Tocando agora", () => {

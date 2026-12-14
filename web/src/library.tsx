@@ -1,6 +1,6 @@
 // Biblioteca compartilhada entre as telas: a tela Biblioteca, a barra lateral (playlists e
 // favoritas), o menu de cada música e os Downloads (tocar a faixa recém-baixada).
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, type Dispatch, type ReactNode, type SetStateAction, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import type { Library, LibraryPlaylist, LibraryStats, LibrarySong } from "./types";
 
@@ -20,7 +20,7 @@ interface LibraryState {
   stats: LibraryStats | null;
   /** playlist aberta na tela Biblioteca (nome da pasta ou FAVORITES) */
   open: string | null;
-  setOpen: (name: string | null) => void;
+  setOpen: Dispatch<SetStateAction<string | null>>;
   reload: () => Promise<void>;
   reloadStats: () => Promise<void>;
   toggleFavorite: (id: string) => Promise<void>;

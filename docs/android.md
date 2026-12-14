@@ -76,7 +76,7 @@ Também apareceram falhas intermitentes de DNS dentro do app, com uma VPN (Tails
 - **ID do app:** `app.trackport`. Fica fixo: trocar depois impede atualizar por cima.
 - **Python:** o pacote `trackport` vem direto de `src/trackport` (sem cópia) e as dependências do `pyproject.toml`, com o FastAPI fixo em `<0.126` e o pydantic em `<2` só no Android.
 - **Uma Activity** com o WebView em tela cheia. O WebView não passa por baixo das barras do sistema: a casca aplica as margens das barras (insets) e pinta a barra de status e a de navegação na cor do tema, que a interface informa pela ponte (como a barra de título do Windows).
-- **Um serviço em primeiro plano** dono do Python e do servidor. Ele sobe com o app, fica vivo enquanto houver download ou música tocando e mostra a notificação exigida pelo Android (tipos `dataSync` para o download e `mediaPlayback` para o player). Assim o Android não mata o processo com a tela apagada; no Xiaomi e em outros, o app ainda pode pedir para sair da otimização de bateria.
+- **Dois serviços em primeiro plano**, cada um só enquanto é preciso: `dataSync` enquanto algo baixa, com o aviso do download, e `mediaPlayback` com a notificação do player, enquanto toca e por até 6 horas depois da pausa. Assim o Android não mata o processo com a tela apagada; no Xiaomi e em outros, o app ainda pode pedir para sair da otimização de bateria.
 
 ### Modo Android no Python
 

@@ -13,7 +13,7 @@ import java.lang.ref.WeakReference
 
 /**
  * Serviço em primeiro plano só do tipo mediaPlayback, no ar enquanto a interface relata que está
- * tocando. É separado do serviço de download (dataSync, com limite de horas por dia no Android 15):
+ * tocando e, pausado, por até 6 h ([PlaybackController]). É separado do serviço de download (dataSync, com limite de horas por dia no Android 15):
  * o fim do limite do download encerra aquele serviço e este continua.
  *
  * A notificação em primeiro plano é a do player ([PlayerNotification], com capa e botões), montada
@@ -77,7 +77,12 @@ class PlaybackService : Service() {
  */
 object PlaybackController {
     private const val TAG = "TrackPort"
-    private const val GRACE_MS = 10_000L
+
+    // Pausado, este serviço é o único que mantém o app de pé (o de download só existe enquanto algo baixa).
+    // Sem ele, com a tela apagada, o sistema congela ou encerra o app em pouco tempo, e o play da tela de
+    // bloqueio não toca. São as mesmas 6 h que o serviço de download segurava o app no Android 15; tirar a
+    // notificação encerra antes.
+    private const val GRACE_MS = 6 * 60 * 60_000L
 
     private val policy = PlaybackPolicy()
     private val main = Handler(Looper.getMainLooper())
@@ -90,6 +95,12 @@ object PlaybackController {
     fun report(context: Context, playing: Boolean) {
         if (playing) main.removeCallbacks(graceEnded)
         run(policy.report(playing), context.applicationContext)
+    }
+
+    /** A pessoa tirou a notificação da música pausada: não há o que esperar. */
+    fun dismissed() {
+        main.removeCallbacks(graceEnded)
+        run(policy.graceElapsed(), null)
     }
 
     /** A página do WebView sumiu: nada toca mais. */

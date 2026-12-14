@@ -7,8 +7,16 @@
 import { atRest, type Cadence, cancelFrame, changed, createCadence, FRAME_MS, nextFrame } from "./discPace";
 import type { DiscPointer } from "./discSize";
 
+/** Como a capa nova entra. `instantMs`: o CD está fora da tela (troca por gesto); se a capa ficar pronta em até
+ * tantos ms, ela troca seca, sem a volta, e uma volta em andamento acaba na hora. Depois disso, ele já pode estar
+ * à vista: vale a volta de sempre. */
+export interface CoverHow {
+  instantMs?: number;
+}
+
 export interface HoloDisc {
-  setCover(url: string | null, colors: [string, string]): void;
+  /** Troca a capa. Resolve quando ela já está no disco (ou a volta que a mostra começou, ou outra capa a substituiu). */
+  setCover(url: string | null, colors: [string, string], how?: CoverHow): Promise<void>;
   setPlaying(playing: boolean): void;
   setProgress(progress: number): void;
   flip(): void;
@@ -160,9 +168,11 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
         swap.tex = null;
       }
       if (swap.t >= 1) {
-        if (swap.tex) useTexture(swap.tex);
+        // a capa chegou depois de o disco passar de costas (outra troca no fim da volta): em vez de
+        // aparecer de repente com o disco de frente, ela ganha uma volta própria
+        const late = swap.tex;
         flip = flipTarget = swap.from % 2;
-        swap = null;
+        swap = late ? { t: 0, from: flip, tex: late } : null;
       }
     } else {
       flip += (flipTarget - flip) * (still ? 1 : 1 - Math.exp(-5 * dt));
@@ -257,13 +267,15 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
       if (Math.hypot(x, y) <= 1.02 && !swap) flipTarget = flipTarget ? 0 : 1;
       wake();
     },
-    setCover(url, colors) {
+    setCover(url, colors, how = {}) {
       const id = ++coverId;
-      void coverBitmap(url, colors).then((bitmap) => {
+      const asked = performance.now();
+      return coverBitmap(url, colors).then((bitmap) => {
         if (disposed || id !== coverId) return bitmap.close();
         const next = backend.makeTexture(bitmap);
         dirty = true;
         wake();
+        const instant = how.instantMs !== undefined && performance.now() - asked <= how.instantMs;
         if (firstCover) {
           firstCover = false;
           useTexture(next);
@@ -274,6 +286,15 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
           coverTex = next;
           backend.setCovers(coverTex, prevTex);
           fade = 0;
+        } else if (instant) {
+          // fora da tela: troca seca; a volta em andamento (de outra troca) para no lado em que ia parar
+          if (swap) {
+            swap.tex?.dispose();
+            flipTarget = swap.from % 2;
+            swap = null;
+          }
+          flip = flipTarget;
+          useTexture(next);
         } else if (swap) {
           swap.tex?.dispose();
           swap.tex = next; // troca no meio de outra volta: usa a mais nova

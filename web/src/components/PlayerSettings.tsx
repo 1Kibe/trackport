@@ -3,6 +3,7 @@ import { ANDROID } from "../android";
 import { api } from "../api";
 import { useEconomy } from "../economy";
 import { EQ_PRESETS, usePlayer } from "../player";
+import { ActiveMark, useMarkSpot } from "./ActiveMark";
 import { EqGraph } from "./EqGraph";
 import type { LoudnessStatus } from "../types";
 import { Icon } from "./Icon";
@@ -112,6 +113,7 @@ export function LoudnessScan({ local }: { local: boolean }) {
 export function PlayerSettings({ local }: { local: boolean }) {
   const p = usePlayer();
   const s = p.settings;
+  const spot = useMarkSpot(s.eqPreset in EQ_PRESETS ? s.eqPreset : null); // mexer no gráfico ("manual") deixa sem escolha
   const off = !p.webAudio;
   const phone = usePhone();
   const [saving] = useEconomy();
@@ -155,7 +157,8 @@ export function PlayerSettings({ local }: { local: boolean }) {
               disabled={off}
               onClick={() => p.setSettings({ eqPreset: key, eq: preset.eq })}
             >
-              {preset.label}
+              <ActiveMark on={spot.key === key} spot={spot} layoutId="eq-preset-active" className="seg-active" radius={10} />
+              <span>{preset.label}</span>
             </button>
           ))}
         </div>

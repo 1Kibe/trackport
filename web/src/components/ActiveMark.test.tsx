@@ -7,7 +7,7 @@ vi.mock("motion/react", async (load) => ({
   useReducedMotion: () => prefs.reduce,
 }));
 
-const { ActiveMark } = await import("./ActiveMark");
+const { ActiveMark, nextSpot } = await import("./ActiveMark");
 
 const html = (on: boolean, radius?: number) => renderToStaticMarkup(<ActiveMark on={on} layoutId="g" className="chip-active" radius={radius} />);
 
@@ -35,5 +35,19 @@ describe("ActiveMark", () => {
     expect(out).toContain('class="chip-active"');
     expect(out).not.toContain("opacity:0");
     expect(html(false)).toBe("");
+  });
+});
+
+describe("grupo que pode ficar sem escolha", () => {
+  const a = { key: "a", shown: true, fresh: false };
+  it("trocar de item desliza", () => {
+    expect(nextSpot(a, "b")).toEqual({ key: "b", shown: true, fresh: false });
+    expect(nextSpot(a, "a")).toBe(a);
+  });
+  it("sem escolha, some onde estava; o próximo aparece no lugar, sem vir deslizando de lá", () => {
+    const gone = nextSpot(a, null);
+    expect(gone).toEqual({ key: "a", shown: false, fresh: false });
+    expect(nextSpot(gone, null)).toBe(gone);
+    expect(nextSpot(gone, "b")).toEqual({ key: "b", shown: true, fresh: true });
   });
 });

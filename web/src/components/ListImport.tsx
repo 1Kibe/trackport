@@ -8,6 +8,7 @@ import { browserWarning, combo, COPY_FROM, defaultDevice, type Device, guideSub,
 import { MAX_BYTES } from "../lists/parse";
 import type { Job } from "../types";
 import { DialogShell } from "./AudioChoice";
+import { ActiveMark } from "./ActiveMark";
 import { Icon } from "./Icon";
 import { useRefocus } from "./useDialog";
 
@@ -247,7 +248,8 @@ export function ListImport({ name: startName = "", update = false, text: startTe
       <div className="job-tabs lg-tabs" role="tablist" aria-label="Onde você está">
         {(["computer", "phone"] as const).map((d) => (
           <button key={d} type="button" role="tab" className="job-tab" aria-selected={device === d} onClick={() => setDevice(d)}>
-            {d === "computer" ? "No computador" : "No celular"}
+            <ActiveMark on={device === d} layoutId="lg-device-active" className="chip-active" radius={999} />
+            <span>{d === "computer" ? "No computador" : "No celular"}</span>
           </button>
         ))}
       </div>

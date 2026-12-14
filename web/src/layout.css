@@ -2266,13 +2266,6 @@ body {
     min-width: 0;
     white-space: nowrap;
   }
-  /* sem ActiveMark nas abas do celular: a aba escolhida leva o fundo claro (--chip-on) ela mesma; a regra
-     genérica de .chips .chip-btn.on só põe o texto escuro e deixa o fundo ao destaque deslizante */
-  .settings-phone .tabs.chips .tab-chip.on {
-    background: var(--chip-on-bg);
-    border-color: transparent;
-    color: var(--chip-on-text);
-  }
   .setting-group {
     display: flex;
     flex-direction: column;

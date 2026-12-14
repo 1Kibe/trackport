@@ -285,7 +285,7 @@
     height: 52px;
     padding: 0 10px;
   }
-  .sidebar .side-playlist[aria-current="true"] {
+  .sidebar .side-active {
     background: var(--tinta-2);
   }
   .side-art {
@@ -388,7 +388,7 @@
     .side-help:hover {
       color: var(--text);
     }
-    .sidebar .side-playlist:hover,
+    .sidebar .side-playlist:not([aria-current="true"]):hover,
     .sidebar .theme-toggle:hover {
       background: var(--tinta-2);
     }
@@ -1678,6 +1678,9 @@
   .view .dl-songs .sec-link {
     margin-right: -10px;
     padding: 0 10px;
+    transition:
+      background-color 0.15s,
+      color 0.15s;
   }
   .view .dl-songs .sec-link[aria-pressed="true"] {
     background: var(--chip-on-bg);
@@ -1925,6 +1928,7 @@
     background: var(--tinta);
   }
   .view .theme-seg button {
+    position: relative;
     min-height: 34px;
     padding: 0 12px;
     border: 0;
@@ -1933,10 +1937,13 @@
     color: var(--muted);
     font: 560 13.5px/1.3 var(--font);
     cursor: pointer;
+    transition: color 0.15s;
   }
   .view .theme-seg button[aria-pressed="true"] {
-    background: var(--chip-on-bg);
     color: var(--chip-on-text);
+  }
+  .view .theme-seg .seg-active {
+    inset: 0;
   }
 
   /* a pasta: o nome em cima, o caminho e o porquê embaixo, como nas outras linhas */
@@ -2775,7 +2782,7 @@
     border: 1px solid transparent;
     border-radius: 16px;
   }
-  .au-modal .ab-item.is-active {
+  .au-modal .ab-active {
     border-color: var(--line);
     background: var(--row-on);
   }

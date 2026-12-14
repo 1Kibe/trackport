@@ -11,12 +11,13 @@ import { type ListChoice, listChoice } from "../youtubeList";
 import { guideFor, reminders, spotifyPlaylistId } from "../lists/logic";
 import { moreMayExist, songsFromSuspects } from "../review/batch";
 import { noticeHeadline, stillWaiting } from "../review/logic";
-import type { Job, PlaylistCheck } from "../types";
+import type { Job, PlaylistCheck, SaveDest } from "../types";
 import { apiMessage } from "./AudioOptions";
 import { Icon } from "./Icon";
 import { ListImport, type ListImportOptions } from "./ListImport";
 import { DialogShell } from "./AudioChoice";
 import { useDialog } from "./useDialog";
+import { WhereToSave } from "./WhereToSave";
 
 const SHOW = 6; // faixas listadas em cada grupo antes do "e mais N"
 
@@ -454,6 +455,7 @@ interface UpdateOptions {
 /**
  * Fluxo de atualização: confere a lista na origem; playlist nova já começa a baixar, playlist que
  * você já tem mostra o que mudou e pede confirmação (novas, que falharam antes e removidas).
+ * Link de uma música só: a pessoa diz onde guardar antes de baixar.
  * Os avisos do Spotify saem do `code` do erro, nunca do texto: playlist privada, Curtidas e lista
  * colada (que só se atualiza colando a lista de novo).
  */
@@ -468,6 +470,8 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void, options: Update
   const [list, setList] = useState<(ListImportOptions & { opener: HTMLElement | null }) | null>(null);
   // quem pediu a conferência: o foco volta para ele quando a janela do que mudou fecha
   const [opener, setOpener] = useState<HTMLElement | null>(null);
+  // link de uma música só: onde guardar, antes de baixar
+  const [single, setSingle] = useState<{ check: PlaylistCheck; opener: HTMLElement | null } | null>(null);
   // vídeo dentro de uma lista do YouTube: a pessoa escolhe antes de a conferência começar
   const [ask, setAsk] = useState<{ choice: ListChoice; link: string; opener: HTMLElement | null } | null>(null);
   const focusLink = useRef(options.onFocusLink);
@@ -483,12 +487,13 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void, options: Update
     setList({ ...opts, opener: focused() });
   };
 
-  const start = async (link: string, removeMissing: boolean) => {
+  const start = async (link: string, removeMissing: boolean, dest?: SaveDest) => {
     setBusy("start");
     setError("");
     try {
-      const job = await api.createJob(link, removeMissing);
+      const job = await api.createJob(link, removeMissing, dest);
       setCheck(null);
+      setSingle(null);
       setLimited(null);
       onCreated(job);
       return true;
@@ -515,6 +520,10 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void, options: Update
     try {
       const c = await api.checkPlaylist(target);
       setBusy("");
+      if (c.single && "link" in target) {
+        setSingle({ check: c, opener: from });
+        return true;
+      }
       if (!c.exists && c.limit === 100) {
         setLimited(c);
         return true;
@@ -584,6 +593,22 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void, options: Update
               setAsk(null);
               void run({ link: ask.link }, ask.opener, true);
             }}
+          />
+        )}
+      </AnimatePresence>
+      <AnimatePresence>
+        {single && (
+          <WhereToSave
+            key="onde"
+            check={single.check}
+            opener={single.opener}
+            busy={busy === "start"}
+            error={error}
+            onClose={() => {
+              setSingle(null);
+              setError("");
+            }}
+            onConfirm={(dest) => void start(single.check.link, false, dest)}
           />
         )}
       </AnimatePresence>

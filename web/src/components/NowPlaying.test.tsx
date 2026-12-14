@@ -162,7 +162,17 @@ describe("tela cheia no desktop", () => {
     letra.at = at;
     return desk();
   };
-  const lines = (html: string) => /class="np-letra-lines">(.*?)<\/span><\/button>/.exec(html)?.[1];
+  /** as linhas à vista, uma por lugar ("*" na que está tocando), ou o aviso no lugar delas */
+  const lines = (html: string) => {
+    const box = /class="lyric-roll np-letra-lines">(.*?)<\/button>/.exec(html)?.[1] ?? "";
+    const note = /class="lyric-note">([^<]*)</.exec(box)?.[1];
+    if (note !== undefined) return note;
+    const places = ["", "", ""];
+    for (const [, name, slot, text] of box.matchAll(/class="lyric-row([^"]*)"[^>]*style="--slot:(-?\d+)">([^<]*)</g)) {
+      if (!name.includes("is-off")) places[Number(slot)] = `${name.includes("is-now") ? "*" : ""}${text}`;
+    }
+    return places;
+  };
 
   it("Fechar com o Esc à vista, e o botão chama onClose", () => {
     expect(desk()).toMatch(/<span>Fechar<\/span><kbd>Esc<\/kbd>/);
@@ -214,20 +224,19 @@ describe("tela cheia no desktop", () => {
     expect(desk()).toMatch(/class="player-btn is-on" aria-label="Timer para dormir"/);
   });
   it("cartão da letra: linha anterior, atual e próxima, sem contar as linhas em branco", () => {
-    expect(lines(withLyrics(true, 1))).toBe("<span>Um</span><b>Dois</b><span>Três</span>");
-    expect(lines(withLyrics(true, 0))).toBe("<span>\u00a0</span><b>Um</b><span>Dois</span>");
+    expect(lines(withLyrics(true, 1))).toEqual(["Um", "*Dois", "Três"]);
+    expect(lines(withLyrics(true, 0))).toEqual(["", "*Um", "Dois"]);
   });
   it("antes da primeira linha, ou sem sincronia: o começo, sem nenhuma atual", () => {
-    expect(lines(withLyrics(true, -1))).toBe("<span>Um</span><span>Dois</span><span>Três</span>");
-    expect(lines(withLyrics(false, 2))).toBe("<span>Um</span><span>Dois</span><span>Três</span>");
+    expect(lines(withLyrics(true, -1))).toEqual(["Um", "Dois", "Três"]);
+    expect(lines(withLyrics(false, 2))).toEqual(["Um", "Dois", "Três"]);
   });
-  it("sem letra, instrumental ou buscando: o aviso nas mesmas três linhas", () => {
-    const note = (text: string) => `<span>\u00a0</span><span>${text}</span><span>\u00a0</span>`;
-    expect(lines(desk())).toBe(note("Letra não encontrada."));
+  it("sem letra, instrumental ou buscando: o aviso na mesma caixa", () => {
+    expect(lines(desk())).toBe("Letra não encontrada.");
     letra.state = { status: "ok", lyrics: { synced: false, instrumental: true, lines: [] } };
-    expect(lines(desk())).toBe(note("Instrumental."));
+    expect(lines(desk())).toBe("Instrumental.");
     letra.state = { status: "loading" };
-    expect(lines(desk())).toBe(note("Buscando a letra…"));
+    expect(lines(desk())).toBe("Buscando a letra…");
   });
   it("aberta na letra: a letra inteira no lugar do cartão, com Voltar", () => {
     const html = desk({ lyricsFirst: true });

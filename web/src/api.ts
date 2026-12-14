@@ -12,6 +12,7 @@ import type {
   PlaylistCheck,
   ReviewItem,
   ReviewOption,
+  SaveDest,
   Settings,
   SongDetails,
   SwapOptions,
@@ -64,8 +65,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   health: () => request<Health>("/api/health"),
   settings: () => request<Settings>("/api/settings"),
-  createJob: (link: string, removeMissing = false) =>
-    request<Job>("/api/jobs", { method: "POST", body: JSON.stringify({ link, remove_missing: removeMissing }) }),
+  /** `dest`: onde guardar, só para link de uma música */
+  createJob: (link: string, removeMissing = false, dest?: SaveDest) =>
+    request<Job>("/api/jobs", { method: "POST", body: JSON.stringify({ link, remove_missing: removeMissing, ...dest }) }),
+  /** põe uma música da biblioteca numa playlist que existe ou numa nova; `added` falso: já estava lá */
+  playlistAdd: (song_id: string, dest: { playlist: string } | { new_playlist: string }) =>
+    request<{ playlist: string; added: boolean; created: boolean }>("/api/playlists/add", { method: "POST", body: JSON.stringify({ song_id, ...dest }) }),
+  /** tira uma música posta à mão; `gone`: era a única, e a playlist feita à mão deixou de existir */
+  playlistRemove: (song_id: string, playlist: string) =>
+    request<{ ok: boolean; gone: boolean }>("/api/playlists/remove", { method: "POST", body: JSON.stringify({ song_id, playlist }) }),
   checkPlaylist: (target: { link: string } | { playlist: string }) =>
     request<PlaylistCheck>("/api/playlists/check", { method: "POST", body: JSON.stringify(target) }),
   /** lista colada: o servidor lê só os ids das músicas e nunca devolve o texto */
@@ -108,6 +116,10 @@ export const api = {
     request<{ candidate: ReviewOption }>(`/api/review/${id}/link`, { method: "POST", body: JSON.stringify({ link }) }),
   /** tira o resultado de uma troca (e a pendência só se a pessoa desistir); nunca apaga música */
   reviewDiscard: (id: string) => request<void>(`/api/review/${id}`, { method: "DELETE" }),
+  /** a pessoa desistiu desta música: nenhum download pergunta por ela de novo */
+  reviewIgnore: (id: string) => request<{ id: string }>(`/api/review/${id}/ignore`, { method: "POST" }),
+  /** volta atrás: ela espera a escolha do áudio de novo */
+  reviewRestore: (id: string) => request<{ id: string }>(`/api/review/${id}/restore`, { method: "POST" }),
   songDetails: (id: string) => request<SongDetails>(`/api/library/song/${id}`),
   swapOptions: (id: string) => request<SwapOptions>(`/api/library/song/${id}/audio`),
   swapSearch: (id: string, query: string) =>

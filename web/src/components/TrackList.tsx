@@ -21,6 +21,7 @@ const STATUS: Record<TrackStatus, { label: string; icon: IconName; tone: string;
   review: { label: "Para conferir", icon: "search", tone: "warn" },
   failed: { label: "Falhou", icon: "alert", tone: "danger" },
   cancelled: { label: "Cancelada", icon: "close", tone: "faint" },
+  ignored: { label: "Ignorada", icon: "close", tone: "faint" },
 };
 
 export { COVERS };

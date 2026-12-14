@@ -209,6 +209,7 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
   const [activeId, setActiveId] = useState<string | null>(order[0] ?? null);
   const [chosen, setChosen] = useState<Record<string, { title: string; video: string }>>({});
   const [deferred, setDeferred] = useState<Set<string>>(() => new Set());
+  const [ignored, setIgnored] = useState<Record<string, string>>({}); // id -> título das ignoradas nesta janela
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [busy, setBusy] = useState("");
   const heading = useRef<HTMLDivElement>(null);
@@ -223,7 +224,7 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
     });
   }, [items, scope]);
 
-  const skip = useMemo(() => new Set([...Object.keys(chosen), ...deferred]), [chosen, deferred]);
+  const skip = useMemo(() => new Set([...Object.keys(chosen), ...Object.keys(ignored), ...deferred]), [chosen, ignored, deferred]);
   // a atual saiu da lista (resolvida em outro lugar) ou foi tratada: vai para a próxima
   useEffect(() => {
     const cur = activeId ? byId.get(activeId) : undefined;
@@ -297,14 +298,60 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
     say(`${item.title} fica para depois.`);
   };
 
+  const ignore = async () => {
+    if (!item) return;
+    const { id, title } = item;
+    setBusy(id);
+    patch(id, { error: "" });
+    try {
+      await api.reviewIgnore(id);
+      setIgnored((cur) => ({ ...cur, [id]: title }));
+      say(`${title} foi ignorada. Os próximos downloads não perguntam mais por ela.`);
+      void reload();
+    } catch (e) {
+      patch(id, { error: apiMessage(e) });
+    } finally {
+      setBusy("");
+    }
+  };
+  const unignore = async (id: string) => {
+    setBusy(id);
+    try {
+      await api.reviewRestore(id);
+      await reload(); // ela precisa estar na lista de novo antes de voltar a ser a da vez
+      setIgnored((cur) => {
+        const next = { ...cur };
+        delete next[id];
+        return next;
+      });
+      moved.current = true;
+      setActiveId(id);
+    } catch (e) {
+      say(apiMessage(e));
+    } finally {
+      setBusy("");
+    }
+  };
+
   // estado de cada escolha feita nesta sessão
   const progress = Object.entries(chosen).map(([id, c]) => ({ id, ...c, it: byId.get(id) }));
   const failed = progress.filter((p) => p.it?.state === "error").length;
   const postponed = waitingItems(items).filter((i) => deferred.has(i.id) && (!scope || scope.includes(i.id)));
 
-  const strip = progress.length > 0 && (
-    <section className="ac-progress" aria-label="Escolhas enviadas">
+  const gone = Object.entries(ignored);
+  const strip = (progress.length > 0 || gone.length > 0) && (
+    <section className="ac-progress" aria-label="O que você já resolveu">
       <ul>
+        {gone.map(([id, title]) => (
+          <li key={id}>
+            <span className="small muted">
+              <Icon name="close" size={14} /> {title}: ignorada
+            </span>{" "}
+            <button type="button" className="link-btn small" aria-label={`Desfazer: ignorar ${title}`} onClick={() => void unignore(id)} disabled={busy === id}>
+              Desfazer
+            </button>
+          </li>
+        ))}
         {progress.map(({ id, title, video, it }) => (
           <li key={id}>
             {!it ? (
@@ -444,6 +491,15 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
         </DialogScroll>
         <div className="modal-actions">
           <FootError text={d.error} />
+          <button
+            type="button"
+            className="btn-ghost ac-ignore"
+            title="O aviso some, e os próximos downloads não perguntam mais por ela"
+            onClick={() => void ignore()}
+            disabled={busy === item.id}
+          >
+            Ignorar música
+          </button>
           <button type="button" className="btn-ghost" onClick={later} disabled={busy === item.id}>
             Decidir depois
           </button>

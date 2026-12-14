@@ -11,7 +11,9 @@ export type TrackStatus =
   | "not_found"
   | "review"
   | "failed"
-  | "cancelled";
+  | "cancelled"
+  /** a pessoa mandou ignorar: não é procurada nem baixada */
+  | "ignored";
 
 export type JobStatus = "resolving" | "running" | "paused" | "done" | "failed" | "cancelled";
 
@@ -55,6 +57,8 @@ export interface Summary {
   not_found: number;
   /** não baixadas: esperam a escolha da pessoa */
   review: number;
+  /** a pessoa mandou ignorar */
+  ignored?: number;
   failed: number;
   cancelled: number;
   active: number;
@@ -95,7 +99,19 @@ export interface Job {
   ignored?: { duplicates: number; invalid: number };
   /** músicas que estão na playlist e não na lista colada: só saem se a pessoa confirmar */
   missing?: string[];
+  /** link de uma música com o lugar escolhido: a playlist, ou "" se fica só em Todas as músicas */
+  dest?: string | null;
 }
+
+/** Uma música que a pessoa mandou ignorar; `id` é o que volta atrás. */
+export interface IgnoredSong {
+  id: string;
+  title: string;
+  artist: string;
+}
+
+/** Onde guardar a música de um link de uma música só. */
+export type SaveDest = { loose: true } | { playlist: string } | { new_playlist: string };
 
 export interface Health {
   status: string;
@@ -150,6 +166,9 @@ export interface LibraryPlaylist {
     /** nome planejado da faixa (sem caminho): "Escolher o áudio" acha a falha por ele */
     file?: string;
   }[];
+  /** ids das músicas que a pessoa pôs à mão e pode tirar (as da origem voltariam na próxima atualização) */
+  mine?: string[];
+  ignored?: IgnoredSong[];
 }
 
 /** POST /api/playlists/check: o que mudou entre a lista na origem e a pasta. */
@@ -166,6 +185,14 @@ export interface PlaylistCheck {
   truncated: boolean;
   /** faixas que esperam a escolha do áudio (não são "novas"); `id` é o da pendência */
   review?: { id: string; title: string; artist: string }[];
+  /** as que a pessoa mandou ignorar: também não são "novas" */
+  ignored?: IgnoredSong[];
+  /** link de uma música só: a pessoa escolhe onde guardar antes de baixar; os quatro de baixo são dela */
+  single?: boolean;
+  title?: string;
+  artist?: string;
+  duration?: number;
+  cover_url?: string;
   /** já baixadas, com duração diferente da origem em mais de 3 s */
   suspects?: Suspect[];
   /** 100 quando a página pública do Spotify chegou ao limite (a playlist pode ter mais); senão 0 */

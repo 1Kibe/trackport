@@ -2905,9 +2905,13 @@ button.lyrics-line:focus-visible {
 .lyrics.is-synced li.is-past .lyrics-line {
   opacity: 0.55;
 }
+/* o mesmo peso em todas: se só a linha da vez engrossasse, o texto mudaria de largura de uma vez e uma linha
+   longa quebraria em duas, empurrando as de baixo. Quem destaca a linha da vez é a cor */
+.lyrics.is-synced .lyrics-line {
+  font-weight: 600;
+}
 .lyrics.is-synced li.is-active .lyrics-line {
   color: var(--text);
-  font-weight: 600;
 }
 .lyrics.is-compact .lyrics-line {
   font-size: 15px;
@@ -2923,6 +2927,70 @@ button.lyrics-line:focus-visible {
 }
 .lyrics-source-error {
   color: var(--danger);
+}
+
+/* As linhas da vez nos cartões da letra (components/LyricRoll.tsx). Cada cartão diz o tamanho da linha da vez
+   (--lr-size), quanto as outras encolhem (--lr-rest), o passo entre as linhas (--lr-step), a altura da caixa
+   (--lr-h) e onde fica a primeira (--lr-top). O texto é sempre desenhado no tamanho maior e encolhe com
+   `scale`: animar o font-size faria as letras tremerem. A largura compensa a escala, para as reticências
+   caírem na borda do cartão nos dois tamanhos. */
+.lyric-roll {
+  position: relative;
+  display: block;
+  height: var(--lr-h);
+  overflow: hidden;
+  contain: layout paint;
+}
+.lyric-set {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.lyric-row,
+.lyric-note {
+  position: absolute;
+  left: 0;
+  display: block;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--lr-size);
+  font-weight: 500;
+  line-height: var(--lr-step);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lyric-row {
+  top: var(--lr-top);
+  width: calc(100% / var(--lr-rest));
+  height: var(--lr-step);
+  transform: translateY(calc(var(--slot) * var(--lr-step))) scale(var(--lr-rest));
+  transform-origin: 0 50%;
+  transition:
+    transform 0.5s var(--ease-out),
+    width 0.5s var(--ease-out),
+    font-weight 0.5s var(--ease-out),
+    color 0.3s,
+    opacity 0.3s;
+}
+.lyric-row.is-now {
+  width: 100%;
+  color: var(--text);
+  font-weight: 650;
+  transform: translateY(calc(var(--slot) * var(--lr-step)));
+}
+.lyric-row.is-off {
+  opacity: 0;
+}
+.lyric-note {
+  top: 50%;
+  width: 100%;
+  font-size: calc(var(--lr-size) * var(--lr-rest));
+  transform: translateY(-50%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lyric-row {
+    transition: none;
+  }
 }
 
 /* ───────────── mini player ───────────── */

@@ -7,6 +7,7 @@ import { formatBadge } from "../nowplaying/npLogic";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { Icon } from "./Icon";
 import { IconSwap } from "./IconSwap";
+import { LyricRoll } from "./LyricRoll";
 import { activeLine, useLyrics } from "./LyricsView";
 import { colorsOf } from "./NowPlaying";
 import { Progress } from "./PlayerBar";
@@ -16,7 +17,7 @@ import { VolumeControl } from "./VolumeControl";
 
 /**
  * Cartão da letra: a linha que está tocando e a próxima (ou o começo, sem sincronia ou antes dela). A caixa tem altura
- * fixa de duas linhas e elas trocam com crossfade. Na troca de música, enquanto a letra nova carrega, a
+ * fixa de duas linhas e elas rolam de uma para a outra (LyricRoll). Na troca de música, enquanto a letra nova carrega, a
  * caixa fica onde está (sem sumir e voltar); só some, encolhendo, se a música nova não tiver letra, e só
  * aparece quando a letra chega.
  */
@@ -29,9 +30,10 @@ function LyricsCard({ id, onOpen }: { id: string; onOpen: () => void }) {
   const has = state.status === "ok" && !state.lyrics.instrumental && lines.length > 0;
   const [visible, setVisible] = useState(has);
   if (state.status !== "loading" && visible !== has) setVisible(has);
-  const start = Math.max(0, at);
-  const first = has ? lines[start]?.text ?? "" : "";
-  const second = has ? lines[start + 1]?.text ?? "" : "";
+  // enquanto a letra da música nova carrega, as linhas da última ficam
+  const [kept, setKept] = useState({ of: state, lines, at });
+  if (has && (kept.of !== state || kept.at !== at)) setKept({ of: state, lines, at });
+  const shown = has ? { of: state, lines, at } : kept;
   return (
     <AnimatePresence initial={false}>
       {visible && (
@@ -47,21 +49,7 @@ function LyricsCard({ id, onOpen }: { id: string; onOpen: () => void }) {
             <span>Letra</span>
             <Icon name="chevronRight" size={14} />
           </span>
-          <span className="ns-lyrics-lines">
-            <AnimatePresence initial={false}>
-              <motion.span
-                key={`${first}\n${second}`}
-                className="ns-lyrics-set"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0, transition: { duration: 0.22, ease: EASE_OUT } }}
-                exit={{ opacity: 0, y: -8, transition: { duration: 0.14, ease: EASE_IN } }}
-              >
-                {/* sem sincronia, ou antes da primeira linha, nenhuma é a atual */}
-                {at >= 0 ? <b className="ns-lyrics-now">{first}</b> : <span className="ns-lyrics-after">{first}</span>}
-                {second && <span className="ns-lyrics-after">{second}</span>}
-              </motion.span>
-            </AnimatePresence>
-          </span>
+          <LyricRoll className="ns-lyrics-lines" of={shown.of} lines={shown.lines.map((l) => l.text)} at={shown.at} rows={2} />
         </motion.button>
       )}
     </AnimatePresence>

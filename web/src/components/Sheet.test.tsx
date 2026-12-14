@@ -63,18 +63,19 @@ describe("Sheet", () => {
       playNext: noop,
       addToQueue: noop,
       toggleFavorite: noop,
+      openPlaylists: noop,
       openSwap: noop,
       openDetails: noop,
     });
-    expect(items.map((i) => i.label)).toEqual(["Tocar a seguir", "Adicionar à fila", "Adicionar às favoritas", "Trocar áudio", "Detalhes"]);
+    expect(items.map((i) => i.label)).toEqual(["Tocar a seguir", "Adicionar à fila", "Adicionar às favoritas", "Adicionar a uma playlist", "Trocar áudio", "Detalhes"]);
     const html = renderToStaticMarkup(<SongMenuList items={items} onPick={noop} />);
     for (const i of items) expect(html).toContain(i.label);
     expect(html).toContain("sheet-op");
   });
 
   it("sem trocar de áudio a ação some e favorita vira tirar", () => {
-    const items = songMenuItems({ song, fav: true, canSwap: false, playNext: noop, addToQueue: noop, toggleFavorite: noop, openSwap: noop, openDetails: noop });
-    expect(items.map((i) => i.label)).toEqual(["Tocar a seguir", "Adicionar à fila", "Tirar das favoritas", "Detalhes"]);
+    const items = songMenuItems({ song, fav: true, canSwap: false, playNext: noop, addToQueue: noop, toggleFavorite: noop, openPlaylists: noop, openSwap: noop, openDetails: noop });
+    expect(items.map((i) => i.label)).toEqual(["Tocar a seguir", "Adicionar à fila", "Tirar das favoritas", "Adicionar a uma playlist", "Detalhes"]);
   });
 });
 

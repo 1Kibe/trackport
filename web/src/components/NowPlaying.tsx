@@ -18,6 +18,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { releaseDecision } from "./gesture";
 import { Icon } from "./Icon";
 import { IconSwap } from "./IconSwap";
+import { LyricRoll } from "./LyricRoll";
 import { activeLine, LyricsView, useLyrics } from "./LyricsView";
 import { usePhone } from "./phone";
 import { Progress } from "./PlayerBar";
@@ -146,7 +147,6 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
     const make = () => {
       const c = el.ownerDocument.createElement("canvas");
       c.className = "holo-disc";
-      c.title = "Clique para virar o disco";
       c.setAttribute("aria-label", labelRef.current);
       mine.push(c);
       if (alive) {
@@ -403,7 +403,8 @@ export function NpTop({ onClose, onDetails, onLyrics, onMini }: TopProps) {
 /**
  * O cartão da letra da tela cheia: a linha anterior, a atual e a próxima (antes da primeira, ou sem sincronia, o
  * começo, sem nenhuma atual); um clique abre a letra inteira. Sem letra, o aviso ocupa as mesmas três linhas, para
- * a coluna não pular na troca de música. Lê o tempo, como o cartão do celular: só ele redesenha a cada tique.
+ * a coluna não pular na troca de música. As linhas rolam de uma para a outra (LyricRoll). Lê o tempo, como o
+ * cartão do celular: só ele redesenha a cada tique.
  */
 function NpLetra({ id, focus, onOpen }: { id: string; focus: boolean; onOpen: (byKey: boolean) => void }) {
   const state = useLyrics(id);
@@ -411,24 +412,17 @@ function NpLetra({ id, focus, onOpen }: { id: string; focus: boolean; onOpen: (b
   const text = state.status === "ok" && !state.lyrics.instrumental ? state.lyrics : null;
   const lines = text ? text.lines.filter((l) => l.text.trim()) : [];
   const at = text?.synced ? activeLine(lines, time) : -1;
-  const blank = "\u00a0"; // a linha vazia continua ocupando a altura dela
-  let [before, middle, after] = [blank, blank, blank];
-  if (state.status === "loading") middle = "Buscando a letra…";
-  else if (state.status === "none") middle = state.message;
-  else if (state.lyrics.instrumental) middle = "Instrumental.";
-  else [before, middle, after] = [0, 1, 2].map((k) => lines[(at >= 0 ? at - 1 : 0) + k]?.text ?? blank);
-  const Middle = at >= 0 ? "b" : "span";
+  let note: string | undefined;
+  if (state.status === "loading") note = "Buscando a letra…";
+  else if (state.status === "none") note = state.message;
+  else if (state.lyrics.instrumental) note = "Instrumental.";
   return (
     <button type="button" className="np-letra soft-card" title="Abrir a letra inteira" autoFocus={focus} onClick={(e) => onOpen(e.detail === 0)}>
       <span className="np-letra-head">
         <span>Letra</span>
         <Icon name="chevronRight" size={14} />
       </span>
-      <span className="np-letra-lines">
-        <span>{before}</span>
-        <Middle>{middle}</Middle>
-        <span>{after}</span>
-      </span>
+      <LyricRoll className="np-letra-lines" of={state} lines={lines.map((l) => l.text)} at={at} rows={3} before={1} note={note} />
     </button>
   );
 }
@@ -577,8 +571,8 @@ export function NowPlaying(props: NowPlayingProps) {
 }
 
 /**
- * O cartão da letra do celular: a linha da vez (letra sincronizada) e a seguinte; um toque abre a letra
- * inteira. É o único lugar do Tocando agora que lê o tempo (`usePlayerTime`): o contexto do tempo muda
+ * O cartão da letra do celular: a linha da vez (letra sincronizada) e a seguinte, que rolam como no computador
+ * (LyricRoll); um toque abre a letra inteira. É o único lugar do Tocando agora que lê o tempo (`usePlayerTime`): o contexto do tempo muda
  * várias vezes por segundo e só este componente é redesenhado por ele, não o corpo da tela.
  */
 function NpLyricsCard({ id, onOpen }: { id: string; onOpen: () => void }) {
@@ -587,24 +581,20 @@ function NpLyricsCard({ id, onOpen }: { id: string; onOpen: () => void }) {
   const synced = state.status === "ok" && state.lyrics.synced && !state.lyrics.instrumental;
   const lines = state.status === "ok" ? state.lyrics.lines : [];
   const at = synced ? activeLine(lines, time) : -1;
-  let now = "";
-  let after = "";
-  if (state.status === "loading") now = "Buscando a letra…";
-  else if (state.status === "none") now = state.message;
-  else if (state.lyrics.instrumental) now = "Instrumental.";
-  else if (!synced) now = "Toque para ler a letra";
-  else {
-    now = at >= 0 ? lines[at].text || "♪" : "♪";
-    after = lines[at + 1]?.text ?? "";
-  }
+  let note: string | undefined;
+  if (state.status === "loading") note = "Buscando a letra…";
+  else if (state.status === "none") note = state.message;
+  else if (state.lyrics.instrumental) note = "Instrumental.";
+  else if (!synced) note = "Toque para ler a letra";
+  // a introdução, antes da primeira linha, também é uma "linha": ♪
+  const rows = ["♪", ...lines.map((l) => l.text.trim() || "♪")];
   return (
     <button type="button" className="np-lyrics-card soft-card" aria-label="Abrir a letra" onClick={onOpen}>
       <span className="np-lyrics-head">
         <span>Letra</span>
         <Icon name="chevronRight" size={14} />
       </span>
-      <b className="np-lyrics-now">{now}</b>
-      {after && <span className="np-lyrics-next">{after}</span>}
+      <LyricRoll className="np-lyrics-lines" of={state} lines={rows} at={at + 1} rows={2} note={note} />
     </button>
   );
 }

@@ -13,6 +13,7 @@ import type { ChipItem, MenuEntry } from "../components/pageHeadLogic";
 import { usePlaylistUpdate } from "../components/PlaylistUpdate";
 import { PreviousSource } from "../components/PreviousSource";
 import { RefreshCard } from "../components/RefreshCard";
+import { IgnoredNote } from "../components/IgnoredNote";
 import { ReviewNotice } from "../components/ReviewNotice";
 import { SHORT_SCREEN, useScrollFade } from "../components/scrollFade";
 import { Shelf, type ShelfItem } from "../components/Shelf";
@@ -290,7 +291,7 @@ export function SongList({
   const [shown, setShown] = useState(PAGE);
   const player = usePlayer();
   const lib = useLibrary();
-  const menu = useSongMenu();
+  const menu = useSongMenu(openName);
   // `playNext` muda a cada música; a linha (memo) recebe um callback estável
   const playNextRef = useRef(player.playNext);
   playNextRef.current = player.playNext;
@@ -654,6 +655,14 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
     setError("");
     rev.chooseAudio(() => api.failedChoose(name, file), opener).catch((e) => setError(apiMessage(e)));
   };
+  // "Escolher áudio" de uma ignorada: ela volta a esperar a escolha, e a janela abre com ela
+  const chooseIgnored = (id: string, opener: HTMLElement) => {
+    setError("");
+    rev
+      .chooseAudio(() => api.reviewRestore(id), opener)
+      .then(() => lib.reload())
+      .catch((e) => setError(apiMessage(e)));
+  };
   const dismissFailed = (name: string) =>
     api
       .dismissFailed(name)
@@ -989,6 +998,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
             }
           />
         )}
+        {playlist && <IgnoredNote key={`ignoradas-${playlist.name}`} songs={playlist.ignored ?? []} onChoose={chooseIgnored} />}
         {update.error && (
           <p className="tone-danger small" role="alert">
             <Icon name="alert" size={14} /> {update.error}

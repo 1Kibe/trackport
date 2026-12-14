@@ -343,10 +343,9 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
     <section className="ac-progress" aria-label="O que você já resolveu">
       <ul>
         {gone.map(([id, title]) => (
-          <li key={id}>
-            <span className="small muted">
-              <Icon name="close" size={14} /> {title}: ignorada
-            </span>{" "}
+          <li key={id} className="ac-gone">
+            <Icon name="close" size={14} className="tone-faint" />
+            <span className="small muted">{title}: ignorada</span>
             <button type="button" className="link-btn small" aria-label={`Desfazer: ignorar ${title}`} onClick={() => void unignore(id)} disabled={busy === id}>
               Desfazer
             </button>
@@ -418,7 +417,11 @@ function QueueBody({ scope, onClose, say }: { scope?: string[]; onClose: () => v
                 <p className="ac-done">
                   <Icon name="check" size={18} className="tone-ok" /> Tudo conferido
                 </p>
-                {local && <p className="muted small">{LATER_HINT}</p>}
+                {progress.length === 0 && gone.length > 0 ? (
+                  <p className="muted small">Os próximos downloads não perguntam mais por {gone.length === 1 ? "ela" : "elas"}.</p>
+                ) : (
+                  local && <p className="muted small">{LATER_HINT}</p>
+                )}
               </>
             )}
             {strip}

@@ -190,7 +190,7 @@
 }
 .where-opt:has(input:focus-visible) {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 .where-icon {
   flex: none;
@@ -209,7 +209,7 @@
 .where-chosen {
   position: absolute;
   inset: 0;
-  background: var(--glass-3, var(--glass-2));
+  background: var(--glass-2);
 }
 .where-pick {
   max-height: 216px;
@@ -224,7 +224,7 @@
 
 /* ───────────── músicas ignoradas ───────────── */
 .ignored-note {
-  padding: 2px 4px;
+  padding: 2px 0;
 }
 .ignored-note p,
 .ignored-note ul {
@@ -250,6 +250,23 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+
+/* em "Qual é o áudio certo?": Ignorar fica longe dos outros botões, e o que foi ignorado, na lista do fim */
+.modal-actions > .ac-ignore {
+  margin-right: auto;
+}
+.ac-gone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ac-gone > .icon {
+  flex: none;
+}
+.ac-gone > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ───────────── aviso com Desfazer ───────────── */
@@ -323,6 +340,12 @@
     min-height: 44px;
     padding: 4px 8px;
   }
+  /* o que rola some aos poucos nas pontas, sem corte seco embaixo da opção */
+  .where-pick {
+    padding-block: 8px;
+    margin-block: 0;
+    mask-image: linear-gradient(transparent, #000 10px, #000 calc(100% - 10px), transparent);
+  }
   .modal.ac-modal.where-modal {
     width: min(460px, 100%);
   }
@@ -354,8 +377,18 @@
     border-radius: 14px;
     font-size: 15px;
   }
+  .where-song {
+    padding: 10px 8px 2px;
+  }
+  /* na folha, quem rola é o corpo dela */
+  .pick-list,
   .where-pick {
     max-height: none;
+    overflow: visible;
+  }
+  /* no mesmo recuo do título da página */
+  .ignored-note {
+    padding: 2px 12px;
   }
   .ignored-note .link-btn {
     min-height: var(--hit, 44px);

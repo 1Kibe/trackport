@@ -5,7 +5,7 @@ import { useLibrary } from "../library";
 import { Collapse } from "../motion/Collapse";
 import { collapseMotion } from "../motion/collapseMotion";
 import type { PlaylistCheck, SaveDest } from "../types";
-import { ActiveMark } from "./ActiveMark";
+import { ActiveMark, useMarkSpot } from "./ActiveMark";
 import { DialogScroll, DialogShell } from "./AudioChoice";
 import { AudioCover } from "./AudioOptions";
 import { Icon, type IconName } from "./Icon";
@@ -36,6 +36,7 @@ export function WhereToSave({ check, opener, busy, error, onClose, onConfirm }: 
   const [where, setWhere] = useState<Where>("loose");
   const [playlist, setPlaylist] = useState("");
   const [name, setName] = useState("");
+  const spot = useMarkSpot(playlist || null);
   const id = useId();
   const dest = destOf(where, playlist, name);
   const confirm = () => dest && !busy && onConfirm(dest);
@@ -81,29 +82,6 @@ export function WhereToSave({ check, opener, busy, error, onClose, onConfirm }: 
         <DialogScroll>
           <div className="where-list" role="radiogroup" aria-label="Onde guardar">
             {option("loose", "music", "Sem playlist", "Fica em Todas as músicas")}
-            {playlists.length > 0 &&
-              option(
-                "existing",
-                "queue",
-                "Numa playlist",
-                "Entra numa que você já tem",
-                <ul className="pick-list where-pick" role="radiogroup" aria-label="Playlist">
-                  {playlists.map((p) => (
-                    <li key={p.name}>
-                      <label className="pick-row">
-                        <ActiveMark on={playlist === p.name} layoutId={`${id}-qual`} className="where-chosen" radius={12} />
-                        <input type="radio" name={`${id}-qual`} checked={playlist === p.name} disabled={busy} onChange={() => setPlaylist(p.name)} />
-                        <PlaylistThumb playlist={p} byId={lib.byId} />
-                        <span className="pick-text">
-                          <span className="pick-name">{p.name}</span>
-                          <span className="pick-sub">{plural(p.songs.length, "música", "músicas")}</span>
-                        </span>
-                        {playlist === p.name && <Icon name="check" size={18} className="tone-accent" />}
-                      </label>
-                    </li>
-                  ))}
-                </ul>,
-              )}
             {option(
               "new",
               "plus",
@@ -128,6 +106,30 @@ export function WhereToSave({ check, opener, busy, error, onClose, onConfirm }: 
                 />
               </div>,
             )}
+            {/* por último: a lista se abre embaixo dela e, comprida, não empurra as outras opções */}
+            {playlists.length > 0 &&
+              option(
+                "existing",
+                "queue",
+                "Numa playlist",
+                "Entra numa que você já tem",
+                <ul className="pick-list where-pick" role="radiogroup" aria-label="Playlist">
+                  {playlists.map((p) => (
+                    <li key={p.name}>
+                      <label className="pick-row">
+                        <ActiveMark on={spot.key === p.name} spot={spot} layoutId={`${id}-qual`} className="where-chosen" radius={12} />
+                        <input type="radio" name={`${id}-qual`} checked={playlist === p.name} disabled={busy} onChange={() => setPlaylist(p.name)} />
+                        <PlaylistThumb playlist={p} byId={lib.byId} />
+                        <span className="pick-text">
+                          <span className="pick-name">{p.name}</span>
+                          <span className="pick-sub">{plural(p.songs.length, "música", "músicas")}</span>
+                        </span>
+                        {playlist === p.name && <Icon name="check" size={18} className="tone-accent" />}
+                      </label>
+                    </li>
+                  ))}
+                </ul>,
+              )}
           </div>
         </DialogScroll>
         <div className="modal-actions">

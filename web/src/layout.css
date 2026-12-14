@@ -1816,6 +1816,8 @@ body {
   overflow-y: auto;
   overscroll-behavior: contain;
   min-height: 0;
+  /* um pouco por dentro da curva das ações (22px): sem isso, o que rola aparece por fora dela */
+  border-radius: 0 0 24px 24px;
 }
 .sheet-tall .ab-list,
 .sheet-tall .swap-card-list {

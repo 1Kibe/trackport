@@ -1,12 +1,17 @@
 # Músicas em playlists, onde guardar e ignorar
 
-Aprovado em 14/12/2026. Três melhorias num PR só, no computador e no Android.
+Aprovado em 14/12/2026. Três melhorias num PR só, no computador e no Android, mais dois acertos no Tocando agora pedidos no caminho.
 
 ## O que muda para a pessoa
 
 1. **Menu da música › Adicionar a uma playlist.** Abre a lista das playlists, com **Nova playlist** no topo. As que já têm a música aparecem como "já está". O aviso "Adicionada a X" tem **Desfazer**. Dentro da playlist, o menu mostra **Tirar desta playlist** só para as que a pessoa pôs à mão; o arquivo continua em Todas as músicas.
-2. **Baixar uma música avulsa.** Só para link de uma música: a janela **Onde guardar?** oferece **Sem playlist** (já marcado; fica em Todas as músicas), **Numa playlist** e **Nova playlist**. Link de playlist ou álbum continua como antes. Playlists de uma música que já existem não mudam.
+2. **Baixar uma música avulsa.** Só para link de uma música: a janela **Onde guardar?** oferece **Sem playlist** (já marcado; fica em Todas as músicas), **Nova playlist** e **Numa playlist**, que fica por último porque a lista se abre embaixo dela. Link de playlist ou álbum continua como antes. Playlists de uma música que já existem não mudam.
 3. **Ignorar música**, na janela "Qual é o áudio certo?". Tira o aviso sem pedir confirmação, com **Desfazer**. Vale para a biblioteca inteira: baixar ou atualizar de novo não pergunta. Para voltar atrás: a página da playlist mostra "1 música ignorada" (**Ver**, **Escolher áudio**), a linha dela em Downloads também, e colar o link dessa música traz a pergunta de volta.
+
+Pedidos durante o trabalho:
+
+4. **Letra sem troca brusca.** No painel lateral e nos cartões do Tocando agora, cada linha é um elemento só (`LyricRoll`), que sobe de lugar e muda de tamanho e cor quando a música avança. Outra música ou um salto na barra troca o conjunto com um fade. A caixa tem sempre a mesma altura.
+5. **Sem a dica do disco.** "Clique para virar o disco" deixa de aparecer ao passar o mouse; o clique continua virando.
 
 ## Caminhos considerados
 

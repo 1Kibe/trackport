@@ -646,7 +646,7 @@ export function usePlaylistUpdate(onCreated: (job: Job) => void, options: Update
     </>
   );
 
-  return { run, openList, busy, error: check ? "" : error, clearError: () => setError(""), dialog };
+  return { run, openList, busy, error: check || single ? "" : error, clearError: () => setError(""), dialog };
 }
 
 /** O elemento em foco agora, se houver. */

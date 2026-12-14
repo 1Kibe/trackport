@@ -91,6 +91,7 @@ export function WhereToSave({ check, opener, busy, error, onClose, onConfirm }: 
                   {playlists.map((p) => (
                     <li key={p.name}>
                       <label className="pick-row">
+                        <ActiveMark on={playlist === p.name} layoutId={`${id}-qual`} className="where-chosen" radius={12} />
                         <input type="radio" name={`${id}-qual`} checked={playlist === p.name} disabled={busy} onChange={() => setPlaylist(p.name)} />
                         <PlaylistThumb playlist={p} byId={lib.byId} />
                         <span className="pick-text">

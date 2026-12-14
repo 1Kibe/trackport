@@ -51,7 +51,7 @@ export function PlaylistPicker({ song, onBack, onPick, onCreate }: Props) {
           </span>
         </button>
       )}
-      {playlists.length > 0 && (
+      {!naming && playlists.length > 0 && (
         <ul className="pick-list" aria-label="Playlists">
           {playlists.map((p) => {
             const has = p.songs.includes(song.id);

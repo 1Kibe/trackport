@@ -12,6 +12,7 @@ import { colorsOf } from "./NowPlaying";
 import { Progress } from "./PlayerBar";
 import { SleepMenu, popoverMotion } from "./QueuePanel";
 import { usePopover } from "./usePopover";
+import { VolumeControl } from "./VolumeControl";
 
 /**
  * Cartão da letra: a linha que está tocando e a próxima (ou o começo, sem sincronia ou antes dela). A caixa tem altura
@@ -97,7 +98,6 @@ export function NowSide({ onOpen, onClose, onQueue, onMini }: Props) {
   const fav = lib.favorites.has(song.id);
   const [a, b] = colorsOf(song.id);
   const next = p.queue.slice(p.index + 1, p.index + 3);
-  const muted = p.volume === 0;
   const repeatLabel = p.repeat === "off" ? "Repetir: desligado" : p.repeat === "all" ? "Repetir: a fila" : "Repetir: esta música";
   const context = p.context || "Biblioteca";
 
@@ -204,20 +204,7 @@ export function NowSide({ onOpen, onClose, onQueue, onMini }: Props) {
         </button>
       </div>
       <div className="ns-volume">
-        <button type="button" className="player-btn" aria-label={muted ? "Ativar som" : "Silenciar"} title={muted ? "Ativar som (M)" : "Silenciar (M)"} onClick={p.toggleMute}>
-          <Icon name={muted ? "volumeOff" : "volume"} size={19} />
-        </button>
-        <input
-          type="range"
-          className="player-range"
-          min={0}
-          max={1}
-          step={0.02}
-          value={p.volume}
-          style={{ "--fill": `${p.volume * 100}%` } as React.CSSProperties}
-          aria-label="Volume"
-          onChange={(e) => p.setVolume(Number(e.target.value))}
-        />
+        <VolumeControl />
         <div className="ns-tools">
           <button type="button" className="player-btn" aria-label="Fila" title="Fila" onClick={onQueue}>
             <Icon name="queue" size={19} />

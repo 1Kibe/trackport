@@ -5,6 +5,14 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Mudado
+
+- Os botões do **Tocando agora** respondem mais rápido:
+  - **tocar** troca o ícone no toque. Depois de alguns segundos pausado, ele esperava o áudio do aparelho acordar antes de mudar, e o botão parecia não ter pegado o toque;
+  - arrastar o **volume** redesenhava o app inteiro a cada passo; agora só o slider muda;
+  - **favoritar** não remonta mais a biblioteca inteira, nem duas vezes (no toque e na resposta do servidor);
+  - no computador, a lista de músicas por trás não procura mais a playlist de cada linha a cada toque num botão, e ligar o **aleatório** não redesenha todas as linhas.
+
 ### Corrigido
 
 - No celular, arrastar uma música da lista para a direita (**Tocar a seguir**) perdia fluidez: o fundo colorido que aparece atrás dela era redesenhado a cada quadro e, ao soltar, a fila era atualizada no mesmo instante em que a linha voltava. Agora a linha e o fundo só deslizam, e a fila atualiza sem travar a volta. Arrastar o mini player para o lado também ficou mais leve.

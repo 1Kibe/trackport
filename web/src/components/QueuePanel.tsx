@@ -8,6 +8,7 @@ import { Icon } from "./Icon";
 import { usePhone } from "./phone";
 import { Sheet } from "./Sheet";
 import { createQueueKeys, movedTo } from "./queueKeys";
+import { queueSummary } from "./queueSummary";
 import { queueWindow, spliceWindow } from "./queueWindow";
 import { COVERS } from "./TrackList";
 import { useDialog } from "./useDialog";
@@ -40,10 +41,11 @@ const ROW_TRANSITION = { layout: { duration: 0.25, ease: EASE_OUT } };
  */
 export function QueuePanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const phone = usePhone();
+  const p = usePlayer();
   // celular: folha alta de baixo (uma só aberta por vez), com a mesma lista do desktop dentro
   if (phone) {
     return (
-      <Sheet id="queue" open={open} tall title="A seguir" onClose={onClose}>
+      <Sheet id="queue" open={open} tall title="A seguir" sub={queueSummary(p.queue, p.index) || undefined} onClose={onClose}>
         <QueueInSheet />
       </Sheet>
     );
@@ -61,6 +63,8 @@ function QueueInSheet() {
 }
 
 function QueueSheet({ onClose }: { onClose: () => void }) {
+  const p = usePlayer();
+  const summary = queueSummary(p.queue, p.index);
   const panel = useRef<HTMLElement>(null);
   // quem abriu a fila: o foco volta para ele quando ela fecha
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
@@ -93,6 +97,7 @@ function QueueSheet({ onClose }: { onClose: () => void }) {
           <div>
             <span className="eyebrow">Fila</span>
             <h2>A seguir</h2>
+            {summary && <p className="small muted queue-sum">{summary}</p>}
           </div>
           <button type="button" className="player-btn" aria-label="Fechar a fila" title="Fechar (Esc)" onClick={onClose}>
             <Icon name="close" size={16} />
@@ -134,6 +139,16 @@ function QueueList({ root }: { root: RefObject<HTMLElement | null> }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [p.queue.length === 0]);
+  // abre com a música atual no topo: numa playlist longa, as já tocadas ficam acima, fora da vista
+  // (todas as linhas têm a mesma altura, então a posição sai da conta, sem medir o DOM)
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el || p.index <= 0) return;
+    el.scrollTop = p.index * (ROW_HEIGHT + ROW_GAP);
+    if (!rowMotion) setScrolled(Math.floor(el.scrollTop / (ROW_HEIGHT + ROW_GAP)));
+    // só ao abrir: depois, a rolagem é de quem usa
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const frozen = useRef<ReturnType<typeof queueWindow> | null>(null); // janela travada durante o arraste
   const live = queueWindow({ count: order.length, scrollTop: scrolled * (ROW_HEIGHT + ROW_GAP), viewport, row: ROW_HEIGHT, gap: ROW_GAP, overscan: OVERSCAN });
   const win = !rowMotion ? (frozen.current ?? live) : { start: 0, end: order.length, before: 0, after: 0 };

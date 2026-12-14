@@ -37,9 +37,11 @@ describe("cartão do celular", () => {
   it("música avulsa diz que é música e em que playlist entrou; link de playlist continua como playlist", () => {
     const phone = (over: Partial<Job>) => renderPhone(<Downloads {...props(job("done", over), [job("done", over)])} />);
     expect(phone({})).toContain('<span class="eyebrow">Playlist</span>');
+    expect(phone({})).toContain("2 faixas");
     const one = phone({ dest: "Para dirigir", tracks: [track(0, "done")] });
     expect(one).toContain('<span class="eyebrow">Música</span>');
     expect(one).toContain(" · em Para dirigir");
+    expect(one).not.toContain("1 faixa"); // sem espaço no celular, e o nome já diz
     const loose = phone({ dest: "", tracks: [track(0, "done")] });
     expect(loose).toContain('<span class="eyebrow">Música</span>');
     expect(loose).not.toContain(" · em ");

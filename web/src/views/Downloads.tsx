@@ -301,7 +301,8 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
                 </h2>
                 {tracks.length > 0 && (
                   <span className="small muted ellipsis">
-                    {plural(tracks.length, "faixa", "faixas")} · {totalDuration(minutes)}
+                    {job.dest == null && `${plural(tracks.length, "faixa", "faixas")} · `}
+                    {totalDuration(minutes)}
                     {job.dest && ` · em ${job.dest}`}
                   </span>
                 )}

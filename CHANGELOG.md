@@ -5,6 +5,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.6.2] - 2026-12-14
+
 ### Corrigido
 
 - No computador, a barra de rolagem do Windows (cinza, com setas) aparecia por cima dos cantos do painel Tocando agora e empurrava o conteúdo para o lado. O mesmo acontecia na busca (**Ctrl+K**), na letra, nas playlists da lateral, na tela cheia do player, em Trocar áudio e, com a janela estreita, na página inteira. Agora todas usam a barra fina do app, e o conteúdo não anda quando ela aparece; com a janela estreita, a página rola sem barra, como na larga.

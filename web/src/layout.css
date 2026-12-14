@@ -2251,6 +2251,10 @@ body {
   .settings-phone .settings-body > * {
     max-width: none;
   }
+  /* a margem dos lados já tira da largura: com os 100% das outras, a nota passava 28 px da borda */
+  .settings-phone .settings-body > .setting-foot {
+    width: auto;
+  }
   /* abas como os chips da parte 1: uma linha que rola para o lado */
   .settings-phone .tabs-scroll {
     overflow-x: auto;

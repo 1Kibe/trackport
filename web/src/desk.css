@@ -270,6 +270,15 @@
     gap: 0;
     padding: 0;
   }
+  /* com mouse, a barra fica no respiro da lateral: as linhas vão até onde vai o resto do menu, com ou sem ela */
+  @media (hover: hover) and (pointer: fine) {
+    @supports selector(::-webkit-scrollbar) and (scrollbar-gutter: stable) {
+      .sidebar .side-playlists ul {
+        scrollbar-gutter: stable;
+        margin-right: -14px;
+      }
+    }
+  }
   .sidebar .side-playlist {
     flex: none;
     gap: 12px;
@@ -2062,7 +2071,6 @@
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
   }
   /* com o fundo conforme a música a seda continua escura no tema claro (background.css) */
   .np-full,
@@ -3186,7 +3194,16 @@
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
-    scrollbar-width: thin;
+  }
+  /* com mouse, a barra (14 px, scroll.css) mora no respiro da direita, com o lugar sempre guardado: o conteúdo
+     fica centrado e não anda quando ela aparece (a letra que abre, a janela que encolhe) */
+  @media (hover: hover) and (pointer: fine) {
+    @supports selector(::-webkit-scrollbar) and (scrollbar-gutter: stable) {
+      :root[data-side] .now-side {
+        scrollbar-gutter: stable;
+        padding-right: 6px;
+      }
+    }
   }
   /* nada encolhe para caber: quem cede é a capa e, no fim, o painel rola */
   .now-side > * {

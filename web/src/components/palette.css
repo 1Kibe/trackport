@@ -59,6 +59,16 @@
   padding: 8px;
 }
 
+/* com mouse, o lugar da barra fica sempre guardado: os resultados não mudam de largura quando a busca enche */
+@media (hover: hover) and (pointer: fine) {
+  @supports selector(::-webkit-scrollbar) and (scrollbar-gutter: stable) {
+    .palette-list {
+      scrollbar-gutter: stable;
+      padding-right: 0;
+    }
+  }
+}
+
 .palette-list:empty {
   padding: 0;
 }

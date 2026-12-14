@@ -7,10 +7,19 @@ import { Icon } from "./Icon";
 
 export type { LyricsState };
 
-/** Letra de uma música (busca uma vez por sessão; 404 fica guardado, erro de rede tenta de novo). Quando a
- * letra troca de fonte, todos os usos da mesma música recebem a nova. */
+/** Letra de uma música (busca uma vez por sessão; 404 fica guardado, erro de rede tenta de novo, também
+ * sozinho quando a internet volta). Quando a letra troca de fonte, todos os usos da mesma música recebem a
+ * nova. */
 export function useLyrics(id: string): LyricsState {
   const [state, setState] = useState<LyricsState>(() => getLyrics(id) ?? { status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const waiting = state.status === "none" && state.retry === true;
+  useEffect(() => {
+    if (!waiting) return;
+    const again = () => setAttempt((n) => n + 1);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [waiting]);
   useEffect(() => {
     if (!id) return;
     const stop = subscribeLyrics(id, setState);
@@ -26,10 +35,9 @@ export function useLyrics(id: string): LyricsState {
       .then((lyrics) => setLyrics(id, { status: "ok", lyrics }))
       .catch((e) => {
         const notFound = e instanceof ApiError && e.status === 404;
-        const s: LyricsState = {
-          status: "none",
-          message: notFound ? "Letra não encontrada." : "Sem conexão com o serviço de letras.",
-        };
+        const s: LyricsState = notFound
+          ? { status: "none", message: "Letra não encontrada." }
+          : { status: "none", message: "Sem conexão com o serviço de letras.", retry: true };
         if (notFound) setLyrics(id, s);
         else if (alive) setState(s);
       });
@@ -37,7 +45,7 @@ export function useLyrics(id: string): LyricsState {
       alive = false;
       stop();
     };
-  }, [id]);
+  }, [id, attempt]);
   return state;
 }
 
@@ -122,7 +130,8 @@ export function activeLine(lines: Lyrics["lines"], time: number): number {
 /**
  * Letra da música atual. Sincronizada (LRC): a linha da vez fica em destaque e a lista rola junto;
  * clicar numa linha pula para ela. A primeira busca usa o YouTube Music (pelo id do vídeo) e, sem letra com
- * tempo lá, a LRCLIB; depois a letra fica salva ao lado do MP3 e funciona sem internet.
+ * tempo lá, a LRCLIB; depois a letra fica salva ao lado do MP3 e funciona sem internet. O servidor também
+ * busca sozinho, em segundo plano, a letra das músicas baixadas (lyrics_saver.py).
  */
 export function LyricsView({ compact = false }: { compact?: boolean }) {
   const p = usePlayer();

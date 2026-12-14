@@ -29,6 +29,7 @@ import { durationOff, originFile } from "../review/durationLook";
 import { composeOptions, durationLine, optionSource } from "../review/logic";
 import { stateLabel } from "../review/swapCard";
 import type { ReviewOption, SwapOptions } from "../types";
+import { ActiveMark } from "./ActiveMark";
 import { DialogScroll, DialogShell } from "./AudioChoice";
 import { AudioCover, ManualFinder, OptionList, apiMessage } from "./AudioOptions";
 import { Icon } from "./Icon";
@@ -607,6 +608,7 @@ export function AudioBatch({ songs, options: opts, opener, onClose }: Props) {
           return (
             <li key={s.id}>
               <button type="button" className={`ab-item${s.id === activeId ? " is-active" : ""}`} aria-current={s.id === activeId ? "true" : undefined} onClick={() => go(s.id)}>
+                <ActiveMark on={s.id === activeId} layoutId="ab-item-active" className="ab-active" radius={phone ? 12 : 16} />
                 {phone ? (
                   name
                 ) : (

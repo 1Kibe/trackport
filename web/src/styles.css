@@ -748,11 +748,14 @@ h2 {
   font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
+  position: relative;
+  transition: color 0.15s;
 }
 .job-tab[aria-selected="true"] {
   color: var(--chip-on-text);
-  background: var(--chip-on-bg);
-  border-color: transparent;
+}
+.job-tab > :not(.chip-active) {
+  position: relative;
 }
 .panel {
   border-radius: 24px;
@@ -2677,11 +2680,18 @@ h2 {
   cursor: pointer;
   transition: background-color 0.15s;
 }
-.side-playlist[aria-current="true"] {
+/* a playlist aberta: o destaque desliza de uma para a outra, como no menu (ActiveMark) */
+.side-active {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
   background: var(--glass-2);
 }
+.side-playlist > :not(.side-active) {
+  position: relative;
+}
 @media (hover: hover) and (pointer: fine) {
-  .side-playlist:hover {
+  .side-playlist:not([aria-current="true"]):hover {
     background: var(--glass-2);
   }
 }
@@ -2750,12 +2760,21 @@ h2 {
   gap: 6px;
 }
 .eq-presets .menu-chip {
+  position: relative;
   padding: 0 12px;
+  transition: color 0.15s;
 }
 .eq-presets .menu-chip[aria-checked="true"] {
-  border-color: transparent;
-  background: var(--chip-on-bg);
   color: var(--chip-on-text);
+}
+/* opção escolhida numa fila de botões (modos do equalizador, tema): o fundo claro que desliza (ActiveMark) */
+.seg-active {
+  position: absolute;
+  inset: -1px;
+  background: var(--chip-on-bg);
+}
+:is(.eq-presets .menu-chip, .theme-seg button) > :not(.seg-active) {
+  position: relative;
 }
 .eq-graph {
   position: relative;
@@ -3816,6 +3835,7 @@ button.lyrics-line:focus-visible {
   gap: 6px;
 }
 .ab-item {
+  position: relative;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -3831,13 +3851,19 @@ button.lyrics-line:focus-visible {
   background: transparent;
 }
 @media (hover: hover) and (pointer: fine) {
-  .ab-item:hover {
+  .ab-item:not(.is-active):hover {
     background: var(--glass-2);
   }
 }
-.ab-item.is-active {
-  border-color: var(--accent);
+/* a música aberta: o destaque desliza pela lista (ActiveMark) */
+.ab-active {
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--accent);
   background: color-mix(in oklab, var(--accent) 12%, transparent);
+}
+.ab-item > :not(.ab-active) {
+  position: relative;
 }
 .ab-item:focus-visible {
   outline: 2px solid var(--accent);

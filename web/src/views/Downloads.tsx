@@ -12,6 +12,7 @@ import { type HeadAction, PageHead } from "../components/PageHead";
 import type { ChipItem } from "../components/pageHeadLogic";
 import { JobDetails } from "../components/ProgressPanel";
 import { ReviewNotice } from "../components/ReviewNotice";
+import { useSwapFade } from "../components/swapFade";
 import { SwapQueueCard } from "../components/SwapQueueCard";
 import { failedTracks, TrackList } from "../components/TrackList";
 import { plural, totalDuration } from "../format";
@@ -93,6 +94,8 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
   const body = useRef<HTMLDivElement>(null);
   const short = useMedia(SHORT_SCREEN);
   useScrollFade(body, "y", job?.id, phone && short);
+  const root = useRef<HTMLDivElement>(null);
+  useSwapFade(root, jobId);
   // pendências que nenhum download da lista conhece (ficaram de antes de reiniciar): sempre alcançáveis
   const orphans = orphanPending(rev.waiting, jobs);
 
@@ -224,9 +227,9 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
     const onlyFailed = failedFor === job.id;
     const shown = onlyFailed ? failedTracks(tracks) : tracks;
     return (
-      <div className="downloads">
+      <div ref={root} className="downloads">
         {head}
-        <section className={`job-card ${glass(phone, "soft")}`} aria-labelledby="job-title">
+        <section data-swap="" className={`job-card ${glass(phone, "soft")}`} aria-labelledby="job-title">
           <header className="dl-top">
             <div className="dl-mosaic" aria-hidden="true">
               {art}
@@ -259,7 +262,7 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
         </section>
         {notes}
         {tracks.length > 0 && (
-          <section className="dl-songs" aria-labelledby="dl-songs-title">
+          <section data-swap="" className="dl-songs" aria-labelledby="dl-songs-title">
             <div className="sec-head">
               <h2 id="dl-songs-title">Músicas</h2>
               <button type="button" className="sec-link" aria-pressed={onlyFailed} onClick={() => setFailedFor(onlyFailed ? "" : job.id)}>
@@ -279,14 +282,14 @@ export function Downloads({ job, jobs, health, settings, onCreated, onSelect }: 
 
   const minutes = tracks.reduce((sum, t) => sum + (t.duration || 0), 0);
   return (
-    <div className="downloads">
+    <div ref={root} className="downloads">
       {head}
       {notes}
 
       <div className="downloads-grid">
         <section ref={soloRef} className={`panel list-card ${glass(phone, "soft")} job`} aria-labelledby="job-title">
           {/* só tem caixa no celular deitado: o card fica parado e isto rola (ver .job-body em layout.css) */}
-          <div ref={body} className="job-body">
+          <div ref={body} data-swap="" className="job-body">
             <header className="job-header">
               <div className="job-art" aria-hidden="true">
                 {art}

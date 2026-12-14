@@ -1,10 +1,10 @@
-import { motion } from "motion/react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ANDROID, deviceWord } from "../android";
 import { api } from "../api";
 import { BackgroundColors } from "../background/BackgroundColors";
 import { MusicBackground } from "../background/MusicBackground";
 import { FolderSetting } from "../components/FolderSetting";
+import { ActiveMark } from "../components/ActiveMark";
 import { AboutGroup } from "../components/AboutGroup";
 import { CopyButton } from "../components/CopyButton";
 import { Icon } from "../components/Icon";
@@ -14,6 +14,7 @@ import { PlayerSettings } from "../components/PlayerSettings";
 import { SettingGroup, SettingRow } from "../components/SettingGroup";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { useScrollFade } from "../components/scrollFade";
+import { useSwapFade } from "../components/swapFade";
 import { readStoredTab, SETTINGS_TAB_KEY, tabIndexFor, tabKeyAction } from "../components/tabsLogic";
 import { DESKTOP } from "../desktop";
 import { useEconomy } from "../economy";
@@ -72,7 +73,8 @@ export function ThemeChoice({ theme, onToggle }: { theme: Theme; onToggle: (orig
     <span className="theme-seg" role="group" aria-label="Tema">
       {THEMES.map((t) => (
         <button key={t.id} type="button" aria-pressed={theme === t.id} onClick={(e) => theme !== t.id && onToggle(e.currentTarget)}>
-          {t.label}
+          <ActiveMark on={theme === t.id} layoutId="theme-active" className="seg-active" radius={9} />
+          <span>{t.label}</span>
         </button>
       ))}
     </span>
@@ -234,6 +236,8 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
   useScrollFade(row, "x");
   const body = useRef<HTMLDivElement>(null);
   useScrollFade(body, "y", tab);
+  const card = useRef<HTMLElement>(null);
+  useSwapFade(card, tab);
   const pick = useCallback((id: TabId) => {
     setTab(id);
     saveTab(id);
@@ -351,9 +355,7 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
                 tabIndex={tabIndexFor(t.id, tab)}
                 onClick={() => pick(t.id)}
               >
-                {!phone && tab === t.id && (
-                  <motion.span layoutId="settings-tab-active" className="nav-active" style={{ borderRadius: 999 }} transition={{ type: "spring", stiffness: 500, damping: 40 }} />
-                )}
+                <ActiveMark on={tab === t.id} layoutId="settings-tab-active" className={phone ? "chip-active" : "nav-active"} radius={999} />
                 <span className={phone ? "chip-text" : "tab-text"}>{t.label}</span>
               </button>
             ))}
@@ -361,10 +363,11 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
         </div>
       </PageHead>
 
-      <section className="list-card settings-card">
+      <section ref={card} className="list-card settings-card">
         <div
           key={tab}
           ref={body}
+          data-swap=""
           className="settings-body"
           role="tabpanel"
           id={`${base}-panel-${tab}`}

@@ -226,7 +226,9 @@ export function QueueList({ root }: { root: RefObject<HTMLElement | null> }) {
                   data-index={qi}
                   // o arraste da biblioteca fica desligado: além de travar a rolagem, ele põe `touch-action: pan-x` na linha
                   drag={false}
-                  layoutDependency={keys}
+                  // com uma música na mão, medir só quando a ordem muda; fora disso sempre, senão a biblioteca não
+                  // conhece as linhas e as setas do teclado não movem nada
+                  layoutDependency={drag.lifted ? keys : undefined}
                   className={`queue-item ${isCurrent ? "is-current" : ""} ${played ? "is-played" : ""} ${drag.lifted?.key === key ? "is-lifted" : ""}`}
                   {...(rowMotion ? ROW_MOTION : null)}
                   transition={ROW_TRANSITION}

@@ -428,8 +428,8 @@ def test_choice_that_finishes_before_the_job_marks_the_track_still_resolves_it(t
     real_add = review.add
     holder = {}
 
-    def add_then_resolve(root, t, playlist, slot, options):
-        pid = real_add(root, t, playlist, slot, options)
+    def add_then_resolve(root, t, playlist, slot, options, **kw):
+        pid = real_add(root, t, playlist, slot, options, **kw)
         holder["queue"].choose(pid, "aaaaaaaaaaa")
         assert holder["queue"].wait_idle(5)  # a escolha termina antes de add devolver
         return pid
@@ -632,13 +632,13 @@ def test_song_chosen_while_another_job_stores_its_pending_is_not_left_pending(tm
     real_add = review.add
     state = {"first": True}
 
-    def add_late(root, t, playlist, slot, options):
+    def add_late(root, t, playlist, slot, options, **kw):
         if state["first"] and playlist == "Lista B":
             state["first"] = False
             m.review.choose(pid, "aaaaaaaaaaa")  # a fila baixa e tira a pendência antes de ela voltar
             assert m.review.wait_idle(5)
             assert review.entries(tmp_path) == []
-        return real_add(root, t, playlist, slot, options)
+        return real_add(root, t, playlist, slot, options, **kw)
 
     monkeypatch.setattr(review, "add", add_late)
     job_b = m.create("lista b")

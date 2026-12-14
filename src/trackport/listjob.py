@@ -83,6 +83,19 @@ def planned_order(saved: list[str], folder: list[str], planned: list[str]) -> li
     return merge_order(merge_order(saved, folder), planned)
 
 
+def with_mine(outdir: Path, names: list[str], meta: library.SavedMeta | None) -> list[str]:
+    """As músicas de uma playlist de link (`names`, na ordem da origem) com as que a pessoa pôs à mão, cada
+    uma no lugar em que estava. Sem saber quais são (`meta` None: os dados não puderam ser lidos), ficam
+    todas as da pasta: nenhuma some da lista por engano. OSError se não deu para ler a lista."""
+    data = meta.data if meta else {}
+    mine = {naming.name_key(n) for n in data.get("mine", [])}
+    if meta and not mine:
+        return names
+    known = mine | {naming.name_key(n) for n in names}
+    current = folder_order(outdir, data.get("order", []))
+    return merge_order([n for n in current if not meta or naming.name_key(n) in known], names)
+
+
 def write_result(
     outdir: Path,
     names: list[str],
@@ -246,9 +259,19 @@ def remove(outdir: Path, root: Path, missing: Missing, queue: review.ReviewQueue
             truncated=bool(meta.get("truncated")),
             order=[n for n in saved if naming.name_key(n) not in drop] if "order" in meta else None,
             current=read,
+            mine=[n for n in meta.get("mine", []) if naming.name_key(n) not in gone],
         )
     count = removed + len(gone_pending)
     return Removal(count, order_saved and data_saved, left, frozenset(gone_pending))
+
+
+def remove_mine(outdir: Path, root: Path, name: str) -> int | None:
+    """Tira da playlist uma música que a pessoa pôs à mão (continua em "Todas as músicas"). None se ela não é
+    uma dessas; 0 se não deu agora (em uso). OSError, sem mudar nada, se não deu para ler a playlist."""
+    with library.playlist_lock(outdir):
+        if naming.name_key(name) not in library.removable(library.load_meta(outdir).data):
+            return None
+        return remove_names(outdir, root, [name]).count
 
 
 def _waiting_names(outdir: Path, root: Path, missing: Missing, gone: set[str]) -> set[str]:

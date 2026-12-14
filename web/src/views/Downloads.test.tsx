@@ -33,6 +33,19 @@ const health = { status: "ok", version: "1", local: true, dependencies: { ffmpeg
 const props = (current: Job | null, jobs: Job[]) => ({ job: current, jobs, health, settings: null, onCreated: () => {}, onSelect: () => {} });
 const desk = (current: Job | null, jobs: Job[] = current ? [current] : []) => renderToStaticMarkup(<Downloads {...props(current, jobs)} />);
 
+describe("cartão do celular", () => {
+  it("música avulsa diz que é música e em que playlist entrou; link de playlist continua como playlist", () => {
+    const phone = (over: Partial<Job>) => renderPhone(<Downloads {...props(job("done", over), [job("done", over)])} />);
+    expect(phone({})).toContain('<span class="eyebrow">Playlist</span>');
+    const one = phone({ dest: "Para dirigir", tracks: [track(0, "done")] });
+    expect(one).toContain('<span class="eyebrow">Música</span>');
+    expect(one).toContain(" · em Para dirigir");
+    const loose = phone({ dest: "", tracks: [track(0, "done")] });
+    expect(loose).toContain('<span class="eyebrow">Música</span>');
+    expect(loose).not.toContain(" · em ");
+  });
+});
+
 describe("Downloads no desktop", () => {
   it("cartão do download com Pausar e Cancelar, contagens e Detalhes; sem a coluna lateral", () => {
     const html = desk(job("running"));

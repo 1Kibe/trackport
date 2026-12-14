@@ -957,7 +957,12 @@ def create_app(
         found = library.find_playlist(root, name)
         if found is not None and not library.drop_if_empty(found):
             raise CodedError(PLAYLIST_EXISTS, MSG_NAME_TAKEN, status=409)
-        return library.playlist_dir(root, name)
+        # o nome já vem limpo (`safe_name`); o caminho pronto é conferido de novo antes de criar a pasta
+        base = os.path.join(os.path.abspath(root), "")
+        path = os.path.normpath(os.path.join(base, library.playlist_dir(root, name).name))
+        if not path.startswith(base):
+            raise HTTPException(422, BAD_REQUEST)
+        return root / path[len(base) :]
 
     @app.post("/api/playlists/add")
     def add_to_playlist(body: SongToPlaylistIn):

@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -223,6 +225,32 @@ def test_bad_names_are_refused(pc, name):
     r = pc.post("/api/playlists/add", song_id=pc.add("Minha"), new_playlist=name)
     assert r.status_code == 422
     assert not [p for p in library.playlist_dirs(pc.root)]
+
+
+@pytest.mark.parametrize("name", ["../fora", "a/../../fora", "C:\\fora", "Todas as músicas"])
+def test_new_playlist_stays_in_the_library(pc, name):
+    before = set(pc.root.parent.iterdir())
+    r = pc.post("/api/playlists/add", song_id=pc.add("Minha"), new_playlist=name)
+    if r.status_code == 200:
+        assert (pc.root / r.json()["playlist"]).is_dir()
+    else:
+        assert r.status_code == 422
+    assert set(pc.root.parent.iterdir()) == before
+
+
+def test_new_playlist_path_is_checked_again(pc, monkeypatch):
+    monkeypatch.setattr(library, "playlist_dir", lambda root, name: SimpleNamespace(name=f"../{name}"))
+    r = pc.post("/api/playlists/add", song_id=pc.add("Minha"), new_playlist="fora")
+    assert r.status_code == 422
+    assert not (pc.root.parent / "fora").exists()
+
+
+def test_new_playlist_in_a_relative_library(pc, monkeypatch):
+    sid = pc.add("Minha")
+    monkeypatch.chdir(pc.root)
+    pc.manager.out_root = Path()
+    assert pc.post("/api/playlists/add", song_id=sid, new_playlist="Nova").json()["added"]
+    assert pc.songs("Nova") == ["Minha"]
 
 
 @pytest.mark.parametrize("name", ["../fora", "Todas as músicas", "Não existe", ".."])

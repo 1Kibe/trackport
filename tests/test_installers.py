@@ -1,5 +1,6 @@
 """Instaladores de uma linha do site (site/instalar.ps1 e site/instalar.sh) e os workflows deles."""
 
+import calendar
 import re
 import shutil
 import subprocess
@@ -121,3 +122,11 @@ def test_pypi_publishes_the_release_wheel_checked_by_its_hash():
 def test_release_calls_pypi_with_its_tag():
     text = (WORKFLOWS / "windows.yml").read_text(encoding="utf-8")
     assert 'gh workflow run pypi.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f tag="$TAG"' in text
+
+
+def test_pinned_ffmpeg_is_the_last_build_of_a_month():
+    # o BtbN guarda por dois anos só o último build de cada mês; os diários somem em 14 dias, e aí o
+    # instalador do Windows não monta justo na hora de publicar uma versão
+    text = (WORKFLOWS / "windows.yml").read_text(encoding="utf-8")
+    year, month, day = map(int, re.search(r"FFMPEG_TAG: autobuild-(\d+)-(\d+)-(\d+)-", text).groups())
+    assert day == calendar.monthrange(year, month)[1]

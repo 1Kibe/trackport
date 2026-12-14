@@ -8,6 +8,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 ### Adicionado
 
 - As letras das músicas baixadas funcionam sem internet, mesmo que você nunca tenha aberto a letra antes. Até agora, a letra só ficava guardada no celular ou no computador depois de aparecer uma vez na tela com internet: no avião ou sem sinal, as outras ficavam sem letra. Agora, com o app aberto e internet, o TrackPort busca sozinho a letra de cada música logo depois do download, e também a das músicas que já estavam na biblioteca, uma por vez e das mais novas para as mais antigas. Sem internet, ele tenta de novo mais tarde, e a tela da letra busca de novo assim que a conexão volta. Uma música que nenhuma fonte tem só é procurada de novo depois de 30 dias. Vale no Android, no Windows e na interface pelo terminal.
+- **Apoiar** em **Ajustes > Sobre**, para quem quiser ajudar o projeto. O botão abre no navegador a página de apoio do site, que leva ao GitHub Sponsors. O TrackPort continua grátis e o apoio não libera nada a mais.
 
 ### Mudado
 

@@ -113,7 +113,7 @@ def test_search_engines():
     assert '<meta name="google-site-verification" content="4TZsp-ggOL1VjQ_qrHktOp2a2A7v_X8qToIJvfBc8xo">' in h
     sitemap = ElementTree.parse(SITE / "sitemap.xml").getroot()
     ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
-    assert [loc.text for loc in sitemap.findall("s:url/s:loc", ns)] == [URL]
+    assert [loc.text for loc in sitemap.findall("s:url/s:loc", ns)] == [URL, f"{URL}apoiar/"]
 
 
 def test_no_draft_leftovers():
@@ -185,9 +185,61 @@ def test_menu():
     for href, label in (
         ("#s1", "Como funciona"),
         ("#s4", "Baixar"),
+        ("apoiar/", "Apoiar"),
         ("https://github.com/1Kibe/trackport", "Código no GitHub"),
     ):
         assert f'<a href="{href}">{label}</a>' in h
+    footer = re.search(r"<footer>.*?</footer>", h, re.S).group(0)
+    assert '<a href="apoiar/">Apoiar</a>' in footer
+
+
+SUPPORT = SITE / "apoiar"
+
+
+def support_page() -> str:
+    return (SUPPORT / "index.html").read_text(encoding="utf-8")
+
+
+def test_support_page_sends_to_github_sponsors():
+    """O caminho de apoio é um só: o GitHub Sponsors, o mesmo do botão Sponsor do repositório."""
+    h = support_page()
+    sponsors = re.findall(r'<a class="sp" href="([^"]+)" target="_blank" rel="noreferrer">', h)
+    assert sponsors == ["https://github.com/sponsors/1Kibe"]
+    assert (ROOT / ".github/FUNDING.yml").read_text(encoding="utf-8").strip() == "github: 1Kibe"
+    # o apoio não compra nada: a página diz que o app continua grátis
+    assert "O app é grátis e vai continuar assim, com ou sem apoio." in h
+    assert "The app is free and will stay that way, with or without support." in h
+    assert f'<link rel="canonical" href="{URL}apoiar/">' in h
+    assert '<a class="back" href="../">' in h
+
+
+def test_support_page_is_light_and_loads_nothing_external():
+    h = support_page()
+    for bad in ("fetch(", "XMLHttpRequest", "@import", "sendBeacon", "localStorage", "document.cookie"):
+        assert bad not in h, bad
+    assert "<iframe" not in h  # o botão oficial do GitHub é um iframe de 113 KB com cookies
+    assert not re.search(r"<script[^>]+src=", h) and not re.search(r"""(?:src=|url\()["']?https?:""", h)
+    assert set(re.findall(r"https://([^/\"'\s)]+)", h)) == {"github.com", "1kibe.github.io"}
+    refs = set(re.findall(r"""(?:src=|href=|url\()["']?((?:\.\./)?[\w/-]+\.(?:svg|woff2|webp))""", h))
+    assert refs == {"../favicon.svg", "../fontes/geist-latin.woff2", "seda.webp", "seda-cel.webp"}
+    for ref in refs:
+        assert (SUPPORT / ref).is_file(), ref
+    # cada tela baixa uma imagem só: tudo junto fica abaixo de 80 KB
+    common = [SUPPORT / "index.html", SITE / "favicon.svg", SITE / "fontes/geist-latin.woff2"]
+    for silk in ("seda.webp", "seda-cel.webp"):
+        assert sum(f.stat().st_size for f in (*common, SUPPORT / silk)) <= 80_000, silk
+
+
+def test_support_page_has_both_languages():
+    """Português por padrão (e sem JavaScript); com o navegador em outra língua, tudo em inglês."""
+    h = support_page()
+    assert '<html lang="pt-BR">' in h and "html:not(.fora) .en,.fora .pt{display:none!important}" in h
+    body = h[h.index("<body>") :]
+    pt = re.findall(r'class="(?:\w+ )?pt"', body)
+    en = re.findall(r'class="(?:\w+ )?en" lang="en"', body)
+    assert len(pt) == len(en) > 0
+    # a escolha sai antes do <body>: a página não pisca em português para quem lê em inglês
+    assert h.index('classList.add("fora")') < h.index("<body>")
 
 
 def test_motion_guards():

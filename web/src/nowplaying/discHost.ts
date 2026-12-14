@@ -24,6 +24,8 @@ export type FromWorker =
   | { type: "ready"; mode: RenderMode }
   | { type: "error"; message: string }
   | { type: "disposed" }
+  /** A GPU se perdeu: o canvas ficou em branco, e a página cria outro CD. */
+  | { type: "lost" }
   /** A capa `id` (e as de antes) já está no disco: a página pode trazer o CD de volta. */
   | { type: "cover-shown"; id: number };
 
@@ -55,6 +57,10 @@ export function serveDisc(port: DiscPort, create: CreateDisc = createDisc, caden
         if (closed) return made.dispose(); // a página desistiu no meio
         disc = made;
         port.postMessage({ type: "ready", mode });
+        // a GPU se perdeu: o laço parou e o canvas ficou em branco; a página cria outro CD
+        void made.lost?.then(() => {
+          if (!closed && disc === made) port.postMessage({ type: "lost" });
+        });
         return;
       } catch (err) {
         error = err;

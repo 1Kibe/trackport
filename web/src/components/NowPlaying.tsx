@@ -33,6 +33,7 @@ import { useMedia } from "../useMedia";
 import { useSlideSwap } from "./useSlideSwap";
 import { useBackLayer } from "./useBackLayer";
 import { VolumeControl } from "./VolumeControl";
+import { whenVisible } from "../whenVisible";
 
 export const colorsOf = coverColors;
 
@@ -112,6 +113,10 @@ function CssDisc({ song, playing }: { song: LibrarySong; playing: boolean }) {
   );
 }
 
+/** Um CD que se perde antes disso conta como perda seguida; com LOST_GIVE_UP seguidas, vale o CD simples. */
+const LOST_QUICK_MS = 15_000;
+const LOST_GIVE_UP = 3;
+
 /** CD holográfico (WebGL2 no toque, WebGPU no resto): inclina com o ponteiro, vira com um clique, gira tocando. */
 function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: boolean; onFail: () => void }) {
   const host = useRef<HTMLSpanElement>(null);
@@ -119,6 +124,9 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
   const canvas = useRef<HTMLCanvasElement | null>(null);
   // muda a cada CD criado: a capa, o play e o progresso vão para o CD novo
   const [made, setMade] = useState(0);
+  // muda quando o CD parou de desenhar (GPU perdida, worker caído): o efeito abaixo cria outro
+  const [round, setRound] = useState(0);
+  const quickLosses = useRef(0);
   const { time, duration } = usePlayerTime();
   const reduced = useReducedMotion() ?? false;
   const failRef = useRef(onFail);
@@ -129,6 +137,7 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
 
   useEffect(() => {
     let alive = true;
+    let stopWaiting = () => {};
     const el = host.current;
     if (!el) return;
     // o canvas nasce aqui, e não no JSX: no worker ele é transferido e não serve para uma segunda vez
@@ -152,16 +161,26 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
         ctl.current = disc;
         canvas.current?.classList.add("is-ready");
         setMade((n) => n + 1);
+        const madeAt = Date.now();
+        void disc.lost?.then(() => {
+          if (!alive) return;
+          // perdas seguidas logo depois de criar: a GPU não está aguentando, fica o CD simples
+          quickLosses.current = Date.now() - madeAt < LOST_QUICK_MS ? quickLosses.current + 1 : 1;
+          if (quickLosses.current >= LOST_GIVE_UP) return failRef.current();
+          // com o app no fundo, o Android tiraria a GPU do CD novo também: ele nasce quando a tela volta
+          stopWaiting = whenVisible(() => setRound((n) => n + 1), el.ownerDocument);
+        });
       })
       .catch(() => alive && failRef.current());
     return () => {
       alive = false;
+      stopWaiting();
       ctl.current?.dispose();
       ctl.current = null;
       canvas.current = null;
       for (const c of mine) c.remove();
     };
-  }, [reduced]);
+  }, [reduced, round]);
 
   useEffect(() => {
     canvas.current?.setAttribute("aria-label", label);

@@ -30,6 +30,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Com a mesma música duas vezes na fila (a da playlist e a que você pôs com **Tocar a seguir**), tirar uma delas da fila podia apagar a outra da ordem da playlist, e desligar o aleatório podia voltar para a posição errada. Isso também vale depois de fechar e abrir o app.
 - O fundo animado podia ficar cinza e parado de vez quando o celular tirava a placa de vídeo do app (por exemplo, depois de um tempo no fundo). Agora o TrackPort cria o fundo de novo, com as cores da capa, assim que o app está na tela; se isso se repetir várias vezes seguidas, fica o fundo simples nas cores do tema.
 - No celular, trocar de música arrastando o CD no **Tocando agora** ficou mais fluido: a música troca enquanto o CD está fora da tela e ele volta já com a capa nova, assim que ela fica pronta, sem dar a volta de 360° na sua frente. Passar uma faixa no fim dessa volta (depois de um toque em próxima, por exemplo) também não faz mais a capa nova aparecer de repente: ou ela troca fora da tela, ou ganha a volta dela. No modo economia, a capa parada também volta só depois de a nova estar carregada.
+- No Android, com a internet lenta, o app chegava a travar por até 8 segundos enquanto procurava versão nova: a música não passava para a próxima, os botões não respondiam e o fundo e o CD ficavam parados ou cinza. A busca agora corre por fora e a tela segue respondendo enquanto ela espera.
+- O CD do **Tocando agora** às vezes sumia e não voltava, quando o celular tirava a placa de vídeo do app (por exemplo, depois de um tempo no fundo). Agora o TrackPort cria outro CD assim que o app está na tela; se isso se repetir várias vezes seguidas, fica a capa simples.
 
 ## [0.5.0] - 2026-12-11
 

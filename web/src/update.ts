@@ -4,7 +4,7 @@
  * servidor só procura (GET /api/update) e diz a linha que atualiza: o navegador não instala nada. As
  * três respondem a busca no mesmo formato.
  */
-import { bridge as androidBridge } from "./android";
+import { type AndroidBridge, bridge as androidBridge } from "./android";
 
 /** Resposta da busca: versão mais nova (ou null se já está em dia), a página dela, se dá para instalar e,
  * pelo terminal, a linha que atualiza. */
@@ -100,12 +100,60 @@ const terminalUpdater: Updater = {
   status: null,
 };
 
+/** O app avisa a página que a resposta da busca de versão está pronta (MainActivity.UPDATE_SCRIPT). */
+export const UPDATE_EVENT = "trackport-update";
+/** Quanto a interface espera a resposta do app. A busca dele desiste em 8 s; sem resposta, fica como "não deu". */
+export const ANDROID_CHECK_MS = 20_000;
+
+let androidPending: Promise<string> | null = null;
+
+/**
+ * A busca de versão pelo app Android, sem travar a página. A chamada antiga (`checkUpdate`) segurava a
+ * interface inteira até a resposta: com a internet lenta, até 8 s sem trocar de faixa, sem tocar e sem
+ * responder aos toques. Agora o app procura numa thread dele e avisa com um evento; a página lê a
+ * resposta pela ponte. Uma busca por vez: quem pede no meio recebe a mesma resposta.
+ */
+export function checkWithoutBlocking(b: AndroidBridge, page: EventTarget, waitMs = ANDROID_CHECK_MS): Promise<string> {
+  const start = b.startUpdateCheck;
+  const take = b.takeUpdateAnswer;
+  // app antigo, sem a busca em segundo plano: o jeito de antes
+  if (!start || !take) return Promise.resolve().then(() => b.checkUpdate());
+  if (androidPending) return androidPending;
+  let resolve: (answer: string) => void = () => {};
+  const pending = new Promise<string>((r) => (resolve = r));
+  androidPending = pending;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const done = (answer: string) => {
+    if (timer !== null) clearTimeout(timer);
+    page.removeEventListener(UPDATE_EVENT, onReady);
+    if (androidPending === pending) androidPending = null;
+    resolve(answer);
+  };
+  const onReady = () => {
+    let answer = "";
+    try {
+      answer = take.call(b);
+    } catch {
+      /* ponte com problema: conta como busca que não deu */
+    }
+    done(answer);
+  };
+  page.addEventListener(UPDATE_EVENT, onReady);
+  timer = setTimeout(() => done(""), waitMs);
+  try {
+    start.call(b);
+  } catch {
+    done("");
+  }
+  return pending;
+}
+
 export function updater(android: boolean, desktop: boolean): Updater | null {
   if (android) {
     const b = androidBridge();
     if (!b) return null;
     return {
-      check: async () => b.checkUpdate(),
+      check: () => checkWithoutBlocking(b, window),
       install: async () => {
         b.installUpdate();
         return true;

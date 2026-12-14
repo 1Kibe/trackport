@@ -51,6 +51,14 @@ object Updater {
     @Volatile
     private var offered: UpdateRules.Update? = null
 
+    /**
+     * A mesma busca de [answerCheck], numa thread à parte: `done` recebe a resposta (nessa thread),
+     * e quem chamou não espera. A página do app não pode ficar parada esperando a rede.
+     */
+    fun answerCheckLater(installed: String, done: (String) -> Unit) {
+        checks.execute { done(answerCheck(installed)) }
+    }
+
     /** A resposta de checkUpdate() para a interface; "" quando não deu para procurar. */
     fun answerCheck(installed: String): String {
         val search = checks.submit(Callable { UpdateRules.checkAnswer(latest(installed)) })

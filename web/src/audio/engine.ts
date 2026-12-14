@@ -373,9 +373,21 @@ export class AudioEngine {
     }
   }
 
+  /**
+   * Tocar/pausar do botão. O ícone muda no toque: depois de 3 s pausado o Web Audio está suspenso, e o
+   * evento "play" só chegava depois de retomá-lo (no celular, um bom pedaço de segundo com o botão parado).
+   * Se o play falhar, `play()` avisa que não está tocando e o ícone volta. Pausar avisa na hora também:
+   * no meio de um crossfade o evento "pause" é ignorado (`fading`).
+   */
   toggle() {
-    if (this.current.el.paused) void this.play();
-    else this.pause();
+    const el = this.current.el;
+    if (el.paused) {
+      if (el.getAttribute("src")) this.events.playing(true);
+      void this.play();
+    } else {
+      this.pause();
+      this.events.playing(false);
+    }
   }
 
   seek(seconds: number) {

@@ -32,6 +32,7 @@ import { usePopover } from "./usePopover";
 import { useMedia } from "../useMedia";
 import { useSlideSwap } from "./useSlideSwap";
 import { useBackLayer } from "./useBackLayer";
+import { VolumeControl } from "./VolumeControl";
 
 export const colorsOf = coverColors;
 
@@ -421,7 +422,6 @@ export function Info({ song, context, lyrics, focusLyrics, onLyrics, onQueue }: 
   const sleepButton = useRef<HTMLButtonElement>(null);
   const closeSleep = usePopover(sleepOpen, setSleepOpen, sleepAnchor, sleepButton);
   const fav = lib.favorites.has(song.id);
-  const muted = p.volume === 0;
   const from = `Tocando de ${context || "Biblioteca"}`;
   const artist = song.artist || "Artista desconhecido";
   return (
@@ -479,20 +479,7 @@ export function Info({ song, context, lyrics, focusLyrics, onLyrics, onQueue }: 
         </div>
       </NpControls>
       <div className="np-volume">
-        <button type="button" className="player-btn" aria-label={muted ? "Ativar som" : "Silenciar"} title={muted ? "Ativar som (M)" : "Silenciar (M)"} onClick={p.toggleMute}>
-          <Icon name={muted ? "volumeOff" : "volume"} size={19} />
-        </button>
-        <input
-          type="range"
-          className="player-range"
-          min={0}
-          max={1}
-          step={0.02}
-          value={p.volume}
-          style={{ "--fill": `${p.volume * 100}%` } as React.CSSProperties}
-          aria-label="Volume"
-          onChange={(e) => p.setVolume(Number(e.target.value))}
-        />
+        <VolumeControl />
       </div>
       {lyrics ? (
         <div className="np-lyrics soft-card">

@@ -147,10 +147,10 @@ describe("fila: o lugar da música na mão", () => {
     expect([0, 1, 2].map((i) => rowShift(i, 1, 1))).toEqual([0, 0, 0]);
   });
 
-  it("dentro da lista acompanha o ponteiro; fora, resiste e para em 10 px", () => {
+  it("dentro da lista acompanha o ponteiro; fora, resiste e para em 6 px", () => {
     expect(rubber(120, 0, 500)).toBe(120);
     expect(rubber(-20, 0, 500)).toBeLessThan(0);
-    expect(rubber(-9999, 0, 500)).toBeCloseTo(-10);
-    expect(rubber(9999, 0, 500)).toBeCloseTo(510);
+    expect(rubber(-9999, 0, 500)).toBeCloseTo(-6);
+    expect(rubber(9999, 0, 500)).toBeCloseTo(506);
   });
 });

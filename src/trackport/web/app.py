@@ -50,6 +50,7 @@ import trackport
 from trackport import (
     datadir,
     deletion,
+    edges,
     library,
     listjob,
     loudness,
@@ -763,6 +764,16 @@ def create_app(
         if not path:
             raise HTTPException(404, "música não encontrada")
         return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+    edge_cache = edges.EdgeCache()
+
+    @app.get("/api/library/edges/{song_id}")
+    def library_edges(song_id: str) -> dict:
+        """Segundos mudos no começo e no fim da música, para o crossfade (null: não deu para medir)."""
+        path = known_song(song_id)
+        song = index.song(song_id)
+        found = edge_cache.get(song_id, path, song.gain if song else None)
+        return {"head": found.head, "tail": found.tail} if found else {"head": None, "tail": None}
 
     # ───────────── volume, letras, reproduções e favoritas ─────────────
 

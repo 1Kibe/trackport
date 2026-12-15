@@ -4,10 +4,15 @@ import { AudioEngine, EQ_BYPASS_AFTER_MS, SUSPEND_AFTER_MS } from "./engine";
 // Web Audio e <audio> de mentira: o ambiente dos testes é o Node, sem navegador.
 class FakeParam {
   value = 0;
+  /** curvas pedidas: [valores, início, duração] */
+  curves: [Float32Array, number, number][] = [];
   setValueAtTime() {}
   setTargetAtTime() {}
   cancelScheduledValues() {}
   linearRampToValueAtTime() {}
+  setValueCurveAtTime(values: Float32Array, start: number, duration: number) {
+    this.curves.push([values, start, duration]);
+  }
 }
 
 class FakeNode {
@@ -96,7 +101,10 @@ class FakeAudio {
   set src(v: string) {
     this.attrs.src = v;
   }
-  load() {}
+  loads = 0;
+  load() {
+    this.loads++;
+  }
   pause() {
     if (this.paused) return;
     this.paused = true;
@@ -110,6 +118,31 @@ class FakeAudio {
 }
 
 const events = { time() {}, playing() {}, ended() {}, advanced() {}, error() {} };
+
+/** motor com Web Audio tocando "/a" (200 s) e "/b" como a próxima, com crossfade */
+async function fading(crossfade: number, asked: string[] = []) {
+  const { engine, ctx } = await playing();
+  (engine as unknown as { events: object }).events = { ...events, edges: (url: string) => asked.push(url) };
+  engine.setCrossfade(crossfade);
+  engine.load("/a", null, null, true);
+  await Promise.resolve();
+  engine.preload("/b", null, null);
+  const [a, b] = decksOf(engine);
+  a.duration = 200;
+  b.duration = 180;
+  /** avança a música atual até `t` (um evento de tempo a cada 0,25 s, como o navegador) */
+  const at = (t: number) => {
+    const from = Number.isFinite(a.currentTime) ? a.currentTime : 0;
+    for (let x = Math.max(from, t - 20); x <= t + 1e-9; x += 0.25) {
+      a.currentTime = Math.min(x, t);
+      a.emit("timeupdate");
+    }
+  };
+  return { engine, ctx, a, b, at };
+}
+
+const gainOf = (engine: AudioEngine, i: number) =>
+  (engine as unknown as { decks: { gain: { gain: FakeParam } }[] }).decks[i].gain.gain;
 
 afterEach(() => {
   vi.useRealTimers();
@@ -301,6 +334,146 @@ describe("motor de áudio", () => {
       engine.load("/api/library/audio/x", null, null, false);
       await engine.play();
       expect(eqTarget(contexts[0])).toBe("faixa");
+    });
+  });
+
+  describe("crossfade", () => {
+    // Os MP3 baixados têm de 3 a 6 s mudos depois do som; contado do fim do arquivo, o crossfade só misturava silêncio.
+    it("começa antes do fim do SOM, não do fim do arquivo", async () => {
+      const { engine, a, b, at } = await fading(5);
+      engine.setEdges("/a", { head: 0, tail: 6 });
+      at(188.5); // faltam 11,5 s de arquivo e 5,5 s de som
+      expect(b.paused).toBe(true);
+      at(189.25); // faltam 4,75 s de som
+      expect(b.paused).toBe(false);
+      expect(a.paused).toBe(false); // as duas juntas durante a troca
+    });
+
+    it("a próxima entra onde o som dela começa", async () => {
+      const { engine, b, at } = await fading(5);
+      engine.setEdges("/a", { head: 0, tail: 6 });
+      engine.setEdges("/b", { head: 0.7, tail: 0 });
+      at(189.25);
+      expect(b.currentTime).toBe(0.7);
+    });
+
+    it("sem medição, conta do fim do arquivo (como antes)", async () => {
+      const { b, at } = await fading(5);
+      at(194.5);
+      expect(b.paused).toBe(true);
+      at(195.25);
+      expect(b.paused).toBe(false);
+      expect(b.currentTime).toBe(0);
+    });
+
+    it("medição sem sentido é ignorada", async () => {
+      const { engine, b, at } = await fading(5);
+      engine.setEdges("/a", { head: 0, tail: 400 });
+      engine.setEdges("/b", { head: 90, tail: 0 });
+      at(194.5);
+      expect(b.paused).toBe(true);
+      at(195.25);
+      expect(b.paused).toBe(false);
+      expect(b.currentTime).toBe(0);
+    });
+
+    it("volume de potência constante: a troca não afunda no meio", async () => {
+      const { engine, at } = await fading(5);
+      engine.setEdges("/a", { head: 0, tail: 6 });
+      at(189.25);
+      const [out] = gainOf(engine, 0).curves;
+      const [inn] = gainOf(engine, 1).curves;
+      expect(out[2]).toBeCloseTo(5, 5); // começou em 189 s: faltavam 5 s de som
+      expect(inn[2]).toBeCloseTo(5, 5);
+      expect(out[0][0]).toBeCloseTo(1);
+      expect(out[0][out[0].length - 1]).toBeCloseTo(0);
+      expect(inn[0][0]).toBeCloseTo(0);
+      expect(inn[0][inn[0].length - 1]).toBeCloseTo(1);
+      for (let i = 0; i < out[0].length; i++) expect(out[0][i] ** 2 + inn[0][i] ** 2).toBeCloseTo(1, 5);
+    });
+
+    it("carrega a próxima a tempo de a troca começar cedo", async () => {
+      const { engine, b, at } = await fading(12);
+      engine.setEdges("/a", { head: 0, tail: 6 });
+      at(171); // faltam 29 s de arquivo e 23 s de som: a troca começa em 11 s
+      expect(b.loads).toBe(0);
+      at(172.5); // a troca começa em 9,5 s
+      expect(b.loads).toBe(1);
+    });
+
+    it("pular no meio da troca corta a que saía na hora, e o fim velho da troca não mexe em nada", async () => {
+      const playing: boolean[] = [];
+      const { engine, a, b, at } = await fading(5);
+      (engine as unknown as { events: object }).events = { ...events, playing: (p: boolean) => playing.push(p) };
+      engine.setEdges("/a", { head: 0, tail: 6 });
+      at(189.25);
+      expect(a.paused).toBe(false);
+      engine.load("/c", null, null, true); // a pessoa escolheu outra música
+      await Promise.resolve();
+      expect(a.paused).toBe(true);
+      expect(b.paused).toBe(false); // "/c" toca no <audio> que estava entrando
+      engine.preload("/d", null, null);
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(b.paused).toBe(false);
+      expect(playing).not.toContain(false);
+      // a próxima troca ainda acontece: o fim da troca velha não a atrapalhou
+      b.duration = 100;
+      b.currentTime = 96;
+      b.emit("timeupdate");
+      expect(a.paused).toBe(false);
+    });
+
+    describe("pedir a medição", () => {
+      it("trocar 4 músicas em 3 s não pede nada", async () => {
+        const asked: string[] = [];
+        const { engine, a } = await fading(5, asked);
+        for (const url of ["/c", "/d", "/e", "/f"]) {
+          engine.load(url, null, null, true);
+          await Promise.resolve();
+          for (let t = 0; t <= 0.75; t += 0.25) {
+            a.currentTime = t;
+            a.emit("timeupdate");
+            decksOf(engine)[1].currentTime = t;
+            decksOf(engine)[1].emit("timeupdate");
+          }
+        }
+        expect(asked).toEqual([]);
+      });
+
+      it("pede a atual e a próxima uma vez, perto do fim e depois de 8 s tocando", async () => {
+        const asked: string[] = [];
+        const { at } = await fading(5, asked);
+        at(120); // faltam 80 s: ainda não
+        expect(asked).toEqual([]);
+        at(140); // faltam 60 s (+5 do crossfade) e tocou mais de 8 s
+        expect(asked).toEqual(["/a", "/b"]);
+        at(150);
+        expect(asked).toEqual(["/a", "/b"]);
+      });
+
+      it("pular para perto do fim espera 8 s tocando antes de pedir", async () => {
+        const asked: string[] = [];
+        const { a } = await fading(5, asked);
+        a.currentTime = 170;
+        a.emit("timeupdate");
+        for (let t = 170; t < 177.9; t += 0.25) {
+          a.currentTime = t;
+          a.emit("timeupdate");
+        }
+        expect(asked).toEqual([]);
+        for (let t = 178; t < 178.6; t += 0.25) {
+          a.currentTime = t;
+          a.emit("timeupdate");
+        }
+        expect(asked).toEqual(["/a", "/b"]);
+      });
+
+      it("sem crossfade não pede nada", async () => {
+        const asked: string[] = [];
+        const { at } = await fading(0, asked);
+        at(199);
+        expect(asked).toEqual([]);
+      });
     });
   });
 });

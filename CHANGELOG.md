@@ -5,6 +5,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.7.0] - 2026-12-15
+
 ### Adicionado
 
 - **Ajustes › Personalização** (antes "Cores do fundo") ganha o cartão **Player**, que escolhe o que gira na tela **Tocando agora**, com as cores da capa:

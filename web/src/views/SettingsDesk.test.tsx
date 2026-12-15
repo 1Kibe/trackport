@@ -30,6 +30,7 @@ vi.mock("../library", () => ({ useLibrary: () => ({ data: null, byId: () => unde
 
 const { Settings, ThemeChoice } = await import("./Settings");
 const { economy } = await import("../economy");
+const { musicBackground, DEFAULT_MODE } = await import("../background/music");
 
 afterEach(() => {
   device.android = false;
@@ -159,7 +160,7 @@ describe("Ajustes no desktop: Geral", () => {
   });
 });
 
-describe("Ajustes no desktop: Sistema, Player e Cores do fundo", () => {
+describe("Ajustes no desktop: Sistema, Som e Personalização", () => {
   it("Sistema: o que o computador tem à esquerda, os avisos à direita", () => {
     const [left, right] = columns(desk({ tab: "sistema" }));
     expect(titles(left)).toEqual(["Sistema"]);
@@ -176,19 +177,37 @@ describe("Ajustes no desktop: Sistema, Player e Cores do fundo", () => {
     expect(titles(html)).toEqual(["Sistema"]);
   });
 
-  it("Player: os controles em dois grupos de tinta, sem perder nenhum", () => {
+  it("Som: só o som, sem perder nenhum controle; o Reage à música foi para Personalização", () => {
     const html = desk({ tab: "player" });
-    expect(titles(html)).toEqual(["Som", "Fundo"]);
-    for (const text of ["Volume igualado", "Medir</button>", "Crossfade", "Equalizador", 'role="radiogroup"', 'aria-label="Equalizador de 6 faixas"', "Fundo reage à música"]) {
+    expect(html).toContain(">Som</span>");
+    expect(titles(html)).toEqual(["Som"]);
+    for (const text of ["Volume igualado", "Medir</button>", "Crossfade", "Equalizador", 'role="radiogroup"', 'aria-label="Equalizador de 6 faixas"']) {
       expect(html).toContain(text);
     }
-    expect([...html.matchAll(/role="switch"/g)]).toHaveLength(2);
+    expect(html).not.toContain("reage à música");
+    expect([...html.matchAll(/role="switch"/g)]).toHaveLength(1);
   });
 
-  it("Cores do fundo: o modo da música, as paletas em faixas e restaurar", () => {
+  it("Personalização: os cartões Player e Fundo lado a lado, com o Reage à música no Fundo", () => {
     const html = desk({ tab: "cores" });
-    for (const text of ["Desligado", "Cores da capa", "Capa na seda", "bg-strip", "Personalizada", "Restaurar cores originais"]) expect(html).toContain(text);
-    expect(html).not.toContain("bg-dot");
+    expect(html).toContain(">Personalização</span>");
+    expect(html).toContain('class="look-cols"');
+    expect(html.indexOf(">Player</h2>")).toBeLessThan(html.indexOf(">Fundo</h2>"));
+    for (const text of ["Player da tela Tocando agora", ">CD<", "Só a seda", "Cores da capa", "Capa na seda", "Intensidade", "Reage à música"]) expect(html).toContain(text);
+    // o padrão de quem nunca escolheu: CD (o rádio dele marcado)
+    expect(html).toMatch(/<input type="radio" class="bg-radio" name="[^"]+-player" checked="" value="cd"/);
+    expect([...html.matchAll(/role="switch"/g)]).toHaveLength(1);
+  });
+
+  it("Personalização: Só a seda abre as combinações de cores e a Personalizada", () => {
+    musicBackground.setMode("off");
+    try {
+      const html = desk({ tab: "cores" });
+      for (const text of ["look-strip", "Original", "Personalizada"]) expect(html).toContain(text);
+      expect(html).not.toContain("Intensidade");
+    } finally {
+      musicBackground.setMode(DEFAULT_MODE);
+    }
   });
 });
 
@@ -202,10 +221,16 @@ describe("Ajustes no celular continua como estava", () => {
     expect(html).toContain("Downloads em paralelo");
   });
 
-  it("Player no celular: sem grupos", () => {
+  it("Som no celular: sem grupos", () => {
     const html = renderPhone(view({ tab: "player" }));
     expect(titles(html)).toEqual([]);
-    expect(html).toContain("<h2>Player</h2>");
+    expect(html).toContain("<h2>Som</h2>");
+  });
+
+  it("Personalização no celular: os dois cartões um embaixo do outro", () => {
+    const html = renderPhone(view({ tab: "cores" }));
+    expect(html).toContain('class="look-cols"');
+    expect([...html.matchAll(/look-card soft-card/g)]).toHaveLength(2);
   });
 });
 
@@ -236,17 +261,17 @@ describe("Ajustes: modo economia", () => {
     expect(toggle(desk(), "Modo economia")).toContain('checked=""');
   });
 
-  it("ligado: Fundo reage à música aparece desligado e travado, dizendo por quê", () => {
-    expect(toggle(desk({ tab: "player" }), "Fundo reage à música")).toContain('checked=""');
+  it("ligado: Reage à música aparece desligado e travado, dizendo por quê", () => {
+    expect(toggle(desk({ tab: "cores" }), "Reage à música")).toContain('checked=""');
     economy.set(true);
-    const html = desk({ tab: "player" });
-    const sw = toggle(html, "Fundo reage à música");
+    const html = desk({ tab: "cores" });
+    const sw = toggle(html, "Reage à música");
     expect(sw).not.toContain("checked");
     expect(sw).toContain('disabled=""');
     expect(html).toContain("Desligado no modo economia (Ajustes &gt; Geral).");
   });
 
-  it("ligado: Fundo conforme a música avisa que o fundo fica parado", () => {
+  it("ligado: o cartão Fundo avisa que o fundo fica parado, e o Player que fica só a capa", () => {
     const note = "Com o modo economia ligado";
     expect(desk({ tab: "cores" })).not.toContain(note);
     economy.set(true);

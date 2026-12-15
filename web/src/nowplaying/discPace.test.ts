@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import loop from "./discLoop.ts?raw";
 import gpuTs from "./holoDisc.ts?raw";
 import glTs from "./holoDiscGL.ts?raw";
-import { atRest, changed, EPS, FRAME_MS, frameDue } from "./discPace";
+import { atRest, changed, EPS, FRAME_MS, frameDue, refineBudget } from "./discPace";
 
 // O CD parado mandava 60 comandos vazios por segundo à GPU e pedia 120 quadros por segundo à tela.
 describe("ritmo do CD holográfico", () => {
@@ -57,5 +57,21 @@ describe("ritmo do CD holográfico", () => {
     expect(loop).toContain("cadence.due(ts)");
     expect(loop).toContain("changed(state, drawn)");
     expect(loop).toContain("atRest(drawn, ends)");
+  });
+});
+
+// Amostras inteiras paravam a GPU do celular por 70–100 ms a cada quadro: o refino vai em partes, pelo atraso da GPU.
+describe("orçamento do refino", () => {
+  it("sobe uma parte por quadro a tempo, até o teto, e cai à metade a cada quadro atrasado", () => {
+    let late = 0;
+    const take = refineBudget({ late: () => late }, 6);
+    expect([take(), take(), take(), take(), take(), take(), take()]).toEqual([2, 3, 4, 5, 6, 6, 6]);
+    late = 1;
+    expect(take()).toBe(3);
+    late = 2;
+    expect(take()).toBe(1);
+    expect(take()).toBe(1);
+    late = 0;
+    expect(take()).toBe(2);
   });
 });

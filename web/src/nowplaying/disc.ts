@@ -5,17 +5,35 @@
 // principal, com o mesmo visual. Cada desenho carrega só o seu módulo (o WebGL2 não puxa o vgpu) e, se o
 // primeiro falhar, tenta o outro. Sem nenhum, lança erro e a tela usa o CD em CSS.
 import { type Connect, drawClient, workerSupported } from "../draw/client";
+import type { Stage } from "../look/look";
+import { frameOf } from "../players/frames";
+import type { RGB } from "../players/palette";
 import { readRenderEnv, type RenderMode, renderOrder } from "../renderBackend";
 import type { FromWorker, ToWorker } from "./discHost";
-import type { DiscLoop, HoloDisc } from "./discLoop";
+import type { DiscLoop, DiscSignal, HoloDisc } from "./discLoop";
 import { bindPointer, layoutSize } from "./discSize";
 
 export type { HoloDisc } from "./discLoop";
 
-type Options = { reducedMotion: boolean };
+/**
+ * `stage`: um player novo (players/load.ts) no lugar do CD de hoje; `backdrop`: a cor média da seda atrás dele;
+ * `onSignal`: o que ele pede à página (as teclas do CD player); `hitArea`: onde o ponteiro conta, no lugar do
+ * canvas (o canvas de um player passa da caixa do CD e não pode tapar os botões em volta).
+ */
+type Options = { reducedMotion: boolean; stage?: Stage; backdrop?: RGB; onSignal?: (signal: DiscSignal) => void; hitArea?: HTMLElement };
+
+/** Os pedidos do desenho: o cursor muda ali mesmo (em cima de uma tecla vira mãozinha); o resto vai para a página. */
+function signals(canvas: HTMLCanvasElement, opts: Options) {
+  return (s: DiscSignal) => {
+    if ("cursor" in s) (opts.hitArea ?? canvas).style.cursor = s.cursor ? "pointer" : "default";
+    else opts.onSignal?.(s);
+  };
+}
 
 /** Quanto esperar o worker dizer que o desenho está pronto antes de tentar na thread principal. */
 const READY_MS = 8000;
+/** Um player novo se monta aos pedaços (o CD player leva o aparelho inteiro): espera mais antes de desistir. */
+const PLAYER_READY_MS = 30000;
 
 const gpuModes = (): RenderMode[] => renderOrder(readRenderEnv()).filter((m) => m !== "css");
 
@@ -25,8 +43,8 @@ export function canDrawDisc(): boolean {
 }
 
 /** O CD com o ponteiro do canvas ligado a ele. */
-function withPointer(canvas: HTMLCanvasElement, loop: DiscLoop): HoloDisc {
-  const unbind = bindPointer(canvas, loop);
+function withPointer(canvas: HTMLCanvasElement, loop: DiscLoop, stage?: Stage, hitArea?: HTMLElement): HoloDisc {
+  const unbind = bindPointer(canvas, loop, (stage && frameOf(stage)) || undefined, hitArea);
   return {
     setCover: (url, colors, how) => loop.setCover(url, colors, how),
     setPlaying: (playing) => loop.setPlaying(playing),
@@ -43,6 +61,12 @@ function withPointer(canvas: HTMLCanvasElement, loop: DiscLoop): HoloDisc {
 /** O CD na thread principal. */
 export async function createDisc(canvas: HTMLCanvasElement, opts: Options): Promise<HoloDisc> {
   let error: unknown = new Error("sem GPU");
+  if (opts.stage) {
+    // um player novo é só WebGL2: tenta uma vez; sem ele, a tela fica com o que faz hoje
+    if (!gpuModes().length) throw error;
+    const loop = await (await import("../players/load")).createPlayer(opts.stage, canvas, { ...opts, onSignal: signals(canvas, opts) });
+    return withPointer(canvas, loop, opts.stage, opts.hitArea);
+  }
   for (const mode of gpuModes()) {
     try {
       const loop = mode === "webgl" ? await (await import("./holoDiscGL")).createHoloDiscGL(canvas, opts) : await (await import("./holoDisc")).createHoloDisc(canvas, opts);
@@ -66,7 +90,7 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
   const layout = layoutSize(canvas);
   try {
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("o worker do CD não respondeu")), READY_MS);
+      const timer = setTimeout(() => reject(new Error("o worker do CD não respondeu")), opts.stage ? PLAYER_READY_MS : READY_MS);
       const fail = (err: Error) => {
         clearTimeout(timer);
         reject(err);
@@ -80,9 +104,11 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
       crashed = fail;
       const offscreen = canvas.transferControlToOffscreen();
       const [w, h] = layout.current;
-      post({ type: "init", canvas: offscreen, modes: gpuModes(), reducedMotion: opts.reducedMotion, size: [w, h] }, [offscreen]);
+      post({ type: "init", canvas: offscreen, modes: gpuModes(), reducedMotion: opts.reducedMotion, size: [w, h], stage: opts.stage, backdrop: opts.backdrop }, [offscreen]);
     });
   } catch (err) {
+    // o worker pode ainda estar montando: quando terminar, solta o que criou (a GPU não fica presa)
+    post({ type: "dispose" });
     conn.release();
     throw err;
   }
@@ -92,11 +118,17 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
   drawClient.setLive("disc", true);
 
   const stopSize = layout.onChange(([w, h]) => post({ type: "size", size: [w, h] }));
-  const unbind = bindPointer(canvas, {
-    pointer: (x, y) => post({ type: "pointer", x, y }),
-    leave: () => post({ type: "leave" }),
-    click: (x, y) => post({ type: "click", x, y }),
-  });
+  const unbind = bindPointer(
+    canvas,
+    {
+      pointer: (x, y) => post({ type: "pointer", x, y }),
+      leave: () => post({ type: "leave" }),
+      click: (x, y) => post({ type: "click", x, y }),
+    },
+    (opts.stage && frameOf(opts.stage)) || undefined,
+    opts.hitArea,
+  );
+  const signal = signals(canvas, opts);
   // cada capa pedida espera o worker avisar que ela já está no disco (ou foi trocada por outra mais nova)
   let coverSeq = 0;
   const shown = new Map<number, () => void>();
@@ -116,6 +148,7 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
   // um receptor só para tudo o que o worker avisa: a porta guarda um `onmessage` por vez
   port.onmessage = (e: MessageEvent<FromWorker>) => {
     if (e.data.type === "cover-shown") coversShown(e.data.id);
+    else if (e.data.type === "signal") signal(e.data.signal);
     else if (e.data.type === "lost" || e.data.type === "error") gone();
   };
   // o player avisa o tempo várias vezes por segundo: só o que mudou vira mensagem
@@ -126,7 +159,7 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
     setCover(url, colors, how) {
       const id = ++coverSeq;
       // o worker resolve endereços a partir do arquivo dele (/assets/...): vai o endereço completo
-      post({ type: "cover", id, url: url && new URL(url, location.href).href, colors, instantMs: how?.instantMs });
+      post({ type: "cover", id, url: url && new URL(url, location.href).href, colors, instantMs: how?.instantMs, label: how?.label, backdrop: how?.backdrop, samples: how?.samples });
       return disposed ? Promise.resolve() : new Promise<void>((resolve) => shown.set(id, resolve));
     },
     setPlaying(value) {

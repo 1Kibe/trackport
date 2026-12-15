@@ -1,0 +1,388 @@
+/* ───────────── Ajustes > Personalização: os cartões Player e Fundo ───────────── */
+.look-cols {
+  display: grid;
+  gap: 12px;
+}
+.look-card fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.look-more {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.settings-section.look-card {
+  gap: 14px;
+}
+.look-card > .look-tiles + .look-more {
+  margin-top: -2px;
+}
+
+.look-choice {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  cursor: pointer;
+}
+.look-face {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  /* mais forte que o --muted dos outros grupos: aqui a capa clara passa por trás do texto */
+  color: color-mix(in srgb, var(--text) 88%, transparent);
+  pointer-events: none;
+  transition: color 0.15s;
+}
+.look-face > :not(.look-active) {
+  position: relative;
+}
+.look-active {
+  position: absolute;
+  inset: 0;
+  background: var(--chip-on-bg);
+}
+.bg-radio:checked + .look-face {
+  color: var(--chip-on-text);
+}
+.bg-radio:focus-visible + .look-face {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.look-name {
+  font-weight: 560;
+  line-height: 1.25;
+  text-align: center;
+}
+
+/* as três opções do cartão: o ícone grande em cima, o nome embaixo */
+.look-card .look-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 19px;
+  background: var(--tinta, var(--glass-2));
+}
+.look-tile .look-face {
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 6px 14px;
+  border-radius: 15px;
+}
+.look-tile .look-name {
+  font-size: 13.5px;
+}
+
+/* só o CD ou o CD player */
+.look-card .look-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--tinta, var(--glass-2));
+}
+.look-form .look-face {
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+}
+.look-form .look-name,
+.look-chip .look-name {
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+/* os estilos da fita: fichas soltas, que quebram em linhas */
+.look-card .look-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.look-chip .look-face {
+  min-height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: var(--tinta, var(--glass-2));
+}
+.look-chip .look-name {
+  font-size: 13px;
+}
+/* as combinações da seda: a amostra das quatro cores e o nome */
+.look-colors {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.look-card .look-palettes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: 14px;
+  background: var(--tinta, var(--glass-2));
+}
+.look-palette .look-face {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  padding: 6px 6px 8px;
+  border-radius: 11px;
+}
+.look-palette .look-name {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.look-strip,
+.look-cover {
+  display: flex;
+  height: 30px;
+  border-radius: 7px;
+  overflow: hidden;
+  /* contorno para as cores muito claras ou muito escuras não sumirem no cartão */
+  box-shadow: 0 0 0 1px color-mix(in oklab, currentColor 26%, transparent);
+}
+.look-strip > i,
+.look-cover > i {
+  flex: 1;
+}
+.look-cover {
+  height: 46px;
+  margin: 1px;
+  border-radius: 12px;
+}
+/* as quatro cores próprias numa linha: o nome, a cor (que abre o seletor) e o código */
+.view .settings .look-colors .bg-custom {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 10px;
+}
+.look-colors .bg-color {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "role" "swatch" "code" "error";
+  row-gap: 6px;
+}
+.look-colors .bg-role {
+  padding-left: 2px;
+}
+.look-colors .bg-swatch,
+.look-colors .bg-pick {
+  grid-area: swatch;
+  min-height: 48px;
+  border-radius: 12px;
+}
+.look-colors .bg-pick {
+  align-items: center;
+  justify-content: center;
+}
+.look-colors .bg-native {
+  border-radius: 12px;
+}
+/* o fundo escuro por baixo deixa o nome legível em cima de qualquer cor */
+.look-colors .bg-pick-face,
+.look-colors .bg-native:hover + .bg-pick-face {
+  height: 26px;
+  min-height: 0;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 13px;
+  background: rgb(8 8 14 / 0.62);
+  color: #fff;
+  font-size: 12px;
+}
+.look-colors .bg-native:focus-visible + .bg-pick-face {
+  outline-offset: 3px;
+}
+.look-colors .bg-code {
+  min-height: 38px;
+  height: 38px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+/* a última linha do cartão Fundo: vale para as três opções */
+.look-react {
+  margin-top: auto;
+  padding: 14px 2px 0;
+  border-top: 1px solid var(--linha, var(--line));
+}
+
+/* a intensidade da capa, do tamanho da chave do CD ao lado */
+.look-slider {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 14px;
+  min-height: 46px;
+  padding: 0 14px;
+  border-radius: 13px;
+  background: var(--tinta, var(--glass-2));
+}
+.look-slider .look-name {
+  font-size: 13.5px;
+}
+.look-slider .num {
+  text-align: right;
+}
+
+.look-hint {
+  margin: 0;
+  padding: 0 2px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+@media (hover: hover) and (pointer: fine) {
+  .look-choice:hover .bg-radio:not(:checked) + .look-face {
+    color: var(--text);
+  }
+}
+
+/* os dois ícones do CD no mesmo lugar: um some enquanto o outro aparece */
+.look-swap {
+  display: grid;
+}
+.look-swap .player-icon {
+  grid-area: 1 / 1;
+  transition:
+    opacity 0.2s,
+    transform 0.3s var(--ease-out, ease-out);
+}
+.look-swap:not([data-player]) .pi-cdplayer,
+.look-swap[data-player] .pi-cd {
+  opacity: 0;
+  transform: scale(0.86);
+}
+
+/* ───────────── os ícones ───────────── */
+.player-icon {
+  flex: none;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+.look-form .player-icon {
+  stroke-width: 3;
+}
+.pi-fill,
+.pi-dot {
+  fill: currentColor;
+  stroke-width: 1;
+}
+/* ao escolher: o disco dá uma volta e para, o braço do vinil pousa. Só transform, uma vez */
+@media (prefers-reduced-motion: no-preference) {
+  .pi-turn {
+    transition: transform 0s;
+  }
+  .bg-radio:checked + .look-face .pi-turn {
+    transform: rotate(360deg);
+    transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  /* o fundo: a seda ondula, as gotas caem e a capa balança */
+  .bi-wave,
+  .bi-drop,
+  .bi-flag {
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+  }
+  .bg-radio:checked + .look-face .bi-wave {
+    animation: look-wave 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .bg-radio:checked + .look-face .bi-drop {
+    animation: look-drop 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .bg-radio:checked + .look-face .bi-flag {
+    animation: look-flag 0.8s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .look-face :is(.bi-wave, .bi-drop):nth-of-type(2) {
+    animation-delay: 0.06s;
+  }
+  .look-face .bi-wave:nth-of-type(3) {
+    animation-delay: 0.12s;
+  }
+  @keyframes look-wave {
+    from {
+      transform: translateX(-5px) scaleY(0.35);
+    }
+  }
+  @keyframes look-drop {
+    from {
+      opacity: 0;
+      transform: translateY(-9px);
+    }
+  }
+  @keyframes look-flag {
+    from {
+      transform: skewY(-9deg);
+    }
+    45% {
+      transform: skewY(5deg);
+    }
+  }
+  .pi-arm {
+    transform: rotate(-24deg);
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .bg-radio:checked + .look-face .pi-arm {
+    transform: none;
+    transition-delay: 0.1s;
+  }
+}
+
+/* ───────────── computador ───────────── */
+@media (min-width: 861px) {
+  .view .settings-body > .look-cols {
+    max-width: 620px;
+    margin-top: 22px;
+  }
+  .view .settings .look-card {
+    padding: 16px 18px 18px;
+    border: 1px solid var(--tinta-b);
+    border-radius: 18px;
+    background: var(--tinta);
+  }
+  /* área larga: os dois lado a lado, com os seletores na mesma linha */
+  @container ajustes (min-width: 780px) {
+    .view .settings-body > .look-cols {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      max-width: 1160px;
+    }
+  }
+}
+
+/* ───────────── celular ───────────── */
+@media (max-width: 860px) {
+  .settings-phone .look-cols {
+    padding-top: 12px;
+  }
+  .settings-phone .look-card {
+    padding: 14px;
+  }
+  .look-tile .look-face {
+    padding: 16px 4px 13px;
+  }
+  .look-chip .look-face,
+  .look-form .look-face {
+    min-height: 44px;
+  }
+  /* três por linha; a Personalizada ocupa o resto da segunda */
+  .look-card .look-palettes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .look-palette.is-custom {
+    grid-column: span 2;
+  }
+  .view .settings .look-colors .bg-custom {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

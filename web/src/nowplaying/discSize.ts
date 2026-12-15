@@ -1,5 +1,6 @@
 // Tamanho do canvas do CD e o ponteiro sobre ele. Os dois vêm da página: num worker não há layout nem
 // eventos de ponteiro, então a página mede e repassa; na thread principal, o desenho mede sozinho.
+import { type Frame, framePoint } from "../players/frames";
 
 /** A resolução do canvas: a mesma regra do WebGPU (`surface(... dpr: [1, 1.5])`). */
 export function canvasSize(clientWidth: number, clientHeight: number, devicePixelRatio: number): [number, number] {
@@ -68,8 +69,11 @@ export function discPoint(e: { clientX: number; clientY: number }, r: { left: nu
   return [((e.clientX - r.left - r.width / 2) / s) * 2.5, ((e.clientY - r.top - r.height / 2) / s) * 2.5];
 }
 
-/** Liga os eventos de ponteiro do canvas a `target`. Devolve a função que desliga. */
-export function bindPointer(canvas: HTMLCanvasElement, target: DiscPointer): () => void {
+/** Liga os eventos de ponteiro do canvas a `target`. Devolve a função que desliga. Com `frame` (os players
+ * novos, players/frames.ts), o canvas não é o quadrado de 2,5 raios: o ponto vem na unidade do objeto. Com `on`,
+ * os eventos vêm desse elemento (o ponto continua medido no canvas). */
+export function bindPointer(canvas: HTMLCanvasElement, target: DiscPointer, frame?: Frame, on: HTMLElement = canvas): () => void {
+  const point = (e: { clientX: number; clientY: number }) => (frame ? framePoint(e, canvas.getBoundingClientRect(), frame) : discPoint(e, canvas.getBoundingClientRect()));
   // arrastando o CD para o lado (celular, `data-dragging` no host do CD ou na tela do Tocando agora): avisa "saiu" uma vez e para de inclinar
   let held = false;
   const move = (e: PointerEvent) => {
@@ -80,24 +84,24 @@ export function bindPointer(canvas: HTMLCanvasElement, target: DiscPointer): () 
       return;
     }
     held = false;
-    const [x, y] = discPoint(e, canvas.getBoundingClientRect());
+    const [x, y] = point(e);
     target.pointer(x, y);
   };
   const leave = () => target.leave();
   const click = (e: MouseEvent) => {
-    const [x, y] = discPoint(e, canvas.getBoundingClientRect());
+    const [x, y] = point(e);
     target.click(x, y);
   };
-  canvas.addEventListener("pointermove", move, { passive: true });
-  canvas.addEventListener("pointerdown", move, { passive: true });
-  canvas.addEventListener("pointerleave", leave);
-  canvas.addEventListener("pointercancel", leave);
-  canvas.addEventListener("click", click);
+  on.addEventListener("pointermove", move, { passive: true });
+  on.addEventListener("pointerdown", move, { passive: true });
+  on.addEventListener("pointerleave", leave);
+  on.addEventListener("pointercancel", leave);
+  on.addEventListener("click", click);
   return () => {
-    canvas.removeEventListener("pointermove", move);
-    canvas.removeEventListener("pointerdown", move);
-    canvas.removeEventListener("pointerleave", leave);
-    canvas.removeEventListener("pointercancel", leave);
-    canvas.removeEventListener("click", click);
+    on.removeEventListener("pointermove", move);
+    on.removeEventListener("pointerdown", move);
+    on.removeEventListener("pointerleave", leave);
+    on.removeEventListener("pointercancel", leave);
+    on.removeEventListener("click", click);
   };
 }

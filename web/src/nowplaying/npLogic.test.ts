@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { dragOffset, formatBadge, npCloseRule, discSwipe, npEscape, npShort } from "./npLogic";
+import { describe, expect, it, vi } from "vitest";
+import { dragOffset, formatBadge, npCloseRule, discSwipe, npEscape, npShort, pressKey } from "./npLogic";
 
 describe("lógica do Tocando agora no celular", () => {
   it("selo estimado", () => expect(formatBadge(6_094_375, 199)).toBe("MP3 · 245 kbps"));
@@ -38,4 +38,28 @@ describe("CD arrastado para o lado", () => {
     expect(discSwipe(r({ dx: -20, vx: 0.6 }), 400)).toBe("prev");
   });
   it("arraste vertical não troca", () => expect(discSwipe({ axis: "y", dx: 0, dy: 300, vx: 0, vy: 0 }, 400)).toBeNull());
+});
+
+describe("teclas do CD player", () => {
+  const player = (playing: boolean) => ({ playing, toggle: vi.fn(), prev: vi.fn(), next: vi.fn(), seek: vi.fn() });
+
+  it("tocar/pausar, anterior e próxima fazem o mesmo que os botões da tela", () => {
+    const p = player(true);
+    pressKey("toggle", p);
+    pressKey("prev", p);
+    pressKey("next", p);
+    expect([p.toggle, p.prev, p.next].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
+    expect(p.seek).not.toHaveBeenCalled();
+  });
+
+  it("parar: pausa e volta ao começo; parado, só volta ao começo (não começa a tocar)", () => {
+    const on = player(true);
+    pressKey("stop", on);
+    expect(on.toggle).toHaveBeenCalledTimes(1);
+    expect(on.seek).toHaveBeenCalledWith(0);
+    const off = player(false);
+    pressKey("stop", off);
+    expect(off.toggle).not.toHaveBeenCalled();
+    expect(off.seek).toHaveBeenCalledWith(0);
+  });
 });

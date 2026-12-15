@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { workerSupported } from "../draw/client";
 import { createDiscInWorker } from "./disc";
 import { type DiscPort, type FromWorker, serveDisc, type ToWorker } from "./discHost";
-import { createDiscLoop, type DiscBackend, type DiscLoop, type DiscParams, type DiscTexture } from "./discLoop";
+import { createDiscLoop, type DiscBackend, type DiscLoop, type DiscParams, type DiscSignal, type DiscTexture } from "./discLoop";
 import { bindPointer, discPoint, pushedSize, type SizeSource } from "./discSize";
 import type { RenderMode } from "../renderBackend";
 import vite from "../../vite.config.ts?raw";
@@ -366,6 +366,25 @@ describe("CD no lado do worker", () => {
     expect(out).not.toContainEqual({ type: "lost" });
   });
 
+  it("os pedidos do player (teclas do CD player) vão para a página, e param depois de fechar", async () => {
+    const { port, out, send } = fakePort();
+    let onSignal: ((s: DiscSignal) => void) | undefined;
+    serveDisc(port, async (_mode, _canvas, opts) => {
+      onSignal = opts.onSignal;
+      return fakeDisc();
+    });
+    send({ ...init(["webgl"]), stage: { kind: "cd-player" } } as ToWorker);
+    await flush();
+    onSignal!({ key: "next" });
+    onSignal!({ cursor: true });
+    expect(out).toContainEqual({ type: "signal", signal: { key: "next" } });
+    expect(out).toContainEqual({ type: "signal", signal: { cursor: true } });
+    send({ type: "dispose" });
+    const n = out.length;
+    onSignal!({ key: "stop" });
+    expect(out.length).toBe(n);
+  });
+
   it("a página desistiu durante a criação: o CD criado é liberado", async () => {
     const { port, out, send } = fakePort();
     const disc = fakeDisc();
@@ -465,6 +484,46 @@ describe("CD no lado da página", () => {
       expect(lost).toBe(true);
       await pending; // a capa não vem mais neste CD: ninguém fica esperando por ela
       disc.dispose();
+    }
+  });
+
+  it("CD player: as teclas chegam à página; o cursor muda na área do ponteiro, não no canvas", async () => {
+    const { canvas } = fakeCanvas();
+    const hit = { style: { cursor: "" }, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    const onSignal = vi.fn();
+    const worker = new FakeLink();
+    const made = createDiscInWorker(canvas, { reducedMotion: false, stage: { kind: "cd-player" }, onSignal, hitArea: hit as unknown as HTMLElement }, worker.connect);
+    worker.reply({ type: "ready", mode: "webgl" });
+    const disc = await made;
+    // o ponteiro é lido na área do player (o canvas passa da caixa do CD e fica sem eventos)
+    expect(hit.addEventListener.mock.calls.map((c) => c[0])).toContain("click");
+    worker.reply({ type: "signal", signal: { key: "toggle" } });
+    worker.reply({ type: "signal", signal: { cursor: true } });
+    expect(onSignal).toHaveBeenCalledWith({ key: "toggle" });
+    expect(onSignal).toHaveBeenCalledTimes(1);
+    expect(hit.style.cursor).toBe("pointer");
+    worker.reply({ type: "signal", signal: { cursor: false } });
+    expect(hit.style.cursor).toBe("default");
+    disc.dispose();
+    expect(hit.removeEventListener).toHaveBeenCalled();
+  });
+
+  it("um player novo tem mais tempo para se montar; desistindo, o worker solta o que montou", async () => {
+    vi.useFakeTimers();
+    try {
+      const { canvas } = fakeCanvas();
+      const worker = new FakeLink();
+      const made = createDiscInWorker(canvas, { reducedMotion: false, stage: { kind: "cd-player" } }, worker.connect);
+      let failed: unknown = null;
+      made.catch((e) => (failed = e));
+      await vi.advanceTimersByTimeAsync(9000); // o CD de hoje já teria desistido
+      expect(failed).toBeNull();
+      await vi.advanceTimersByTimeAsync(22000);
+      expect(String(failed)).toContain("não respondeu");
+      expect(worker.last()).toEqual({ type: "dispose" });
+      expect(worker.release).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
     }
   });
 

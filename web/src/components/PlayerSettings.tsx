@@ -1,7 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { ANDROID } from "../android";
 import { api } from "../api";
-import { useEconomy } from "../economy";
 import { EQ_PRESETS, usePlayer } from "../player";
 import { ActiveMark, useMarkSpot } from "./ActiveMark";
 import { EqGraph } from "./EqGraph";
@@ -10,7 +9,7 @@ import { Icon } from "./Icon";
 import { usePhone } from "./phone";
 import { SettingGroup } from "./SettingGroup";
 
-function Toggle({ label, hint, checked, disabled, onChange }: { label: string; hint: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ label, hint, checked, disabled, onChange }: { label: string; hint: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) {
   const id = useId();
   return (
     <div className="setting-row">
@@ -116,7 +115,6 @@ export function PlayerSettings({ local }: { local: boolean }) {
   const spot = useMarkSpot(s.eqPreset in EQ_PRESETS ? s.eqPreset : null); // mexer no gráfico ("manual") deixa sem escolha
   const off = !p.webAudio;
   const phone = usePhone();
-  const [saving] = useEconomy();
 
   const note = off && (
     <p className="note small">
@@ -166,29 +164,16 @@ export function PlayerSettings({ local }: { local: boolean }) {
       </div>
     </>
   );
-  // no modo economia a seda fica parada: o interruptor aparece desligado, e a escolha volta quando ele sair
-  const reactive = (
-    <Toggle
-      label="Fundo reage à música"
-      hint={saving ? "Desligado no modo economia (Ajustes > Geral)." : "A seda corre mais rápido no grave. Desligado com movimento reduzido."}
-      checked={s.reactive && !saving}
-      disabled={off || saving}
-      onChange={(v) => p.setSettings({ reactive: v })}
-    />
-  );
-
   return phone ? (
     <section className="settings-section player-settings">
-      <h2>Player</h2>
+      <h2>Som</h2>
       {note}
       {sound}
-      {reactive}
     </section>
   ) : (
     <section className="settings-section player-settings">
       {note}
       <SettingGroup title="Som">{sound}</SettingGroup>
-      <SettingGroup title="Fundo">{reactive}</SettingGroup>
     </section>
   );
 }

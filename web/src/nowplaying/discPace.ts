@@ -65,6 +65,70 @@ export function createCadence(): Cadence {
   };
 }
 
+/**
+ * Freio da GPU: um quadro novo só sai quando a GPU terminou o anterior. Num celular fraco, mandar quadros mais
+ * rápido do que a GPU termina só enche a fila: a tela não mostra esses quadros e o compositor da página fica sem
+ * vez (medido no Redmi: o vinil desenhava 60 por segundo e a página andava a 31).
+ */
+export interface GpuPace {
+  /** o quadro anterior ainda está na GPU */
+  behind(): boolean;
+  /** acabou de mandar um quadro */
+  sent(): void;
+  /** quantos quadros de passo o quadro anterior a este ficou na GPU além do dele (0: terminou a tempo) */
+  late(): number;
+}
+
+/** Quanto um quadro pode ficar sem resposta antes de o freio desistir dele (driver que não avisa). */
+const PACE_GIVE_UP_MS = 250;
+
+export function gpuPace(gl: WebGL2RenderingContext): GpuPace {
+  let fence: WebGLSync | null = null;
+  let at = 0;
+  let waits = 0;
+  let lastWaits = 0;
+  const drop = () => {
+    if (fence && !gl.isContextLost()) gl.deleteSync(fence);
+    fence = null;
+  };
+  return {
+    behind() {
+      if (!fence) return false;
+      if (gl.isContextLost() || performance.now() - at > PACE_GIVE_UP_MS || gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED) {
+        drop();
+        return false;
+      }
+      waits++;
+      return true;
+    },
+    sent() {
+      lastWaits = waits;
+      waits = 0;
+      drop();
+      if (gl.isContextLost()) return;
+      fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      at = performance.now();
+      gl.flush();
+    },
+    late: () => lastWaits,
+  };
+}
+
+/**
+ * Quanto do refino da imagem parada (as amostras que se somam a ela) cabe no quadro, em partes: sobe uma parte a cada
+ * quadro que a GPU entregou a tempo e cai à metade a cada quadro de passo que ela atrasou. Amostras inteiras paravam
+ * a GPU do celular por 70–100 ms a cada quadro (o disco andava aos trancos e a página esperava, na abertura e a cada
+ * música); em partes, a imagem final é a mesma e só chega em mais quadros. `max`: o teto de partes por quadro.
+ */
+export function refineBudget(pace: Pick<GpuPace, "late">, max: number): () => number {
+  let parts = 1;
+  return () => {
+    const late = pace.late();
+    parts = late > 0 ? Math.max(1, Math.floor(parts / 2 ** late)) : Math.min(max, parts + 1);
+    return parts;
+  };
+}
+
 /** O estado mudou desde o quadro desenhado: desenha de novo. */
 export function changed(state: readonly number[], drawn: readonly number[]): boolean {
   return drawn.length === 0 || state.some((v, i) => Math.abs(v - drawn[i]) > EPS);

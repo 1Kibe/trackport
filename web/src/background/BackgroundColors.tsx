@@ -80,7 +80,7 @@ function Option({ group, id, name, colors, checked, onSelect }: OptionProps) {
 }
 
 /** Uma das 4 cores da Personalizada: amostra, código que pode ser digitado e o botão Trocar. */
-function ColorRow({ theme, index, code }: { theme: Theme; index: number; code: string }) {
+export function ColorRow({ theme, index, code }: { theme: Theme; index: number; code: string }) {
   const id = useId();
   const role = ROLES[index];
   const [draft, setDraft] = useState(code);
@@ -160,7 +160,7 @@ function ColorRow({ theme, index, code }: { theme: Theme; index: number; code: s
 const ratio = (v: number) => `${v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}:1`;
 
 /** Aviso de leitura: informa, mas não impede a escolha. */
-function Warning({ risk }: { risk: ReadingRisk | null }) {
+export function Warning({ risk }: { risk: ReadingRisk | null }) {
   const between = risk ? `${ROLES[risk.colors[0]]} e ${ROLES[risk.colors[1]]}` : "";
   return (
     <>

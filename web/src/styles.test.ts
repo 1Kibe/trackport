@@ -1449,6 +1449,14 @@ describe("desktop: Tocando agora em tela cheia", () => {
     expect(decl(block(wide(), ".np-full .np-info"), "max-width")).toBe("520px");
     expect(decl(block(wide(), ".np-full .np-stage"), "width")).toBe("min(100%, 470px, calc(100dvh - 160px))");
   });
+  it("com um player, a arte tem as medidas dos mockups: coluna 1,16 : 1 e palco sem o teto de 470 px", () => {
+    expect(decl(block(wide(), ".np-cols.has-player"), "grid-template-columns")).toBe("minmax(0, 1.16fr) minmax(420px, 1fr)");
+    expect(decl(block(wide(), ".np-full .np-cols.has-player .np-stage"), "width")).toBe("min(100%, calc(100dvh - 160px))");
+    const big = block(find(wide(), "@media (min-width: 1200px)"), ".np-cols.has-player");
+    expect([decl(big, "gap"), decl(big, "padding-left"), decl(big, "padding-right")]).toEqual(["56px", "60px", "76px"]);
+    // a classe vem do componente (sem :has, que recalculava a página inteira ao fechar a tela)
+    expect(raw["./components/NowPlaying.tsx"]).toContain('className={`np-cols ${saving ? "" : "has-player"}`}');
+  });
   it("título de 50 px em até duas linhas, artista de 21 px numa só e tocar de 72 px", () => {
     expect(decl(block(wide(), ".np-full .np-title"), "font-size")).toBe("50px");
     expect(decl(block(styles, ".np-title"), "-webkit-line-clamp")).toBe("2");
@@ -1711,5 +1719,32 @@ describe("destaque da opção escolhida", () => {
   it("o texto do item fica por cima do destaque", () => {
     for (const s of [".nav-item > :not(.nav-active)", ".side-playlist > :not(.side-active)", ".job-tab > :not(.chip-active)", ".ab-item > :not(.ab-active)"])
       expect(decl(block(styles, s), "position"), s).toBe("relative");
+  });
+});
+
+describe("player por cima da seda e por baixo da interface", () => {
+  it("o canvas de um player passa da caixa, mas o texto e os botões ficam por cima dele, sem mudar os menus", () => {
+    // depois do palco no documento e posicionados: pintados depois do canvas; sem z-index, os menus de dentro
+    // continuam no empilhamento de antes
+    const info = block(media(desk, "(min-width: 861px)"), ".np-full .np-info");
+    expect(decl(info, "position")).toBe("relative");
+    expect(decl(info, "z-index")).toBeUndefined();
+    const phone = medias(layout, "(max-width: 860px)").find((m) => m.includes(".np-head {")) ?? "";
+    expect(decl(block(phone, ".np-head"), "position")).toBe("relative");
+    expect(decl(block(phone, ".np-head"), "z-index")).toBeUndefined();
+    // a barra de cima do celular vem antes do palco: precisa do z-index
+    expect(decl(block(phone, ".np-top"), "position")).toBe("relative");
+    expect(decl(block(phone, ".np-top"), "z-index")).toBe("1");
+    // o canvas do player não recebe o ponteiro (a área da caixa é que recebe)
+    expect(decl(block(styles, ".holo-disc.is-player"), "pointer-events")).toBe("none");
+  });
+
+  it("no documento, a coluna do texto e o título do celular vêm depois do palco", () => {
+    const np = raw["./components/NowPlaying.tsx"];
+    const desk = np.slice(np.indexOf("className={`np-cols"));
+    expect(desk.indexOf('className="np-stage"')).toBeLessThan(desk.indexOf("<Info "));
+    const phone = np.slice(np.indexOf('<div className="np-phone"'));
+    expect(phone.indexOf('className="np-top"')).toBeLessThan(phone.indexOf('className="np-stage"'));
+    expect(phone.indexOf('className="np-stage"')).toBeLessThan(phone.indexOf('className="np-head"'));
   });
 });

@@ -1117,7 +1117,11 @@ body {
     border-radius: 3px;
     background: var(--line-2);
   }
+  /* o canvas de um player passa da caixa (o prato do vinil, o escuro em volta): a barra de cima vem antes do palco
+     no documento, então precisa do z-index para ficar por cima dele */
   .np-top {
+    position: relative;
+    z-index: 1;
     flex: none;
     height: 48px;
     margin: 0 -8px;
@@ -1166,7 +1170,9 @@ body {
     height: var(--cd);
     aspect-ratio: auto;
   }
+  /* posicionado e depois do palco: o título fica por cima do canvas do player */
   .np-head {
+    position: relative;
     flex: none;
     display: flex;
     align-items: flex-start;

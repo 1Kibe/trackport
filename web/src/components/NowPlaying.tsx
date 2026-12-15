@@ -3,12 +3,18 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ANDROID, setImmersive } from "../android";
 import { decodeCover } from "../background/cover";
+import { drawClient } from "../draw/client";
 import { useEconomy } from "../economy";
 import { useLibrary } from "../library";
 import { fadeChrome } from "../motion/chromeFade";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
+import { type Stage, stageKey, stageOf, useLook } from "../look/look";
 import { canDrawDisc, type HoloDisc, mountDisc } from "../nowplaying/disc";
-import { discSwipe, dragOffset, formatBadge, npCloseRule, npEscape } from "../nowplaying/npLogic";
+import type { DiscSignal } from "../nowplaying/discLoop";
+import { silkBackdrop } from "../players/backdrop";
+import { frameCss, frameOf } from "../players/frames";
+import { readCoverSamples } from "../nowplaying/coverSamples";
+import { discLabel, discSwipe, dragOffset, formatBadge, npCloseRule, npEscape, pressKey } from "../nowplaying/npLogic";
 import { useNpShort } from "../nowplaying/useNpShort";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { useReview } from "../review/context";
@@ -118,8 +124,11 @@ function CssDisc({ song, playing }: { song: LibrarySong; playing: boolean }) {
 const LOST_QUICK_MS = 15_000;
 const LOST_GIVE_UP = 3;
 
-/** CD holográfico (WebGL2 no toque, WebGPU no resto): inclina com o ponteiro, vira com um clique, gira tocando. */
-function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: boolean; onFail: () => void }) {
+/**
+ * CD holográfico (WebGL2 no toque, WebGPU no resto): inclina com o ponteiro, vira com um clique, gira tocando.
+ * Com `stage`, o player escolhido em Ajustes > Personalização (players/), no mesmo lugar e com o mesmo controle.
+ */
+function HoloDiscView({ song, playing, onFail, stage }: { song: LibrarySong; playing: boolean; onFail: () => void; stage?: Stage }) {
   const host = useRef<HTMLSpanElement>(null);
   const ctl = useRef<HoloDisc | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
@@ -132,9 +141,17 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
   const reduced = useReducedMotion() ?? false;
   const failRef = useRef(onFail);
   failRef.current = onFail;
-  const label = `CD de ${song.title}. Clique para virar o disco.`;
+  const label = discLabel(song.title, stage);
   const labelRef = useRef(label);
   labelRef.current = label;
+  // as teclas do CD player fazem o mesmo que os botões da tela; o visor mostra a posição na fila
+  const player = usePlayer();
+  const trackRef = useRef(1);
+  trackRef.current = player.index >= 0 ? player.index + 1 : 1;
+  const signalRef = useRef<(s: DiscSignal) => void>(() => {});
+  signalRef.current = (s) => {
+    if ("key" in s) pressKey(s.key, player);
+  };
 
   useEffect(() => {
     let alive = true;
@@ -144,18 +161,32 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
     // o canvas nasce aqui, e não no JSX: no worker ele é transferido e não serve para uma segunda vez
     // (efeito repetido do StrictMode, movimento reduzido trocado, volta para a thread principal)
     const mine: HTMLCanvasElement[] = [];
+    const frame = stage && frameOf(stage);
+    // o canvas de um player passa da caixa (a sombra, a tampa aberta): o ponteiro conta só na caixa, nesta camada
+    // por cima dele, e os botões em volta continuam clicáveis
+    const hit = frame ? el.ownerDocument.createElement("span") : undefined;
+    if (hit) {
+      hit.className = "holo-disc-hit";
+      hit.setAttribute("aria-hidden", "true");
+    }
     const make = () => {
       const c = el.ownerDocument.createElement("canvas");
       c.className = "holo-disc";
+      // o player novo pode passar da caixa do CD (a sombra faz parte dele)
+      if (frame) {
+        c.classList.add("is-player");
+        Object.assign(c.style, frameCss(frame));
+      }
       c.setAttribute("aria-label", labelRef.current);
       mine.push(c);
       if (alive) {
-        el.replaceChildren(c);
+        if (hit) el.replaceChildren(c, hit);
+        else el.replaceChildren(c);
         canvas.current = c;
       }
       return c;
     };
-    mountDisc(make, { reducedMotion: reduced })
+    mountDisc(make, { reducedMotion: reduced, stage, backdrop: stage && silkBackdrop(), hitArea: hit, onSignal: (s) => signalRef.current(s) })
       .then((disc) => {
         if (!alive) return disc.dispose();
         ctl.current = disc;
@@ -179,6 +210,7 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
       ctl.current = null;
       canvas.current = null;
       for (const c of mine) c.remove();
+      hit?.remove();
     };
   }, [reduced, round]);
 
@@ -187,6 +219,7 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
   }, [label]);
   // a capa ainda não está no disco: a troca por gesto espera isto, com o CD fora da tela, antes de trazê-lo
   const coverShown = useRef<Promise<void> | undefined>(undefined);
+  const coverAsk = useRef(0);
   // O clique que viraria o disco depois do arraste é engolido pelo `useDrag` (captura), e a inclinação
   // para enquanto `data-dragging` está no host (ver `bindPointer`).
   // `useArtSwipe` troca a música dentro de um `flushSync`: o efeito de layout roda ali mesmo, e a capa nova é pedida
@@ -195,8 +228,22 @@ function HoloDiscView({ song, playing, onFail }: { song: LibrarySong; playing: b
   useLayoutEffect(() => {
     const disc = ctl.current;
     if (!disc) return;
-    const how = phase.current === "hidden" ? { instantMs: COVER_HOLD_MS } : undefined;
-    const shown = disc.setCover(song.has_cover ? coverUrl(song.id) : null, colorsOf(song.id), how);
+    const how = {
+      instantMs: phase.current === "hidden" ? COVER_HOLD_MS : undefined,
+      label: { title: song.title, artist: song.artist, track: trackRef.current, duration: song.duration, format: formatBadge(song.size, song.duration) },
+      backdrop: stage ? silkBackdrop() : undefined,
+    };
+    const url = song.has_cover ? coverUrl(song.id) : null;
+    const ask = ++coverAsk.current;
+    // um player novo tira as cores das amostras lidas aqui na página (nowplaying/coverSamples.ts); se a música mudar
+    // enquanto elas são lidas, este pedido sai: o da música nova é quem vale
+    const shown =
+      stage && url
+        ? readCoverSamples(url).then(
+            (samples) => (ask === coverAsk.current && ctl.current === disc ? disc.setCover(url, colorsOf(song.id), { ...how, samples }) : undefined),
+            () => (ask === coverAsk.current && ctl.current === disc ? disc.setCover(url, colorsOf(song.id), how) : undefined),
+          )
+        : disc.setCover(url, colorsOf(song.id), how);
     coverShown.current = shown;
     void shown.then(() => {
       if (coverShown.current === shown) coverShown.current = undefined;
@@ -259,12 +306,18 @@ function StillCover({ song }: { song: LibrarySong }) {
 export function Art({ song, playing, compact = false }: { song: LibrarySong; playing: boolean; compact?: boolean }) {
   const [gpu, setGpu] = useState(canDrawDisc);
   const [saving] = useEconomy();
+  // o player escolhido vale na tela Tocando agora; o mini player continua com o CD de hoje
+  const look = useLook();
+  // a fita fica deitada no computador e em pé no celular
+  const phone = usePhone();
+  const stage = compact ? undefined : stageOf(look, phone);
+  const drawn = !saving && gpu;
   return (
-    <div className={`np-art ${compact ? "is-compact" : ""}`}>
+    <div className={`np-art ${compact ? "is-compact" : ""} ${drawn && stage ? "has-player" : ""}`}>
       {saving ? (
         <StillCover song={song} />
       ) : gpu ? (
-        <HoloDiscView song={song} playing={playing} onFail={() => setGpu(false)} />
+        <HoloDiscView key={stage ? stageKey(stage) : "classic"} song={song} playing={playing} onFail={() => setGpu(false)} stage={stage} />
       ) : (
         <CssDisc song={song} playing={playing} />
       )}
@@ -713,6 +766,8 @@ function DesktopBody({ song, context, onClose, onMini, lyricsFirst = false }: Bo
   const [byKey, setByKey] = useState(false);
   const [queue, setQueue] = useState(false);
   const glow = useCoverColor(song);
+  // com um player desenhado (fora do modo economia), a arte ganha as medidas dos mockups (desk.css)
+  const [saving] = useEconomy();
   const showLyrics = (open: boolean, key: boolean) => {
     setByKey(key);
     setLyrics(open);
@@ -723,7 +778,7 @@ function DesktopBody({ song, context, onClose, onMini, lyricsFirst = false }: Bo
       <NpTop onClose={onClose} onDetails={(opener) => review.openDetails(song.id, opener)} onLyrics={(key) => showLyrics(true, key)} onMini={onMini} />
       <QueuePanel open={queue} onClose={() => setQueue(false)} />
       <motion.section
-        className="np-cols"
+        className={`np-cols ${saving ? "" : "has-player"}`}
         style={{ "--glow": glow } as React.CSSProperties}
         initial={{ opacity: 0, y: 16, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -738,6 +793,39 @@ function DesktopBody({ song, context, onClose, onMini, lyricsFirst = false }: Bo
   );
 }
 
+/** Quanto o app espera parado, depois de abrir ou de fechar o Tocando agora, para adiantar as peças do player. */
+export const PREPARE_AFTER_MS = 4000;
+
+/**
+ * Com o Tocando agora fechado e o app parado, o worker de desenho monta na CPU as peças do player escolhido
+ * (players/load.ts, `preparePlayer`): a primeira abertura fica igual às seguintes (no celular, a fita
+ * ia de ~2,8 s para ~1,4 s). Só a CPU do worker, sem placa: a tela não engasga. No modo economia não
+ * há player; o CD solto e o vinil não têm peças guardadas.
+ */
+function usePreparePlayer(show: boolean) {
+  const look = useLook();
+  const phone = usePhone();
+  const [economy] = useEconomy();
+  const stage = stageOf(look, phone);
+  const key = stageKey(stage);
+  const skip = show || economy || stage.kind === "cd" || stage.kind === "vinyl";
+  const latest = useRef(stage);
+  latest.current = stage;
+  useEffect(() => {
+    if (skip) return;
+    let idle = 0;
+    const timer = setTimeout(() => {
+      const go = () => drawClient.prepare(latest.current);
+      if (typeof requestIdleCallback === "function") idle = requestIdleCallback(go, { timeout: PREPARE_AFTER_MS });
+      else go();
+    }, PREPARE_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      if (idle) cancelIdleCallback(idle);
+    };
+  }, [key, skip]);
+}
+
 function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayingProps) {
   const p = usePlayer();
   const phone = usePhone();
@@ -748,6 +836,7 @@ function NowPlayingView({ open, onClose, onMini, lyricsFirst = false }: NowPlayi
   const show = open && !!song;
   const short = useNpShort(show);
   useBackLayer("nowplaying", show, onClose);
+  usePreparePlayer(show);
   // celular: sobe de baixo (translateY, no compositor) em 420 ms com a curva da folha; com movimento
   // reduzido, só a troca de opacidade
   const slide = phone && !reduced;

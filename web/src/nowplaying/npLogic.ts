@@ -1,4 +1,6 @@
 import { releaseDecision, type Release, type Rule } from "../components/gesture";
+import type { Stage } from "../look/look";
+import type { DiscSignal } from "./discLoop";
 
 /** Selo do formato no Tocando agora do celular: o bitrate é estimado pelo tamanho e pela duração. */
 export function formatBadge(size: number, duration: number): string {
@@ -37,4 +39,26 @@ export function discSwipe(r: Release, width: number): "next" | "prev" | null {
   // passou da distância: vale o sentido do arraste; senão, o do arremesso
   const dir = Math.abs(r.dx) >= rule.distance ? r.dx : r.vx;
   return dir < 0 ? "next" : "prev";
+}
+
+/** O nome do CD para o leitor de tela: diz o que o clique faz em cada desenho. */
+export function discLabel(title: string, stage?: Stage) {
+  if (stage?.kind === "cd-player") return `CD player com ${title}. As teclas do aparelho tocam, pausam, voltam, avançam e param; um clique na tampa a abre.`;
+  if (stage?.kind === "vinyl") return `Toca-discos com ${title}. O braço acompanha o andamento da música e sobe na pausa.`;
+  if (stage?.kind === "tape") return `Fita cassete com ${title}. Os carretéis giram tocando; um clique na fita vira o lado.`;
+  return `CD de ${title}. Clique para virar o disco.`;
+}
+
+/** As teclas do CD player (DiscSignal). */
+export type DiscKey = Extract<DiscSignal, { key: unknown }>["key"];
+
+/** O que cada tecla do CD player faz no player da página. Parar = pausar e voltar ao começo da música. */
+export function pressKey(key: DiscKey, p: { playing: boolean; toggle(): void; prev(): void; next(): void; seek(t: number): void }) {
+  if (key === "toggle") p.toggle();
+  else if (key === "prev") p.prev();
+  else if (key === "next") p.next();
+  else {
+    if (p.playing) p.toggle();
+    p.seek(0);
+  }
 }

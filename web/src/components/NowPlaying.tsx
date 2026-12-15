@@ -302,8 +302,11 @@ function StillCover({ song }: { song: LibrarySong }) {
   );
 }
 
-/** O CD da música atual: holográfico com GPU (WebGL2 ou WebGPU), em CSS sem; no modo economia, a capa parada. */
-export function Art({ song, playing, compact = false }: { song: LibrarySong; playing: boolean; compact?: boolean }) {
+/**
+ * O CD da música atual: holográfico com GPU (WebGL2 ou WebGPU), em CSS sem; no modo economia, a capa parada.
+ * `onPlayer` diz se o player escolhido está mesmo desenhado (com a GPU falhando fica o CD de CSS).
+ */
+export function Art({ song, playing, compact = false, onPlayer }: { song: LibrarySong; playing: boolean; compact?: boolean; onPlayer?: (drawn: boolean) => void }) {
   const [gpu, setGpu] = useState(canDrawDisc);
   const [saving] = useEconomy();
   // o player escolhido vale na tela Tocando agora; o mini player continua com o CD de hoje
@@ -312,8 +315,12 @@ export function Art({ song, playing, compact = false }: { song: LibrarySong; pla
   const phone = usePhone();
   const stage = compact ? undefined : stageOf(look, phone);
   const drawn = !saving && gpu;
+  const hasPlayer = drawn && !!stage;
+  const onPlayerRef = useRef(onPlayer);
+  onPlayerRef.current = onPlayer;
+  useEffect(() => onPlayerRef.current?.(hasPlayer), [hasPlayer]);
   return (
-    <div className={`np-art ${compact ? "is-compact" : ""} ${drawn && stage ? "has-player" : ""}`}>
+    <div className={`np-art ${compact ? "is-compact" : ""} ${hasPlayer ? "has-player" : ""}`}>
       {saving ? (
         <StillCover song={song} />
       ) : gpu ? (
@@ -766,8 +773,9 @@ function DesktopBody({ song, context, onClose, onMini, lyricsFirst = false }: Bo
   const [byKey, setByKey] = useState(false);
   const [queue, setQueue] = useState(false);
   const glow = useCoverColor(song);
-  // com um player desenhado (fora do modo economia), a arte ganha as medidas dos mockups (desk.css)
+  // com um player desenhado (fora do modo economia e com a GPU de pé), a arte ganha as medidas dos mockups (desk.css)
   const [saving] = useEconomy();
+  const [drawn, setDrawn] = useState(canDrawDisc);
   const showLyrics = (open: boolean, key: boolean) => {
     setByKey(key);
     setLyrics(open);
@@ -778,14 +786,14 @@ function DesktopBody({ song, context, onClose, onMini, lyricsFirst = false }: Bo
       <NpTop onClose={onClose} onDetails={(opener) => review.openDetails(song.id, opener)} onLyrics={(key) => showLyrics(true, key)} onMini={onMini} />
       <QueuePanel open={queue} onClose={() => setQueue(false)} />
       <motion.section
-        className={`np-cols ${saving ? "" : "has-player"}`}
+        className={`np-cols ${!saving && drawn ? "has-player" : ""}`}
         style={{ "--glow": glow } as React.CSSProperties}
         initial={{ opacity: 0, y: 16, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
       >
         <div className="np-stage">
-          <Art song={song} playing={p.playing} />
+          <Art song={song} playing={p.playing} onPlayer={setDrawn} />
         </div>
         <Info song={song} context={context} lyrics={lyrics} focusLyrics={byKey} onLyrics={showLyrics} onQueue={() => setQueue(true)} />
       </motion.section>

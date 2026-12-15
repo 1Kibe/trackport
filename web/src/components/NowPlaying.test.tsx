@@ -56,6 +56,9 @@ vi.mock("../economy", () => ({ useEconomy: () => [saving.on, () => {}] }));
 /** Ajustes > Personalização > Player */
 const chosen = vi.hoisted(() => ({ look: { player: "cd", cd: "loose", tape: "auto" } as { player: string; cd: string; tape: string } }));
 vi.mock("../look/look", async (orig) => ({ ...(await orig<typeof import("../look/look")>()), useLook: () => chosen.look }));
+/** Há GPU para desenhar o CD (sem ela, o CD de CSS, como no ambiente de teste) */
+const gpu = vi.hoisted(() => ({ on: false }));
+vi.mock("../nowplaying/disc", async (orig) => ({ ...(await orig<typeof import("../nowplaying/disc")>()), canDrawDisc: () => gpu.on }));
 
 const { Info, NowPlayingBody, NpFechar, NpMoreMenu } = await import("./NowPlaying");
 
@@ -76,6 +79,7 @@ const info = (over: Partial<LibrarySong> = {}) =>
 
 beforeEach(() => {
   saving.on = false;
+  gpu.on = false;
   chosen.look = { player: "cd", cd: "loose", tape: "auto" };
   Object.assign(state, { current: song, queue: [song], index: 0, playing: false, volume: 0.7, sleep: null });
   letra.state = { status: "none", message: "Letra não encontrada." };
@@ -145,6 +149,14 @@ describe("NowPlayingBody no celular", () => {
     const bottom = html.slice(html.indexOf('class="np-bottom"'));
     for (const label of ["Fila", "Timer para dormir", "Detalhes da música", "Mais opções"]) expect(bottom).toContain(`aria-label="${label}"`);
     expect(html).toContain('aria-label="Fechar Tocando agora"');
+  });
+  it("desktop: as medidas do player só com ele desenhado; com o CD de CSS (sem GPU), as de antes", () => {
+    gpu.on = true;
+    expect(renderToStaticMarkup(<NowPlayingBody song={song} context="x" short={false} />)).toContain('class="np-cols has-player"');
+    gpu.on = false;
+    const html = renderToStaticMarkup(<NowPlayingBody song={song} context="x" short={false} />);
+    expect(html).toContain("css-disc");
+    expect(html).not.toContain("has-player");
   });
   it("desktop: tela cheia em duas colunas, sem a estrutura do celular", () => {
     const html = renderToStaticMarkup(<NowPlayingBody song={song} context="x" short={false} />);

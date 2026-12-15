@@ -7,6 +7,7 @@ import silkView from "../silk/SilkBackground.tsx?raw";
 import discTs from "../nowplaying/disc.ts?raw";
 import { createDrawClient, drawClient } from "./client";
 import { type DrawScope, serveDraw, type ToDrawWorker } from "./host";
+import type { Stage } from "../look/look";
 
 // A seda e o CD desenham no mesmo worker e no mesmo compasso: medido no celular, o CD sozinho num
 // worker gastava mais (os quadros dele e os da seda, que ficava na página, chegavam fora de fase).
@@ -241,7 +242,7 @@ describe("worker de desenho", () => {
     const scope: DrawScope = { onmessage: null };
     const silk = vi.fn();
     const disc = vi.fn();
-    serveDraw(scope, { silk, disc });
+    serveDraw(scope, { silk, disc, prepare: vi.fn() });
     const a = {} as MessagePort;
     const b = {} as MessagePort;
     scope.onmessage?.({ data: { type: "connect", kind: "silk", port: a } } as MessageEvent<ToDrawWorker>);
@@ -249,6 +250,36 @@ describe("worker de desenho", () => {
     expect(silk.mock.calls[0][0]).toBe(a);
     expect(disc.mock.calls[0][0]).toBe(b);
     expect(silk.mock.calls[0][2]).toBe(disc.mock.calls[0][2]); // o mesmo compasso
+  });
+
+  it("adianta as peças do player pedido uma vez só, uma de cada vez; se falhar, segue de pé", async () => {
+    const scope: DrawScope = { onmessage: null };
+    const order: string[] = [];
+    let release = () => {};
+    const prepare = vi.fn((stage: { kind: string }) => {
+      order.push(`começa ${stage.kind}`);
+      if (stage.kind === "vinyl") return Promise.reject(new Error("sem peças"));
+      return new Promise<void>((ok) => {
+        release = () => {
+          order.push(`acaba ${stage.kind}`);
+          ok();
+        };
+      });
+    });
+    serveDraw(scope, { silk: vi.fn(), disc: vi.fn(), prepare });
+    const ask = (stage: Stage) => scope.onmessage?.({ data: { type: "prepare", stage } } as MessageEvent<ToDrawWorker>);
+    ask({ kind: "cd-player" });
+    ask({ kind: "cd-player" });
+    ask({ kind: "vinyl" });
+    ask({ kind: "tape", style: "auto", standing: true });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(order).toEqual(["começa cd-player"]); // o próximo espera o primeiro acabar
+    release();
+    await vi.waitFor(() => expect(order.at(-1)).toBe("começa tape"));
+    release();
+    await vi.waitFor(() => expect(order).toEqual(["começa cd-player", "acaba cd-player", "começa vinyl", "começa tape", "acaba tape"]));
+    expect(prepare).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -286,18 +317,39 @@ describe("worker de desenho, lado da página", () => {
     const disc = client.connect("disc", () => crashes.push("disc"));
     expect(workers).toHaveLength(1);
     const w = workers[0];
-    expect(w.sent.map((s) => s.msg.kind)).toEqual(["silk", "disc"]);
-    expect(w.sent[0].transfer).toEqual([w.sent[0].msg.port]);
+    const ports = () => w.sent.flatMap((s) => (s.msg.type === "connect" ? [s.msg] : []));
+    expect(ports().map((m) => m.kind)).toEqual(["silk", "disc"]);
+    expect(w.sent[0].transfer).toEqual([ports()[0].port]);
     w.onerror?.({ message: "falhou", preventDefault: vi.fn() } as unknown as ErrorEvent);
     expect(crashes).toEqual(["silk", "disc"]);
     disc.release();
     expect(w.terminate).not.toHaveBeenCalled();
     silk.release();
     expect(w.terminate).toHaveBeenCalled();
-    for (const s of w.sent) s.msg.port.close();
+    for (const m of ports()) m.port.close();
     client.connect("silk", () => {}).release();
     expect(workers).toHaveLength(2); // um novo depois do encerramento
-    workers[1].sent[0].msg.port.close();
+    const first = workers[1].sent[0].msg;
+    if (first.type === "connect") first.port.close();
+  });
+
+  it("o pedido de preparo espera o worker existir e vai de novo para um worker refeito", () => {
+    const workers: FakeWorker[] = [];
+    const client = createDrawClient(() => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w as unknown as Worker;
+    });
+    client.prepare({ kind: "vinyl" });
+    expect(workers).toHaveLength(0); // não cria worker só para isso
+    const silk = client.connect("silk", () => {});
+    expect(workers[0].sent.map((s) => s.msg.type)).toEqual(["prepare", "connect"]);
+    client.prepare({ kind: "cd-player" });
+    expect(workers[0].sent.at(-1)?.msg).toEqual({ type: "prepare", stage: { kind: "cd-player" } });
+    silk.release();
+    client.connect("silk", () => {}).release();
+    expect(workers[1].sent[0].msg).toEqual({ type: "prepare", stage: { kind: "cd-player" } });
+    for (const w of workers) for (const s of w.sent) if (s.msg.type === "connect") s.msg.port.close();
   });
 });
 

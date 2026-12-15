@@ -2143,7 +2143,25 @@
   .np-full .np-stage .np-art {
     width: 100%;
   }
+  /* com um player (Ajustes > Personalização) a arte tem as medidas dos mockups: a coluna dela é mais larga e o
+     palco ocupa a coluna inteira, sem o teto de 470 px do CD de antes (a altura continua mandando) */
+  .np-cols.has-player {
+    grid-template-columns: minmax(0, 1.16fr) minmax(420px, 1fr);
+  }
+  .np-full .np-cols.has-player .np-stage {
+    width: min(100%, calc(100dvh - 160px));
+  }
+  @media (min-width: 1200px) {
+    .np-cols.has-player {
+      gap: 56px;
+      padding-left: 60px;
+      padding-right: 76px;
+    }
+  }
+  /* posicionada e depois do palco: fica por cima do canvas de um player, que passa da caixa (a sombra do braço
+     do vinil, por exemplo); sem z-index, os menus de dentro continuam no empilhamento de antes */
   .np-full .np-info {
+    position: relative;
     display: flex;
     flex-direction: column;
     width: 100%;

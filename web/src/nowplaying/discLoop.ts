@@ -4,14 +4,22 @@
 // os mesmos (discPace.ts) nos dois. O laço não conhece o canvas: o ponteiro chega já em coordenadas do
 // disco (discSize.ts), da página ou, no worker, por mensagem; o quadro vem do requestAnimationFrame de
 // onde ele roda (o worker também tem um).
-import { atRest, type Cadence, cancelFrame, changed, createCadence, FRAME_MS, nextFrame } from "./discPace";
+import { atRest, type Cadence, cancelFrame, changed, createCadence, FRAME_MS, type GpuPace, nextFrame } from "./discPace";
+import type { Quality } from "./discQuality";
 import type { DiscPointer } from "./discSize";
+import type { CoverSamples } from "./coverSamples";
 
 /** Como a capa nova entra. `instantMs`: o CD está fora da tela (troca por gesto); se a capa ficar pronta em até
  * tantos ms, ela troca seca, sem a volta, e uma volta em andamento acaba na hora. Depois disso, ele já pode estar
  * à vista: vale a volta de sempre. */
 export interface CoverHow {
   instantMs?: number;
+  /** O que se lê no disco (os players novos imprimem título e artista; o visor do CD player mostra a faixa e o tempo). */
+  label?: { title: string; artist: string; track?: number; duration?: number; format?: string };
+  /** A cor média da seda atrás, em luz linear: os players novos acertam o que somam por cima dela. */
+  backdrop?: [number, number, number];
+  /** As amostras da capa lidas na página (nowplaying/coverSamples.ts): delas saem as cores dos players novos. */
+  samples?: CoverSamples;
 }
 
 export interface HoloDisc {
@@ -40,7 +48,12 @@ export interface DiscParams {
   progress: number;
   playing: number;
   fade: number;
+  /** a volta da troca de capa, de 0 a 1 (0 sem troca) */
+  swap: number;
 }
+
+/** O que o desenho pede à página: as teclas do CD player tocam, trocam de música e param; em cima delas, o cursor vira mãozinha. */
+export type DiscSignal = { key: "toggle" | "prev" | "next" | "stop" } | { cursor: boolean };
 
 /** O CD com o ponteiro: o que o desenho devolve; quem tem o canvas liga os eventos a ele. */
 export interface DiscLoop extends HoloDisc, DiscPointer {}
@@ -50,8 +63,8 @@ export interface DiscTexture {
 }
 
 export interface DiscBackend<T extends DiscTexture> {
-  /** Sobe a capa (com os mipmaps) e fecha o bitmap. */
-  makeTexture(bitmap: ImageBitmap): T;
+  /** Sobe a capa (com os mipmaps) e fecha o bitmap. Pode levar mais de um quadro (os players novos preparam letras e cores). */
+  makeTexture(bitmap: ImageBitmap, how?: CoverHow): T | Promise<T>;
   /** Qual textura é a capa atual e qual a anterior (a do fade de movimento reduzido). */
   setCovers(cover: T, prev: T): void;
   /** Escreve os parâmetros e desenha um quadro. */
@@ -62,6 +75,30 @@ export interface DiscBackend<T extends DiscTexture> {
   lost: Promise<unknown>;
   /** Libera o desenho, as texturas ainda vivas e o contexto, nessa ordem. */
   dispose(live: T[]): void;
+  /** O desenho ainda está mudando sozinho (uma cor indo para a da capa nova): o laço não dorme. */
+  busy?(): boolean;
+  /**
+   * A imagem ainda está sendo montada (amostras somadas, imagens guardadas refeitas): esses quadros são mais
+   * pesados que os de sempre e não contam para o degrau de resolução (discQuality.ts).
+   */
+  settling?(): boolean;
+  /** o freio da GPU do desenho (discPace.ts): com o quadro anterior ainda na GPU, o laço espera o próximo quadro da tela */
+  pace?: GpuPace;
+  /**
+   * A volta da troca de capa, se não for a do CD de hoje (uma volta inteira em 1,2 s, a capa trocando de costas):
+   * quanto dura, as meias voltas em cada instante, quando a capa troca e, para uma capa que chega depois disso,
+   * de onde a volta recomeça (o CD player abre a tampa de novo em vez de fechar).
+   */
+  swap?: { seconds: number; flip(t: number): number; at: number; again: number };
+  /** Ponteiro em cima do objeto (coordenadas do disco). `true`: ele fica parado onde está (em cima de uma tecla, para ela não fugir). */
+  pointer?(x: number, y: number): boolean;
+  /** Clique. `true`: o desenho cuidou dele (o disco não vira). */
+  click?(x: number, y: number): boolean;
+  leave?(): void;
+  /** Pedido de virar o disco. `true`: o desenho cuidou dele (o CD player abre ou fecha a tampa). */
+  flip?(): boolean;
+  /** O desenho mostra o tempo também pausado (o visor do CD player): o progresso redesenha mesmo parado. */
+  showsTime?: boolean;
 }
 
 export const COVER = 512; // a capa vira uma textura quadrada desse tamanho
@@ -98,7 +135,7 @@ export const FIRST_COVER: [string, string] = ["#3a3f8f", "#f2ae2a"];
  * O controle do CD em cima de um desenho. `first` é a textura que já está no desenho como capa atual e
  * anterior. Quem chama libera o contexto se isto lançar erro.
  */
-export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boolean; cadence?: Cadence }, backend: DiscBackend<T>, first: T): DiscLoop {
+export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boolean; cadence?: Cadence; quality?: Quality }, backend: DiscBackend<T>, first: T): DiscLoop {
   // no worker de desenho, o compasso é o mesmo da seda (draw/host.ts)
   const cadence = opts.cadence ?? createCadence();
   let disposed = false;
@@ -119,9 +156,12 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
   let hover = 0;
   let flipTarget = 0;
   let flip = 0;
+  let held = false; // o desenho pediu para o objeto ficar parado (ponteiro em cima de uma tecla)
   // troca de capa: o disco dá uma volta (360°) e a impressão troca enquanto ele está de costas;
   // com movimento reduzido, a capa nova entra num fade
-  let swap: { t: number; from: number; tex: T | null } | null = null;
+  // `done`: a capa já trocou nesta volta (só na volta própria do desenho, `backend.swap`)
+  let swap: { t: number; from: number; tex: T | null; done: boolean } | null = null;
+  const own = backend.swap;
   let fade = 1;
   let prevTex: T | null = null;
   const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -152,8 +192,8 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
     last = now;
     const still = opts.reducedMotion;
     const k = still ? 1 : 1 - Math.exp(-9 * dt);
-    const tx = still ? 0 : Math.max(-1, Math.min(1, px)) * 0.28 * targetHover;
-    const ty = still ? 0 : -Math.max(-1, Math.min(1, py)) * 0.22 * targetHover;
+    const tx = still ? 0 : held ? tiltX : Math.max(-1, Math.min(1, px)) * 0.28 * targetHover;
+    const ty = still ? 0 : held ? tiltY : -Math.max(-1, Math.min(1, py)) * 0.22 * targetHover;
     tiltX += (tx - tiltX) * k;
     tiltY += (ty - tiltY) * k;
     hover += (targetHover - hover) * k;
@@ -164,7 +204,21 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
     speed += ((playing && !still ? SPIN : 0) - speed) * (1 - Math.exp(-(playing ? 1.8 : 1.2) * dt));
     if (!playing && speed < 0.03) speed = 0; // encosta no zero: parado, para de desenhar
     spin += speed * dt;
-    if (swap) {
+    if (swap && own) {
+      // a volta do próprio desenho: a capa troca em `at`; outra que chegue depois disso volta a volta para trás
+      // (a curva é simétrica: nada pula) e troca de novo em `at`
+      swap.t = Math.min(1, swap.t + dt / own.seconds);
+      if (swap.tex && swap.done && swap.t > own.again) {
+        swap.t = 1 - swap.t;
+        swap.done = false;
+      }
+      flip = swap.from + own.flip(swap.t);
+      if (swap.tex && !swap.done && swap.t >= own.at) {
+        useTexture(swap.tex);
+        swap.tex = null;
+        swap.done = true;
+      }
+    } else if (swap) {
       swap.t = Math.min(1, swap.t + dt / 1.2);
       flip = swap.from + easeInOut(swap.t) * 2; // uma volta inteira, sem pressa
       // de costas (o lado de dados virado para a tela): troca a impressão sem ninguém ver
@@ -173,12 +227,14 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
         useTexture(swap.tex);
         swap.tex = null;
       }
+    }
+    if (swap) {
       if (swap.t >= 1) {
         // a capa chegou depois de o disco passar de costas (outra troca no fim da volta): em vez de
         // aparecer de repente com o disco de frente, ela ganha uma volta própria
         const late = swap.tex;
         flip = flipTarget = swap.from % 2;
-        swap = late ? { t: 0, from: flip, tex: late } : null;
+        swap = late ? { t: 0, from: flip, tex: late, done: false } : null;
       }
     } else {
       flip += (flipTarget - flip) * (still ? 1 : 1 - Math.exp(-5 * dt));
@@ -194,10 +250,13 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
     }
     if (targetHover === 0 && hover < 1e-3) hover = 0;
     // nada se mexeu desde o último quadro desenhado: pula (a imagem na tela continua a mesma)
-    const state = [tiltX, tiltY, hover, spin, flip, lx, ly, playing ? progress : 0, fade];
-    if (changed(state, drawn) || dirty) {
+    const swapT = swap ? swap.t : 0;
+    const state = [tiltX, tiltY, hover, spin, flip, lx, ly, playing || backend.showsTime ? progress : 0, fade, swapT];
+    const moving = backend.busy?.() ?? false;
+    if (changed(state, drawn) || dirty || moving) {
       drawn = state;
       dirty = false;
+      drew = true;
       backend.draw({
         tilt: [tiltX, tiltY],
         pointer: [lx, ly],
@@ -208,16 +267,21 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
         progress,
         playing: playing ? 1 : 0,
         fade,
+        swap: swapT,
       });
     }
-    if (speed > 0 || swap || fade < 1) return true;
+    if (speed > 0 || swap || fade < 1 || moving) return true;
     // onde cada valor do estado vai parar sem evento novo
-    const ends = [tx, ty, targetHover, spin, flipTarget, targetHover > 0 ? px : lx, targetHover > 0 ? py : ly, state[7], fade];
+    const ends = [tx, ty, targetHover, spin, flipTarget, targetHover > 0 ? px : lx, targetHover > 0 ? py : ly, state[7], fade, 0];
     return !atRest(drawn, ends);
   };
 
   let raf = 0;
   let stopped = false;
+  let drew = false;
+  // o horário do último quadro desenhado, enquanto o laço não dorme: o degrau de resolução (discQuality.ts)
+  // vê o ritmo em que o aparelho consegue desenhar
+  let lastDraw: number | undefined;
   const tick = (ts: number) => {
     raf = 0;
     if (stopped) return;
@@ -226,14 +290,26 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
       raf = nextFrame(tick);
       return;
     }
+    // a GPU ainda está no quadro anterior: outro agora só enfileiraria trabalho que a tela não mostra
+    if (backend.pace?.behind()) {
+      raf = nextFrame(tick);
+      return;
+    }
     let busy: boolean;
+    drew = false;
     try {
       busy = step();
+      if (drew) backend.pace?.sent();
+      if (drew && !backend.settling?.()) {
+        if (lastDraw !== undefined) opts.quality?.frame(ts - lastDraw);
+        lastDraw = ts;
+      } else lastDraw = undefined;
     } catch (err) {
       stopped = true; // como no frameLoop: o erro para o laço
       throw err;
     }
     if (busy) raf = nextFrame(tick);
+    else lastDraw = undefined;
   };
   wake = () => {
     if (stopped || raf) return;
@@ -261,6 +337,7 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
     ),
     // ponteiro perto do disco: ele inclina e a luz segue
     pointer(x, y) {
+      held = backend.pointer?.(x, y) ?? false;
       px = x;
       py = y;
       const out = Math.max(0, Math.hypot(px, py) - 1);
@@ -269,20 +346,23 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
       wake();
     },
     leave() {
+      held = false;
+      backend.leave?.();
       targetHover = 0;
       wake();
     },
-    // clique no disco: vira (não no meio da volta da troca de capa)
+    // clique no disco: vira (não no meio da volta da troca de capa); no CD player, o aparelho decide
     click(x, y) {
-      if (Math.hypot(x, y) <= 1.02 && !swap) flipTarget = flipTarget ? 0 : 1;
+      if (!backend.click?.(x, y) && Math.hypot(x, y) <= 1.02 && !swap) flipTarget = flipTarget ? 0 : 1;
       wake();
     },
     setCover(url, colors, how = {}) {
       const id = ++coverId;
       const asked = performance.now();
-      return coverBitmap(url, colors).then((bitmap) => {
+      return coverBitmap(url, colors).then(async (bitmap) => {
         if (disposed || id !== coverId) return bitmap.close();
-        const next = backend.makeTexture(bitmap);
+        const next = await backend.makeTexture(bitmap, how);
+        if (disposed || id !== coverId) return next.dispose();
         dirty = true;
         wake();
         const instant = how.instantMs !== undefined && performance.now() - asked <= how.instantMs;
@@ -309,7 +389,7 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
           swap.tex?.dispose();
           swap.tex = next; // troca no meio de outra volta: usa a mais nova
         } else {
-          swap = { t: 0, from: Math.round(flip), tex: next };
+          swap = { t: 0, from: Math.round(flip), tex: next, done: false };
         }
       });
     },
@@ -323,10 +403,10 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
       const next = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
       if (next === progress) return;
       progress = next;
-      if (playing) wake(); // pausado, o progresso não aparece no CD
+      if (playing || backend.showsTime) wake(); // pausado, o progresso não aparece no CD (só no visor do CD player)
     },
     flip() {
-      if (!swap) flipTarget = flipTarget ? 0 : 1;
+      if (!backend.flip?.() && !swap) flipTarget = flipTarget ? 0 : 1;
       wake();
     },
     dispose() {

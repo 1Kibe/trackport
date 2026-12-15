@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ANDROID, deviceWord } from "../android";
 import { api } from "../api";
-import { BackgroundColors } from "../background/BackgroundColors";
-import { MusicBackground } from "../background/MusicBackground";
 import { FolderSetting } from "../components/FolderSetting";
 import { ActiveMark } from "../components/ActiveMark";
 import { AboutGroup } from "../components/AboutGroup";
@@ -23,6 +21,8 @@ import type { Theme } from "../theme";
 import type { Health, Settings as SettingsData } from "../types";
 import { percent } from "../update";
 import { checksUpdates, useNoticeSetting, useUpdate } from "../useUpdate";
+import { BackdropLook } from "../look/BackdropLook";
+import { PlayerLook } from "../look/PlayerLook";
 
 function Ok({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
   return (
@@ -34,8 +34,8 @@ function Ok({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
 
 const ALL_TABS = [
   { id: "geral", label: "Geral" },
-  { id: "cores", label: "Cores do fundo" },
-  { id: "player", label: "Player" },
+  { id: "cores", label: "Personalização" },
+  { id: "player", label: "Som" },
   { id: "sistema", label: "Sistema" },
 ] as const;
 type TabId = (typeof ALL_TABS)[number]["id"];
@@ -402,10 +402,10 @@ export function Settings({ health, settings, onSettingsChange, theme, onToggleTh
               />
             ))}
           {tab === "cores" && (
-            <>
-              <MusicBackground />
-              <BackgroundColors theme={theme} />
-            </>
+            <div className="look-cols">
+              <PlayerLook />
+              <BackdropLook theme={theme} />
+            </div>
           )}
           {tab === "player" && <PlayerSettings local={health?.local ?? true} />}
           {tab === "sistema" &&

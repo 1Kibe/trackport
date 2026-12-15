@@ -3201,6 +3201,24 @@ button.lyrics-line:focus-visible {
 .holo-disc.is-ready {
   opacity: 1;
 }
+/* player escolhido em Ajustes > Personalização: o canvas pode passar da caixa (a sombra é parte do objeto);
+   o lugar e o tamanho vêm de players/frames.ts, no estilo do próprio canvas. O brilho atrás sai: no lugar
+   dele, a sombra do objeto na seda */
+.holo-disc.is-player {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+/* onde o ponteiro conta num player: a caixa do CD (o canvas, maior, não tapa os botões em volta) */
+.holo-disc-hit {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  touch-action: none;
+}
+.np-art.has-player::before {
+  display: none;
+}
 .css-disc {
   position: absolute;
   inset: 10%;

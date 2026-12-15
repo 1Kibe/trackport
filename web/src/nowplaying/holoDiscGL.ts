@@ -4,7 +4,8 @@
 // discLoop.ts; aqui só o contexto, a textura da capa com mipmaps e o desenho. Não importa o vgpu. Roda
 // também num worker, com o OffscreenCanvas: aí o tamanho vem da página (`opts.size`).
 import { coverBitmap, createDiscLoop, type DiscBackend, type DiscLoop, type DiscParams, type DiscTexture, FIRST_COVER } from "./discLoop";
-import type { Cadence } from "./discPace";
+import { type Cadence, gpuPace } from "./discPace";
+import type { Quality } from "./discQuality";
 import { layoutSize, type SizeSource } from "./discSize";
 import fragment from "./holoDisc.glsl?raw";
 
@@ -34,7 +35,7 @@ interface GLTexture extends DiscTexture {
   tex: WebGLTexture;
 }
 
-export async function createHoloDiscGL(canvas: HTMLCanvasElement | OffscreenCanvas, opts: { reducedMotion: boolean; size?: SizeSource; cadence?: Cadence }): Promise<DiscLoop> {
+export async function createHoloDiscGL(canvas: HTMLCanvasElement | OffscreenCanvas, opts: { reducedMotion: boolean; size?: SizeSource; cadence?: Cadence; quality?: Quality }): Promise<DiscLoop> {
   // na página, o tamanho do layout (a mesma regra do WebGPU); no worker, o que a página manda
   const size = opts.size ?? layoutSize(canvas as HTMLCanvasElement);
   // fundo transparente com alfa pré-multiplicado, como o alphaMode "premultiplied" do WebGPU
@@ -117,6 +118,8 @@ export async function createHoloDiscGL(canvas: HTMLCanvasElement | OffscreenCanv
       gl.uniform2f(u.resolution, w, h);
     };
 
+    const pace = gpuPace(gl);
+
     const backend: DiscBackend<GLTexture> = {
       makeTexture,
       setCovers(c, p) {
@@ -147,6 +150,7 @@ export async function createHoloDiscGL(canvas: HTMLCanvasElement | OffscreenCanv
         return size.onChange(notify);
       },
       lost,
+      pace,
       dispose(live) {
         canvas.removeEventListener("webglcontextlost", onLost);
         for (const t of live) t.dispose();

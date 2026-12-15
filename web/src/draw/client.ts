@@ -1,5 +1,6 @@
 // O lado da página do worker de desenho (host.ts): um worker só para a seda e o CD, criado quando o
 // primeiro se liga e encerrado quando o último se solta. Cada um recebe uma porta própria.
+import type { Stage } from "../look/look";
 import type { DrawKind, ToDrawWorker } from "./host";
 
 export interface DrawLink {
@@ -18,6 +19,8 @@ export function createDrawClient(make: () => Worker = spawn) {
   const crashes = new Set<(err: Error) => void>();
   const live = new Set<DrawKind>();
   const watchers = new Set<() => void>();
+  // o último player pedido: vai para o worker assim que ele existir (e de novo se ele for refeito)
+  let wanted: ToDrawWorker | null = null;
 
   const connect: Connect = (kind, onCrash) => {
     if (!worker) {
@@ -29,6 +32,7 @@ export function createDrawClient(make: () => Worker = spawn) {
         const err = new Error(e.message || "erro no worker de desenho");
         for (const cb of [...crashes]) cb(err);
       };
+      if (wanted) w.postMessage(wanted);
     }
     const w = worker;
     const { port1, port2 } = new MessageChannel();
@@ -54,6 +58,14 @@ export function createDrawClient(make: () => Worker = spawn) {
 
   return {
     connect,
+    /**
+     * Pede ao worker que adiante as peças deste player (na CPU, sem placa). Sem worker ainda, o pedido espera
+     * por ele: sem worker nenhum, o player desenha na página e não há o que adiantar.
+     */
+    prepare(stage: Stage) {
+      wanted = { type: "prepare", stage };
+      worker?.postMessage(wanted);
+    },
     /** Marca que a seda (ou o CD) está desenhando no worker: o CD só vai para lá junto com a seda. */
     setLive(kind: DrawKind, on: boolean) {
       if (live.has(kind) === on) return;

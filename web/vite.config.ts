@@ -14,6 +14,16 @@ const icons = {
   apple: { ...minimal2023Preset.apple, padding: 0, resizeOptions: tile },
 };
 
+// As fontes que só os players novos usam: ficam fora do pré-cache, como eles.
+const PLAYER_FONTS = ["archivo-narrow", "yellowtail", "caveat", "space-mono"];
+// Cada player novo (src/players/) vira um arquivo "player-..." próprio, na página e no worker de desenho, baixado
+// quando o player é escolhido e fora do pré-cache do app. O three.js (só eles usam) e um pedaço repartido entre
+// players, se só tiver código deles, também.
+const playerModule = (id: string) => id.includes("/src/players/") || id.includes("/node_modules/three/");
+const playerChunk = (c: { facadeModuleId: string | null; moduleIds: readonly string[] }) =>
+  c.facadeModuleId ? playerModule(c.facadeModuleId) : c.moduleIds.some(playerModule) && c.moduleIds.every((id) => playerModule(id) || !id.includes("/src/"));
+const chunkFileNames = (chunk: { facadeModuleId: string | null; moduleIds: readonly string[] }) => (playerChunk(chunk) ? "assets/player-[name]-[hash].js" : "assets/[name]-[hash].js");
+
 // O build vai direto para dentro do pacote Python: o servidor do TrackPort serve esses arquivos.
 export default defineConfig({
   plugins: [
@@ -38,6 +48,9 @@ export default defineConfig({
         // nem o áudio das músicas: trocar o áudio de uma música nunca esbarra num arquivo velho dele.
         navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
+        // os players novos (e as fontes das letras deles) só baixam quando alguém escolhe um: não entram
+        // no cache da instalação, que é baixado junto com a abertura do app
+        globIgnores: ["**/node_modules/**/*", "assets/player-*", ...PLAYER_FONTS.map((f) => `assets/${f}-*`)],
       },
     }),
   ],
@@ -46,11 +59,13 @@ export default defineConfig({
   worker: {
     format: "es",
     plugins: () => [wgslVitePlugin()],
+    rollupOptions: { output: { chunkFileNames } },
   },
   build: {
     outDir: "../src/trackport/web/static",
     emptyOutDir: true,
     chunkSizeWarningLimit: 900,
+    rollupOptions: { output: { chunkFileNames } },
   },
   server: {
     proxy: { "/api": "http://127.0.0.1:8765" },

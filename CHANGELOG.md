@@ -5,6 +5,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Mudado
+
+- O **crossfade** mistura as músicas de verdade. Ele contava a partir do fim do arquivo, e as músicas baixadas costumam ter de 3 a 6 segundos mudos no fim: a próxima entrava em cima desse silêncio e quase não havia mistura. Agora a troca começa antes do fim do som, a próxima entra onde o som dela começa, e o volume não afunda no meio da troca. Pular de música no meio da troca corta a troca na hora.
+
 ### Corrigido
 
 - Um arquivo preso por um instante por outro programa (antivírus, cópia de segurança) deixava um engano guardado:

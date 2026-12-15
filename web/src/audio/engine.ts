@@ -25,6 +25,14 @@ export interface EngineEvents {
   /** a próxima carregada assumiu (fim da música ou crossfade): o player avança o índice */
   advanced(): void;
   error(message: string): void;
+  /** quer saber onde o som desta música começa e termina (ver `setEdges`); uma vez por endereço */
+  edges?(url: string): void;
+}
+
+/** Segundos mudos no começo e no fim da música (medidos pelo servidor). */
+export interface Edges {
+  head: number;
+  tail: number;
 }
 
 interface Deck {
@@ -40,6 +48,29 @@ export const isAppleMobile = () =>
   (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
 const PRELOAD_BEFORE = 12; // segundos antes do fim para carregar a próxima
+/** com crossfade, a próxima carrega este tanto antes de a troca começar */
+const PRELOAD_AHEAD = 10;
+/** A medição das pontas só é pedida depois deste tanto tocando (troca rápida de música não pede nada)… */
+export const ASK_AFTER_PLAYING = 8;
+/** …e quando faltar isto (mais o crossfade) para o fim. */
+export const ASK_BEFORE_END = 60;
+/** Silêncio inicial maior que isto não é pulado (seria uma introdução calma, não um vazio). */
+const MAX_HEAD = 10;
+const CURVE_POINTS = 64;
+
+/** Curvas de potência constante (cos/sin): a soma dos quadrados é 1, o volume não afunda no meio da troca. */
+export function fadeCurves(fromGain: number, toGain: number): [Float32Array, Float32Array] {
+  const out = new Float32Array(CURVE_POINTS);
+  const inn = new Float32Array(CURVE_POINTS);
+  for (let i = 0; i < CURVE_POINTS; i++) {
+    const x = (i / (CURVE_POINTS - 1)) * (Math.PI / 2);
+    out[i] = fromGain * Math.cos(x);
+    inn[i] = toGain * Math.sin(x);
+  }
+  out[CURVE_POINTS - 1] = 0;
+  inn[0] = 0;
+  return [out, inn];
+}
 /**
  * Pausado por este tempo, o Web Audio é suspenso. Sem isso ele segue processando silêncio: no
  * celular, a saída de áudio gastava ~10% de um núcleo com a música parada. O play o retoma antes
@@ -85,7 +116,16 @@ export class AudioEngine {
   private normalize = true;
   private eq: Eq = flatEq();
   private fading = false;
+  /** muda a cada troca: o fim atrasado de uma troca velha não mexe na seguinte */
+  private fadeId = 0;
   private nextReady = false;
+  /** pontas medidas, por endereço */
+  private edgesOf = new Map<string, Edges>();
+  /** endereços cuja medição já foi pedida */
+  private asked = new Set<string>();
+  /** segundos tocando a música atual desde que ela entrou (pular para frente não conta) */
+  private playedFor = 0;
+  private lastTime = Number.NaN;
   private readonly webAudioAllowed: boolean;
   private disposed = false;
   private listeners: (() => void)[] = [];
@@ -176,7 +216,11 @@ export class AudioEngine {
     };
     on("timeupdate", () => {
       if (!isCur()) return;
+      const step = el.currentTime - this.lastTime;
+      if (step > 0 && step < 1.5) this.playedFor += step;
+      this.lastTime = el.currentTime;
       this.events.time(el.currentTime, Number.isFinite(el.duration) ? el.duration : 0);
+      this.maybeAskEdges();
       this.maybeCrossfade();
     });
     on("durationchange", () => isCur() && this.events.time(el.currentTime, Number.isFinite(el.duration) ? el.duration : 0));
@@ -243,38 +287,75 @@ export class AudioEngine {
     this.eqWired = on;
   }
 
-  /** Começa o crossfade quando faltar o tempo configurado (só com Web Audio). */
+  /** Pontas que fazem sentido para esta música (null: sem medição, ou medição estranha). */
+  private edgesFor(d: Deck): Edges | null {
+    const e = this.edgesOf.get(d.url);
+    const duration = d.el.duration;
+    if (!e || !Number.isFinite(duration) || duration <= 0) return null;
+    if (!(e.tail >= 0) || e.tail > duration - 1) return null;
+    return e;
+  }
+
+  /** Onde o som da música termina: o fim do arquivo menos o silêncio medido. */
+  private soundEnd(d: Deck): number {
+    return (d.el.duration || 0) - (this.edgesFor(d)?.tail ?? 0);
+  }
+
+  /** Pede a medição das pontas da atual e da próxima, perto do fim e só depois de tocar um tempo. */
+  private maybeAskEdges() {
+    if (!this.events.edges || !this.webAudioAllowed || this.crossfade <= 0) return;
+    const el = this.current.el;
+    const duration = Number.isFinite(el.duration) ? el.duration : 0;
+    if (duration <= 0 || this.playedFor < ASK_AFTER_PLAYING) return;
+    if (duration - el.currentTime > ASK_BEFORE_END + this.crossfade) return;
+    for (const url of [this.current.url, this.other.url]) {
+      if (!url || this.asked.has(url)) continue;
+      if (this.asked.size > 2000) this.asked.clear();
+      this.asked.add(url);
+      this.events.edges(url);
+    }
+  }
+
+  /** Começa o crossfade quando faltar o tempo configurado para o fim do SOM (só com Web Audio). */
   private maybeCrossfade() {
     const el = this.current.el;
     const left = (el.duration || 0) - el.currentTime;
-    if (Number.isFinite(left) && left > 0 && left < PRELOAD_BEFORE && this.other.url && !this.nextReady) {
+    const soundLeft = this.soundEnd(this.current) - el.currentTime;
+    const early = this.crossfade > 0 && soundLeft - this.crossfade < PRELOAD_AHEAD;
+    if (Number.isFinite(left) && left > 0 && (left < PRELOAD_BEFORE || early) && this.other.url && !this.nextReady) {
       this.other.el.load();
       this.nextReady = true;
     }
     if (!this.ctx || this.crossfade <= 0 || this.fading || !this.nextReady || el.paused) return;
-    if (left > 0 && left <= this.crossfade) this.handOff(true);
+    if (left > 0 && soundLeft <= this.crossfade) this.handOff(true);
   }
 
   /** A próxima assume: com crossfade, as duas tocam juntas por alguns segundos. */
   private handOff(fade: boolean) {
     const from = this.current;
     const to = this.other;
+    const head = this.edgesOf.get(to.url)?.head ?? 0;
     this.cur = 1 - this.cur;
     this.nextReady = false;
-    to.el.currentTime = 0;
+    this.playedFor = 0;
+    this.lastTime = Number.NaN;
+    // com crossfade, a próxima entra onde o som dela começa (o silêncio do começo ficaria no meio da troca)
+    to.el.currentTime = fade && head > 0 && head <= MAX_HEAD ? head : 0;
     if (fade && this.ctx && from.gain && to.gain) {
       const now = this.ctx.currentTime;
-      const len = Math.max(0.5, Math.min(this.crossfade, (from.el.duration || 0) - from.el.currentTime));
+      const len = Math.max(0.5, Math.min(this.crossfade, this.soundEnd(from) - from.el.currentTime));
       const nFrom = this.normalize ? normalizeGain(from.gainDb, from.peak) : 1;
       const nTo = this.normalize ? normalizeGain(to.gainDb, to.peak) : 1;
+      const [out, inn] = fadeCurves(nFrom, nTo);
+      // cancelar também interrompe uma curva em andamento: a nova não se sobrepõe a nada
       from.gain.gain.cancelScheduledValues(now);
-      from.gain.gain.setValueAtTime(nFrom, now);
-      from.gain.gain.linearRampToValueAtTime(0, now + len);
+      from.gain.gain.setValueCurveAtTime(out, now, len);
       to.gain.gain.cancelScheduledValues(now);
-      to.gain.gain.setValueAtTime(0, now);
-      to.gain.gain.linearRampToValueAtTime(nTo, now + len);
+      to.gain.gain.setValueCurveAtTime(inn, now, len);
       this.fading = true;
+      const id = ++this.fadeId;
       window.setTimeout(() => {
+        if (id !== this.fadeId) return; // pularam de música no meio: a troca já foi desfeita
         from.el.pause();
         this.fading = false;
       }, len * 1000 + 50);
@@ -295,8 +376,11 @@ export class AudioEngine {
       this.applyDeckGain(d, 1);
       return;
     }
-    this.other.el.pause();
+    this.other.el.pause(); // no meio de uma troca: a que saía para na hora
     this.fading = false;
+    this.fadeId++;
+    this.playedFor = 0;
+    this.lastTime = Number.NaN;
     d.url = url;
     d.el.src = url;
     if (startAt > 0) {
@@ -468,6 +552,16 @@ export class AudioEngine {
 
   setCrossfade(seconds: number) {
     this.crossfade = Math.max(0, Math.min(12, seconds));
+  }
+
+  /** Onde o som da música deste endereço começa e termina (null: não deu para medir; vale o arquivo). */
+  setEdges(url: string, edges: Edges | null) {
+    if (!edges || !Number.isFinite(edges.head) || !Number.isFinite(edges.tail)) {
+      this.edgesOf.delete(url);
+      return;
+    }
+    if (this.edgesOf.size > 500) this.edgesOf.clear();
+    this.edgesOf.set(url, { head: Math.max(0, edges.head), tail: Math.max(0, edges.tail) });
   }
 
   setNormalize(on: boolean) {

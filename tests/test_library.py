@@ -988,3 +988,28 @@ def test_write_waits_for_a_reader_to_finish(tmp_path):
     library._write_atomic(path, "depois")
     assert path.read_text(encoding="utf-8") == "depois"
     assert [p.name for p in tmp_path.iterdir()] == ["dados.json"]
+
+
+def test_api_edges_measures_the_listed_song_once(tmp_path, monkeypatch):
+    from trackport import edges
+
+    c, m = client(tmp_path)
+    mp3(library.all_songs_dir(m.out_root) / "Bach - Air.mp3", "Air", "Bach")
+    sid = next(s["id"] for s in c.get("/api/library").json()["songs"] if s["title"] == "Air")
+    seen = []
+    monkeypatch.setattr(edges, "measure_edges", lambda p, g: seen.append(p.name) or edges.Edges(0.4, 5.2))
+    assert c.get(f"/api/library/edges/{sid}").json() == {"head": 0.4, "tail": 5.2}
+    assert c.get(f"/api/library/edges/{sid}").json() == {"head": 0.4, "tail": 5.2}
+    assert seen == ["Bach - Air.mp3"]
+    assert c.get("/api/library/edges/" + "0" * 16).status_code == 404
+    assert c.get("/api/library/edges/..%2F..%2Fsegredo").status_code == 404
+
+
+def test_api_edges_unknown_when_not_measurable(tmp_path, monkeypatch):
+    from trackport import edges
+
+    c, m = client(tmp_path)
+    mp3(library.all_songs_dir(m.out_root) / "Bach - Air.mp3", "Air", "Bach")
+    sid = next(s["id"] for s in c.get("/api/library").json()["songs"] if s["title"] == "Air")
+    monkeypatch.setattr(edges, "measure_edges", lambda p, g: None)
+    assert c.get(f"/api/library/edges/{sid}").json() == {"head": None, "tail": None}

@@ -199,6 +199,20 @@ describe("Ajustes no desktop: Sistema, Som e Personalização", () => {
     expect([...html.matchAll(/role="switch"/g)]).toHaveLength(1);
   });
 
+  it("Personalização: a linha Desenho com os três níveis e a dica do escolhido, sem 3D nem NOVO", () => {
+    const html = desk({ tab: "cores" });
+    const at = html.indexOf(">Desenho<");
+    expect(at).toBeGreaterThan(-1);
+    const row = html.slice(at);
+    expect(row.indexOf(">Detalhado<")).toBeGreaterThan(-1);
+    expect(row.indexOf(">Detalhado<")).toBeLessThan(row.indexOf(">Simples<"));
+    expect(row.indexOf(">Simples<")).toBeLessThan(row.indexOf(">Econômico<"));
+    expect(html).toContain("Com volume, luz e sombra. Dá para girar e virar o player com o dedo.");
+    expect(html).not.toContain("3D");
+    expect(html).not.toContain("NOVO");
+    expect(html).not.toContain("mostra só a capa");
+  });
+
   it("Personalização: Só a seda abre as combinações de cores e a Personalizada", () => {
     musicBackground.setMode("off");
     try {
@@ -248,7 +262,7 @@ describe("Ajustes: modo economia", () => {
     for (const html of [desk(), renderPhone(view())]) {
       const appearance = html.slice(html.indexOf(">Aparência<"), html.indexOf(">Músicas<"));
       expect(appearance).toContain("Modo economia");
-      expect(appearance).toContain("Fundo parado, capa no lugar do CD e vidro simples. Gasta menos bateria.");
+      expect(appearance).toContain("Fundo parado, player parado e vidro simples. Gasta menos bateria.");
       expect(appearance.indexOf("Tema")).toBeLessThan(appearance.indexOf("Modo economia"));
       const sw = toggle(appearance, "Modo economia");
       expect(sw).toContain('role="switch"');
@@ -271,10 +285,29 @@ describe("Ajustes: modo economia", () => {
     expect(html).toContain("Desligado no modo economia (Ajustes &gt; Geral).");
   });
 
-  it("ligado: o cartão Fundo avisa que o fundo fica parado, e o Player que fica só a capa", () => {
+  it("ligado: o cartão Fundo avisa que o fundo fica parado, e o Player não diz mais que fica só a capa", () => {
     const note = "Com o modo economia ligado";
     expect(desk({ tab: "cores" })).not.toContain(note);
     economy.set(true);
-    expect(desk({ tab: "cores" })).toContain(note);
+    const html = desk({ tab: "cores" });
+    expect(html).toContain(note);
+    expect(html).not.toContain("mostra só a capa");
+  });
+
+  it("ligado: a linha Desenho mostra o Econômico escolhido, trava os outros dois e diz por quê", () => {
+    const radio = (html: string, value: string) => html.match(new RegExp(`<input type="radio" class="bg-radio"[^>]*name="[^"]+-drawing"[^>]*value="${value}"[^>]*>`))?.[0] ?? "";
+    const off = desk({ tab: "cores" });
+    expect(radio(off, "detailed")).toContain('checked=""');
+    expect(radio(off, "simple")).not.toContain("disabled");
+    expect(off).not.toContain("Desligue lá para escolher outro.");
+    economy.set(true);
+    const on = desk({ tab: "cores" });
+    expect(radio(on, "economy")).toContain('checked=""');
+    expect(radio(on, "economy")).not.toContain("disabled");
+    expect(radio(on, "detailed")).not.toContain("checked");
+expect(radio(on, "detailed")).toContain('disabled=""');
+    expect(radio(on, "simple")).toContain('disabled=""');
+    expect(on).toContain("O Modo economia, em Geral, deixa o player no Econômico. Desligue lá para escolher outro.");
+    expect(on).toContain("is-disabled");
   });
 });

@@ -494,7 +494,7 @@ describe("vinil no laço do disco", () => {
 describe("vinil: escolha e leitor de tela", () => {
   it("o cartão Player oferece o vinil, que vira um desenho próprio, carregado só quando escolhido", () => {
     expect(AVAILABLE.players).toContain("vinyl");
-    expect(stageOf({ player: "vinyl", cd: "loose", tape: "auto" })).toEqual({ kind: "vinyl" });
+    expect(stageOf({ player: "vinyl", cd: "loose", tape: "auto", drawing: "detailed" })).toEqual({ kind: "vinyl" });
     expect(isPlayerStage({ kind: "vinyl" })).toBe(true);
   });
 

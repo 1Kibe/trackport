@@ -54,13 +54,13 @@ vi.mock("./TrackList", () => ({ COVERS: [["#111111", "#222222"]] }));
 const saving = vi.hoisted(() => ({ on: false }));
 vi.mock("../economy", () => ({ useEconomy: () => [saving.on, () => {}] }));
 /** Ajustes > Personalização > Player */
-const chosen = vi.hoisted(() => ({ look: { player: "cd", cd: "loose", tape: "auto" } as { player: string; cd: string; tape: string } }));
+const chosen = vi.hoisted(() => ({ look: { player: "cd", cd: "loose", tape: "auto", drawing: "detailed" } as { player: string; cd: string; tape: string; drawing: string } }));
 vi.mock("../look/look", async (orig) => ({ ...(await orig<typeof import("../look/look")>()), useLook: () => chosen.look }));
 /** Há GPU para desenhar o CD (sem ela, o CD de CSS, como no ambiente de teste) */
 const gpu = vi.hoisted(() => ({ on: false }));
 vi.mock("../nowplaying/disc", async (orig) => ({ ...(await orig<typeof import("../nowplaying/disc")>()), canDrawDisc: () => gpu.on }));
 
-const { Info, NowPlayingBody, NpFechar, NpMoreMenu } = await import("./NowPlaying");
+const { Art, Info, NowPlayingBody, NpFechar, NpMoreMenu } = await import("./NowPlaying");
 
 const song = {
   id: "96f323dd4b58f522",
@@ -80,7 +80,7 @@ const info = (over: Partial<LibrarySong> = {}) =>
 beforeEach(() => {
   saving.on = false;
   gpu.on = false;
-  chosen.look = { player: "cd", cd: "loose", tape: "auto" };
+  chosen.look = { player: "cd", cd: "loose", tape: "auto", drawing: "detailed" };
   Object.assign(state, { current: song, queue: [song], index: 0, playing: false, volume: 0.7, sleep: null });
   letra.state = { status: "none", message: "Letra não encontrada." };
   letra.at = -1;
@@ -150,13 +150,15 @@ describe("NowPlayingBody no celular", () => {
     for (const label of ["Fila", "Timer para dormir", "Detalhes da música", "Mais opções"]) expect(bottom).toContain(`aria-label="${label}"`);
     expect(html).toContain('aria-label="Fechar Tocando agora"');
   });
-  it("desktop: as medidas do player só com ele desenhado; com o CD de CSS (sem GPU), as de antes", () => {
+  it("desktop: as medidas do player com qualquer player na tela, com GPU ou sem ela", () => {
     gpu.on = true;
     expect(renderToStaticMarkup(<NowPlayingBody song={song} context="x" short={false} />)).toContain('class="np-cols has-player"');
     gpu.on = false;
     const html = renderToStaticMarkup(<NowPlayingBody song={song} context="x" short={false} />);
-    expect(html).toContain("css-disc");
-    expect(html).not.toContain("has-player");
+    expect(html).toContain("flat-player-host");
+    expect(html).toContain('class="np-cols has-player"');
+    saving.on = true;
+    expect(renderToStaticMarkup(<NowPlayingBody song={song} context="x" short={false} />)).toContain('class="np-cols has-player"');
   });
   it("desktop: tela cheia em duas colunas, sem a estrutura do celular", () => {
     const html = renderToStaticMarkup(<NowPlayingBody song={song} context="x" short={false} />);
@@ -309,54 +311,88 @@ describe("trocar de player com a música tocando", () => {
   });
 });
 
-describe("modo economia: a capa no lugar do CD", () => {
+describe("modo economia e desenho: o player chapado", () => {
   const withCover = { ...song, has_cover: true } as LibrarySong;
+  const both = (el: React.ReactElement) => [renderToStaticMarkup(el), renderPhone(el)];
 
-  it("desktop e celular: a capa quadrada e parada, sem canvas nem CD em CSS", () => {
+  it("com o modo economia, desktop e celular: o player chapado, sem capa parada, sem canvas nem CD de CSS", () => {
     saving.on = true;
-    const desk = renderToStaticMarkup(<NowPlayingBody song={withCover} context="x" short={false} />);
-    const phone = renderPhone(<NowPlayingBody song={withCover} context="x" short={false} />);
-    for (const html of [desk, phone]) {
-      expect(html).toContain('class="still-cover"');
-      expect(html).toContain(`src="/api/library/cover/${song.id}"`);
-      expect(html).toContain(`alt="Capa de ${song.title}"`);
+    for (const html of both(<NowPlayingBody song={withCover} context="x" short={false} />)) {
+      expect(html).toContain("flat-player-host");
+      expect(html).not.toContain("still-cover");
       expect(html).not.toContain("holo-disc");
       expect(html).not.toContain("css-disc");
     }
   });
 
-  it("sem capa, o degradê das cores da música no lugar da imagem", () => {
+  it("sem capa, o player chapado também (o degradê vira a capa)", () => {
     saving.on = true;
     const html = renderToStaticMarkup(<NowPlayingBody song={song} context="x" short={false} />);
-    expect(html).toMatch(/class="still-cover" style="background:linear-gradient\(135deg, #[0-9a-f]{6}, #[0-9a-f]{6}\)"/i);
-    expect(html).not.toContain("<img");
+    expect(html).toContain("flat-player-host");
+    expect(html).not.toContain("still-cover");
   });
 
-  it("com qualquer player escolhido (a fita, o vinil, o CD player), a capa parada e nenhum canvas", () => {
+  it("com qualquer player escolhido (a fita, o vinil, o CD player), o chapado e com a classe has-player", () => {
     saving.on = true;
     for (const look of [
-      { player: "tape", cd: "loose", tape: "neon" },
-      { player: "vinyl", cd: "loose", tape: "auto" },
-      { player: "cd", cd: "player", tape: "auto" },
+      { player: "tape", cd: "loose", tape: "neon", drawing: "detailed" },
+      { player: "vinyl", cd: "loose", tape: "auto", drawing: "detailed" },
+      { player: "cd", cd: "player", tape: "auto", drawing: "detailed" },
     ]) {
       chosen.look = look;
-      for (const html of [renderToStaticMarkup(<NowPlayingBody song={withCover} context="x" short={false} />), renderPhone(<NowPlayingBody song={withCover} context="x" short={false} />)]) {
-        expect(html).toContain('class="still-cover"');
+      for (const html of both(<NowPlayingBody song={withCover} context="x" short={false} />)) {
+        expect(html).toContain("flat-player-host");
+        expect(html).not.toContain("still-cover");
         expect(html).not.toContain("holo-disc");
-        expect(html).not.toContain("has-player");
+        expect(html).toContain("has-player");
       }
     }
+  });
+
+  it("Simples, sem economia e com GPU: o chapado, e não o holográfico", () => {
+    gpu.on = true;
+    chosen.look = { ...chosen.look, drawing: "simple" };
+    const html = renderToStaticMarkup(<NowPlayingBody song={withCover} context="x" short={false} />);
+    expect(html).toContain("flat-player-host");
+    expect(html).not.toContain("holo-disc");
+  });
+
+  it("Detalhado com GPU: o holográfico de sempre", () => {
+    gpu.on = true;
+    const html = renderToStaticMarkup(<NowPlayingBody song={withCover} context="x" short={false} />);
+    expect(html).toContain("holo-disc-host");
+    expect(html).not.toContain("flat-player-host");
+  });
+
+  it("Detalhado sem GPU vira Simples: o chapado, e não o CD de CSS", () => {
+    gpu.on = false;
+    const html = renderToStaticMarkup(<NowPlayingBody song={withCover} context="x" short={false} />);
+    expect(html).toContain("flat-player-host");
+    expect(html).not.toContain("css-disc");
+  });
+
+  it("o mini player (compact) com Simples sai chapado; com Detalhado e GPU, o CD de hoje", () => {
+    gpu.on = true;
+    chosen.look = { ...chosen.look, drawing: "simple" };
+    expect(renderToStaticMarkup(<Art song={withCover} playing={false} compact />)).toContain("flat-player-host");
+    chosen.look = { ...chosen.look, drawing: "detailed" };
+    const html = renderToStaticMarkup(<Art song={withCover} playing={false} compact />);
+    expect(html).toContain("holo-disc-host");
+    expect(html).not.toContain("has-player");
+  });
+
+  it("a capa parada só vem do desenho que falhou (StillCover), não do modo economia", () => {
+    expect(source).toContain("<StillCover song={song} />");
+    expect(source).toContain("setFlatFailed(true)");
+  });
+
+  it("só o Detalhado prepara as peças no worker (usePreparePlayer)", () => {
+    expect(source).toContain('drawingOf(look, economy) !== "detailed"');
   });
 
   it("a fita fica deitada no computador e em pé no celular; o rótulo leva o formato da música", () => {
     expect(source).toMatch(/const phone = usePhone\(\);\s*const stage = compact \? undefined : stageOf\(look, phone\);/);
     expect(source).toContain("format: formatBadge(song.size, song.duration)");
-  });
-
-  it("desligado, volta o CD (aqui o de CSS, sem GPU no teste)", () => {
-    const html = renderToStaticMarkup(<NowPlayingBody song={withCover} context="x" short={false} />);
-    expect(html).toContain("css-disc");
-    expect(html).not.toContain("still-cover");
   });
 
   it("troca por gesto: o CD só volta com a capa nova, pedida com ele fora da tela (sem a volta de 360°)", () => {

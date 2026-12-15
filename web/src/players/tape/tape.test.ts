@@ -918,7 +918,7 @@ describe("fita no laço do disco", () => {
 describe("fita: escolha e leitor de tela", () => {
   it("o cartão Player oferece a fita, deitada no computador e em pé no celular, cada uma um desenho próprio", () => {
     expect(AVAILABLE.players).toContain("tape");
-    const look = { player: "tape", cd: "loose", tape: "neon" } as const;
+    const look = { player: "tape", cd: "loose", tape: "neon", drawing: "detailed" } as const;
     expect(stageOf(look)).toEqual({ kind: "tape", style: "neon", standing: false });
     expect(stageOf(look, true)).toEqual({ kind: "tape", style: "neon", standing: true });
     expect(stageKey(stageOf(look))).not.toBe(stageKey(stageOf(look, true)));

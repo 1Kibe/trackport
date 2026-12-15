@@ -12,13 +12,15 @@ interface Props {
   radius: number;
   className: string;
   onPick: () => void;
+  /** travada: o rádio fica desabilitado e o rótulo apagado */
+  disabled?: boolean;
   children: ReactNode;
 }
 
-export function Choice({ group, value, on, mark, radius, className, onPick, children }: Props) {
+export function Choice({ group, value, on, mark, radius, className, onPick, disabled, children }: Props) {
   return (
-    <label className={`look-choice ${className}`}>
-      <input type="radio" className="bg-radio" name={group} value={value} checked={on} onChange={onPick} />
+    <label className={`look-choice ${className}${disabled ? " is-disabled" : ""}`}>
+      <input type="radio" className="bg-radio" name={group} value={value} checked={on} disabled={disabled} onChange={onPick} />
       <span className="look-face">
         <ActiveMark on={on} layoutId={mark} className="look-active" radius={radius} />
         {children}

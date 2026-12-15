@@ -192,7 +192,7 @@ describe("CD player: cores e visor", () => {
 
 describe("CD player: escolha", () => {
   it("a chave CD player monta o aparelho; o mini player não", () => {
-    const stage = stageOf({ player: "cd", cd: "player", tape: "auto" });
+    const stage = stageOf({ player: "cd", cd: "player", tape: "auto", drawing: "detailed" });
     expect(stage).toEqual({ kind: "cd-player" });
     expect(isPlayerStage(stage)).toBe(true);
   });

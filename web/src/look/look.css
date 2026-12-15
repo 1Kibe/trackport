@@ -89,6 +89,34 @@
   border-radius: 13px;
   background: var(--tinta, var(--glass-2));
 }
+/* a linha Desenho: três níveis lado a lado, como o Só o CD / CD player */
+/* a linha Desenho: separada do resto do cartão, como a última linha do cartão Fundo */
+.look-drawing {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--linha, var(--line));
+}
+.look-drawing-title {
+  margin: 0;
+  padding: 0 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.look-card .look-levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--tinta, var(--glass-2));
+}
+.look-choice.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
 .look-form .look-face {
   gap: 8px;
   min-height: 40px;

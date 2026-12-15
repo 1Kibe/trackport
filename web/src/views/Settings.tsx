@@ -129,12 +129,12 @@ function NoticeSetting() {
   );
 }
 
-/** Modo economia (economy.ts): fundo parado, a capa no lugar do CD e o vidro sem desfoque. Muda na hora. */
+/** Modo economia (economy.ts): fundo parado, o player parado e o vidro sem desfoque. Muda na hora. */
 function EconomySetting() {
   const id = useId();
   const [on, setOn] = useEconomy();
   return (
-    <SettingRow icon="leaf" label="Modo economia" hint="Fundo parado, capa no lugar do CD e vidro simples. Gasta menos bateria." labelFor={id}>
+    <SettingRow icon="leaf" label="Modo economia" hint="Fundo parado, player parado e vidro simples. Gasta menos bateria." labelFor={id}>
       <input id={id} type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => setOn(e.target.checked)} />
     </SettingRow>
   );

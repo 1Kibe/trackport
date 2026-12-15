@@ -8,7 +8,7 @@ import { bridge } from "./android";
 import { AudioEngine } from "./audio/engine";
 import { normalizeEq, type Eq } from "./audio/eq";
 import { keyAction, keyPress, layerOpen, OPEN_PALETTE } from "./shortcuts";
-import { BLOCKED_MESSAGE, audioSrc, isBlocked } from "./swapGuard";
+import { BLOCKED_MESSAGE, audioSrc, isBlocked, songIdOfUrl } from "./swapGuard";
 import type { LibrarySong } from "./types";
 
 const VOLUME_KEY = "trackport:volume";
@@ -309,6 +309,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const { queue: q, index: i, repeat: r } = live.current;
         const n = nextIndex(i, q.length, r);
         if (n >= 0) setIndex(n);
+      },
+      // onde o som começa e termina, para o crossfade (o motor pede perto do fim, uma vez por música);
+      // a resposta vale para aquele endereço: se a música já mudou, só fica guardada
+      edges: (url) => {
+        const id = songIdOfUrl(url);
+        if (!id) return;
+        api.songEdges(id).then(
+          (r) => engine.current?.setEdges(url, r.head === null || r.tail === null ? null : { head: r.head, tail: r.tail }),
+          () => undefined, // sem medição: o crossfade conta do fim do arquivo, como antes
+        );
       },
     });
   }

@@ -121,6 +121,8 @@ export const api = {
   /** volta atrás: ela espera a escolha do áudio de novo */
   reviewRestore: (id: string) => request<{ id: string }>(`/api/review/${id}/restore`, { method: "POST" }),
   songDetails: (id: string) => request<SongDetails>(`/api/library/song/${id}`),
+  /** segundos mudos no começo e no fim da música (null: não deu para medir), para o crossfade */
+  songEdges: (id: string) => request<{ head: number | null; tail: number | null }>(`/api/library/edges/${id}`),
   swapOptions: (id: string) => request<SwapOptions>(`/api/library/song/${id}/audio`),
   swapSearch: (id: string, query: string) =>
     request<{ candidates: ReviewOption[] }>(`/api/library/song/${id}/audio/search`, { method: "POST", body: JSON.stringify({ query }) }),

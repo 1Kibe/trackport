@@ -3219,58 +3219,7 @@ button.lyrics-line:focus-visible {
 .np-art.has-player::before {
   display: none;
 }
-.css-disc {
-  position: absolute;
-  inset: 10%;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle, transparent 0 12.5%, rgba(235, 240, 246, 0.55) 13% 19%, #c4cad3 19.5% 40%, transparent 40.5%),
-    conic-gradient(from 20deg, #e2e6ec, #b4bbc6, #eef1f5, #aeb6c2, #e2e6ec);
-  -webkit-mask: radial-gradient(circle, transparent 0 12.4%, #000 12.6%);
-  mask: radial-gradient(circle, transparent 0 12.4%, #000 12.6%);
-  box-shadow: 0 24px 50px rgba(2, 3, 20, 0.45);
-}
-.css-disc::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  mix-blend-mode: screen;
-  pointer-events: none;
-  background: conic-gradient(
-    from 30deg,
-    rgba(255, 60, 160, 0.2),
-    rgba(60, 200, 255, 0.22),
-    rgba(255, 230, 60, 0.18),
-    rgba(80, 255, 170, 0.16),
-    rgba(255, 60, 160, 0.2)
-  );
-}
-.css-disc-label {
-  position: absolute;
-  inset: 1.5%;
-  border-radius: 50%;
-  background-size: cover;
-  background-position: center;
-  -webkit-mask: radial-gradient(circle, transparent 0 40%, #000 40.5%);
-  mask: radial-gradient(circle, transparent 0 40%, #000 40.5%);
-  animation: cd-spin 3s linear infinite;
-  animation-play-state: paused;
-}
-.css-disc.is-playing .css-disc-label {
-  animation-play-state: running;
-}
-@keyframes cd-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .css-disc-label {
-    animation: none;
-  }
-}
-/* Modo economia: a capa quadrada e parada no lugar do CD (NowPlaying.tsx, StillCover), sem canvas */
+/* Reserva: a capa quadrada e parada, quando o player chapado não monta (NowPlaying.tsx, StillCover), sem canvas */
 .still-cover-host {
   position: absolute;
   inset: 0;

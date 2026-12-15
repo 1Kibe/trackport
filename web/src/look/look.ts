@@ -8,25 +8,30 @@ import { type PrefStorage, safeStorage } from "../background/storage";
 export type PlayerId = "cd" | "vinyl" | "tape";
 export type CdForm = "loose" | "player";
 export type TapeStyle = "auto" | "crystal" | "smoke" | "neon" | "homemade";
+/** O desenho do player: com volume e luz (Detalhado), chapado girando (Simples) ou chapado e parado (Econômico). */
+export type Drawing = "detailed" | "simple" | "economy";
 
 export interface Look {
   player: PlayerId;
   cd: CdForm;
   tape: TapeStyle;
+  drawing: Drawing;
 }
 
-export const DEFAULT_LOOK: Look = { player: "cd", cd: "loose", tape: "auto" };
+export const DEFAULT_LOOK: Look = { player: "cd", cd: "loose", tape: "auto", drawing: "detailed" };
 
 /** O que já funciona neste app: o cartão Player só mostra isto, e uma escolha fora disto vale o padrão. */
 export const AVAILABLE = {
   players: ["cd", "vinyl", "tape"] as readonly PlayerId[],
   cdForms: ["loose", "player"] as readonly CdForm[],
   tapeStyles: ["auto", "crystal", "smoke", "neon", "homemade"] as readonly TapeStyle[],
+  drawings: ["detailed", "simple", "economy"] as readonly Drawing[],
 };
 
 export const PLAYER_KEY = "trackport-player";
 export const CD_KEY = "trackport-player-cd";
 export const TAPE_KEY = "trackport-player-tape";
+export const DRAWING_KEY = "trackport-player-drawing";
 
 function read(storage: PrefStorage | null, key: string): string | null {
   try {
@@ -51,6 +56,7 @@ export function loadLook(storage: PrefStorage | null, available = AVAILABLE): Lo
     player: pick(read(storage, PLAYER_KEY), available.players, DEFAULT_LOOK.player),
     cd: pick(read(storage, CD_KEY), available.cdForms, DEFAULT_LOOK.cd),
     tape: pick(read(storage, TAPE_KEY), available.tapeStyles, DEFAULT_LOOK.tape),
+    drawing: pick(read(storage, DRAWING_KEY), available.drawings, DEFAULT_LOOK.drawing),
   };
 }
 
@@ -58,7 +64,11 @@ export function saveLook(storage: PrefStorage | null, look: Look): void {
   write(storage, PLAYER_KEY, look.player);
   write(storage, CD_KEY, look.cd);
   write(storage, TAPE_KEY, look.tape);
+  write(storage, DRAWING_KEY, look.drawing);
 }
+
+/** O nível que vale na tela: o Modo economia deixa o player no Econômico, sem mexer na escolha guardada. */
+export const drawingOf = (look: Look, economy: boolean): Drawing => (economy ? "economy" : look.drawing);
 
 /** O que desenha a tela: o player, já com a forma do CD ou o estilo da fita (deitada no computador, em pé no celular). */
 export type Stage = { kind: "cd" } | { kind: "cd-player" } | { kind: "vinyl" } | { kind: "tape"; style: TapeStyle; standing: boolean };
@@ -87,8 +97,9 @@ export function createLookStore(storage: PrefStorage | null, available = AVAILAB
         player: pick(part.player ?? look.player, available.players, look.player),
         cd: pick(part.cd ?? look.cd, available.cdForms, look.cd),
         tape: pick(part.tape ?? look.tape, available.tapeStyles, look.tape),
+        drawing: pick(part.drawing ?? look.drawing, available.drawings, look.drawing),
       };
-      if (next.player === look.player && next.cd === look.cd && next.tape === look.tape) return;
+      if (next.player === look.player && next.cd === look.cd && next.tape === look.tape && next.drawing === look.drawing) return;
       look = next;
       saveLook(storage, look);
       listeners.forEach((fn) => fn());

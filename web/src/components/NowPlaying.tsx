@@ -8,19 +8,20 @@ import { useEconomy } from "../economy";
 import { useLibrary } from "../library";
 import { fadeChrome } from "../motion/chromeFade";
 import { EASE_IN, EASE_OUT } from "../motion/tokens";
-import { type Stage, stageKey, stageOf, useLook } from "../look/look";
+import { type Stage, drawingOf, stageKey, stageOf, useLook } from "../look/look";
 import { canDrawDisc, type HoloDisc, mountDisc } from "../nowplaying/disc";
 import type { DiscSignal } from "../nowplaying/discLoop";
 import { silkBackdrop } from "../players/backdrop";
-import { frameCss, frameOf } from "../players/frames";
+import { CLASSIC_FRAME, frameCss, frameOf } from "../players/frames";
 import { readCoverSamples } from "../nowplaying/coverSamples";
-import { discLabel, discSwipe, dragOffset, formatBadge, npCloseRule, npEscape, pressKey } from "../nowplaying/npLogic";
+import { discLabel, dragOffset, formatBadge, npCloseRule, npEscape, pressKey } from "../nowplaying/npLogic";
 import { useNpShort } from "../nowplaying/useNpShort";
 import { coverUrl, usePlayer, usePlayerTime } from "../player";
 import { useReview } from "../review/context";
 import { CLOSE_FULLSCREEN, keyAction, keyPress } from "../shortcuts";
 import type { LibrarySong } from "../types";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { FlatPlayerView } from "./FlatPlayerView";
 import { releaseDecision } from "./gesture";
 import { Icon } from "./Icon";
 import { IconSwap } from "./IconSwap";
@@ -37,7 +38,7 @@ import { startsAtTop } from "./drag";
 import { useDrag } from "./useDrag";
 import { usePopover } from "./usePopover";
 import { useMedia } from "../useMedia";
-import { useSlideSwap } from "./useSlideSwap";
+import { COVER_HOLD_MS, useArtSwipe } from "./useArtSwipe";
 import { useBackLayer } from "./useBackLayer";
 import { VolumeControl } from "./VolumeControl";
 import { whenVisible } from "../whenVisible";
@@ -53,12 +54,6 @@ const SHEET_EASE = [0.32, 0.72, 0, 1] as const;
 const NP_DRAG_IGNORE = "button, a, input, select, textarea, [role=slider]";
 /** px de CSS: cobre a barra de status (24–34 dp) com folga, só no APK, onde o Tocando agora fica em tela cheia. */
 export const NP_TOP_EDGE = 40;
-/**
- * Troca por gesto: quanto o CD espera, no máximo, escondido fora da tela, a capa da música nova antes de voltar,
- * em ms. Ele volta assim que ela está no disco (em geral bem antes); o disco usa o mesmo prazo para trocar a capa
- * seca, sem a volta de 360°, porque até ali ninguém o vê.
- */
-const COVER_HOLD_MS = 300;
 const glowCache = new Map<string, string>();
 
 /** Cor média da capa (para o brilho atrás dela). Sem capa, a primeira cor do gradiente. */
@@ -107,17 +102,6 @@ export function useCoverColor(song: LibrarySong | null): string {
     };
   }, [song]);
   return color;
-}
-
-/** CD em CSS, para navegadores sem WebGPU: a capa no rótulo girando e um brilho de arco-íris. */
-function CssDisc({ song, playing }: { song: LibrarySong; playing: boolean }) {
-  const [a, b] = colorsOf(song.id);
-  const bg = song.has_cover ? `url(${coverUrl(song.id)})` : `linear-gradient(135deg, ${a}, ${b})`;
-  return (
-    <div className={`css-disc ${playing ? "is-playing" : ""}`} aria-hidden="true">
-      <div className="css-disc-label" style={{ backgroundImage: bg }} />
-    </div>
-  );
 }
 
 /** Um CD que se perde antes disso conta como perda seguida; com LOST_GIVE_UP seguidas, vale o CD simples. */
@@ -255,38 +239,7 @@ function HoloDiscView({ song, playing, onFail, stage }: { song: LibrarySong; pla
   return <span ref={host} className="holo-disc-host" />;
 }
 
-/**
- * Celular: o CD (ou a capa, no modo economia) segue o dedo para o lado; ao soltar com decisão, sai, troca a
- * música fora da tela e volta do lado oposto já com a capa nova. `ready` é a capa nova ainda a caminho: o CD
- * espera, escondido, até ela chegar (no máximo `COVER_HOLD_MS`).
- */
-function useArtSwipe(host: React.RefObject<HTMLElement | null>, songId: string, ready: () => PromiseLike<unknown> | undefined) {
-  const phone = usePhone();
-  const { next, prev } = usePlayer();
-  const { settle, swap, phase } = useSlideSwap(host, { out: 120, inFrom: 120, unit: "%", songId, hold: COVER_HOLD_MS, ready });
-  useDrag(host, {
-    enabled: phone,
-    axes: "x",
-    onStart: settle,
-    onMove: (dx) => {
-      if (host.current) host.current.style.transform = `translateX(${dx}px)`;
-    },
-    onEnd: (r) => {
-      const el = host.current;
-      if (!el) return;
-      const act = discSwipe(r, el.clientWidth);
-      if (act !== "next" && act !== "prev") {
-        el.style.transform = "";
-        return;
-      }
-      el.style.transform = ""; // com movimento reduzido a troca é no lugar; senão a saída parte daqui
-      swap(act, act === "next" ? next : prev);
-    },
-  });
-  return { phase };
-}
-
-/** Modo economia: a capa quadrada e parada no lugar do CD, sem GPU nem animação (desliza com o dedo no celular). */
+/** Reserva: a capa quadrada e parada, quando o player chapado não monta (sem canvas 2D), sem GPU nem animação. */
 function StillCover({ song }: { song: LibrarySong }) {
   const host = useRef<HTMLSpanElement>(null);
   const img = useRef<HTMLImageElement>(null);
@@ -303,33 +256,38 @@ function StillCover({ song }: { song: LibrarySong }) {
 }
 
 /**
- * O CD da música atual: holográfico com GPU (WebGL2 ou WebGPU), em CSS sem; no modo economia, a capa parada.
- * `onPlayer` diz se o player escolhido está mesmo desenhado (com a GPU falhando fica o CD de CSS).
+ * O player da música atual. Detalhado com GPU (WebGL2 ou WebGPU): holográfico, com volume e luz. Simples e
+ * Econômico (e o Detalhado sem GPU): o mesmo player chapado (FlatPlayerView), girando ou parado. O Modo economia
+ * vale Econômico. A capa parada só aparece se o desenho chapado não montar. `onPlayer` diz se há um player na tela.
  */
 export function Art({ song, playing, compact = false, onPlayer }: { song: LibrarySong; playing: boolean; compact?: boolean; onPlayer?: (drawn: boolean) => void }) {
   const [gpu, setGpu] = useState(canDrawDisc);
   const [saving] = useEconomy();
-  // o player escolhido vale na tela Tocando agora; o mini player continua com o CD de hoje
+  // o player escolhido vale na tela Tocando agora; o mini player usa sempre o disco
   const look = useLook();
   // a fita fica deitada no computador e em pé no celular
   const phone = usePhone();
   const stage = compact ? undefined : stageOf(look, phone);
-  const drawn = !saving && gpu;
-  const hasPlayer = drawn && !!stage;
+  const level = drawingOf(look, saving);
+  const detailed = level === "detailed" && gpu;
+  // o chapado não montou (a capa não carrega, sem canvas 2D): fica a capa parada
+  const [flatFailed, setFlatFailed] = useState(false);
+  const hasPlayer = !compact && !(flatFailed && !detailed);
   const onPlayerRef = useRef(onPlayer);
   onPlayerRef.current = onPlayer;
   useEffect(() => onPlayerRef.current?.(hasPlayer), [hasPlayer]);
-  return (
-    <div className={`np-art ${compact ? "is-compact" : ""} ${hasPlayer ? "has-player" : ""}`}>
-      {saving ? (
-        <StillCover song={song} />
-      ) : gpu ? (
-        <HoloDiscView key={stage ? stageKey(stage) : "classic"} song={song} playing={playing} onFail={() => setGpu(false)} stage={stage} />
-      ) : (
-        <CssDisc song={song} playing={playing} />
-      )}
-    </div>
-  );
+  let body: React.ReactNode;
+  if (detailed) {
+    body = <HoloDiscView key={stage ? stageKey(stage) : "classic"} song={song} playing={playing} onFail={() => setGpu(false)} stage={stage} />;
+  } else if (flatFailed) {
+    body = <StillCover song={song} />;
+  } else {
+    const flat = stage ?? ({ kind: "cd" } as const);
+    body = (
+      <FlatPlayerView key={stageKey(flat)} song={song} playing={playing} stage={flat} still={level === "economy"} frame={stage ? undefined : CLASSIC_FRAME} onFail={() => setFlatFailed(true)} />
+    );
+  }
+  return <div className={`np-art ${compact ? "is-compact" : ""} ${hasPlayer ? "has-player" : ""}`}>{body}</div>;
 }
 
 /** Embaralhar, anterior, tocar/pausar, próxima e repetir: os mesmos botões no desktop e no celular. `children` segue na mesma linha (tela cheia). */
@@ -773,9 +731,8 @@ function DesktopBody({ song, context, onClose, onMini, lyricsFirst = false }: Bo
   const [byKey, setByKey] = useState(false);
   const [queue, setQueue] = useState(false);
   const glow = useCoverColor(song);
-  // com um player desenhado (fora do modo economia e com a GPU de pé), a arte ganha as medidas dos mockups (desk.css)
-  const [saving] = useEconomy();
-  const [drawn, setDrawn] = useState(canDrawDisc);
+  // com um player na tela (qualquer nível), a arte ganha as medidas dos mockups (desk.css)
+  const [drawn, setDrawn] = useState(true);
   const showLyrics = (open: boolean, key: boolean) => {
     setByKey(key);
     setLyrics(open);
@@ -786,7 +743,7 @@ function DesktopBody({ song, context, onClose, onMini, lyricsFirst = false }: Bo
       <NpTop onClose={onClose} onDetails={(opener) => review.openDetails(song.id, opener)} onLyrics={(key) => showLyrics(true, key)} onMini={onMini} />
       <QueuePanel open={queue} onClose={() => setQueue(false)} />
       <motion.section
-        className={`np-cols ${!saving && drawn ? "has-player" : ""}`}
+        className={`np-cols ${drawn ? "has-player" : ""}`}
         style={{ "--glow": glow } as React.CSSProperties}
         initial={{ opacity: 0, y: 16, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -807,8 +764,8 @@ export const PREPARE_AFTER_MS = 4000;
 /**
  * Com o Tocando agora fechado e o app parado, o worker de desenho monta na CPU as peças do player escolhido
  * (players/load.ts, `preparePlayer`): a primeira abertura fica igual às seguintes (no celular, a fita
- * ia de ~2,8 s para ~1,4 s). Só a CPU do worker, sem placa: a tela não engasga. No modo economia não
- * há player; o CD solto e o vinil não têm peças guardadas.
+ * ia de ~2,8 s para ~1,4 s). Só a CPU do worker, sem placa: a tela não engasga. Só o Detalhado usa o
+ * worker: nos outros níveis não há nada a preparar; o CD solto e o vinil não têm peças guardadas.
  */
 function usePreparePlayer(show: boolean) {
   const look = useLook();
@@ -816,7 +773,7 @@ function usePreparePlayer(show: boolean) {
   const [economy] = useEconomy();
   const stage = stageOf(look, phone);
   const key = stageKey(stage);
-  const skip = show || economy || stage.kind === "cd" || stage.kind === "vinyl";
+  const skip = show || drawingOf(look, economy) !== "detailed" || stage.kind === "cd" || stage.kind === "vinyl";
   const latest = useRef(stage);
   latest.current = stage;
   useEffect(() => {

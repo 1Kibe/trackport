@@ -1455,7 +1455,7 @@ describe("desktop: Tocando agora em tela cheia", () => {
     const big = block(find(wide(), "@media (min-width: 1200px)"), ".np-cols.has-player");
     expect([decl(big, "gap"), decl(big, "padding-left"), decl(big, "padding-right")]).toEqual(["56px", "60px", "76px"]);
     // a classe vem do componente (sem :has, que recalculava a página inteira ao fechar a tela)
-    expect(raw["./components/NowPlaying.tsx"]).toContain('className={`np-cols ${!saving && drawn ? "has-player" : ""}`}');
+    expect(raw["./components/NowPlaying.tsx"]).toContain('className={`np-cols ${drawn ? "has-player" : ""}`}');
   });
   it("título de 50 px em até duas linhas, artista de 21 px numa só e tocar de 72 px", () => {
     expect(decl(block(wide(), ".np-full .np-title"), "font-size")).toBe("50px");
@@ -1567,6 +1567,8 @@ describe("modo economia (economy.ts, data-economy no <html>)", () => {
     const phone = medias(layout, "(max-width: 860px)").find((x) => rules(x).some((r) => r.depth === 0 && r.prelude === ".still-cover-host"));
     if (!phone) throw new Error("regra não encontrada no celular: .still-cover-host");
     const host = block(phone, ".still-cover-host");
+    // o player chapado desliza igual
+    expect(decl(block(phone, ".flat-player-host"), "transition")).toBe(decl(block(phone, ".holo-disc-host"), "transition"));
     expect(decl(host, "touch-action")).toBe("none");
     expect(decl(host, "transition")).toBe(decl(block(phone, ".holo-disc-host"), "transition"));
     expect(decl(block(phone, ".still-cover-host[data-dragging]"), "transition")).toBe("none");

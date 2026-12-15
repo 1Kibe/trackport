@@ -20,11 +20,8 @@ export interface CoverSamples {
   center: CoverPixels;
 }
 
-/** Lê as duas amostras da capa em `url`. Falha se a imagem não carregar: quem chama segue sem elas. */
-export async function readCoverSamples(url: string): Promise<CoverSamples> {
-  const img = new Image();
-  img.src = url;
-  await img.decode();
+/** As duas amostras de uma imagem que já está pronta (a capa decodificada, ou um canvas com o degradê). */
+export function samplesFrom(img: CanvasImageSource): CoverSamples {
   const read = (n: number): CoverPixels => {
     const c = new OffscreenCanvas(n, n);
     const g = c.getContext("2d", { willReadFrequently: true });
@@ -33,4 +30,12 @@ export async function readCoverSamples(url: string): Promise<CoverSamples> {
     return { data: g.getImageData(0, 0, n, n).data, width: n };
   };
   return { groups: read(GROUP_SAMPLE), center: read(CENTER_SAMPLE) };
+}
+
+/** Lê as duas amostras da capa em `url`. Falha se a imagem não carregar: quem chama segue sem elas. */
+export async function readCoverSamples(url: string): Promise<CoverSamples> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  return samplesFrom(img);
 }

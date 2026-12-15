@@ -7,7 +7,7 @@ import { usePhone } from "../components/phone";
 import { useEconomy } from "../economy";
 import { Collapse } from "../motion/Collapse";
 import { Choice } from "./Choice";
-import { AVAILABLE, type CdForm, type Look, lookStore, type PlayerId, type TapeStyle, useLook } from "./look";
+import { AVAILABLE, type CdForm, type Drawing, drawingOf, type Look, lookStore, type PlayerId, type TapeStyle, useLook } from "./look";
 import { PlayerIcon, type PlayerIconName } from "./PlayerIcon";
 import "./look.css";
 
@@ -33,6 +33,12 @@ const TAPES: readonly { id: TapeStyle; name: string; hint: string }[] = [
   { id: "homemade", name: "Gravada em casa", hint: "Etiqueta de papel preenchida à caneta." },
 ];
 
+const DRAWINGS: readonly { id: Drawing; name: string; hint: string }[] = [
+  { id: "detailed", name: "Detalhado", hint: "Com volume, luz e sombra. Dá para girar e virar o player com o dedo." },
+  { id: "simple", name: "Simples", hint: "Desenhado chapado, sem volume nem luz, e continua girando. Mais leve." },
+  { id: "economy", name: "Econômico", hint: "O mesmo desenho, parado: nada gira até a próxima música. O que menos gasta." },
+];
+
 function hintOf(l: Look): string {
   if (l.player === "cd") return CD_FORMS.find((f) => f.id === l.cd)!.hint;
   if (l.player === "tape") return TAPES.find((t) => t.id === l.tape)!.hint;
@@ -44,17 +50,14 @@ export function PlayerLook() {
   const group = useId();
   const phone = usePhone();
   const [saving] = useEconomy();
+  // o Modo economia trava o Econômico sem mexer na escolha guardada
+  const level = drawingOf(value, saving);
 
   return (
     <section className={`settings-section look-card${phone ? " soft-card" : ""}`} aria-labelledby={`${group}-title`}>
       <div>
         <h2 id={`${group}-title`}>Player</h2>
         <p className="faint small">O que gira na tela Tocando agora, com as cores da capa.</p>
-        {saving && (
-          <p className="note small">
-            <Icon name="leaf" size={14} /> Com o modo economia ligado (Ajustes &gt; Geral), o Tocando agora mostra só a capa.
-          </p>
-        )}
       </div>
       <fieldset className="look-tiles">
         <legend className="sr-only">Player da tela Tocando agora</legend>
@@ -131,6 +134,35 @@ export function PlayerLook() {
         <p className="look-hint small muted" aria-live="polite">
           {hintOf(value)}
         </p>
+        <div className="look-drawing">
+          <h3 className="look-drawing-title">Desenho</h3>
+          <fieldset className="look-levels">
+            <legend className="sr-only">Desenho do player</legend>
+            {DRAWINGS.filter((d) => AVAILABLE.drawings.includes(d.id)).map((d) => (
+              <Choice
+                key={d.id}
+                group={`${group}-drawing`}
+                value={d.id}
+                on={level === d.id}
+                mark="look-drawing-active"
+                radius={10}
+                className="look-form"
+                disabled={saving && d.id !== "economy"}
+                onPick={() => lookStore.set({ drawing: d.id })}
+              >
+                <span className="look-name">{d.name}</span>
+              </Choice>
+            ))}
+          </fieldset>
+          <p className="look-hint small muted" aria-live="polite">
+            {DRAWINGS.find((d) => d.id === level)!.hint}
+          </p>
+          {saving && (
+            <p className="note small">
+              <Icon name="leaf" size={14} /> O Modo economia, em Geral, deixa o player no Econômico. Desligue lá para escolher outro.
+            </p>
+          )}
+        </div>
       </div>
     </section>
   );

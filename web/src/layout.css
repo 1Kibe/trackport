@@ -1746,6 +1746,14 @@ body {
       transform 170ms var(--ease-out),
       opacity 170ms var(--ease-out);
   }
+  .flat-player-host {
+    transition:
+      transform 170ms var(--ease-out),
+      opacity 170ms var(--ease-out);
+  }
+  .flat-player-host[data-dragging] {
+    transition: none;
+  }
   .still-cover-host[data-dragging] {
     transition: none;
   }
@@ -1754,6 +1762,9 @@ body {
 @media (max-width: 860px) and (prefers-reduced-motion: reduce) {
   .mini-dock .mini-open,
   .holo-disc-host {
+    transition-duration: 150ms;
+  }
+  .flat-player-host {
     transition-duration: 150ms;
   }
   .still-cover-host {

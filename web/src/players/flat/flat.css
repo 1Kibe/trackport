@@ -1,0 +1,38 @@
+/* A vista (components/FlatPlayerView.tsx): a caixa do .np-art, com o player no lugar pela conta de place.ts.
+   Só o objeto recebe o ponteiro (a sombra e a folga em volta, não): clicar fora dele não abre a tampa nem vira a fita */
+.flat-player-host { position: absolute; inset: 0; display: block; touch-action: none; }
+.flat-layer { position: absolute; inset: 0; pointer-events: none; }
+.flat-item { position: absolute; }
+.flat-obj { pointer-events: auto; cursor: pointer; }
+.flat-shadow { pointer-events: none; }
+
+/* Os players chapados: cada peça é um canvas pintado uma vez; só as camadas giram ou mudam de transform. */
+.flat-obj { position: relative; }
+.flat-cam, .flat-cd-slot { position: absolute; display: block; }
+.flat-cam.flat-spin { will-change: transform; }
+
+/* CD player: a tampa abre em volta da dobradiça de cima */
+.flat-cdp .flat-lid { transform-origin: 50% 0; transition: transform .52s cubic-bezier(.3, .8, .25, 1), filter .52s; }
+.flat-cdp.flat-open .flat-lid { transform: scaleY(.09); filter: brightness(.72); }
+.flat-visor {
+  position: absolute; display: flex; align-items: center; gap: .5em; padding: 0 .55em; border-radius: .42em;
+  box-shadow: inset 0 .12em .3em rgba(0, 0, 0, .6); color: #b6f0d2; font: 700 1em/1 "Space Mono", monospace;
+  text-shadow: 0 0 .5em rgba(140, 255, 200, .45); font-variant-numeric: tabular-nums;
+}
+.flat-visor b { font-weight: 700; }
+.flat-visor i { font-style: normal; font-size: .7em; opacity: .85; }
+.flat-visor span { margin-left: auto; }
+.flat-key {
+  position: absolute; display: grid; place-items: center; padding: 0; border: 0; cursor: pointer;
+  background: var(--flat-key-bg); color: var(--flat-key-ink);
+  box-shadow: 0 .22em 0 var(--flat-key-side), inset 0 1px 0 rgba(255, 255, 255, .55);
+  transition: translate .08s, box-shadow .08s, filter .08s; pointer-events: auto; font-size: 10px;
+}
+.flat-key svg { fill: currentColor; }
+.flat-key:active { translate: 0 .16em; box-shadow: 0 .06em 0 var(--flat-key-side), inset 0 1px 0 rgba(255, 255, 255, .4); filter: brightness(.93); }
+.flat-key:focus-visible { outline: 2px solid var(--accent, #fff); outline-offset: 2px; }
+
+/* o braço do vinil e os rolos da fita andam por Web Animations (spin.ts, Glide), sem transição de CSS */
+
+/* movimento reduzido: nada anima */
+.flat-reduced.flat-cdp .flat-lid, .flat-reduced .flat-key { transition: none; }

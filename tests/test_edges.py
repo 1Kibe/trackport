@@ -140,6 +140,10 @@ def test_one_measurement_at_a_time(monkeypatch, tmp_path):
         return edges.Edges(0.0, 1.0)
 
     monkeypatch.setattr(edges, "measure_edges", measure)
+    # 5 pedidos (4 músicas + a repetida): com o limite de fila de verdade (4), a repetida às vezes entra
+    # antes da quarta música, que volta sem medição, como manda o limite (o limite tem teste próprio, em
+    # test_too_many_waiting_get_nothing_now_and_are_not_kept)
+    monkeypatch.setattr(edges, "MAX_WAITING", 10)
     cache = edges.EdgeCache()
     paths = []
     for i in range(4):

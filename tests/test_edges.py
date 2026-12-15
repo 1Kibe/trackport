@@ -59,7 +59,8 @@ def test_known_gain_sets_the_threshold(tmp_path):
 def test_all_silent_is_unknown(tmp_path):
     path = tmp_path / "a.mp3"
     subprocess.run(
-        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo:d=5", str(path)], check=True
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo:d=5", str(path)],
+        check=True,
     )
     assert edges.measure_edges(path, None) is None
 

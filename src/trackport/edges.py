@@ -37,9 +37,23 @@ class Edges(NamedTuple):
 
 def _frames(path: Path, before_input: list[str]) -> list[tuple[float, float]] | None:
     """(tempo, sonoridade de 400 ms) a cada 100 ms do trecho; None se o ffmpeg não der conta."""
-    cmd = ["ffmpeg", "-hide_banner", "-nostats", *before_input, "-i", str(path), "-af", "ebur128", "-f", "null", "-"]
+    cmd = [
+        "ffmpeg",
+        "-hide_banner",
+        "-nostats",
+        *before_input,
+        "-i",
+        str(path),
+        "-af",
+        "ebur128",
+        "-f",
+        "null",
+        "-",
+    ]
     try:
-        done = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT, errors="replace", **HIDDEN)
+        done = subprocess.run(
+            cmd, capture_output=True, text=True, timeout=TIMEOUT, errors="replace", **HIDDEN
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     if done.returncode != 0:
@@ -71,7 +85,8 @@ def measure_edges(path: Path, gain_db: float | None) -> Edges | None:
         end_gap = max(0.0, tail[-1][0] - (loud[-1] - (WINDOW - STEP)))
         head = _frames(path, ["-t", str(HEAD_SECONDS)])
         first = next((t for t, m in head or [] if m > limit), None)
-        start_gap = max(0.0, first - STEP) if first is not None else 0.0  # o primeiro quadro alto já pega o começo
+        # o primeiro quadro alto já pega o começo do som
+        start_gap = max(0.0, first - STEP) if first is not None else 0.0
         return Edges(round(start_gap, 2), round(end_gap, 2))
     except Exception:  # noqa: BLE001 - o crossfade é um extra: sem medição, volta ao fim do arquivo
         return None

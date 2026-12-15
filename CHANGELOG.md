@@ -5,8 +5,20 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Ajustes › Personalização** (antes "Cores do fundo") ganha o cartão **Player**, que escolhe o que gira na tela **Tocando agora**, com as cores da capa:
+  - **CD**: **Só o CD** (o disco solto sobre a seda, com a capa impressa na prata) ou **CD player** (o disco dentro de um aparelho de plástico na cor da capa). As teclas do aparelho tocam, pausam, voltam, avançam e param, e um clique na tampa a abre.
+  - **Vinil**: toca-discos com a arte da capa no disco e o centro de uma cor só. O braço acompanha a música e sobe na pausa.
+  - **Fita cassete**: **Cristal**, **Fumê**, **Neon**, **Gravada em casa** ou **Automático** (a capa escolhe, e a mesma música fica sempre com a mesma fita). Fica deitada no computador e em pé no celular, e um clique vira o lado.
+  - **Desenho**: **Detalhado** (com volume, luz e sombra; dá para girar e virar o player com o dedo), **Simples** (desenhado chapado e girando, mais leve) ou **Econômico** (o mesmo desenho, parado até a próxima música).
+
+  O mini player continua com o disco. Cada player só é baixado quando alguém o escolhe.
+
 ### Mudado
 
+- As escolhas da seda (**Só a seda**, **Cores da capa**, **Capa na seda**, as cores do tema e **Reage à música**) ficam no cartão **Fundo**, ao lado do **Player**. A aba **Player** de **Ajustes** passou a se chamar **Som**.
+- No **Modo economia**, o player escolhido aparece parado no lugar da capa quadrada, e as outras opções de **Desenho** ficam apagadas, com um aviso. Sem placa de vídeo, o **Detalhado** vira o **Simples**, no lugar do CD simplificado de antes.
 - O **crossfade** mistura as músicas de verdade. Ele contava a partir do fim do arquivo, e as músicas baixadas costumam ter de 3 a 6 segundos mudos no fim: a próxima entrava em cima desse silêncio e quase não havia mistura. Agora a troca começa antes do fim do som, a próxima entra onde o som dela começa, e o volume não afunda no meio da troca. Pular de música no meio da troca corta a troca na hora.
 
 ### Corrigido

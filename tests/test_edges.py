@@ -159,3 +159,43 @@ def test_one_measurement_at_a_time(monkeypatch, tmp_path):
 def test_vanished_file_is_unknown(tmp_path):
     cache = edges.EdgeCache()
     assert cache.get("a" * 16, tmp_path / "sumiu.mp3", None) is None
+
+
+def test_too_many_waiting_get_nothing_now_and_are_not_kept(monkeypatch, tmp_path):
+    # pedidos em massa (ids diferentes) não ocupam as threads do servidor esperando a vez
+    gate = threading.Event()
+    measured = []
+
+    def measure(p, gain):
+        measured.append(p.name)
+        gate.wait(5)
+        return edges.Edges(0.0, 1.0)
+
+    monkeypatch.setattr(edges, "measure_edges", measure)
+    cache = edges.EdgeCache()
+    paths = []
+    for i in range(edges.MAX_WAITING + 2):
+        p = tmp_path / f"{i}.mp3"
+        p.write_bytes(b"x")
+        paths.append(p)
+    results = {}
+
+    def ask(i):
+        results[i] = cache.get(f"{i:016x}", paths[i], None)
+
+    threads = [threading.Thread(target=ask, args=(i,)) for i in range(len(paths))]
+    for t in threads[: edges.MAX_WAITING]:
+        t.start()
+    time.sleep(0.2)
+    started = time.monotonic()
+    for t in threads[edges.MAX_WAITING :]:
+        t.start()
+        t.join(1)
+    assert time.monotonic() - started < 0.5  # os que passaram do limite voltaram na hora
+    assert all(results[i] is None for i in range(edges.MAX_WAITING, len(paths)))
+    gate.set()
+    for t in threads:
+        t.join()
+    assert len(measured) == edges.MAX_WAITING
+    # quem ficou sem medição pode pedir de novo depois
+    assert cache.get(f"{edges.MAX_WAITING:016x}", paths[edges.MAX_WAITING], None) == edges.Edges(0.0, 1.0)

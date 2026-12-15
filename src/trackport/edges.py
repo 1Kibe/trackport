@@ -24,6 +24,7 @@ TAIL_SECONDS = 40
 TIMEOUT = 30  # segundos por ponta
 BELOW_SONG = 30.0  # som = até 30 LU abaixo da sonoridade da música
 FLOOR_LUFS = -70.0
+MAX_WAITING = 4  # pedidos de medição na fila ao mesmo tempo (o que mede e os que esperam)
 WINDOW = 0.4  # o "M" do ebur128 olha os últimos 400 ms
 STEP = 0.1  # e sai a cada 100 ms
 
@@ -96,10 +97,14 @@ class EdgeCache:
     """Medição por música, uma de cada vez (troca rápida de música não enfileira ffmpegs em paralelo).
 
     A chave inclui data e tamanho do arquivo: trocar o áudio mede de novo. Resultado vazio também fica
-    guardado, para não rodar o ffmpeg a cada pedido."""
+    guardado, para não rodar o ffmpeg a cada pedido. No máximo `MAX_WAITING` pedidos ficam na fila (o que
+    mede e os que esperam): pedidos em massa não prendem as threads do servidor, e os que passam do limite
+    voltam na hora sem medição, sem guardar nada (podem pedir de novo depois)."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
+        self._guard = threading.Lock()
+        self._waiting = 0
         self._known: dict[tuple[str, int, int], Edges | None] = {}
 
     def get(self, song_id: str, path: Path, gain_db: float | None) -> Edges | None:
@@ -108,11 +113,22 @@ class EdgeCache:
         except OSError:
             return None
         key = (song_id, st.st_mtime_ns, st.st_size)
-        with self._lock:  # quem chega com a mesma música espera e pega o resultado de quem mediu
+        with self._guard:
             if key in self._known:
                 return self._known[key]
-            found = measure_edges(path, gain_db)
-            if len(self._known) > 5000:
-                self._known.clear()
-            self._known[key] = found
-            return found
+            if self._waiting >= MAX_WAITING:
+                return None
+            self._waiting += 1
+        try:
+            with self._lock:  # quem chega com a mesma música espera e pega o resultado de quem mediu
+                if key in self._known:
+                    return self._known[key]
+                found = measure_edges(path, gain_db)
+                with self._guard:
+                    if len(self._known) > 5000:
+                        self._known.clear()
+                    self._known[key] = found
+                return found
+        finally:
+            with self._guard:
+                self._waiting -= 1

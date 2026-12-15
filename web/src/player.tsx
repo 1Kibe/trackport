@@ -278,6 +278,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   live.current = { queue, index, repeat, sleep };
 
   const lastTick = useRef(0);
+  const edgeQueue = useRef<Promise<unknown>>(Promise.resolve());
   const engine = useRef<AudioEngine | null>(null);
   if (!engine.current && typeof Audio !== "undefined") {
     engine.current = new AudioEngine({
@@ -312,13 +313,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       },
       // onde o som começa e termina, para o crossfade (o motor pede perto do fim, uma vez por música);
       // a resposta vale para aquele endereço: se a música já mudou, só fica guardada
+      // (um pedido por vez: o servidor mede uma música de cada vez)
       edges: (url) => {
         const id = songIdOfUrl(url);
         if (!id) return;
-        api.songEdges(id).then(
-          (r) => engine.current?.setEdges(url, r.head === null || r.tail === null ? null : { head: r.head, tail: r.tail }),
-          () => undefined, // sem medição: o crossfade conta do fim do arquivo, como antes
-        );
+        edgeQueue.current = edgeQueue.current
+          .then(() => api.songEdges(id))
+          .then(
+            (r) => engine.current?.setEdges(url, r.head === null || r.tail === null ? null : { head: r.head, tail: r.tail }),
+            () => undefined, // sem medição: o crossfade conta do fim do arquivo, como antes
+          );
       },
     });
   }

@@ -152,3 +152,80 @@
     display: none;
   }
 }
+
+/* ───────────── barra da área principal (ViewScrollbar.tsx) ─────────────
+   A área esconde a barra do sistema; esta fica por cima da borda direita, só com mouse. Aparece ao rolar
+   ou com o mouse nela, e some sozinha. */
+.view-rail {
+  position: fixed;
+  z-index: 6; /* por cima da lista; menus, janelas e o Tocando agora ficam por cima dela */
+  width: 14px;
+  opacity: 0;
+  transition: opacity 0.3s;
+  touch-action: none;
+  cursor: default;
+}
+.view-rail[hidden] {
+  display: none;
+}
+.view-rail[data-on],
+.view-rail:hover,
+.view-rail[data-drag] {
+  opacity: 1;
+  transition-duration: 0.12s;
+}
+.view-rail-thumb {
+  position: absolute;
+  top: 0;
+  left: 4px;
+  right: 4px;
+  border-radius: 99px;
+  background-color: var(--sb-area);
+  box-shadow: inset 0 0 0 1px var(--sb-ring);
+  transition:
+    left 0.15s,
+    right 0.15s,
+    background-color 0.15s;
+}
+.view-rail:hover .view-rail-thumb,
+.view-rail[data-drag] .view-rail-thumb {
+  left: 2px;
+  right: 2px;
+  background-color: var(--sb-hot);
+  box-shadow: inset 0 0 0 1px var(--sb-ring-hot);
+}
+.view-rail[data-drag] .view-rail-thumb {
+  background-color: var(--sb-drag);
+}
+/* o balão ao lado da cápsula, enquanto ela é arrastada: onde se está na lista */
+.view-rail-bubble {
+  position: fixed;
+  z-index: 6;
+  min-width: 44px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  translate: 0 -50%;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.view-rail-bubble[data-show] {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .view-rail,
+  .view-rail-thumb,
+  .view-rail-bubble {
+    transition: none;
+  }
+}
+@media not ((hover: hover) and (pointer: fine)) {
+  .view-rail,
+  .view-rail-bubble {
+    display: none;
+  }
+}

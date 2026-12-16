@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeGain } from "./audio/engine";
-import { findEntry, nextIndex, prevStep, relink, shuffled, startQueue, withoutEntry } from "./player";
+import { artistKey, findEntry, nextIndex, prevStep, relink, shuffled, spreadShuffle, startQueue, withoutEntry } from "./player";
 
 describe("fila", () => {
   it("avança até o fim e para, ou volta ao começo com repetir tudo", () => {
@@ -53,6 +53,55 @@ describe("fila", () => {
     expect(firsts.size).toBeGreaterThan(1);
 
     expect(startQueue([9], -1, true)).toEqual({ queue: [9], index: 0 });
+  });
+});
+
+// Um sorteio que se repete: o mesmo teste dá sempre o mesmo resultado.
+function seeded(seed: number) {
+  let x = seed >>> 0;
+  return () => {
+    x = (x + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(x ^ (x >>> 15), 1 | x);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe("aleatório com os artistas espalhados", () => {
+  // 3 artistas com 10 músicas e 10 artistas com uma: a playlist comum
+  const songs = [
+    ...Array.from({ length: 30 }, (_, i) => ({ id: `s${i}`, artist: ["Slowdive", "Tim Maia", "t.A.T.u."][i % 3] })),
+    ...Array.from({ length: 10 }, (_, i) => ({ id: `u${i}`, artist: `Avulso ${i}` })),
+  ];
+  const sameInARow = (q: { artist: string }[]) => q.filter((s, i) => i > 0 && artistKey(q[i - 1]) === artistKey(s)).length;
+
+  it("não perde nem repete música", () => {
+    const out = spreadShuffle(songs, artistKey, seeded(1));
+    expect(out).toHaveLength(songs.length);
+    expect(new Set(out.map((s) => s.id)).size).toBe(songs.length);
+  });
+
+  it("junta o mesmo artista bem menos que o sorteio puro", () => {
+    let spread = 0;
+    let pure = 0;
+    for (let k = 0; k < 200; k++) {
+      spread += sameInARow(spreadShuffle(songs, artistKey, seeded(k)));
+      pure += sameInARow(shuffled(songs, seeded(k + 1000)));
+    }
+    expect(spread).toBeLessThan(pure / 4);
+  });
+
+  it("muda a cada vez", () => {
+    const orders = new Set<string>();
+    for (let k = 0; k < 20; k++) orders.add(spreadShuffle(songs, artistKey, seeded(k)).map((s) => s.id).join());
+    expect(orders.size).toBe(20);
+  });
+
+  it("artista principal: quem vem antes da vírgula ou do feat", () => {
+    expect(artistKey({ artist: "Petite Meller, Oslo Green" })).toBe("petite meller");
+    expect(artistKey({ artist: "Anitta feat. Pedro Sampaio" })).toBe("anitta");
+    expect(artistKey({ artist: "Simon & Garfunkel" })).toBe("simon");
+    expect(artistKey({ artist: "" })).toBe("");
   });
 });
 

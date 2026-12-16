@@ -1247,6 +1247,31 @@
   .view .library .songs-head {
     margin-top: 14px;
   }
+  /* o filtro que veio da busca (Ctrl+K): o texto e o × que tira */
+  .library .list-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 320px;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--line-2);
+    border-radius: 999px;
+    background: var(--glass-2);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background-color 0.15s;
+  }
+  .library .list-filter:hover {
+    background: var(--line);
+  }
+  .library .list-filter-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .library-list {
     container: libtable / inline-size;
   }
@@ -1279,6 +1304,49 @@
     color: var(--faint);
     font-size: 13px;
     font-weight: 550;
+  }
+  /* o título da coluna ordena: clique ordena, de novo inverte, mais uma volta à ordem da lista */
+  .library-list .th-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0 -6px;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: color 0.15s, background-color 0.15s;
+  }
+  .library-list .th-sort:hover {
+    color: var(--text);
+    background: var(--glass-2);
+  }
+  .library-list .th-sort:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 1px;
+  }
+  .library-list .th-sort[data-dir] {
+    color: var(--text);
+  }
+  .library-list .th-arrow {
+    opacity: 0;
+    transition: opacity 0.15s, rotate 0.2s;
+  }
+  .library-list .th-sort:hover .th-arrow {
+    opacity: 0.5;
+  }
+  .library-list .th-sort[data-dir] .th-arrow {
+    opacity: 1;
+  }
+  .library-list .th-sort[data-dir="asc"] .th-arrow {
+    rotate: 180deg;
+  }
+  /* a duração fica alinhada à direita: a seta vai antes do texto, do lado de dentro */
+  .library-list .track-head .track-dur .th-sort {
+    flex-direction: row-reverse;
   }
   .library-list .track-tit {
     display: flex;

@@ -5,6 +5,22 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Adicionado
+
+- No computador, a área principal ganhou uma **barra de rolagem** própria, na borda direita. Ela aparece ao rolar ou com o mouse por cima e some sozinha. Dá para arrastar, e um clique na pista leva direto àquele ponto. Enquanto se arrasta numa lista de músicas, um balão ao lado mostra onde se está: a letra, na ordem por título ou artista; a data, na ordem por data; a duração; ou a posição na lista.
+- Os títulos das colunas da tabela de músicas (**Título**, **Adicionada** e **Duração**) ordenam a lista, inclusive numa playlist aberta. Um clique ordena, outro inverte e o terceiro volta à ordem da playlist. O menu **Ordenar** da Biblioteca também ganhou **Adicionada** e **Duração**.
+- A busca (**Ctrl+K**) ganhou **Filtrar a lista**, que deixa na lista da Biblioteca, ou na playlist aberta, só as músicas que a busca acha. Na Biblioteca, é a primeira opção, e o Enter já filtra. Um botão com o texto buscado, ao lado de "Músicas", tira o filtro.
+
+### Mudado
+
+- Listas longas não têm mais o botão **Mostrar mais**: todas as músicas aparecem rolando, e só as linhas perto da área à vista são desenhadas, então uma biblioteca de milhares de músicas rola tão leve quanto uma de cem.
+- A busca (**Ctrl+K**) mostra até 40 músicas, antes 6, e diz quantas achou. Cada palavra buscada tem de começar uma palavra do título, do artista ou do álbum: "sol" acha "Sol de Inverno", mas não "Console". Só quando nada começa assim, com três letras ou mais, vale um pedaço no meio da palavra. O título e o artista que batem com a busca vêm primeiro. A busca do celular, na Biblioteca, segue a mesma regra e passou a achar sem acento.
+- O **Aleatório** espalha as músicas do mesmo artista pela fila, em vez de deixá-las cair juntas, e o botão Aleatório da playlist agora liga o modo aleatório do player: desligá-lo volta à ordem da playlist.
+
+### Corrigido
+
+- Com o **crossfade** ligado, uma troca sim, outra não, começava tocando uma música que já tinha tocado e logo cortava para a certa. A música seguinte pedida durante a troca era perdida, e o aparelho que saía ficava com a anterior. Agora ela entra assim que a troca acaba, e cada troca já começa na música certa.
+
 ## [0.7.2] - 2026-12-16
 
 ### Corrigido

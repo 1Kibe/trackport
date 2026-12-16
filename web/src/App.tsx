@@ -15,6 +15,7 @@ import { PlayerBar } from "./components/PlayerBar";
 import { PHONE_QUERY, PhoneContext } from "./components/phone";
 import { Icon } from "./components/Icon";
 import { useScrollFade } from "./components/scrollFade";
+import { ViewScrollbar } from "./components/ViewScrollbar";
 import { UpdateToast } from "./components/UpdateToast";
 import { SideReveal, Sidebar, type View } from "./components/Sidebar";
 import { useSideMode } from "./components/useSideMode";
@@ -88,9 +89,12 @@ function ViewFrame(props: ComponentProps<typeof motion.div>) {
   const toTop = useCallback(() => ref.current?.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }), []);
   const present = useIsPresent();
   const scroll = useMemo(() => ({ collapsed, toTop, present }), [collapsed, toTop, present]);
+  // a barra própria só com mouse: no toque vale a do sistema, que aparece ao rolar
+  const mouse = useMedia("(hover: hover) and (pointer: fine)");
   return (
     <ScrollContext.Provider value={scroll}>
       <motion.div ref={ref} data-collapsed={collapsed ? "" : undefined} {...props} />
+      {mouse && present && <ViewScrollbar target={ref} />}
     </ScrollContext.Provider>
   );
 }
@@ -258,7 +262,7 @@ export function App() {
       {phone && <PhoneDock view={view} onNavigate={navigate} activeCount={activeCount} setDock={setDock} />}
       <UpdateToast downloads={activeCount} local={health?.local ?? false} />
       {!phone && <DropLink onLink={startLink} />}
-      {!phone && <CommandPalette local={health?.local ?? false} theme={theme} onNavigate={navigate} onToggleTheme={toggle} onPaste={startLink} />}
+      {!phone && <CommandPalette view={view} local={health?.local ?? false} theme={theme} onNavigate={navigate} onToggleTheme={toggle} onPaste={startLink} />}
       {phone && <TopNotice />}
       <UndoNotice />
       </ReviewProvider>

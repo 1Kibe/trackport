@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { LibrarySong } from "../types";
-import { paletteResults, stepActive, type PaletteData, type PaletteGroup } from "./paletteLogic";
+import { filterSongs, paletteResults, searchSongs, stepActive, type PaletteData, type PaletteGroup } from "./paletteLogic";
 
 const song = (id: string, title: string, artist = "", album = ""): LibrarySong => ({
   id,
@@ -47,8 +47,10 @@ describe("paletteResults", () => {
 
   it("os quatro grupos, na ordem", () => {
     expect(ids(paletteResults("noite", data))).toEqual(["songs", "playlists"]);
-    expect(ids(paletteResults("o", data))).toEqual(["songs", "playlists", "screens", "actions"]);
-    expect(paletteResults("o", data).map((g) => g.title)).toEqual(["Músicas", "Playlists", "Telas", "Ações"]);
+    // "d" começa "Dia", "de", "Downloads" e "das"
+    const d = { ...data, songs: [...data.songs, song("3", "Dia Claro")] };
+    expect(ids(paletteResults("d", d))).toEqual(["songs", "playlists", "screens", "actions"]);
+    expect(paletteResults("d", d).map((g) => g.title)).toEqual(["Músicas", "Playlists", "Telas", "Ações"]);
   });
 
   it("acha sem acento", () => {
@@ -76,15 +78,15 @@ describe("paletteResults", () => {
     expect(paletteResults("noite", d)[0].items[0].label).toBe("Noite Sem Fim");
   });
 
-  it("ordena por começo do título, começo de palavra, título e o resto; empate na ordem da biblioteca", () => {
+  it("ordena por começo do título, palavra do título, artista e o resto; empate na ordem da biblioteca", () => {
     const d = {
       ...data,
       songs: [
         song("artista", "Outra", "Noite"),
-        song("meio", "Anoitecer"),
+        song("album", "Mais Uma", "Fulano", "Noite Clara"),
         song("palavra", "Sem (Noite)"),
         song("comeco", "Noite Sem Fim"),
-        song("artista2", "Mais Uma", "Noite"),
+        song("artista2", "Mais Duas", "Noite"),
         song("comeco2", "Noite Alta"),
       ],
     };
@@ -92,27 +94,59 @@ describe("paletteResults", () => {
       "song:comeco",
       "song:comeco2",
       "song:palavra",
-      "song:meio",
       "song:artista",
       "song:artista2",
+      "song:album",
     ]);
   });
 
-  it("busca de várias palavras conta o começo de palavra do título", () => {
-    const d = { ...data, songs: [song("meio", "Bossem Fim"), song("palavra", "Noite Sem Fim")] };
-    expect(keys(paletteResults("  sem   fim ", d))).toEqual(["song:palavra", "song:meio"]);
+  it("cada palavra começa uma palavra: 'sol' não acha 'Console' quando há 'Sol'", () => {
+    const d = { ...data, songs: [song("console", "Console"), song("sol", "Sol de Inverno"), song("girassol", "Girassol")] };
+    expect(keys(paletteResults("sol", d))).toEqual(["song:sol"]);
   });
 
-  it("no máximo 6 músicas e 4 playlists", () => {
+  it("sem nada que comece com a busca, vale o pedaço no meio da palavra (3 letras ou mais)", () => {
+    const d = { ...data, songs: [song("a", "Anoitecer"), song("b", "Manhã")] };
+    expect(keys(paletteResults("oite", d))).toEqual(["song:a"]);
+    // com 2 letras, pedaço no meio não conta: acharia meia biblioteca
+    expect(keys(paletteResults("oi", d))).toEqual([]);
+  });
+
+  it("busca de várias palavras conta o começo de palavra do título", () => {
+    const d = { ...data, songs: [song("artista", "Outra", "Sem Fim"), song("palavra", "Noite Sem Fim")] };
+    expect(keys(paletteResults("  sem   fim ", d))).toEqual(["song:palavra", "song:artista"]);
+  });
+
+  it("artista e título juntos acham", () => {
+    const d = { ...data, songs: [song("1", "Sozinho", "Caetano Veloso"), song("2", "Sozinho", "Peninha")] };
+    expect(keys(paletteResults("caetano sozinho", d))).toEqual(["song:1"]);
+    expect(keys(paletteResults("pen soz", d))).toEqual(["song:2"]);
+  });
+
+  it("no máximo 40 músicas e 8 playlists, e o título conta quantas há", () => {
     const many: PaletteData = {
-      songs: [...Array.from({ length: 10 }, (_, i) => song(`${i}`, `Anoitecer ${i}`)), song("melhor", "Noite")],
-      playlists: Array.from({ length: 8 }, (_, i) => playlist(`Noite ${i}`)),
+      songs: [...Array.from({ length: 50 }, (_, i) => song(`${i}`, `Uma Noite ${i}`)), song("melhor", "Noite")],
+      playlists: Array.from({ length: 10 }, (_, i) => playlist(`Noite ${i}`)),
       folder: true,
     };
     const [songs, playlists] = paletteResults("noite", many);
     // o corte vem depois da ordem: a melhor está no fim da biblioteca
-    expect(songs.items.map((i) => i.key)).toEqual(["song:melhor", "song:0", "song:1", "song:2", "song:3", "song:4"]);
-    expect(playlists.items.map((i) => i.key)).toEqual(["playlist:Noite 0", "playlist:Noite 1", "playlist:Noite 2", "playlist:Noite 3"]);
+    expect(songs.items).toHaveLength(40);
+    expect(songs.items.slice(0, 3).map((i) => i.key)).toEqual(["song:melhor", "song:0", "song:1"]);
+    expect(songs.title).toBe("Músicas · 40 de 51");
+    expect(playlists.items).toHaveLength(8);
+    expect(paletteResults("noite", data)[0].title).toBe("Músicas");
+  });
+
+  it("'Filtrar a lista' vem depois das músicas; na Biblioteca, antes de tudo", () => {
+    const fora = paletteResults("noite", { ...data, filter: { where: "Na lista da Biblioteca", first: false } });
+    expect(ids(fora)).toEqual(["songs", "filter", "playlists"]);
+    expect(fora[1].items[0]).toMatchObject({ kind: "filter", label: "Filtrar a lista: “noite”", sub: "Na lista da Biblioteca", query: "noite" });
+    const dentro = paletteResults("  noite  alta ", { ...data, filter: { where: "Na playlist Grande", first: true } });
+    expect(ids(dentro)[0]).toBe("filter");
+    expect(dentro[0].items[0]).toMatchObject({ query: "noite alta", sub: "Na playlist Grande" });
+    // sem busca, não há o que filtrar
+    expect(ids(paletteResults("", { ...data, filter: { where: "x", first: true } }))).toEqual(["screens", "actions"]);
   });
 
   it("leva o que a tela precisa para desenhar e agir", () => {
@@ -139,6 +173,13 @@ describe("paletteResults", () => {
     expect(paletteResults("xyzw", data)).toEqual([]);
   });
 
+  it("o filtro da lista guarda a ordem dela e acha sem acento", () => {
+    const list = [song("z", "Água Viva"), song("a", "Outra"), song("m", "Agua de Março")];
+    expect(filterSongs(list, "agua").map((s) => s.id)).toEqual(["z", "m"]);
+    expect(filterSongs(list, "  ")).toEqual(list);
+    expect(searchSongs(list, "agua de").map((s) => s.id)).toEqual(["m"]);
+  });
+
   it("o texto sem acento de cada música é calculado uma vez só", () => {
     const d = { ...data, songs: [song("9", "Água de Março")] };
     const normalize = vi.spyOn(String.prototype, "normalize");
@@ -146,8 +187,8 @@ describe("paletteResults", () => {
     const first = normalize.mock.calls.length;
     normalize.mockClear();
     expect(keys(paletteResults("agua", d))).toEqual(["song:9"]);
-    // título + artista + álbum e o título sozinho já estão guardados
-    expect(normalize.mock.calls.length).toBe(first - 2);
+    // título + artista + álbum, o título e o artista sozinhos já estão guardados
+    expect(normalize.mock.calls.length).toBe(first - 3);
     normalize.mockRestore();
   });
 });

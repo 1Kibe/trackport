@@ -23,3 +23,18 @@ export function subscribeLibraryTab(fn: () => void): () => void {
   listeners.add(fn);
   return () => void listeners.delete(fn);
 }
+
+// O filtro de texto que a busca (Ctrl+K) pede para a lista da Biblioteca, do mesmo jeito.
+let pendingQuery: string | null = null;
+
+export function requestLibraryQuery(query: string): void {
+  pendingQuery = query;
+  listeners.forEach((fn) => fn());
+}
+
+/** O texto pedido, uma vez só (depois disso, null até o próximo). */
+export function takeLibraryQuery(): string | null {
+  const q = pendingQuery;
+  pendingQuery = null;
+  return q;
+}

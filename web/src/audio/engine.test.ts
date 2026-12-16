@@ -423,6 +423,28 @@ describe("motor de áudio", () => {
       expect(a.paused).toBe(false);
     });
 
+    // A próxima pedida no meio da troca ficava de fora: o <audio> que saía continuava com a música que acabou
+    // de tocar, e a troca seguinte voltava a tocar ela por alguns segundos antes de cortar para a certa.
+    it("a próxima pedida durante a troca entra quando a troca acaba (a que saiu não volta)", async () => {
+      const { engine, a, b, at } = await fading(5);
+      at(195.25); // começa a troca: a /b entra
+      expect(b.paused).toBe(false);
+      engine.load("/b", null, null, true); // o app passa para a música que entrou (já tocando)
+      engine.preload("/c", null, null); // e pede a próxima, ainda no meio da troca
+      expect(a.getAttribute("src")).toBe("/a"); // a que sai continua até o fim da troca
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(a.paused).toBe(true);
+      expect(a.getAttribute("src")).toBe("/c");
+      // fim da /b: a troca leva para a /c
+      b.duration = 100;
+      for (let t = 80; t <= 96; t += 0.25) {
+        b.currentTime = t;
+        b.emit("timeupdate");
+      }
+      expect(a.paused).toBe(false);
+      expect(a.getAttribute("src")).toBe("/c");
+    });
+
     describe("pedir a medição", () => {
       it("trocar 4 músicas em 3 s não pede nada", async () => {
         const asked: string[] = [];

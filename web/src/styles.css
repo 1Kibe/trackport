@@ -904,6 +904,13 @@ h2 {
 /* Listas com milhares de faixas: o navegador só calcula e desenha as linhas à vista. Até
    aparecer pela primeira vez, uma linha conta com a altura dela menos o espaço interno (7 px em
    cima e embaixo): a mesma altura de uma linha desenhada, e a rolagem não muda de tamanho. */
+/* o espaço das linhas que a lista longa não desenha (useListWindow). Fora da âncora da rolagem: ao pular
+   para o meio da lista, o navegador segurava o espaço de baixo no lugar e a rolagem disparava até o fim */
+.track-gap {
+  list-style: none;
+  pointer-events: none;
+  overflow-anchor: none;
+}
 .track-list > .track {
   content-visibility: auto;
   contain-intrinsic-size: auto calc(var(--row-h) - 14px);
@@ -1719,11 +1726,6 @@ h2 {
 }
 .library-none {
   padding: 22px;
-}
-.list-more {
-  display: flex;
-  justify-content: center;
-  padding: 14px;
 }
 .playlist-grid {
   list-style: none;

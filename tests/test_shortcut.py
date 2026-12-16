@@ -54,7 +54,19 @@ def test_linux_quotes_a_path_with_spaces(tmp_path):
     command = '/home/ana maria/bin/$track"port'
     shortcut.install(platform="linux", home=tmp_path, command=command, environ={})
     text = (tmp_path / ".local/share/applications/trackport.desktop").read_text(encoding="utf-8")
-    assert 'Exec="/home/ana maria/bin/\\$track\\"port" --app\n' in text
+    # escape das aspas (\\$) e, por cima, o escape de texto do arquivo, que dobra a barra
+    assert 'Exec="/home/ana maria/bin/\\\\$track\\\\"port" --app\n' in text
+
+
+def test_linux_percent_is_not_a_field_code(tmp_path):
+    shortcut.install(platform="linux", home=tmp_path, command="/opt/100%/trackport", environ={})
+    text = (tmp_path / ".local/share/applications/trackport.desktop").read_text(encoding="utf-8")
+    assert "Exec=/opt/100%%/trackport --app\n" in text
+
+
+def test_linux_refuses_a_path_with_a_line_break(tmp_path):
+    with pytest.raises(shortcut.ShortcutError):
+        shortcut.install(platform="linux", home=tmp_path, command="/opt/a\nb/trackport", environ={})
 
 
 def test_install_again_replaces(tmp_path):

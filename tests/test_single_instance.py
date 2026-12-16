@@ -7,6 +7,7 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import ClassVar
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,7 +16,7 @@ from test_jobs import collection, fake_download
 from trackport import desktop
 from trackport.jobs import JobManager
 from trackport.web import app as web
-from trackport.web import server
+from trackport.web import instance, server
 
 
 def make_client(tmp_path, window_front=None, local=True):
@@ -59,6 +60,8 @@ class Fake(BaseHTTPRequestHandler):
     health: object = {"status": "ok", "version": "0.7.2", "local": True, "dependencies": {}}
     front: object = {"window": True}
     posts: ClassVar[list[str]] = []
+    proof: instance.Instance | None = None  # o segredo do TrackPort de verdade; None: um impostor
+    redirect: str | None = None
 
     def _send(self, code, body):
         data = json.dumps(body).encode()
@@ -69,8 +72,17 @@ class Fake(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path == "/api/health" and self.health is not None:
-            self._send(200, self.health)
+        url = urlsplit(self.path)
+        if url.path == "/api/health" and self.redirect:
+            self.send_response(302)
+            self.send_header("Location", self.redirect)
+            self.end_headers()
+        elif url.path == "/api/health" and self.health is not None:
+            body = self.health
+            challenge = parse_qs(url.query).get("prova", [None])[0]
+            if isinstance(body, dict) and self.proof is not None and challenge is not None:
+                body = {**body, "prova": self.proof.respond(challenge)}
+            self._send(200, body)
         else:
             self._send(404, {"detail": "Not Found"})
 
@@ -86,10 +98,13 @@ class Fake(BaseHTTPRequestHandler):
 
 
 @pytest.fixture
-def fake_server(monkeypatch):
-    """Um servidor local que finge ser outro programa ou um TrackPort já aberto."""
+def fake_server(monkeypatch, tmp_path):
+    """Um servidor local que finge ser um TrackPort já aberto (com o segredo dele gravado na pasta de
+    dados desta pessoa) ou outro programa."""
+    monkeypatch.setenv("TRACKPORT_CACHE", str(tmp_path / "dados"))
     monkeypatch.setattr(Fake, "posts", [])
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+    monkeypatch.setattr(Fake, "proof", instance.Instance(httpd.server_address[1]))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield httpd.server_address[1]
     httpd.shutdown()
@@ -110,7 +125,60 @@ def test_finds_trackport_on_the_port(fake_server):
 )
 def test_another_program_on_the_port_is_not_trackport(fake_server, monkeypatch, health):
     monkeypatch.setattr(Fake, "health", health)
+    monkeypatch.setattr(Fake, "proof", None)  # outro programa não sabe responder ao desafio
     assert server.running_trackport("127.0.0.1", fake_server) is None
+
+
+def test_an_impostor_with_the_same_health_is_not_trackport(fake_server, monkeypatch):
+    """Outro programa (de outra pessoa do computador, ou malicioso) imitando o /api/health inteiro, mas
+    sem o segredo que o TrackPort desta pessoa gravou: o app sobe o dele."""
+    monkeypatch.setattr(Fake, "proof", instance.Instance(fake_server, folder=instance.data_dir() / "outro"))
+    assert server.running_trackport("127.0.0.1", fake_server) is None
+
+
+def test_without_a_secret_for_the_port_nothing_is_asked(fake_server):
+    instance._file(fake_server).unlink()
+    assert server.running_trackport("127.0.0.1", fake_server) is None
+
+
+def test_a_redirect_is_not_followed(fake_server, monkeypatch):
+    monkeypatch.setattr(Fake, "redirect", "http://example.com/api/health")
+    assert server.running_trackport("127.0.0.1", fake_server) is None
+
+
+def test_the_secret_file_is_only_for_this_person(fake_server):
+    path = instance._file(fake_server)
+    assert len(bytes.fromhex(path.read_text(encoding="ascii"))) == 32
+    if instance.os.name == "posix":
+        assert path.stat().st_mode & 0o077 == 0
+        assert path.parent.stat().st_mode & 0o077 == 0
+
+
+def test_closing_removes_only_its_own_secret(tmp_path):
+    first = instance.Instance(9999, folder=tmp_path)
+    second = instance.Instance(9999, folder=tmp_path)  # outro subiu na porta depois
+    first.close()
+    assert second.path.is_file()
+    second.close()
+    assert not second.path.exists()
+
+
+@pytest.mark.parametrize("challenge", ["", "abc", "Z" * 32, "a" * 129, None, 123])
+def test_odd_challenges_get_no_answer(tmp_path, challenge):
+    assert instance.Instance(1, folder=tmp_path).respond(challenge) is None
+
+
+def test_health_answers_the_challenge(tmp_path):
+    proof = instance.Instance(4321, folder=tmp_path)
+    m = JobManager(tmp_path, resolver=lambda link: collection(), download=fake_download, workers=1)
+    client = TestClient(
+        web.create_app(m, allowed_hosts=["testserver"], local=True, static_dir=None, instance=proof)
+    )
+    assert "prova" not in client.get("/api/health").json()
+    challenge = "ab" * 16
+    expected = instance.answer(bytes.fromhex(proof.path.read_text(encoding="ascii")), challenge)
+    assert client.get(f"/api/health?prova={challenge}").json()["prova"] == expected
+    assert client.get("/api/health?prova=nada").json()["prova"] is None
 
 
 def test_free_port_is_not_trackport():

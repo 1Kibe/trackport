@@ -14,6 +14,8 @@ on:
       - "src/trackport/desktop.py"
       - "src/trackport/shortcut.py"
       - "src/trackport/update.py"
+      - "src/trackport/web/server.py"
+      - "src/trackport/web/instance.py"
       - "pyproject.toml"
       - ".github/workflows/instalador.yml"
       - ".github/workflows/pacote.yml"

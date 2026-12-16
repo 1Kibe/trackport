@@ -72,11 +72,16 @@ def trackport_command(argv0: str | None = None) -> str:
 
 
 def _desktop_quote(arg: str) -> str:
-    """Um argumento do Exec= de um .desktop (especificação do freedesktop): entre aspas quando precisa."""
-    if not any(c in arg for c in " \t\n\"'\\><~|&;$*?#()`"):
+    """Um argumento do Exec= de um .desktop, pela especificação do freedesktop: % vira %% (senão seria
+    um código de campo), e com caractere reservado vai entre aspas, com " ` $ \\ escapados. O valor
+    inteiro ainda passa pelo escape de texto do arquivo, que dobra as barras ("\\$" vira "\\\\$")."""
+    if any(c in arg for c in "\n\r"):
+        raise ShortcutError("o caminho do comando trackport tem quebra de linha")
+    arg = arg.replace("%", "%%")
+    if not any(c in arg for c in " \t\"'\\><~|&;$*?#()`"):
         return arg
     escaped = "".join("\\" + c if c in '"`$\\' else c for c in arg)
-    return f'"{escaped}"'
+    return '"' + escaped.replace("\\", "\\\\") + '"'
 
 
 def desktop_entry(command: str, icon: Path) -> str:

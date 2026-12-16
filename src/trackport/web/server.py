@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hmac
 import ipaddress
 import json
 import socket
@@ -13,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from trackport.web import opener
+from trackport.web import instance, opener
 
 LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
 
@@ -40,9 +41,15 @@ def pick_port(host: str, preferred: int) -> int:
     raise OSError(f"nenhuma porta livre em {host}")
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):  # o TrackPort nunca redireciona essas rotas
+        return None
+
+
 def _local_opener() -> urllib.request.OpenerDirector:
-    """Pedidos a este computador, sem passar por proxy (HTTP_PROXY não vale para 127.0.0.1)."""
-    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    """Pedidos a este computador, sem passar por proxy (HTTP_PROXY não vale para 127.0.0.1) e sem
+    seguir redirecionamento para outro lugar."""
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
 
 
 def running_trackport(host: str, port: int) -> str | None:
@@ -50,17 +57,22 @@ def running_trackport(host: str, port: int) -> str | None:
 
     Abrir o TrackPort de novo (o ícone, outro terminal) não sobe um segundo servidor numa porta
     aleatória: o atalho do navegador e a janela ficam presos à porta, e dois servidores mexeriam nas
-    mesmas pastas ao mesmo tempo."""
+    mesmas pastas ao mesmo tempo. Só vale o servidor que prova ser o TrackPort desta pessoa
+    (instance.py): outro programa na porta, mesmo imitando o /api/health, não toma o lugar do app."""
     if not is_loopback(host):
         return None
+    proof = instance.challenge_for(port)
+    if proof is None:  # nenhum TrackPort desta pessoa gravou segredo para esta porta
+        return None
+    challenge, expected = proof
     url = f"http://127.0.0.1:{port}"
     try:
-        with _local_opener().open(f"{url}/api/health", timeout=2) as r:
+        with _local_opener().open(f"{url}/api/health?prova={challenge}", timeout=2) as r:
             body = json.loads(r.read(64_000))
     except (OSError, ValueError):
         return None
-    ours = isinstance(body, dict) and body.get("status") == "ok" and isinstance(body.get("version"), str)
-    return url if ours and "dependencies" in body else None
+    got = body.get("prova") if isinstance(body, dict) else None
+    return url if isinstance(got, str) and hmac.compare_digest(got, expected) else None
 
 
 def bring_to_front(url: str) -> bool:
@@ -124,6 +136,12 @@ class Prepared:
     url: str
     local: bool
     hosts: list[str]
+    instance: instance.Instance | None = None
+
+    def close(self) -> None:
+        """O servidor parou: o segredo da porta sai junto."""
+        if self.instance is not None:
+            self.instance.close()
 
 
 def prepare(
@@ -161,6 +179,12 @@ def prepare(
     if not ensure_built():
         print("  Interface não compilada: instale o Node.js 20+ ou rode `npm ci && npm run build` em web/.")
     port = pick_port(host, port)
+    proof = None
+    if local and not android:  # a outra abertura do TrackPort reconhece este pela prova
+        try:
+            proof = instance.Instance(port)
+        except OSError as e:
+            print(f"  Sem a prova de instância ({e.__class__.__name__}): abrir de novo sobe outra cópia.")
     manager = JobManager(
         out,
         bitrate=bitrate,
@@ -178,6 +202,7 @@ def prepare(
         ui_prefs=UiPrefs(data_dir),  # ao lado do settings.json
         save_lyrics=True,  # letra das músicas baixadas guardada para tocar sem internet
         window_front=window_front,
+        instance=proof,
     )
 
     def sync_library() -> None:
@@ -187,7 +212,7 @@ def prepare(
 
     threading.Thread(target=sync_library, name="library-sync", daemon=True).start()
     shown = "127.0.0.1" if is_loopback(host) else host
-    return Prepared(app, manager, host, port, f"http://{shown}:{port}", local, hosts)
+    return Prepared(app, manager, host, port, f"http://{shown}:{port}", local, hosts, proof)
 
 
 def announce_update() -> None:
@@ -227,5 +252,8 @@ def serve(*, open_browser: bool = True, **options) -> int:
     announce_update()
     if open_browser:
         threading.Timer(0.8, opener.open_page, args=(p.url,)).start()
-    uvicorn.run(p.app, host=p.host.strip("[]"), port=p.port, log_level="warning")
+    try:
+        uvicorn.run(p.app, host=p.host.strip("[]"), port=p.port, log_level="warning")
+    finally:
+        p.close()
     return 0

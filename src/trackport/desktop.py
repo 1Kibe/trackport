@@ -421,7 +421,7 @@ def run(**options) -> int:
         return 2
     import uvicorn
 
-    from trackport.web import server
+    from trackport.web import server as web_server
     from trackport.web.server import prepare
 
     prepare_gui()  # antes de qualquer chamada ao pywebview: ela já escolhe o motor da janela
@@ -429,9 +429,9 @@ def run(**options) -> int:
         print("A janela roda só neste computador: sem --host nem --allow-host com --app.", file=sys.stderr)
         return 2
     options = {**options, "host": "127.0.0.1", "allow_hosts": None}
-    running = server.running_trackport("127.0.0.1", options.get("port", 8765))
+    running = web_server.running_trackport("127.0.0.1", options.get("port", 8765))
     if running:  # o ícone clicado de novo: a janela que já existe vem para a frente
-        server.reuse_running(running, open_browser=True)
+        web_server.reuse_running(running, open_browser=True)
         return 0
     bridges: list[Bridge] = []  # a ponte nasce depois do servidor; o pedido da outra abertura a procura aqui
     p = prepare(**options, window_front=lambda: bool(bridges) and bridges[0]._front())
@@ -523,4 +523,5 @@ def run(**options) -> int:
             p.manager.cancel(job["id"])
         server.should_exit = True
         thread.join(timeout=3)
+        p.close()
     return 0

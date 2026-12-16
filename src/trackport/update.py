@@ -118,11 +118,11 @@ def select(release: object, installed: str, asset: Callable[[str], str] = instal
     name = asset(version)
     sizes: dict[str, list[int]] = {}
     assets = release.get("assets")
-    for asset in assets if isinstance(assets, list) else ():
-        if isinstance(asset, Mapping) and isinstance(asset.get("name"), str):
-            size = asset.get("size")
+    for item in assets if isinstance(assets, list) else ():
+        if isinstance(item, Mapping) and isinstance(item.get("name"), str):
+            size = item.get("size")
             if isinstance(size, int) and not isinstance(size, bool):
-                sizes.setdefault(asset["name"], []).append(size)
+                sizes.setdefault(item["name"], []).append(size)
     installer, checksums = sizes.get(name, []), sizes.get(CHECKSUMS, [])
     if len(installer) != 1 or not 0 < installer[0] <= MAX_INSTALLER_BYTES:
         return None

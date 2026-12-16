@@ -8,8 +8,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 ### Adicionado
 
 - No computador, a área principal ganhou uma **barra de rolagem** própria, na borda direita. Ela aparece ao rolar ou com o mouse por cima e some sozinha. Dá para arrastar, e um clique na pista leva direto àquele ponto. Enquanto se arrasta numa lista de músicas, um balão ao lado mostra onde se está: a letra, na ordem por título ou artista; a data, na ordem por data; a duração; ou a posição na lista.
-- Os títulos das colunas da tabela de músicas (**Título**, **Adicionada** e **Duração**) ordenam a lista, inclusive numa playlist aberta. Um clique ordena, outro inverte e o terceiro volta à ordem da playlist. O menu **Ordenar** da Biblioteca também ganhou **Adicionada** e **Duração**.
-- A busca (**Ctrl+K**) ganhou **Filtrar a lista**, que deixa na lista da Biblioteca, ou na playlist aberta, só as músicas que a busca acha. Na Biblioteca, é a primeira opção, e o Enter já filtra. Um botão com o texto buscado, ao lado de "Músicas", tira o filtro.
+- Os títulos das colunas da tabela de músicas (**Título**, **Adicionada** e **Duração**) ordenam a lista, inclusive numa playlist aberta. Um clique ordena, outro inverte e o terceiro volta à ordem da playlist; outra lista começa sempre na ordem dela. O menu **Ordenar** da Biblioteca também ganhou **Adicionada** e **Duração**.
+- A busca (**Ctrl+K**) ganhou **Filtrar a lista**, que deixa na lista da Biblioteca, ou na playlist aberta, só as músicas que a busca acha. Ela só aparece quando a busca acha algo nessa lista e diz quantas músicas ficam. Na Biblioteca, é a primeira opção, e o Enter já filtra. Um botão com o texto buscado, ao lado de "Músicas", tira o filtro, e trocar de lista também.
 
 ### Mudado
 

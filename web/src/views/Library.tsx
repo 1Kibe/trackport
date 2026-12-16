@@ -571,7 +571,19 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("todas");
   const [query, setQuery] = useState("");
+  // no computador, a ordem das colunas e o filtro da busca (Ctrl+K) valem para a lista em que foram feitos:
+  // outra playlist, outra aba ou a volta para a Biblioteca começam na ordem dela e sem filtro
+  const listKey = `${open ?? ""}|${tab}`;
   const [sort, setSort] = useState<Sort>(LIST_ORDER);
+  const [deskQuery, setDeskQuery] = useState("");
+  const [sortedKey, setSortedKey] = useState(listKey);
+  if (sortedKey !== listKey) {
+    setSortedKey(listKey);
+    setSort(LIST_ORDER);
+    setDeskQuery("");
+  }
+  const now = useRef({ tab, open });
+  now.current = { tab, open };
   const player = usePlayer();
   const update = usePlaylistUpdate(onCreated);
   const rev = useReview();
@@ -614,11 +626,15 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
         setTab(asked);
         setQuery("");
       }
-      // "Filtrar a lista" da busca: o texto vira o filtro da lista que está na tela
+      // "Filtrar a lista" da busca: o texto vira o filtro da lista que está na tela (a grade de playlists
+      // vira a lista de todas as músicas), e a troca de lista que isso faz não o apaga
       const text = takeLibraryQuery();
       if (text !== null) {
-        setQuery(text);
-        setTab((t) => (t === "playlists" ? "todas" : t));
+        const { tab: t, open: o } = now.current;
+        const next = t === "playlists" && !o ? "todas" : t;
+        setTab(next);
+        setSortedKey(`${o ?? ""}|${next}`);
+        setDeskQuery(text);
       }
     };
     apply();
@@ -635,7 +651,7 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
   const songsSection = useRef<HTMLDivElement>(null);
 
   // o campo de busca é do celular; no computador o texto vem do "Filtrar a lista" da busca (Ctrl+K)
-  const q = query.trim().toLocaleLowerCase("pt-BR");
+  const q = (phone ? query : deskQuery).trim().toLocaleLowerCase("pt-BR");
   // o menu Ordenar aparece onde a ordem não é o próprio assunto (Recentes e Mais tocadas são listas por ordem);
   // os títulos das colunas ordenam qualquer tabela do computador, inclusive a de uma playlist
   const sortable = !phone && !open && (tab === "todas" || tab === "favoritas");
@@ -1106,9 +1122,9 @@ export function Library({ local, trash = false, onCreated, onDownloads }: Props)
         <div className="sec-head songs-head" ref={songsSection}>
           <h2>{showing === "playlists" ? "Playlists" : "Músicas"}</h2>
           {!phone && q && (
-            <button type="button" className="list-filter" aria-label={`Tirar o filtro “${query.trim()}”`} title="Tirar o filtro" onClick={() => setQuery("")}>
+            <button type="button" className="list-filter" aria-label={`Tirar o filtro “${deskQuery.trim()}”`} title="Tirar o filtro" onClick={() => setDeskQuery("")}>
               <Icon name="search" size={14} />
-              <span className="list-filter-text">{query.trim()}</span>
+              <span className="list-filter-text">{deskQuery.trim()}</span>
               <Icon name="close" size={14} />
             </button>
           )}

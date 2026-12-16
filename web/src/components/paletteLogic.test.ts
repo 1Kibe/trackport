@@ -139,14 +139,24 @@ describe("paletteResults", () => {
   });
 
   it("'Filtrar a lista' vem depois das músicas; na Biblioteca, antes de tudo", () => {
-    const fora = paletteResults("noite", { ...data, filter: { where: "Na lista da Biblioteca", first: false } });
+    const fora = paletteResults("noite", { ...data, filter: { songs: data.songs, where: "Na lista da Biblioteca", first: false } });
     expect(ids(fora)).toEqual(["songs", "filter", "playlists"]);
-    expect(fora[1].items[0]).toMatchObject({ kind: "filter", label: "Filtrar a lista: “noite”", sub: "Na lista da Biblioteca", query: "noite" });
-    const dentro = paletteResults("  noite  alta ", { ...data, filter: { where: "Na playlist Grande", first: true } });
+    expect(fora[1].items[0]).toMatchObject({ kind: "filter", label: "Filtrar a lista: “noite”", sub: "Na lista da Biblioteca · 1 música", query: "noite" });
+    const lista = [song("a", "Noite Alta"), song("b", "Noite Alta (ao vivo)"), song("c", "Manhã")];
+    const dentro = paletteResults("  noite  alta ", { ...data, filter: { songs: lista, where: "Na playlist Grande", first: true } });
     expect(ids(dentro)[0]).toBe("filter");
-    expect(dentro[0].items[0]).toMatchObject({ query: "noite alta", sub: "Na playlist Grande" });
+    expect(dentro[0].items[0]).toMatchObject({ query: "noite alta", sub: "Na playlist Grande · 2 músicas" });
     // sem busca, não há o que filtrar
-    expect(ids(paletteResults("", { ...data, filter: { where: "x", first: true } }))).toEqual(["screens", "actions"]);
+    expect(ids(paletteResults("", { ...data, filter: { songs: data.songs, where: "x", first: true } }))).toEqual(["screens", "actions"]);
+  });
+
+  it("'Filtrar a lista' só aparece quando a busca acha algo na lista: 'ajustes' na Biblioteca abre os Ajustes", () => {
+    const filter = { songs: data.songs, where: "Na lista da Biblioteca", first: true };
+    expect(keys(paletteResults("ajustes", { ...data, filter }))).toEqual(["screen:config"]);
+    expect(keys(paletteResults("tema", { ...data, filter }))).toEqual(["action:theme"]);
+    // acha na biblioteca, mas não na playlist aberta: sem o filtro (que deixaria a lista vazia)
+    const naPlaylist = { songs: [song("x", "Outra")], where: "Na playlist Grande", first: true };
+    expect(keys(paletteResults("noite", { ...data, filter: naPlaylist }))).not.toContain("filter");
   });
 
   it("leva o que a tela precisa para desenhar e agir", () => {

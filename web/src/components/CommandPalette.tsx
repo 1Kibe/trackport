@@ -184,7 +184,7 @@ interface DialogProps extends Props {
 }
 
 function PaletteDialog({ opener, onClose, view, local, theme, onNavigate, onToggleTheme, onPaste }: DialogProps) {
-  const { data, byId, open, setOpen } = useLibrary();
+  const { data, byId, open, setOpen, songsOf } = useLibrary();
   const { playList } = usePlayer();
   const panel = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
@@ -210,11 +210,11 @@ function PaletteDialog({ opener, onClose, view, local, theme, onNavigate, onTogg
     return [{ name: FAVORITES, label: "Favoritas", count: data.favorites.length, covers: covers(data.favorites) }, ...folders];
   }, [data, byId]);
   const folder = local && !ANDROID;
+  // a lista que a Biblioteca mostra (de outra tela, ela volta na playlist que estava aberta)
   const filter = useMemo(() => {
-    const here = view === "biblioteca";
-    const where = !here || !open ? "Na lista da Biblioteca" : open === FAVORITES ? "Nas Favoritas" : `Na playlist ${open}`;
-    return { where, first: here };
-  }, [view, open]);
+    const where = !open ? "Na lista da Biblioteca" : open === FAVORITES ? "Nas Favoritas" : `Na playlist ${open}`;
+    return { songs: open ? songsOf(open) : songs, where, first: view === "biblioteca" };
+  }, [view, open, songsOf, songs]);
   const groups = useMemo(() => paletteResults(query, { songs, playlists, folder, filter }), [query, songs, playlists, folder, filter]);
   const items = groups.flatMap((g) => g.items);
   // a biblioteca pode ser relida com a busca aberta e a lista encolher

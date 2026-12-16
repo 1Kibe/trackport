@@ -23,8 +23,11 @@ export interface PaletteData {
   playlists: PalettePlaylist[];
   /** há como abrir a pasta das músicas daqui */
   folder: boolean;
-  /** "Filtrar a lista": onde ela fica ("Grande", "Biblioteca") e se vem antes de tudo (a Biblioteca está na tela) */
-  filter?: { where: string; first: boolean };
+  /**
+   * "Filtrar a lista": as músicas da lista que a Biblioteca mostra, onde ela fica ("Na playlist Grande") e se
+   * vem antes de tudo (a Biblioteca está na tela). Só aparece quando a busca acha algo nessa lista.
+   */
+  filter?: { songs: readonly LibrarySong[]; where: string; first: boolean };
 }
 export interface PaletteGroup {
   id: "filter" | "songs" | "playlists" | "screens" | "actions";
@@ -138,9 +141,10 @@ export function paletteResults(query: string, data: PaletteData): PaletteGroup[]
   const found = searching ? searchSongs(data.songs, query) : [];
   const songs = songItems(found);
   const text = query.trim().replace(/\s+/g, " ");
+  const hits = searching && data.filter ? filterSongs(data.filter.songs, query).length : 0;
   const filter: PaletteItem[] =
-    searching && data.filter
-      ? [{ key: "filter", kind: "filter", label: `Filtrar a lista: “${text}”`, sub: data.filter.where, query: text, icon: "search" }]
+    hits > 0 && data.filter
+      ? [{ key: "filter", kind: "filter", label: `Filtrar a lista: “${text}”`, sub: `${data.filter.where} · ${hits === 1 ? "1 música" : `${hits} músicas`}`, query: text, icon: "search" }]
       : [];
   const playlists: PaletteItem[] = searching
     ? data.playlists

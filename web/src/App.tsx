@@ -89,12 +89,14 @@ function ViewFrame(props: ComponentProps<typeof motion.div>) {
   const toTop = useCallback(() => ref.current?.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" }), []);
   const present = useIsPresent();
   const scroll = useMemo(() => ({ collapsed, toTop, present }), [collapsed, toTop, present]);
-  // a barra própria só com mouse: no toque vale a do sistema, que aparece ao rolar
+  // a barra própria só no layout do computador e com mouse: no celular (ou na janela estreita, que usa o
+  // layout dele) vale a do sistema, que aparece ao rolar
   const mouse = useMedia("(hover: hover) and (pointer: fine)");
+  const narrowLayout = useMedia(PHONE_QUERY);
   return (
     <ScrollContext.Provider value={scroll}>
       <motion.div ref={ref} data-collapsed={collapsed ? "" : undefined} {...props} />
-      {mouse && present && <ViewScrollbar target={ref} />}
+      {mouse && !narrowLayout && present && <ViewScrollbar target={ref} />}
     </ScrollContext.Provider>
   );
 }

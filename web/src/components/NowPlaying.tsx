@@ -1,5 +1,5 @@
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ANDROID, setImmersive } from "../android";
 import { decodeCover } from "../background/cover";
@@ -112,6 +112,29 @@ const LOST_GIVE_UP = 3;
  * CD holográfico (WebGL2 no toque, WebGPU no resto): inclina com o ponteiro, vira com um clique, gira tocando.
  * Com `stage`, o player escolhido em Ajustes > Personalização (players/), no mesmo lugar e com o mesmo controle.
  */
+/**
+ * A janela do CD está à vista: em foco e não escondida. Sem foco, o disco para como a seda (silk/pace.ts). O mini
+ * player abre o CD noutra janela, que fica por cima enquanto se usa outro programa: lá ele conta sempre como à vista.
+ */
+function useWatched(host: RefObject<HTMLElement | null>): boolean {
+  const [watched, setWatched] = useState(true);
+  useEffect(() => {
+    const view = host.current?.ownerDocument.defaultView;
+    if (!view || view !== window) return;
+    const update = () => setWatched(document.hasFocus() && !document.hidden);
+    update();
+    window.addEventListener("focus", update);
+    window.addEventListener("blur", update);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.removeEventListener("focus", update);
+      window.removeEventListener("blur", update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [host]);
+  return watched;
+}
+
 function HoloDiscView({ song, playing, onFail, stage }: { song: LibrarySong; playing: boolean; onFail: () => void; stage?: Stage }) {
   const host = useRef<HTMLSpanElement>(null);
   const ctl = useRef<HoloDisc | null>(null);
@@ -234,6 +257,8 @@ function HoloDiscView({ song, playing, onFail, stage }: { song: LibrarySong; pla
     });
   }, [made, song, phase]);
   useEffect(() => ctl.current?.setPlaying(playing), [made, playing]);
+  const watched = useWatched(host);
+  useEffect(() => ctl.current?.setWatched(watched), [made, watched]);
   useEffect(() => ctl.current?.setProgress(duration ? time / duration : 0), [made, time, duration]);
 
   return <span ref={host} className="holo-disc-host" />;
@@ -765,7 +790,8 @@ export const PREPARE_AFTER_MS = 4000;
  * Com o Tocando agora fechado e o app parado, o worker de desenho monta na CPU as peças do player escolhido
  * (players/load.ts, `preparePlayer`): a primeira abertura fica igual às seguintes (no celular, a fita
  * ia de ~2,8 s para ~1,4 s). Só a CPU do worker, sem placa: a tela não engasga. Só o Detalhado usa o
- * worker: nos outros níveis não há nada a preparar; o CD solto e o vinil não têm peças guardadas.
+ * worker: nos outros níveis não há nada a preparar. O CD solto e o vinil não têm peças guardadas, mas o pedido
+ * cria o worker no computador (lá a seda fica na página): a abertura já o encontra com o código carregado.
  */
 function usePreparePlayer(show: boolean) {
   const look = useLook();
@@ -773,7 +799,7 @@ function usePreparePlayer(show: boolean) {
   const [economy] = useEconomy();
   const stage = stageOf(look, phone);
   const key = stageKey(stage);
-  const skip = show || drawingOf(look, economy) !== "detailed" || stage.kind === "cd" || stage.kind === "vinyl";
+  const skip = show || drawingOf(look, economy) !== "detailed";
   const latest = useRef(stage);
   latest.current = stage;
   useEffect(() => {

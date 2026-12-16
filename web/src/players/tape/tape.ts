@@ -566,7 +566,7 @@ export async function createTape(
         // depois de o laço dormir, as transições recomeçam com o passo de um quadro
         const dt = real > 0.1 ? 1 / 60 : Math.max(0, real);
         last = now;
-        playing = p.playing > 0;
+        playing = p.turning > 0; // os carretéis: sem foco na janela, param como pausados
         target = Math.max(0, Math.min(1, p.progress));
         // a volta da troca começou: a música nova começa no lado A (a fita vira junto com a volta)
         if (p.swap > 0 && lastSwap === 0) sideA();

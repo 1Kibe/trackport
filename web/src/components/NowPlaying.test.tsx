@@ -386,6 +386,14 @@ describe("modo economia e desenho: o player chapado", () => {
     expect(source).toContain("setFlatFailed(true)");
   });
 
+  it("o CD para sem foco na janela principal; no mini player (outra janela) segue girando", () => {
+    const at = source.indexOf("function useWatched");
+    const body = source.slice(at, source.indexOf("\n}\n", at));
+    expect(body).toContain("if (!view || view !== window) return;");
+    expect(body).toContain("setWatched(document.hasFocus() && !document.hidden)");
+    expect(source).toContain("useEffect(() => ctl.current?.setWatched(watched), [made, watched]);");
+  });
+
   it("só o Detalhado prepara as peças no worker (usePreparePlayer)", () => {
     expect(source).toContain('drawingOf(look, economy) !== "detailed"');
   });

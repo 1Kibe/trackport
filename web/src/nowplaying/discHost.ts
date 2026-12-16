@@ -19,6 +19,7 @@ export type ToWorker =
   | { type: "click"; x: number; y: number }
   | { type: "cover"; id: number; url: string | null; colors: [string, string]; instantMs?: number; label?: { title: string; artist: string }; backdrop?: RGB; samples?: CoverSamples }
   | { type: "playing"; value: boolean }
+  | { type: "watched"; value: boolean }
   | { type: "progress"; value: number }
   | { type: "flip" }
   | { type: "dispose" };
@@ -123,6 +124,9 @@ export function serveDisc(port: DiscPort, create: CreateDisc = createDisc, caden
       }
       case "playing":
         disc?.setPlaying(msg.value);
+        return;
+      case "watched":
+        disc?.setWatched(msg.value);
         return;
       case "progress":
         disc?.setProgress(msg.value);

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import loop from "./discLoop.ts?raw";
 import gpuTs from "./holoDisc.ts?raw";
 import glTs from "./holoDiscGL.ts?raw";
+import tapeTs from "../players/tape/tape.ts?raw";
+import vinylTs from "../players/vinyl/vinyl.ts?raw";
 import { atRest, changed, EPS, FRAME_MS, frameDue, refineBudget } from "./discPace";
 
 // O CD parado mandava 60 comandos vazios por segundo à GPU e pedia 120 quadros por segundo à tela.
@@ -46,6 +48,18 @@ describe("ritmo do CD holográfico", () => {
     for (const at of sites) {
       expect(loop).toContain(at);
     }
+  });
+
+  it("sem foco, o disco desacelera e para como pausado (a música continua); com foco, volta a girar", () => {
+    expect(loop).toContain("const turning = playing && watched && !still;");
+    expect(loop).toContain("if (!turning && speed < 0.03) speed = 0;");
+    expect(loop).toMatch(/setWatched\(on\) \{\s*if \(on === watched\) return;\s*watched = on;\s*dirty = true;[^\n]*\s*wake\(\);/);
+    // o vinil e a fita giram por `turning`, não por `playing`
+    expect(loop).toContain("turning: turning ? 1 : 0,");
+    expect(tapeTs).toContain("playing = p.turning > 0;");
+    expect(vinylTs).toContain("turning = p.turning > 0;");
+    expect(vinylTs).toContain("speed = stepSpeed(speed, turning && !still, dt);");
+    expect(vinylTs).toContain("const settled = () => speed === (turning && !still ? 1 : 0)");
   });
 
   it("os dois desenhos usam o mesmo laço, sem repetir o ritmo", () => {

@@ -26,6 +26,12 @@ export interface HoloDisc {
   /** Troca a capa. Resolve quando ela já está no disco (ou a volta que a mostra começou, ou outra capa a substituiu). */
   setCover(url: string | null, colors: [string, string], how?: CoverHow): Promise<void>;
   setPlaying(playing: boolean): void;
+  /**
+   * A janela está à vista de quem usa (em foco). Sem foco, o disco desacelera e para, como a seda: tocando com
+   * o app atrás de outra janela, nada mais desenha a 60 quadros por segundo (medido no PC: a GPU ficava em ~35%
+   * com a janela coberta). A música continua; ao voltar, o disco acelera de onde parou.
+   */
+  setWatched(watched: boolean): void;
   setProgress(progress: number): void;
   flip(): void;
   dispose(): void;
@@ -47,6 +53,11 @@ export interface DiscParams {
   time: number;
   progress: number;
   playing: number;
+  /**
+   * 1 quando o que gira deve girar: tocando, com a janela à vista e sem movimento reduzido. O prato do vinil e os
+   * carretéis da fita giram por ele (o braço e o visor seguem `playing`): sem foco, param como o disco.
+   */
+  turning: number;
   fade: number;
   /** a volta da troca de capa, de 0 a 1 (0 sem troca) */
   swap: number;
@@ -173,6 +184,7 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
   };
 
   let playing = false;
+  let watched = true;
   let progress = 0;
   let spin = 0;
   let speed = 0;
@@ -201,8 +213,9 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
       lx += (px - lx) * k;
       ly += (py - ly) * k;
     }
-    speed += ((playing && !still ? SPIN : 0) - speed) * (1 - Math.exp(-(playing ? 1.8 : 1.2) * dt));
-    if (!playing && speed < 0.03) speed = 0; // encosta no zero: parado, para de desenhar
+    const turning = playing && watched && !still;
+    speed += ((turning ? SPIN : 0) - speed) * (1 - Math.exp(-(turning ? 1.8 : 1.2) * dt));
+    if (!turning && speed < 0.03) speed = 0; // encosta no zero: parado, para de desenhar
     spin += speed * dt;
     if (swap && own) {
       // a volta do próprio desenho: a capa troca em `at`; outra que chegue depois disso volta a volta para trás
@@ -266,6 +279,7 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
         time,
         progress,
         playing: playing ? 1 : 0,
+        turning: turning ? 1 : 0,
         fade,
         swap: swapT,
       });
@@ -397,6 +411,12 @@ export function createDiscLoop<T extends DiscTexture>(opts: { reducedMotion: boo
       if (p === playing) return;
       dirty = true;
       playing = p;
+      wake();
+    },
+    setWatched(on) {
+      if (on === watched) return;
+      watched = on;
+      dirty = true; // os players que giram por conta própria (vinil, fita) recebem o aviso no próximo quadro
       wake();
     },
     setProgress(v) {

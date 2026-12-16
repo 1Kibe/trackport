@@ -336,6 +336,7 @@ export async function createVinyl(
     const phase = [0, 0, 0, 0];
     let motion: ArmMotion = { progress: 0, lift: 1 };
     let playing = false;
+    let turning = false; // o prato gira (tocando e com a janela à vista)
     let goal = 0;
     // a cena parada: quantas amostras já somou (e quantas faixas da seguinte); a troca de música: o quanto a cena nova
     // já apareceu
@@ -476,7 +477,11 @@ export async function createVinyl(
 
     /** A troca de música: guarda o que está na tela (sem o braço; no movimento reduzido, com ele) para esmaecer. */
     const capture = () => {
-      if (!targets || !drawnOnce || gl.isContextLost()) {
+      // a cena acabou de ser refeita (o canvas mudou de tamanho: a janela ou o degrau de qualidade) e ainda não tem
+      // amostra: vazia, ela é preto opaco (a = quanto da seda passa), e o retrato mostraria um quadrado preto até a
+      // música nova juntar 10 amostras (segundos numa placa lenta). Sem o que mostrar, a troca é seca
+      const empty = n === 0 && part === 0 && !(mix < 1 && before);
+      if (!targets || !drawnOnce || empty || gl.isContextLost()) {
         mix = 1;
         return;
       }
@@ -521,7 +526,7 @@ export async function createVinyl(
       gl.bindVertexArray(null);
     };
 
-    const settled = () => speed === (playing && !still ? 1 : 0) && motion.lift === (Math.abs(goal - motion.progress) > 0.004 || !playing ? 1 : 0) && motion.progress === goal;
+    const settled = () => speed === (turning && !still ? 1 : 0) && motion.lift === (Math.abs(goal - motion.progress) > 0.004 || !playing ? 1 : 0) && motion.progress === goal;
 
     const pace = gpuPace(gl);
     const budget = refineBudget(pace, samplesFor(0) * STRIPS);
@@ -551,7 +556,9 @@ export async function createVinyl(
         last = now;
         playing = p.playing > 0;
         goal = Math.max(0, Math.min(1, p.progress));
-        speed = stepSpeed(speed, playing && !still, dt);
+        // o prato gira só com a janela à vista (sem foco, para como pausado); o braço segue a música
+        turning = p.turning > 0;
+        speed = stepSpeed(speed, turning && !still, dt);
         turn += speed * SPIN * dt;
         if (speed > 0.5) for (let i = 0; i < 4; i++) phase[i] += strobeDrift(speed, STROBE_ROWS[i]) * dt;
         motion = stepArm(motion, goal, playing, dt, still);

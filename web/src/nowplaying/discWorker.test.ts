@@ -76,6 +76,7 @@ function fakeDisc(): DiscLoop & Record<string, ReturnType<typeof vi.fn>> {
     click: vi.fn(),
     setCover: vi.fn(),
     setPlaying: vi.fn(),
+    setWatched: vi.fn(),
     setProgress: vi.fn(),
     flip: vi.fn(),
     dispose: vi.fn(),
@@ -322,6 +323,7 @@ describe("CD no lado do worker", () => {
     send({ type: "leave" });
     send({ type: "cover", id: 7, url: "http://x/api/library/cover/1", colors: ["#000", "#fff"], instantMs: 300 });
     send({ type: "playing", value: true });
+    send({ type: "watched", value: false });
     send({ type: "progress", value: 0.5 });
     send({ type: "flip" });
     await flush();
@@ -332,6 +334,7 @@ describe("CD no lado do worker", () => {
     expect(disc.leave).toHaveBeenCalled();
     expect(disc.setCover).toHaveBeenCalledWith("http://x/api/library/cover/1", ["#000", "#fff"], { instantMs: 300 });
     expect(disc.setPlaying).toHaveBeenCalledWith(true);
+    expect(disc.setWatched).toHaveBeenCalledWith(false);
     expect(disc.setProgress).toHaveBeenCalledWith(0.5);
     expect(disc.flip).toHaveBeenCalled();
     send({ type: "dispose" });

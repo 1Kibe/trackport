@@ -310,8 +310,9 @@ function fakeArm() {
 async function make(reducedMotion = false, onSignal?: (s: { cursor: boolean } | { key: string }) => void) {
   const fake = fakeGl(400, 400);
   const arm = fakeArm();
-  const disc = await createVinyl(fake.canvas, { reducedMotion, size: pushedSize([672, 580]), onSignal: onSignal as never }, async () => arm.view);
-  return { fake, disc, arm };
+  const size = pushedSize([672, 580]);
+  const disc = await createVinyl(fake.canvas, { reducedMotion, size, onSignal: onSignal as never }, async () => arm.view);
+  return { fake, disc, arm, size };
 }
 const draws = (f: ReturnType<typeof fakeGl>) => f.counts.drawArrays ?? 0;
 /** Anda quadros até o laço dormir; devolve quantos desenhou. */
@@ -401,6 +402,20 @@ describe("vinil no laço do disco", () => {
     const after = draws(fake);
     tick(5);
     expect(draws(fake)).toBe(after);
+  });
+
+  it("música nova logo depois de o canvas mudar de tamanho: sem retrato da cena vazia (era um quadrado preto)", async () => {
+    const { fake, disc, size } = await make();
+    tick();
+    untilAsleep();
+    // a cena refeita no tamanho novo ainda não tem amostra (o degrau de qualidade desce numa placa lenta)
+    size.set([600, 520]);
+    const fbs = fake.live.framebuffers.size;
+    await disc.setCover("/capa/nova", ["#203040", "#a05030"], { instantMs: 1e9, label: { title: "Nova", artist: "Ninguém" } });
+    await settle();
+    // os dois retratos da troca (alvos com framebuffer) não nasceram: a troca foi seca
+    expect(fake.live.framebuffers.size).toBe(fbs);
+    disc.dispose();
   });
 
   it("capa que chega depois do dispose sai junto (nem a meio caminho, entre a capa e o rótulo)", async () => {

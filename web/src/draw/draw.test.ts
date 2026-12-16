@@ -335,13 +335,16 @@ describe("worker de desenho, lado da página", () => {
 
   it("o pedido de preparo espera o worker existir e vai de novo para um worker refeito", () => {
     const workers: FakeWorker[] = [];
-    const client = createDrawClient(() => {
-      const w = new FakeWorker();
-      workers.push(w);
-      return w as unknown as Worker;
-    });
+    const client = createDrawClient(
+      () => {
+        const w = new FakeWorker();
+        workers.push(w);
+        return w as unknown as Worker;
+      },
+      () => false,
+    );
     client.prepare({ kind: "vinyl" });
-    expect(workers).toHaveLength(0); // não cria worker só para isso
+    expect(workers).toHaveLength(0); // sem OffscreenCanvas no navegador, não cria worker só para isso
     const silk = client.connect("silk", () => {});
     expect(workers[0].sent.map((s) => s.msg.type)).toEqual(["prepare", "connect"]);
     client.prepare({ kind: "cd-player" });
@@ -349,6 +352,56 @@ describe("worker de desenho, lado da página", () => {
     silk.release();
     client.connect("silk", () => {}).release();
     expect(workers[1].sent[0].msg).toEqual({ type: "prepare", stage: { kind: "cd-player" } });
+    for (const w of workers) for (const s of w.sent) if (s.msg.type === "connect") s.msg.port.close();
+  });
+});
+
+describe("worker de desenho com o player (computador: a seda fica na página)", () => {
+  const track = () => {
+    const workers: FakeWorker[] = [];
+    const make = () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w as unknown as Worker;
+    };
+    return { workers, make };
+  };
+
+  it("o preparo cria o worker quando o navegador deixa, e ele recebe o pedido", () => {
+    const { workers, make } = track();
+    const client = createDrawClient(make, () => true);
+    client.prepare({ kind: "cd-player" });
+    expect(workers).toHaveLength(1);
+    expect(workers[0].sent.map((s) => s.msg)).toEqual([{ type: "prepare", stage: { kind: "cd-player" } }]);
+    client.prepare({ kind: "tape", style: "auto", standing: false });
+    expect(workers).toHaveLength(1); // o mesmo worker
+    expect(workers[0].sent.at(-1)?.msg).toEqual({ type: "prepare", stage: { kind: "tape", style: "auto", standing: false } });
+  });
+
+  it("o player fecha e o worker fica vivo para a próxima abertura; só a seda sozinha o encerra", () => {
+    const { workers, make } = track();
+    const client = createDrawClient(make, () => true);
+    client.connect("disc", () => {}).release();
+    expect(workers[0].terminate).not.toHaveBeenCalled();
+    client.connect("disc", () => {}).release();
+    expect(workers).toHaveLength(1); // a segunda abertura usa o mesmo worker
+    const other = createDrawClient(make, () => true);
+    other.connect("silk", () => {}).release();
+    expect(workers[1].terminate).toHaveBeenCalled();
+    for (const w of workers) for (const s of w.sent) if (s.msg.type === "connect") s.msg.port.close();
+  });
+
+  it("worker quebrado não fica guardado: o último a se soltar o encerra e o próximo nasce de novo", () => {
+    const { workers, make } = track();
+    const client = createDrawClient(make, () => true);
+    const crashes: string[] = [];
+    const disc = client.connect("disc", (e) => crashes.push(e.message));
+    workers[0].onerror?.({ message: "falhou", preventDefault: vi.fn() } as unknown as ErrorEvent);
+    expect(crashes).toEqual(["falhou"]);
+    disc.release();
+    expect(workers[0].terminate).toHaveBeenCalled();
+    client.connect("disc", () => {}).release();
+    expect(workers).toHaveLength(2);
     for (const w of workers) for (const s of w.sent) if (s.msg.type === "connect") s.msg.port.close();
   });
 });
@@ -498,7 +551,7 @@ describe("seda e CD na página", () => {
     expect(silkView).toContain("<canvas key={`worker-${round}`} ref={twinRef}");
   });
 
-  it("o CD só vai para o worker quando a seda já está lá", () => {
-    expect(discTs).toContain('!workerSupported(canvas) || !drawClient.isLive("silk")');
+  it("o CD de antes só vai para o worker quando a seda já está lá; um player vai sempre", () => {
+    expect(discTs).toContain('!workerSupported(canvas) || !(opts.stage || drawClient.isLive("silk"))');
   });
 });

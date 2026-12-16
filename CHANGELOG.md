@@ -5,6 +5,16 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+### Mudado
+
+- Com o app atrás de outra janela (sem foco), o player do **Tocando agora** para de girar, como a seda já parava. A música continua, e o player volta a girar quando a janela volta ao foco. No computador, o app parava de esquentar e de acelerar a ventoinha só com a janela coberta. O mini player continua girando.
+
+### Corrigido
+
+- Abrir o **Tocando agora** no computador travava a tela por mais de um segundo com qualquer player. O player passou a ser montado e desenhado fora da tela principal, e a abertura não engasga mais.
+- O **CD player** aparecia em dobro com o ponteiro andando por cima dele: o letreiro e as bordas do aparelho saíam duas vezes, um pouco deslocados.
+- O **vinil** podia virar um quadrado preto, só com o braço por cima, numa troca de música logo depois de o app reduzir a resolução do desenho (numa placa de vídeo mais lenta).
+
 ## [0.7.0] - 2026-12-15
 
 ### Adicionado

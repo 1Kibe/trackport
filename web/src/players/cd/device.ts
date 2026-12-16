@@ -1424,11 +1424,12 @@ export class Device {
     const pos = rise * 100 + turn;
     const moved = this.dirty || 1 - Math.abs(quat.dot(this.lastQuat)) > 2e-8 || pos !== this.lastDisc;
     const opened = this.open !== this.lastOpen;
-    const fresh = this.dirty || pos !== this.lastDisc;
-    // só inclinando, mistura com o quadro anterior: as linhas finas não piscam
+    // mexendo, a imagem nova entra inteira. Misturar com o quadro anterior (metade de cada, para as linhas finas não
+    // piscarem) deixava o aparelho em dobro com o ponteiro andando: o letreiro e as bordas apareciam duas vezes, um
+    // pouco deslocados. As 4 amostras do MSAA já seguram as linhas; parado, o refino junta as amostras de sempre
     if (moved) {
-      this.bodyDone = Math.min(this.bodyDone, fresh ? 0 : 1);
-      this.lidDone = Math.min(this.lidDone, fresh ? 0 : 1);
+      this.bodyDone = 0;
+      this.lidDone = 0;
     }
     if (opened) this.lidDone = 0;
     // a amostra pela metade era de outra pose: recomeça

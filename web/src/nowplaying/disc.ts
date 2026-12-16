@@ -1,5 +1,6 @@
 // A porta de entrada do CD holográfico: escolhe o desenho (renderBackend.ts, o mesmo da seda) e onde ele
-// roda. No worker de desenho (draw/host.ts, discHost.ts) quando a seda já está lá: os dois desenham no
+// roda. Um player novo vai sempre para o worker de desenho (draw/host.ts, discHost.ts; ver `mountDisc`). O CD
+// de antes vai para lá quando a seda já está lá: os dois desenham no
 // mesmo quadro e a thread principal fica livre. Sozinho num worker, com a seda na página, o CD gastava mais
 // no celular (os quadros dos dois chegavam fora de fase). Sem isso, ou se o worker falhar, na thread
 // principal, com o mesmo visual. Cada desenho carrega só o seu módulo (o WebGL2 não puxa o vgpu) e, se o
@@ -48,6 +49,7 @@ function withPointer(canvas: HTMLCanvasElement, loop: DiscLoop, stage?: Stage, h
   return {
     setCover: (url, colors, how) => loop.setCover(url, colors, how),
     setPlaying: (playing) => loop.setPlaying(playing),
+    setWatched: (watched) => loop.setWatched(watched),
     setProgress: (progress) => loop.setProgress(progress),
     flip: () => loop.flip(),
     lost: loop.lost,
@@ -153,6 +155,7 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
   };
   // o player avisa o tempo várias vezes por segundo: só o que mudou vira mensagem
   let playing: boolean | null = null;
+  let watched: boolean | null = null;
   let progress = Number.NaN;
   let disposed = false;
   return {
@@ -166,6 +169,11 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
       if (value === playing) return;
       playing = value;
       post({ type: "playing", value });
+    },
+    setWatched(value) {
+      if (value === watched) return;
+      watched = value;
+      post({ type: "watched", value });
     },
     setProgress(value) {
       if (value === progress) return;
@@ -199,10 +207,15 @@ export async function createDiscInWorker(canvas: HTMLCanvasElement, opts: Option
 /**
  * Cria o canvas (por `make`) e o CD nele: no worker de desenho quando a seda está lá; se o worker falhar,
  * num canvas novo na thread principal, porque o primeiro já foi transferido.
+ *
+ * Um player (CD solto, CD player, vinil, fita) vai sempre para o worker, com a seda lá ou não. No computador
+ * a seda é WebGPU e fica na página: o player montava e desenhava na thread principal (medido no PC: ~1,3 s
+ * de thread ocupada na abertura, ~640 ms só conferindo shaders, e cada quadro do three.js disputando com a
+ * interface). O CD de antes dos players segue a regra antiga (medida no celular).
  */
 export async function mountDisc(make: () => HTMLCanvasElement, opts: Options): Promise<HoloDisc> {
   const canvas = make();
-  if (!workerSupported(canvas) || !drawClient.isLive("silk")) return createDisc(canvas, opts);
+  if (!workerSupported(canvas) || !(opts.stage || drawClient.isLive("silk"))) return createDisc(canvas, opts);
   try {
     return await createDiscInWorker(canvas, opts);
   } catch {

@@ -5,6 +5,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.7.1] - 2026-12-15
+
 ### Mudado
 
 - Com o app atrás de outra janela (sem foco), o player do **Tocando agora** para de girar, como a seda já parava. A música continua, e o player volta a girar quando a janela volta ao foco. No computador, o app parava de esquentar e de acelerar a ventoinha só com a janela coberta. O mini player continua girando.

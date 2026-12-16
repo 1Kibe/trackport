@@ -72,7 +72,10 @@ describe("Biblioteca no desktop", () => {
     expect(at).not.toContain(-1);
     expect(at).toEqual(sorted(at));
     const head = html.match(/class="track track-head[^]*?<\/div>/)![0];
-    expect([...head.matchAll(/<span[^>]*>([^<]*)<\/span>/g)].map((m) => m[1])).toEqual(["Título", "Playlist", "Adicionada", "Duração", ""]);
+    const words = `<div ${head}`.replace(/<svg[^]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean);
+    expect(words).toEqual(["Título", "Playlist", "Adicionada", "Duração"]);
+    // os títulos das colunas ordenam (a Playlist não)
+    expect([...head.matchAll(/aria-label="(Ordenar por [^"]*)"/g)].map((m) => m[1])).toEqual(["Ordenar por título", "Ordenar por adicionada", "Ordenar por duração"]);
     // cada música com a playlist dela; sem playlist e sem data, traço
     expect([...html.matchAll(/class="track-playlist"[^>]*>([^<]*)<\/span>/g)].map((m) => m[1])).toEqual(["Playlist", "Galeria", "—"]);
     expect([...html.matchAll(/class="track-added num">([^<]*)<\/span>/g)].map((m) => m[1])).toEqual(["—", "—"]);

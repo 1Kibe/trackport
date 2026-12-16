@@ -116,6 +116,8 @@ export class AudioEngine {
   private normalize = true;
   private eq: Eq = flatEq();
   private fading = false;
+  /** a próxima pedida durante a troca: entra no <audio> que sai quando a troca acaba */
+  private pending: { url: string | null; gainDb: number | null; peak: number | null } | null = null;
   /** muda a cada troca: o fim atrasado de uma troca velha não mexe na seguinte */
   private fadeId = 0;
   private nextReady = false;
@@ -357,7 +359,7 @@ export class AudioEngine {
       window.setTimeout(() => {
         if (id !== this.fadeId) return; // pularam de música no meio: a troca já foi desfeita
         from.el.pause();
-        this.fading = false;
+        this.endFade();
       }, len * 1000 + 50);
     } else {
       from.el.pause();
@@ -378,6 +380,7 @@ export class AudioEngine {
     }
     this.other.el.pause(); // no meio de uma troca: a que saía para na hora
     this.fading = false;
+    this.pending = null; // a próxima é pedida de novo para a música nova
     this.fadeId++;
     this.playedFor = 0;
     this.lastTime = Number.NaN;
@@ -397,7 +400,11 @@ export class AudioEngine {
   /** Deixa a próxima pronta para entrar (null: não há próxima, ou repetir uma). */
   preload(url: string | null, gainDb: number | null, peak: number | null) {
     const d = this.other;
-    if (this.fading) return;
+    if (this.fading) {
+      // o <audio> que sai ainda toca o fim da anterior: a próxima espera a troca acabar
+      this.pending = { url, gainDb, peak };
+      return;
+    }
     if (!url) {
       d.url = "";
       d.el.removeAttribute("src");
@@ -453,8 +460,16 @@ export class AudioEngine {
     this.current.el.pause();
     if (this.fading) {
       this.other.el.pause();
-      this.fading = false;
+      this.endFade();
     }
+  }
+
+  /** A troca acabou: o <audio> que saiu fica livre e recebe a próxima pedida no meio dela. */
+  private endFade() {
+    this.fading = false;
+    const next = this.pending;
+    this.pending = null;
+    if (next) this.preload(next.url, next.gainDb, next.peak);
   }
 
   /**
@@ -488,6 +503,7 @@ export class AudioEngine {
     }
     this.nextReady = false;
     this.fading = false;
+    this.pending = null;
   }
 
   /**

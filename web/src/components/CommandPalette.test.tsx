@@ -140,7 +140,7 @@ describe("a busca (PaletteView)", () => {
 describe("a busca (CommandPalette)", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  const closed = () => renderToStaticMarkup(<CommandPalette local theme="dark" onNavigate={nothing} onToggleTheme={nothing} onPaste={nothing} />);
+  const closed = () => renderToStaticMarkup(<CommandPalette view="inicio" local theme="dark" onNavigate={nothing} onToggleTheme={nothing} onPaste={nothing} />);
 
   it("fechada, não desenha nada nem precisa da biblioteca ou do player", () => {
     expect(closed()).toBe("");

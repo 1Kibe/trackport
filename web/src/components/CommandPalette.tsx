@@ -12,6 +12,7 @@ import type { Theme } from "../theme";
 import { SongCover } from "../views/Library";
 import { coverBackground } from "./covers";
 import { Icon } from "./Icon";
+import { requestLibraryQuery } from "./libraryFilter";
 import { paletteResults, stepActive, type PaletteAction, type PaletteGroup, type PaletteItem, type PalettePlaylist } from "./paletteLogic";
 import { pasteFromClipboard } from "./pasteLogic";
 import type { View } from "./Sidebar";
@@ -131,6 +132,7 @@ export function PaletteView({ query, groups, active, error, theme, onQuery, onKe
                     {"sub" in item && <span className="palette-sub">{item.sub}</span>}
                   </span>
                   {at === active && item.kind === "song" && <span className="kbd">Enter toca</span>}
+                  {at === active && item.kind === "filter" && <span className="kbd">Enter filtra</span>}
                 </div>
               );
             })}
@@ -165,6 +167,8 @@ export function PaletteView({ query, groups, active, error, theme, onQuery, onKe
 }
 
 interface Props {
+  /** a tela de agora: na Biblioteca, "Filtrar a lista" vem antes de tudo */
+  view: View;
   local: boolean;
   theme: Theme;
   onNavigate: (v: View) => void;
@@ -179,8 +183,8 @@ interface DialogProps extends Props {
   onClose: (then?: () => void) => void;
 }
 
-function PaletteDialog({ opener, onClose, local, theme, onNavigate, onToggleTheme, onPaste }: DialogProps) {
-  const { data, byId, setOpen } = useLibrary();
+function PaletteDialog({ opener, onClose, view, local, theme, onNavigate, onToggleTheme, onPaste }: DialogProps) {
+  const { data, byId, open, setOpen, songsOf } = useLibrary();
   const { playList } = usePlayer();
   const panel = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
@@ -206,7 +210,12 @@ function PaletteDialog({ opener, onClose, local, theme, onNavigate, onToggleThem
     return [{ name: FAVORITES, label: "Favoritas", count: data.favorites.length, covers: covers(data.favorites) }, ...folders];
   }, [data, byId]);
   const folder = local && !ANDROID;
-  const groups = useMemo(() => paletteResults(query, { songs, playlists, folder }), [query, songs, playlists, folder]);
+  // a lista que a Biblioteca mostra (de outra tela, ela volta na playlist que estava aberta)
+  const filter = useMemo(() => {
+    const where = !open ? "Na lista da Biblioteca" : open === FAVORITES ? "Nas Favoritas" : `Na playlist ${open}`;
+    return { songs: open ? songsOf(open) : songs, where, first: view === "biblioteca" };
+  }, [view, open, songsOf, songs]);
+  const groups = useMemo(() => paletteResults(query, { songs, playlists, folder, filter }), [query, songs, playlists, folder, filter]);
   const items = groups.flatMap((g) => g.items);
   // a biblioteca pode ser relida com a busca aberta e a lista encolher
   const index = Math.min(active, Math.max(items.length - 1, 0));
@@ -234,6 +243,12 @@ function PaletteDialog({ opener, onClose, local, theme, onNavigate, onToggleThem
 
   function run(item: PaletteItem) {
     switch (item.kind) {
+      case "filter":
+        // a lista da Biblioteca fica só com o que a busca acha (na playlist aberta, se houver)
+        return leave(() => {
+          requestLibraryQuery(item.query);
+          onNavigate("biblioteca");
+        });
       case "song":
         // no próprio gesto, que é o que libera o áudio
         playList(songs, songs.findIndex((s) => s.id === item.song.id), "Todas as músicas");

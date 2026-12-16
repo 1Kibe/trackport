@@ -77,6 +77,8 @@ interface PlayerState {
   finishSwap: (songId: string, swapped: boolean) => void;
   /** toca a lista a partir de `index` (-1: sem música escolhida, o botão Tocar; com o aleatório, começa por qualquer uma) */
   playList: (songs: LibrarySong[], index: number, context?: string) => void;
+  /** o botão Aleatório: liga o aleatório e toca a lista embaralhada (desligar volta à ordem da lista) */
+  playShuffled: (songs: LibrarySong[], context?: string) => void;
   playNext: (song: LibrarySong) => void;
   addToQueue: (song: LibrarySong) => void;
   removeAt: (index: number) => void;
@@ -147,24 +149,54 @@ function savedVolume(): number {
 }
 
 /** Embaralha (Fisher-Yates) sem mexer no original. */
-export function shuffled<T>(items: T[]): T[] {
+export function shuffled<T>(items: readonly T[], random: () => number = Math.random): T[] {
   const out = items.slice();
   for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     [out[i], out[j]] = [out[j], out[i]];
   }
   return out;
 }
 
 /**
+ * Embaralha espalhando cada grupo (o artista) pela lista toda. O sorteio puro junta músicas do mesmo
+ * artista com frequência, e a ordem parece repetida. Cada grupo recebe lugares a intervalos iguais,
+ * a partir de um ponto sorteado e com um pequeno desvio; o grupo de uma música só cai em qualquer lugar.
+ */
+export function spreadShuffle<T>(items: readonly T[], groupOf: (item: T) => string, random: () => number = Math.random): T[] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = groupOf(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  const placed: { at: number; item: T }[] = [];
+  for (const group of groups.values()) {
+    const n = group.length;
+    const start = random() / n;
+    shuffled(group, random).forEach((item, i) => placed.push({ at: start + i / n + ((random() - 0.5) * 0.2) / n, item }));
+  }
+  return placed.sort((a, b) => a.at - b.at).map((p) => p.item);
+}
+
+/** O artista principal, sem caixa: "Fulano, Beltrano" e "Fulano feat. Sicrano" contam como Fulano. */
+export function artistKey(song: { artist?: string }): string {
+  return (song.artist ?? "").split(/,|&| feat\.? | ft\.? /i)[0].trim().toLocaleLowerCase("pt-BR");
+}
+
+/** O aleatório das músicas: os artistas espalhados pela fila. */
+export const mixSongs = (songs: readonly LibrarySong[]) => spreadShuffle(songs, artistKey);
+
+/**
  * A fila ao tocar uma lista, só com as músicas dela. `index` é a música escolhida, ou -1 quando
  * não há escolha (o botão Tocar). Com o aleatório, a escolhida vem primeiro e o resto embaralha;
  * sem escolha, a primeira também é sorteada.
  */
-export function startQueue<T>(songs: T[], index: number, shuffle: boolean): { queue: T[]; index: number } {
+export function startQueue<T>(songs: T[], index: number, shuffle: boolean, mix: (items: T[]) => T[] = shuffled): { queue: T[]; index: number } {
   if (!shuffle || songs.length < 2) return { queue: songs, index: Math.max(0, index) };
-  if (index < 0) return { queue: shuffled(songs), index: 0 };
-  return { queue: [songs[index], ...shuffled(songs.filter((_, k) => k !== index))], index: 0 };
+  if (index < 0) return { queue: mix(songs), index: 0 };
+  return { queue: [songs[index], ...mix(songs.filter((_, k) => k !== index))], index: 0 };
 }
 
 /** Próximo índice da fila, ou -1 no fim (com "repetir tudo", volta ao começo). */
@@ -483,12 +515,32 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       if (at >= 0) history.current = [...history.current, ...q.slice(0, at + 1)].slice(-HISTORY_MAX);
       setContext(from);
       setOriginal(songs);
-      const start = startQueue(songs, i, shuffle);
+      const start = startQueue(songs, i, shuffle, mixSongs);
       setQueue(start.queue);
       setIndex(start.index);
       if (!isBlocked(blockedRef.current, start.queue[start.index]?.id)) void engine.current?.play(); // destrava o áudio no gesto do usuário
     },
     [shuffle],
+  );
+
+  const playShuffled = useCallback(
+    (songs: LibrarySong[], from = "") => {
+      if (!songs.length) return;
+      autoplay.current = true;
+      const { queue: q, index: at } = live.current;
+      if (at >= 0) history.current = [...history.current, ...q.slice(0, at + 1)].slice(-HISTORY_MAX);
+      setContext(from);
+      setShuffle(true);
+      setOriginal(songs);
+      let mixed = mixSongs(songs);
+      // apertar de novo não recomeça pela música que já está tocando
+      const playingId = q[at]?.id;
+      if (mixed.length > 1 && mixed[0].id === playingId) mixed = [...mixed.slice(1), mixed[0]];
+      setQueue(mixed);
+      setIndex(0);
+      if (!isBlocked(blockedRef.current, mixed[0]?.id)) void engine.current?.play(); // destrava o áudio no gesto do usuário
+    },
+    [],
   );
 
   const playNext = useCallback(
@@ -617,7 +669,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         // liga: a atual continua, o resto embaralha
         setOriginal(queue);
         if (current) {
-          setQueue([current, ...shuffled(queue.filter((_, k) => k !== index))]);
+          setQueue([current, ...mixSongs(queue.filter((_, k) => k !== index))]);
           setIndex(0);
         }
       } else {
@@ -793,6 +845,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       prepareSwap,
       finishSwap,
       playList,
+      playShuffled,
       playNext,
       addToQueue,
       removeAt,
@@ -827,6 +880,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       prepareSwap,
       finishSwap,
       playList,
+      playShuffled,
       playNext,
       addToQueue,
       removeAt,

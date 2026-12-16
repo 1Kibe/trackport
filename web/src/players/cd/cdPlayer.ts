@@ -42,19 +42,58 @@ export const swapOpen = (t: number) => smooth(0, 0.26, t) - smooth(0.74, 1, t);
 export const swapRise = (t: number) => RISE * (smooth(0.13, 0.4, t) - smooth(0.6, 0.87, t));
 export const swapTurn = (t: number) => 2 * easeInOut(clamp01((t - 0.26) / 0.48));
 
-/** A pose do aparelho (deitado para trás, com a frente à mostra; segue o ponteiro) e a da luz, que passeia devagar. */
-export function devicePose(p: Pick<DiscParams, "tilt" | "spin">) {
-  // o balanço anda com o giro, como no Só o CD: parado, a luz para no lugar
-  const t = p.spin / 0.8;
+/**
+ * A pose do aparelho (deitado para trás, com a frente à mostra; segue o ponteiro) e a da luz. A luz fica parada
+ * enquanto o disco gira: ela passeava com o giro, e cada quadro tocando mudava a luz da imagem inteira. Parada,
+ * só o disco muda, e o desenho se refaz só na área dele (discStage.ts, `region`).
+ */
+export function devicePose(p: Pick<DiscParams, "tilt">) {
   // tilt[1] do laço é positivo com o ponteiro em cima (o mockup usa o contrário)
   const device = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.63 - p.tilt[1] * 0.34, 0.035 + p.tilt[0] * 0.42, 0.012, "XYZ"));
-  const bx = 0.032 * Math.sin(t * 0.43);
-  const by = 0.026 * Math.cos(t * 0.36);
-  const light = device
-    .clone()
-    .multiply(device)
-    .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18 - 2 * by, 0.2 - 2 * bx, 0)));
+  const light = device.clone().multiply(device).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.18, 0.2, 0)));
   return { device, light };
+}
+
+/** Altura das peças que giram com o disco acima dele (o eixo e as esferas), em mm, com folga. */
+const SPINDLE_MM = 14;
+
+/**
+ * O retângulo do canvas (em pixels, origem embaixo, como o scissor do WebGL) em que cabem o disco, o eixo em cima
+ * dele e as esferas, na pose de agora, com folga para a borda e o brilho do plástico. `o`, `x`, `y`, `z`: o centro e os
+ * eixos do disco (mm); `ray` e `camZ`: a câmera (discCamera).
+ */
+export function discRegion(o: readonly number[], x: readonly number[], y: readonly number[], z: readonly number[], ray: readonly number[], camZ: number, w: number, h: number): [number, number, number, number] {
+  let x0 = Number.POSITIVE_INFINITY;
+  let y0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y1 = Number.NEGATIVE_INFINITY;
+  const R = 61; // o raio do disco (60 mm) e a borda
+  for (let i = 0; i < 32; i++) {
+    const a = (i / 32) * 2 * Math.PI;
+    const c = (Math.cos(a) * R) / Math.cos(Math.PI / 32); // o polígono por fora do círculo
+    const s = (Math.sin(a) * R) / Math.cos(Math.PI / 32);
+    for (const lift of [-4, SPINDLE_MM]) {
+      const px = o[0] + c * x[0] + s * y[0] + lift * z[0];
+      const py = o[1] + c * x[1] + s * y[1] + lift * z[1];
+      const pz = o[2] + c * x[2] + s * y[2] + lift * z[2] - camZ;
+      const depth = Math.max(1e-3, -pz);
+      // o inverso do raio do shader: rd = ((ndc + ray.zw) * ray.xy, -1)
+      const nx = px / depth / ray[0] - ray[2];
+      const ny = py / depth / ray[1] - ray[3];
+      const sx = ((nx + 1) / 2) * w;
+      const sy = ((ny + 1) / 2) * h;
+      x0 = Math.min(x0, sx);
+      y0 = Math.min(y0, sy);
+      x1 = Math.max(x1, sx);
+      y1 = Math.max(y1, sy);
+    }
+  }
+  const m = 0.02 * Math.max(w, h) + 4;
+  const left = Math.max(0, Math.floor(x0 - m));
+  const bottom = Math.max(0, Math.floor(y0 - m));
+  const right = Math.min(w, Math.ceil(x1 + m));
+  const top = Math.min(h, Math.ceil(y1 + m));
+  return [left, bottom, Math.max(0, right - left), Math.max(0, top - bottom)];
 }
 
 /** Os eixos do aparelho (x: para a direita; y: para o fundo; z: para cima). */
@@ -162,7 +201,7 @@ export function createCdPlayer(canvas: HTMLCanvasElement | OffscreenCanvas, opts
     renderer.resetState();
 
     const cam = new THREE.PerspectiveCamera();
-    let axes = deviceAxes(devicePose({ tilt: [0, 0], spin: 0 }).device);
+    let axes = deviceAxes(devicePose({ tilt: [0, 0] }).device);
     let w = 1;
     let h = 1;
     const placeCamera = () => {
@@ -298,6 +337,7 @@ export function createCdPlayer(canvas: HTMLCanvasElement | OffscreenCanvas, opts
         renderer.resetState();
         updateScreen(song.track ?? 1, p.progress * (song.duration ?? 0), p.playing > 0);
       },
+      region: (cw, ch) => discRegion(u.origin, u.x, u.y, u.z, camera.ray, camera.camZ, cw, ch),
       uniforms(_p, shown, set) {
         const tex = (t: THREE.Texture | undefined) => (t ? ((renderer.properties.get(t) as { __webglTexture?: WebGLTexture }).__webglTexture ?? null) : null);
         const body = tex(device.targets?.body.texture);

@@ -5,14 +5,15 @@ import { createDiscLoop, type DiscBackend, type DiscParams, type DiscTexture } f
 import { discLabel } from "../../nowplaying/npLogic";
 import { frameCss, frameFit, STAGE_FRAMES } from "../frames";
 import { isPlayerStage } from "../load";
-import { CAMERA_MM, DEVICE_BOX, deviceAxes, deviceBox, devicePart, devicePose, KEY_SIGNAL, LID_OPEN, litColor, RISE, SWAP_SECONDS, swapOpen, swapRise, swapTurn } from "./cdPlayer";
+import { CAMERA_MM, DEVICE_BOX, deviceAxes, deviceBox, devicePart, devicePose, discRegion, KEY_SIGNAL, LID_OPEN, litColor, RISE, SWAP_SECONDS, swapOpen, swapRise, swapTurn } from "./cdPlayer";
+import { discCamera } from "./discStage";
 import { DEVICE, deviceColors, KEYS } from "./device";
 import { screenText } from "./deviceArt";
 
 // O CD player: o aparelho dos mockups em volta do mesmo disco do Só o CD. Aqui, o que dá para provar sem
 // placa de vídeo: o lugar de cada coisa na tela, as teclas, a troca de música, as cores e o laço.
 
-const pose = (tilt: [number, number] = [0, 0]) => devicePose({ tilt, spin: 0 }).device;
+const pose = (tilt: [number, number] = [0, 0]) => devicePose({ tilt }).device;
 /** Um ponto do aparelho (mm, nos eixos dele) na tela, na unidade do quadro (o raio do disco; y para baixo). */
 function onScreen(p: THREE.Vector3, q: THREE.Quaternion, D = CAMERA_MM): [number, number] {
   const w = p.clone().applyQuaternion(q);
@@ -104,6 +105,73 @@ describe("CD player: lugar na tela", () => {
     // o centro do disco dentro do pedaço, onde o quadro diz
     const place = frameFit(w, h, STAGE_FRAMES["cd-player"]);
     expect(place.cx * w - x).toBeCloseTo(DEVICE_BOX.left * place.scale, -1);
+  });
+});
+
+describe("CD player: só o disco se redesenha enquanto gira", () => {
+  // o mesmo raio do shader (cdShaders.ts): câmera em (0, 0, camZ), pixel pelo centro, y de baixo para cima
+  function hits(px: number, py: number, w: number, h: number, cam: ReturnType<typeof discCamera>, x: number[], y: number[], z: number[]) {
+    const rx = (((px + 0.5) / w) * 2 - 1 + cam.ray[2]) * cam.ray[0];
+    const ry = (((py + 0.5) / h) * 2 - 1 + cam.ray[3]) * cam.ray[1];
+    const n = Math.hypot(rx, ry, 1);
+    const rd = [rx / n, ry / n, -1 / n];
+    const dot = (u: number[], v: number[]) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    const a = [0, 0, cam.camZ]; // o disco no centro do aparelho
+    const lo = [dot(a, x), dot(a, y), dot(a, z)];
+    const ld = [dot(rd, x), dot(rd, y), dot(rd, z)];
+    // as duas faces do disco (60 mm, 0,6 mm de cada lado) e o eixo com as esferas (7,4 mm, até 14 mm em cima)
+    for (const at of [0.6, -0.6, 1.5, 6, 12]) {
+      const t = (at - lo[2]) / ld[2];
+      if (Math.hypot(lo[0] + ld[0] * t, lo[1] + ld[1] * t) <= (Math.abs(at) < 1 ? 60.5 : 7.4)) return true;
+    }
+    return false;
+  }
+
+  it("tudo o que gira com o disco (as faces, a borda e o eixo) fica dentro da área refeita, em qualquer inclinação", () => {
+    const out: string[] = [];
+    for (const [w, h] of [
+      [900, 1000],
+      [1476, 1628],
+      [420, 460],
+    ]) {
+      const cam = discCamera(w, h, STAGE_FRAMES["cd-player"], 7, CAMERA_MM);
+      const step = Math.max(2, Math.round(w / 300));
+      for (const tx of [-0.28, 0, 0.28])
+        for (const ty of [-0.22, 0, 0.22])
+          for (const flip of [0, 1]) {
+            const disc = new THREE.Matrix4().makeRotationFromQuaternion(pose([tx, ty])).multiply(new THREE.Matrix4().makeRotationX(flip * Math.PI));
+            const [bx, by, bz] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+            disc.extractBasis(bx, by, bz);
+            const [x, y, z] = [bx.toArray(), by.toArray(), bz.toArray()];
+            const [l, b, rw, rh] = discRegion([0, 0, 0], x, y, z, cam.ray, cam.camZ, w, h);
+            if (l < 0 || b < 0 || l + rw > w || b + rh > h) out.push(`${w}x${h}: área fora do canvas`);
+            let seen = 0;
+            for (let py = 0; py < h; py += step)
+              for (let px = 0; px < w; px += step) {
+                if (!hits(px, py, w, h, cam, x, y, z)) continue;
+                seen++;
+                if (px < l || px >= l + rw || py < b || py >= b + rh) out.push(`${w}x${h} ${tx},${ty} ${flip}: ${px},${py} fora de ${l},${b},${rw},${rh}`);
+              }
+            if (seen < 100) out.push(`${w}x${h} ${tx},${ty} ${flip}: o disco quase não aparece (${seen})`);
+          }
+    }
+    expect(out.slice(0, 5)).toEqual([]);
+  });
+
+  it("a área do disco é bem menor que o canvas: o aparelho, o visor e a sombra ficam como estavam", () => {
+    const [w, h] = [1476, 1628];
+    const cam = discCamera(w, h, STAGE_FRAMES["cd-player"], 7, CAMERA_MM);
+    const [x, y, z] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    new THREE.Matrix4().makeRotationFromQuaternion(pose()).extractBasis(x, y, z);
+    const [, , rw, rh] = discRegion([0, 0, 0], x.toArray(), y.toArray(), z.toArray(), cam.ray, cam.camZ, w, h);
+    expect((rw * rh) / (w * h)).toBeLessThan(0.3);
+  });
+
+  it("a luz do aparelho não anda com o giro (senão a imagem inteira mudaria a cada quadro)", () => {
+    const a = devicePose({ tilt: [0.1, -0.05] });
+    const b = devicePose({ tilt: [0.1, -0.05], spin: 123 } as Parameters<typeof devicePose>[0]);
+    expect(b.light.angleTo(a.light)).toBe(0);
+    expect(b.device.angleTo(a.device)).toBe(0);
   });
 });
 

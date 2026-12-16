@@ -10,7 +10,7 @@ import type { Quality } from "../../nowplaying/discQuality";
 import { layoutSize, type SizeSource } from "../../nowplaying/discSize";
 import { DISC_FONTS, loadFonts } from "../fonts";
 import { type Frame, frameFit } from "../frames";
-import { contextLost, dropTarget, dropTargets, type GL, imageTexture, makeTarget, makeTargets, playerContext, program, type Target, type TargetFormat, type Targets, targetFormat, uniformsOf, yieldTask } from "../gl";
+import { contextLost, dropTarget, dropTargets, type GL, imageTexture, makeTarget, makeTargets, playerContext, program, programs, type Target, type TargetFormat, type Targets, targetFormat, uniformsOf, yieldTask } from "../gl";
 import { CENTER_SAMPLE, centerColor, cdInk, GROUP_SAMPLE, palette, type RGB, toLinear, vinylTheme } from "../palette";
 import { labelCanvas, wearCanvas } from "./cdLabels";
 import { BLUR_F, BRIGHT_F, DISC_OUTPUTS, DISC_UNIT, type DiscPass, LID_ROOM_UNIT, discShader, discTable, FINAL_F, LIGHT_UNIT, LIGHTS, LUT_H, LUT_UNIT, LUT_W, SCREEN_V, SHARP_UNIT, UNDER_UNIT } from "./cdShaders";
@@ -158,6 +158,12 @@ export interface StageKind<C extends DiscColors> {
   settling?(): boolean;
   /** muda a cada vez que o aparelho redesenha as imagens dele (as passadas guardadas do CD player se refazem) */
   images?(): number;
+  /**
+   * Onde cabe tudo o que muda quando só o disco gira (e o andamento anda), em pixels do canvas, com a origem
+   * embaixo: [x, y, largura, altura]. Com ele, um quadro em que só isso mudou refaz as passadas do disco só nessa
+   * área; o resto dos alvos fica como estava. Sem ele (o Só o CD balança inteiro com o giro), tudo se refaz.
+   */
+  region?(w: number, h: number): readonly [number, number, number, number];
   /** depois de o contexto ter mexido em textura fora do desenho (o three.js precisa saber) */
   touched?(): void;
   dispose?(): void;
@@ -209,23 +215,39 @@ export async function createDiscStage<C extends DiscColors>(
     const k = kind;
     // um programa por passada e por face; os da face de baixo, só quando ela aparece pela primeira vez
     const discProgs = new Map<string, { prog: WebGLProgram; at: (name: string) => WebGLUniformLocation | null }>();
-    const discProgram = (pass: DiscPass, back: boolean) => {
-      // em volta do disco do CD player, um programa só para as duas faces
-      const key = back && pass !== "under" && pass !== "lidroom" && pass !== "lid" ? `${pass}-back` : pass;
-      let d = discProgs.get(key);
-      if (!d) {
-        const prog = program(gl, SCREEN_V, discShader(k.device, pass, back));
-        d = { prog, at: uniformsOf(gl, prog) };
-        discProgs.set(key, d);
-      }
+    // as passadas do aparelho (a caixa, a sala na tampa e a tampa) são as mesmas nas duas faces do disco
+    const progKey = (pass: DiscPass, back: boolean) => (back && pass !== "under" && pass !== "lidroom" && pass !== "lid" ? `${pass}-back` : pass);
+    const keep = (key: string, prog: WebGLProgram) => {
+      const d = { prog, at: uniformsOf(gl, prog) };
+      discProgs.set(key, d);
       return d;
     };
-    for (const pass of k.device ? (["light", "sharp", "under", "lidroom", "final", "lid"] as const) : (["light", "sharp", "final"] as const)) discProgram(pass, false);
-    const progs = {
-      bright: program(gl, SCREEN_V, BRIGHT_F),
-      blur: program(gl, SCREEN_V, BLUR_F),
-      final: program(gl, SCREEN_V, FINAL_F),
+    const discProgram = (pass: DiscPass, back: boolean) => {
+      const key = progKey(pass, back);
+      return discProgs.get(key) ?? keep(key, program(gl, SCREEN_V, discShader(k.device, pass, back)));
     };
+    const front = k.device ? (["light", "sharp", "under", "lidroom", "final", "lid"] as const) : (["light", "sharp", "final"] as const);
+    // a face da frente e o brilho se montam sem parar a tela (programs, em gl.ts)
+    const built = await programs(gl, {
+      ...(Object.fromEntries(front.map((pass) => [pass, [SCREEN_V, discShader(k.device, pass, false)]])) as Record<DiscPass, [string, string]>),
+      "@bright": [SCREEN_V, BRIGHT_F],
+      "@blur": [SCREEN_V, BLUR_F],
+      "@final": [SCREEN_V, FINAL_F],
+    });
+    for (const pass of front) keep(pass, built[pass]);
+    const progs = { bright: built["@bright"], blur: built["@blur"], final: built["@final"] };
+    // a face de baixo aparece na primeira troca de música, com o disco virando: monta já, sem esperar por ela nem
+    // parar a tela (montada só na hora, a volta do disco engasgava). Se a troca vier antes, discProgram monta na hora
+    const backs = front.filter((pass) => progKey(pass, true) !== pass);
+    void programs(gl, Object.fromEntries(backs.map((pass) => [progKey(pass, true), [SCREEN_V, discShader(k.device, pass, true)] as const]))).then(
+      (made) => {
+        for (const [key, prog] of Object.entries(made)) {
+          if (released || discProgs.has(key)) gl.deleteProgram(prog);
+          else keep(key, prog);
+        }
+      },
+      () => {}, // com erro, discProgram monta na hora e mostra o erro
+    );
     const u = {
       bright: uniformsOf(gl, progs.bright),
       blur: uniformsOf(gl, progs.blur),
@@ -288,6 +310,8 @@ export async function createDiscStage<C extends DiscColors>(
     let dev: { under: Target; disc: Target; room: Target } | null = null;
     // a chave de cada passada guardada no último desenho (keyOf, abaixo)
     const kept = new Map<DiscPass, string>();
+    // tudo o que as passadas leem, menos o giro e o andamento, no último desenho (`region`)
+    let lastRest = "";
     let w = 1;
     let h = 1;
     const resize = () => {
@@ -446,6 +470,12 @@ export async function createDiscStage<C extends DiscColors>(
         set.f1("uProgress", p.progress);
         k.uniforms(p, shown, set, w, h);
         const back = !showsCover();
+        // só o giro e o andamento mudaram desde o último quadro (tocando, sem mexer): as passadas do disco se refazem
+        // só na área dele. Qualquer outra coisa (ponteiro, capa, visor, tampa, cores, tamanho) refaz tudo
+        let rest = `${w}x${h}|${k.images?.() ?? 0}|${back}`;
+        for (const [n, v] of vals) if (n !== "uSpin" && n !== "uProgress") rest += `|${n}=${v}`;
+        const area = rest === lastRest ? (k.region?.(w, h) ?? null) : null;
+        lastRest = rest;
         const run = (which: DiscPass, target: Target | Targets) => {
           const d = discProgram(which, back);
           if (which === "under" || which === "lidroom") {
@@ -464,7 +494,17 @@ export async function createDiscStage<C extends DiscColors>(
             bind(DISC_UNIT, dev.disc.tex, d.at("tDisc"));
             bind(LID_ROOM_UNIT, dev.room.tex, d.at("tLidRoom"));
           }
+          if (area) {
+            // o alvo pode ter outro tamanho (a luz, em meia resolução)
+            const sx = target.w / w;
+            const sy = target.h / h;
+            const x = Math.floor(area[0] * sx);
+            const y = Math.floor(area[1] * sy);
+            gl.enable(gl.SCISSOR_TEST);
+            gl.scissor(x, y, Math.ceil((area[0] + area[2]) * sx) - x, Math.ceil((area[1] + area[3]) * sy) - y);
+          }
           pass(d.prog, target);
+          if (area) gl.disable(gl.SCISSOR_TEST);
         };
         run("light", mrt!.light);
         run("sharp", mrt!.sharp);

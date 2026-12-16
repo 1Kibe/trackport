@@ -17,16 +17,18 @@ export function playerContext(canvas: HTMLCanvasElement | OffscreenCanvas): GL {
   return gl;
 }
 
-export function program(gl: GL, vertex: string, fragment: string): WebGLProgram {
+/** Um programa mandado montar: os shaders ficam até a conferência (o log de erro sai deles). */
+interface Pending {
+  p: WebGLProgram;
+  vs: WebGLShader;
+  fs: WebGLShader;
+}
+
+function start(gl: GL, vertex: string, fragment: string): Pending {
   const make = (type: number, src: string) => {
     const s = gl.createShader(type)!;
     gl.shaderSource(s, src);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) {
-      const log = gl.getShaderInfoLog(s);
-      gl.deleteShader(s);
-      throw new Error(`shader: ${log}`);
-    }
     return s;
   };
   const vs = make(gl.VERTEX_SHADER, vertex);
@@ -35,14 +37,51 @@ export function program(gl: GL, vertex: string, fragment: string): WebGLProgram 
   gl.attachShader(p, vs);
   gl.attachShader(p, fs);
   gl.linkProgram(p);
+  return { p, vs, fs };
+}
+
+/** Confere a montagem (com o contexto perdido, não há o que conferir: o programa volta como está). */
+function finish(gl: GL, { p, vs, fs }: Pending): WebGLProgram {
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
+    const bad = [vs, fs].find((s) => !gl.getShaderParameter(s, gl.COMPILE_STATUS));
+    const log = bad ? `shader: ${gl.getShaderInfoLog(bad)}` : `programa: ${gl.getProgramInfoLog(p)}`;
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    gl.deleteProgram(p);
+    throw new Error(log);
+  }
   gl.deleteShader(vs);
   gl.deleteShader(fs);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
-    const log = gl.getProgramInfoLog(p);
-    gl.deleteProgram(p);
-    throw new Error(`programa: ${log}`);
-  }
   return p;
+}
+
+/** Monta um programa já: a placa para tudo até ele ficar pronto. Para montar na abertura, `programs`. */
+export function program(gl: GL, vertex: string, fragment: string): WebGLProgram {
+  return finish(gl, start(gl, vertex, fragment));
+}
+
+/**
+ * Monta vários programas sem parar a tela. Perguntar se um programa ligou faz a placa terminar de montá-lo ali, e
+ * enquanto isso ela não desenha mais nada, nem a página: os shaders do vinil e do CD levavam de 100 a 350 ms no
+ * Windows, e a abertura do Tocando agora engasgava. Com KHR_parallel_shader_compile, todos se montam juntos em
+ * paralelo e só são conferidos quando a placa avisa que terminou. Sem ela (o Chrome do Android não tem), um de
+ * cada vez, e a tela desenha entre um e outro.
+ */
+export async function programs<K extends string>(gl: GL, sources: Readonly<Record<K, readonly [string, string]>>): Promise<Record<K, WebGLProgram>> {
+  const keys = Object.keys(sources) as K[];
+  const out = {} as Record<K, WebGLProgram>;
+  const ext = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
+  if (ext) {
+    const pending = keys.map((k) => [k, start(gl, sources[k][0], sources[k][1])] as const);
+    while (!gl.isContextLost() && pending.some(([, q]) => !gl.getProgramParameter(q.p, ext.COMPLETION_STATUS_KHR))) await new Promise((ok) => setTimeout(ok, 8));
+    for (const [k, q] of pending) out[k] = finish(gl, q);
+    return out;
+  }
+  for (const k of keys) {
+    out[k] = program(gl, sources[k][0], sources[k][1]);
+    await yieldTask();
+  }
+  return out;
 }
 
 /** Os uniformes de um programa, procurados uma vez cada. */

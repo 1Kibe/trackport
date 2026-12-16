@@ -698,6 +698,33 @@ describe("fita no laço do disco", () => {
     disc.dispose();
   });
 
+  it("sem foco, tocando: a fita para inteira (nem o bolo de fita anda) e, de volta, pula para o ponto da música sem correr", async () => {
+    const { disc, log, drawer } = await make();
+    disc.setPlaying(true);
+    disc.setProgress(0.3);
+    tick(120);
+    disc.setWatched(false);
+    tick(200);
+    untilAsleep();
+    const n = log.renders.length;
+    // a música anda 20% com a janela atrás de outra: nada se redesenha
+    for (let i = 1; i <= 80; i++) {
+      disc.setProgress(0.3 + i * 0.0025);
+      tick(15);
+    }
+    untilAsleep();
+    expect(log.renders.length).toBe(n);
+    expect(drawer.progress).toBeCloseTo(0.3, 6);
+    // o foco volta: o bolo de fita já está no ponto da música, e os carretéis só voltam a tocar (sem correr a fita)
+    const k = log.steps.length;
+    disc.setWatched(true);
+    tick(60);
+    expect(drawer.progress).toBeCloseTo(0.5, 6);
+    expect(log.renders.length).toBeGreaterThan(n);
+    expect(log.steps.slice(k).every((v) => v >= 0 && v <= 1)).toBe(true);
+    disc.dispose();
+  });
+
   it("um clique na fita vira o lado (e outro volta ao A); fora dela, nada; pelo teclado também", async () => {
     const signals: unknown[] = [];
     const { disc, log } = await make({ onSignal: (s) => signals.push(s) });

@@ -6,9 +6,10 @@ import ipaddress
 import socket
 import sys
 import threading
-import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
+
+from trackport.web import opener
 
 LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
 
@@ -162,6 +163,6 @@ def serve(*, open_browser: bool = True, **options) -> int:
     print("  Ctrl+C para sair.\n")
     announce_update()
     if open_browser:
-        threading.Timer(0.8, webbrowser.open, args=(p.url,)).start()
+        threading.Timer(0.8, opener.open_page, args=(p.url,)).start()
     uvicorn.run(p.app, host=p.host.strip("[]"), port=p.port, log_level="warning")
     return 0

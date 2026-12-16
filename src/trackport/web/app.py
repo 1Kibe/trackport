@@ -20,10 +20,8 @@ import hmac
 import json
 import logging
 import os
-import platform
 import re
 import shutil
-import subprocess
 import threading
 import time
 from collections.abc import Callable
@@ -85,6 +83,7 @@ from trackport.sources import check_saved_source, resolve, spotify_list
 from trackport.uiprefs import MAX_KEYS as MAX_UI_PREFS
 from trackport.uiprefs import MAX_TOTAL as UI_PREFS_TOTAL
 from trackport.uiprefs import UiPrefs
+from trackport.web import opener
 
 FORWARDED_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip")
 
@@ -342,13 +341,7 @@ def dependencies() -> dict:
 
 
 def _open_folder(path: Path) -> None:
-    system = platform.system()
-    if system == "Windows":
-        os.startfile(path)  # type: ignore[attr-defined]
-    elif system == "Darwin":
-        subprocess.Popen(["open", str(path)])
-    else:
-        subprocess.Popen(["xdg-open", str(path)])
+    opener.open_folder(path)
 
 
 class ClosingStreamingResponse(StreamingResponse):

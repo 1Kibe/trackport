@@ -472,6 +472,7 @@ export async function createTape(
     let motion: TapeMotion = { speed: 0, seek: 0, progress: 0, turn: 0 };
     let side = 0;
     let playing = false;
+    let away = false; // tocando com a janela atrás de outra: a fita para inteira
     let still0 = 0; // quadros seguidos com a fita parada (depois de 3, cada um é uma amostra)
     let lastPose = "";
     let lastSwap = 0;
@@ -567,7 +568,13 @@ export async function createTape(
         const dt = real > 0.1 ? 1 / 60 : Math.max(0, real);
         last = now;
         playing = p.turning > 0; // os carretéis: sem foco na janela, param como pausados
-        target = Math.max(0, Math.min(1, p.progress));
+        // sem foco, o bolo de fita também para: andando com a música, a fita se redesenhava (com as amostras) a cada
+        // passo dele, e gastava sem foco quatro vezes o que gastam os outros players. Com o foco de volta, ele vai
+        // direto ao ponto da música, sem a fita correr até lá
+        const wasAway = away;
+        away = p.playing > 0 && !playing && !still;
+        if (!away || p.swap > 0) target = Math.max(0, Math.min(1, p.progress));
+        if (wasAway && !away) motion = { ...motion, progress: target, seek: 0 };
         // a volta da troca começou: a música nova começa no lado A (a fita vira junto com a volta)
         if (p.swap > 0 && lastSwap === 0) sideA();
         lastSwap = p.swap;

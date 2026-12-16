@@ -20,7 +20,7 @@ import { type CoverPixels, coverSamples, DEFAULT_BACKDROP, type StageOptions } f
 import type { CoverSamples } from "../../nowplaying/coverSamples";
 import { DISC_FONTS, loadFonts } from "../fonts";
 import { type Frame, frameFit, STAGE_FRAMES } from "../frames";
-import { anisotropy, contextLost, dropTarget, type GL, gpuDone, imageTexture, makeTarget, playerContext, program, type Target, type TargetFormat, targetFormat, touchTargets, uniformsOf, yieldTask } from "../gl";
+import { anisotropy, contextLost, dropTarget, type GL, gpuDone, imageTexture, makeTarget, playerContext, programs, type Target, type TargetFormat, targetFormat, touchTargets, uniformsOf, yieldTask } from "../gl";
 import { centerColor, palette, type RGB, toLinear, vinylTheme } from "../palette";
 import { Arm, type ArmPose, LAMP, needleAt, PIVOT } from "./arm";
 import { GROOVE_SIZE, grooveData, LABEL_SIZE, labelCanvas, type VinylSong } from "./vinylArt";
@@ -276,13 +276,14 @@ export async function createVinyl(
     await loadFonts(DISC_FONTS);
     arm = await makeArm(canvas, gl);
     const a = arm;
-    const progs = {
-      scene: program(gl, SCREEN_V, SCENE_F),
-      compose: program(gl, SCREEN_V, COMPOSE_F),
-      bright: program(gl, SCREEN_V, BRIGHT_F),
-      blur: program(gl, SCREEN_V, BLUR_F),
-      final: program(gl, SCREEN_V, finalShader(".32")),
-    };
+    // montados sem parar a tela (programs, em gl.ts)
+    const progs = await programs(gl, {
+      scene: [SCREEN_V, SCENE_F],
+      compose: [SCREEN_V, COMPOSE_F],
+      bright: [SCREEN_V, BRIGHT_F],
+      blur: [SCREEN_V, BLUR_F],
+      final: [SCREEN_V, finalShader(".32")],
+    });
     const u = {
       scene: uniformsOf(gl, progs.scene),
       compose: uniformsOf(gl, progs.compose),

@@ -8,6 +8,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 ### Mudado
 
 - Com o app atrás de outra janela (sem foco), o player do **Tocando agora** para de girar, como a seda já parava. A música continua, e o player volta a girar quando a janela volta ao foco. No computador, o app parava de esquentar e de acelerar a ventoinha só com a janela coberta. O mini player continua girando.
+- O **CD player** gasta cerca de um terço menos da placa de vídeo com o app em foco. A luz que passeava sobre o aparelho enquanto o disco girava agora fica parada, e a cada quadro só a área do disco é desenhada de novo.
 
 ### Corrigido
 

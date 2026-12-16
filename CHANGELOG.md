@@ -5,6 +5,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [0.7.2] - 2026-12-16
+
 ### Corrigido
 
 - A **fita cassete** continuava gastando a placa de vídeo com o app atrás de outra janela, cerca de quatro vezes o que gastam os outros players. Sem foco, os carretéis paravam, mas o bolo de fita seguia andando com a música, e a fita era desenhada de novo a cada passo dele. Agora ela para inteira, e quando a janela volta ao foco o bolo de fita já aparece no ponto da música.

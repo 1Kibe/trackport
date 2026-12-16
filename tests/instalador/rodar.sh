@@ -46,6 +46,64 @@ server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT
 curl -fsS --retry 20 --retry-connrefused --retry-delay 1 -o /dev/null "$base/instalar.sh"
 
+# A janela própria (Linux e macOS): o ícone que a linha criou, e a janela aberta de verdade, como o
+# ícone abre. A outra abertura (o ícone clicado de novo) tem que trazer esta janela para a frente.
+window() {
+  local trackport=$1 app_port=8922 pid screen=
+  case "$OSTYPE" in
+    darwin*)
+      test -x "$HOME/Applications/TrackPort.app/Contents/MacOS/TrackPort"
+      test -s "$HOME/Applications/TrackPort.app/Contents/Resources/trackport.icns"
+      ;;
+    *)
+      grep -qx "Exec=$trackport --app" "$HOME/.local/share/applications/trackport.desktop"
+      test -s "$HOME/.local/share/icons/hicolor/256x256/apps/trackport.png"
+      ;;
+  esac
+  export TRACKPORT_CACHE="$work/dados"
+  case "$OSTYPE" in
+    darwin*) ;;
+    *)
+      Xvfb :87 -screen 0 1600x900x24 -nolisten tcp >"$work/xvfb.log" 2>&1 &
+      screen=$!
+      export DISPLAY=:87
+      ;;
+  esac
+  "$trackport" --app --port "$app_port" >"$work/janela.log" 2>&1 &
+  pid=$!
+  if ! curl -fsS --retry 60 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$app_port/api/health"; then
+    cat "$work/janela.log"
+    echo "::error::A janela não subiu"
+    exit 1
+  fi
+  echo
+  sleep 5 # a página carrega dentro da janela
+  local again
+  again=$("$trackport" --app --port "$app_port")
+  echo "$again"
+  if ! grep -q 'janela dele veio para a frente' <<<"$again"; then
+    cat "$work/janela.log"
+    echo "::error::A segunda abertura não achou a janela"
+    exit 1
+  fi
+  mkdir -p "$root/janela"
+  case "$OSTYPE" in
+    darwin*) screencapture -x "$root/janela/macos.png" || true ;;
+    *) import -window root "$root/janela/linux.png" || true ;;
+  esac
+  if ! kill -0 "$pid" 2>/dev/null; then
+    cat "$work/janela.log"
+    echo "::error::A janela fechou sozinha"
+    exit 1
+  fi
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  if [ -n "$screen" ]; then
+    kill "$screen" 2>/dev/null || true
+  fi
+  echo "Janela: ok"
+}
+
 case "$kind" in
   sh)
     echo "::group::Release com o SHA-256 errado"
@@ -64,6 +122,7 @@ case "$kind" in
     "$(uv tool dir --bin)/trackport" --version
     ffmpeg -version | head -n 1
     tool_python="$(uv tool dir)/trackport/bin/python"
+    window "$(uv tool dir --bin)/trackport"
     ;;
   pwsh | powershell)
     cat >"$work/teste.ps1" <<EOF

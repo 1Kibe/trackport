@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
+import json
 import socket
 import sys
 import threading
+import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,6 +38,57 @@ def pick_port(host: str, preferred: int) -> int:
                 continue
             return s.getsockname()[1]
     raise OSError(f"nenhuma porta livre em {host}")
+
+
+def _local_opener() -> urllib.request.OpenerDirector:
+    """Pedidos a este computador, sem passar por proxy (HTTP_PROXY não vale para 127.0.0.1)."""
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def running_trackport(host: str, port: int) -> str | None:
+    """Endereço de um TrackPort que já responde nesta porta, neste computador; None se não houver.
+
+    Abrir o TrackPort de novo (o ícone, outro terminal) não sobe um segundo servidor numa porta
+    aleatória: o atalho do navegador e a janela ficam presos à porta, e dois servidores mexeriam nas
+    mesmas pastas ao mesmo tempo."""
+    if not is_loopback(host):
+        return None
+    url = f"http://127.0.0.1:{port}"
+    try:
+        with _local_opener().open(f"{url}/api/health", timeout=2) as r:
+            body = json.loads(r.read(64_000))
+    except (OSError, ValueError):
+        return None
+    ours = isinstance(body, dict) and body.get("status") == "ok" and isinstance(body.get("version"), str)
+    return url if ours and "dependencies" in body else None
+
+
+def bring_to_front(url: str) -> bool:
+    """Pede ao TrackPort aberto em `url` que traga a janela dele para a frente. False: ele roda no
+    navegador (ou é de uma versão sem esse pedido), e quem chamou abre o navegador nele."""
+    if sys.platform == "win32":
+        import ctypes
+
+        # quem foi aberto pela pessoa pode passar a vez: sem isso, o Windows só pisca a janela na barra
+        with contextlib.suppress(Exception):
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)  # ASFW_ANY
+    request = urllib.request.Request(f"{url}/api/window/front", data=b"", method="POST")
+    try:
+        with _local_opener().open(request, timeout=3) as r:
+            body = json.loads(r.read(4096))
+    except (OSError, ValueError):
+        return False
+    return isinstance(body, dict) and body.get("window") is True
+
+
+def reuse_running(url: str, *, open_browser: bool) -> None:
+    """Outra abertura do TrackPort encontrou este já rodando: traz a janela ou abre o navegador nele."""
+    print(f"\n  O TrackPort já está aberto em {url}")
+    if bring_to_front(url):
+        print("  A janela dele veio para a frente.\n")
+    elif open_browser:
+        print("  Abrindo no navegador.\n")
+        opener.open_page(url)
 
 
 def is_exposed(host: str, allow_hosts: list[str] | None) -> bool:
@@ -84,10 +139,12 @@ def prepare(
     android: bool = False,
     token: str | None = None,
     data_dir: Path | None = None,
+    window_front: Callable[[], bool] | None = None,
 ) -> Prepared:
     """Monta a API e a interface. ValueError se o --host pedir um --allow-host que faltou, ou se o
     modo Android vier sem token. android: app do celular (token obrigatório, playlists pelo .m3u8);
-    data_dir: pasta das configurações (pasta de saída) quando elas não vêm prontas."""
+    data_dir: pasta das configurações (pasta de saída) quando elas não vêm prontas. window_front: traz a
+    janela do app para a frente (outra abertura pediu); None fora da janela."""
     from trackport import library, swap
     from trackport.jobs import JobManager
     from trackport.slots import default_workers
@@ -120,6 +177,7 @@ def prepare(
         android=android,
         ui_prefs=UiPrefs(data_dir),  # ao lado do settings.json
         save_lyrics=True,  # letra das músicas baixadas guardada para tocar sem internet
+        window_front=window_front,
     )
 
     def sync_library() -> None:
@@ -149,6 +207,11 @@ def announce_update() -> None:
 def serve(*, open_browser: bool = True, **options) -> int:
     import uvicorn
 
+    if not options.get("allow_hosts"):
+        running = running_trackport(options.get("host", "127.0.0.1"), options.get("port", 8765))
+        if running:
+            reuse_running(running, open_browser=open_browser)
+            return 0
     try:
         p = prepare(**options)
     except ValueError as e:

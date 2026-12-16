@@ -82,6 +82,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="abre numa janela própria em vez do navegador (precisa de: pip install 'trackport[desktop]')",
     )
     ui.add_argument(
+        "--install-shortcut",
+        action="store_true",
+        help="cria o ícone que abre a janela: no menu de aplicativos (Linux) ou em Aplicativos (Mac)",
+    )
+    ui.add_argument(
         "--allow-host",
         action="append",
         default=[],
@@ -94,6 +99,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     utf8_console()
     args = build_parser().parse_args(argv)  # --help e --version saem aqui, antes da limpeza
+    if args.install_shortcut:
+        from trackport import shortcut
+
+        return shortcut.main()
     load_dotenv()  # antes: o .env pode apontar TRACKPORT_CACHE
     remove_old_spotify_files()
     folders = FolderSettings()

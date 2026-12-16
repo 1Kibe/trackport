@@ -282,7 +282,7 @@
     opacity 0.2s,
     transform 0.3s var(--ease-out, ease-out);
 }
-.look-swap:not([data-player]) .pi-cdplayer,
+.look-swap:not([data-player]) .pi-cdPlayer,
 .look-swap[data-player] .pi-cd {
   opacity: 0;
   transform: scale(0.86);

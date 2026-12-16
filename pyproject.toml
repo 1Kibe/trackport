@@ -49,6 +49,8 @@ trackport = "trackport.cli:main"
 [project.optional-dependencies]
 desktop = [
     "pywebview>=5.3",
+    # no Linux, a janela usa o Qt (motor do Chrome); o GTK pediria bibliotecas do sistema para compilar
+    "pywebview[qt]>=5.3; sys_platform == 'linux'",
 ]
 
 [dependency-groups]

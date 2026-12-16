@@ -42,7 +42,7 @@ def test_scripts_install_the_checked_release_wheel(path):
     assert RELEASES in text and "TRACKPORT_RELEASES" in text
     assert "/latest/download/SHA256SUMS.txt" in text and "/download/v$" in text
     assert "trackport-" in text and "-py3-none-any" in text and "{64}" in text
-    assert "uv tool install --force --with 'yt-dlp[deno]'" in text
+    assert "uv tool install --force" in text and "--with 'yt-dlp[deno]'" in text
     assert "https://astral.sh/uv/install." in text
     assert "tool update-shell" in text
 

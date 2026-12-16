@@ -391,6 +391,7 @@ def create_app(
     update_check: notice.Checker | None = None,
     trash_bin: Callable[[Path], trash.Trash] | None = None,
     save_lyrics: bool = False,
+    window_front: Callable[[], bool] | None = None,
 ) -> FastAPI:
     """token: exigido em todo pedido (cookie ou cabeçalho). android: modo do app no celular, sem
     as rotas que só fazem sentido no computador; exige o token. save_lyrics: guarda em segundo plano a
@@ -549,6 +550,13 @@ def create_app(
         neste computador e sem ninguém de fora no caminho."""
         if not from_here(request):
             raise HTTPException(403, "disponível só quando o TrackPort roda neste computador")
+
+    @app.post("/api/window/front")
+    def window_to_front(request: Request) -> dict:
+        """Outra abertura do TrackPort neste computador (o ícone, outro terminal) achou este rodando:
+        a janela vem para a frente. "window": false quando ele roda no navegador."""
+        require_local(request)
+        return {"window": bool(window_front and window_front())}
 
     index = library.LibraryIndex(store=datadir.data_dir() / "library-index.json")
     picking = threading.Lock()

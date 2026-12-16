@@ -80,6 +80,26 @@ install_ffmpeg() {
   esac
 }
 
+# a biblioteca que o Qt 6 pede para abrir janelas no X11; falhar aqui não impede o resto
+install_window_libs() {
+  [ "$OS" = Linux ] || return 0
+  if has ldconfig && ldconfig -p 2>/dev/null | grep -q 'libxcb-cursor\.so\.0'; then
+    return 0
+  fi
+  say "Instalando a biblioteca da janela (libxcb-cursor)"
+  if has apt-get; then
+    as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libxcb-cursor0 </dev/null
+  elif has dnf; then
+    as_root dnf install -y xcb-util-cursor </dev/null
+  elif has pacman; then
+    as_root pacman -S --needed --noconfirm xcb-util-cursor </dev/null
+  elif has zypper; then
+    as_root zypper --non-interactive install libxcb-cursor0 </dev/null
+  else
+    return 1
+  fi
+}
+
 main() {
   OS=$(uname -s)
   case "$OS" in
@@ -105,6 +125,7 @@ main() {
   if ! has ffmpeg; then
     install_ffmpeg || warn "Não deu para instalar o FFmpeg; o TrackPort vai ser instalado mesmo assim."
   fi
+  install_window_libs || warn "Não deu para instalar a biblioteca da janela; ela pode não abrir no X11."
 
   # 2. pacote Python da última release, conferido pelo SHA-256
   tmp=$(mktemp -d 2>/dev/null || mktemp -d -t trackport)
@@ -127,16 +148,41 @@ main() {
   [ "$actual" = "$expected" ] ||
     fail "O SHA-256 do pacote baixado ($actual) difere do publicado na release. Nada foi instalado."
 
-  # 3. o comando trackport, com o Deno do PyPI ao lado (sem Deno para este sistema, vai sem ele)
+  # 3. o comando trackport com a janela própria (no Linux, com o Qt) e o Deno do PyPI ao lado. As mesmas
+  # listas estão em src/trackport/update.py (tool_requirements), que atualiza pela janela.
+  case "$OS" in
+    Linux) window='pywebview[qt]>=5.3' ;;
+    *) window='pywebview>=5.3' ;;
+  esac
   say "Instalando o TrackPort $version"
-  if ! uv tool install --force --with 'yt-dlp[deno]' "$tmp/$name" </dev/null; then
+  if [ "$OS" = Linux ]; then
+    say "A janela própria baixa uns 200 MB a mais (o motor do Qt)"
+  fi
+  tool() { uv tool install --force "$@" "$tmp/$name" </dev/null; }
+  with_window=
+  if tool --with 'yt-dlp[deno]' --with "$window"; then
+    with_window=1
+  elif tool --with "$window"; then
+    with_window=1
     warn "Sem o Deno do PyPI para este sistema; instalando o TrackPort sem ele."
-    uv tool install --force "$tmp/$name" </dev/null || fail "O uv falhou ao instalar o TrackPort."
+  elif tool --with 'yt-dlp[deno]'; then
+    warn "Não deu para instalar a janela própria; o TrackPort vai abrir no navegador."
+  else
+    tool || fail "O uv falhou ao instalar o TrackPort."
+    warn "Sem a janela própria e sem o Deno do PyPI para este sistema."
   fi
 
   # 4. PATH dos próximos terminais (este script não muda o do terminal que o chamou)
   bin=$(uv tool dir --bin)
   "$bin/trackport" --version || fail "O comando trackport foi instalado, mas falhou ao abrir."
+  shortcut=
+  if [ -n "$with_window" ]; then
+    if "$bin/trackport" --install-shortcut >/dev/null; then
+      shortcut=1
+    else
+      warn "Não deu para criar o ícone do TrackPort; abra pelo terminal."
+    fi
+  fi
   new_terminal=
   case ":$original_path:" in
     *":$bin:"*) ;;
@@ -150,10 +196,20 @@ main() {
     warn "Falta o FFmpeg: o TrackPort precisa dele para gravar as músicas."
   fi
   printf '\n\033[1;32mPronto!\033[0m'
+  if [ -n "$shortcut" ]; then
+    case "$OS" in
+      Darwin) printf ' Abra o TrackPort pela pasta Aplicativos (ou pelo Launchpad).\n' ;;
+      *) printf ' Abra o TrackPort pelo menu de aplicativos.\n' ;;
+    esac
+    printf 'Pelo terminal'
+  fi
   if [ -n "$new_terminal" ]; then
-    printf ' Abra um novo terminal e use:\n'
+    printf ' (abra um novo terminal):\n'
   else
     printf ' Use:\n'
+  fi
+  if [ -n "$with_window" ]; then
+    printf '  trackport --app            abre o TrackPort na janela própria\n'
   fi
   printf '  trackport                  abre o TrackPort no navegador\n'
   printf '  trackport "link"           baixa uma playlist pela linha de comando\n\n'

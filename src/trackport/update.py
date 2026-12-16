@@ -1,9 +1,14 @@
-"""Atualização do app do Windows pelo último Release do GitHub (o mesmo que o APK usa).
+"""Atualização da janela do app pelo último Release do GitHub (o mesmo que o APK usa).
 
-Procura a versão nova, baixa o instalador, confere o SHA-256 publicado junto na release
+No Windows: procura a versão nova, baixa o instalador, confere o SHA-256 publicado junto na release
 (SHA256SUMS.txt) e roda o Inno Setup em modo silencioso: ele espera este processo fechar, instala
-por cima e abre o TrackPort de novo. Só o app que veio do instalador se atualiza; rodando pelo
-código, a interface só avisa que há versão nova.
+por cima e abre o TrackPort de novo. Só o app que veio do instalador se atualiza.
+
+No Linux e no Mac, a janela que veio da instalação de uma linha (um ambiente do `uv tool`): baixa o
+pacote Python (o wheel) da release, confere o SHA-256 do mesmo jeito, instala por cima com o
+`uv tool install`, como a própria linha faz, e abre o TrackPort de novo depois que este processo sai.
+
+Rodando pelo código, a interface só avisa que há versão nova.
 
 Tudo passa pela ponte da janela (desktop.Bridge), nunca por uma rota HTTP: nenhuma página, de fora
 ou da rede, consegue pedir uma instalação.
@@ -18,6 +23,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -93,8 +99,13 @@ def installer_name(version: str) -> str:
     return f"TrackPort-{version}-windows-x64.exe"
 
 
-def select(release: object, installed: str) -> Update | None:
-    """O que o último Release oferece a quem tem a versão `installed`; None se não há o que instalar."""
+def wheel_name(version: str) -> str:
+    return f"trackport-{version}-py3-none-any.whl"
+
+
+def select(release: object, installed: str, asset: Callable[[str], str] = installer_name) -> Update | None:
+    """O que o último Release oferece a quem tem a versão `installed`; None se não há o que instalar.
+    `asset`: o nome do arquivo que instala (o instalador do Windows ou o wheel)."""
     if not isinstance(release, Mapping):
         return None
     if release.get("draft") is not False or release.get("prerelease") is not False:
@@ -104,14 +115,14 @@ def select(release: object, installed: str) -> Update | None:
     if offered is None or current is None or offered <= current:
         return None
     version = ".".join(map(str, offered))
-    name = installer_name(version)
+    name = asset(version)
     sizes: dict[str, list[int]] = {}
     assets = release.get("assets")
-    for asset in assets if isinstance(assets, list) else ():
-        if isinstance(asset, Mapping) and isinstance(asset.get("name"), str):
-            size = asset.get("size")
+    for item in assets if isinstance(assets, list) else ():
+        if isinstance(item, Mapping) and isinstance(item.get("name"), str):
+            size = item.get("size")
             if isinstance(size, int) and not isinstance(size, bool):
-                sizes.setdefault(asset["name"], []).append(size)
+                sizes.setdefault(item["name"], []).append(size)
     installer, checksums = sizes.get(name, []), sizes.get(CHECKSUMS, [])
     if len(installer) != 1 or not 0 < installer[0] <= MAX_INSTALLER_BYTES:
         return None
@@ -143,7 +154,7 @@ def parse_checksums(text: str, name: str) -> str | None:
     return found[0] if len(found) == 1 else None
 
 
-def check(installed: str) -> Update | None:
+def check(installed: str, asset: Callable[[str], str] = installer_name) -> Update | None:
     """Procura no último Release. None: já está na mais nova (ou não há release publicada)."""
     try:
         r = net.get(LATEST_RELEASE_URL, hosts=API_HOSTS, max_bytes=MAX_RELEASE_BYTES, deadline=CHECK_SECONDS)
@@ -152,7 +163,12 @@ def check(installed: str) -> Update | None:
         if e.response is not None and e.response.status_code == 404:
             return None
         raise
-    return select(json.loads(r.content), installed)
+    return select(json.loads(r.content), installed, asset)
+
+
+def check_wheel(installed: str) -> Update | None:
+    """A busca do Linux e do Mac: a versão nova é o wheel da release."""
+    return check(installed, wheel_name)
 
 
 def installable(
@@ -384,3 +400,98 @@ class Updater:
             self._set(FAILED)
             return
         self._close()
+
+
+# ───────────── Linux e Mac: o ambiente do uv tool ─────────────
+
+UV_SECONDS = 20 * 60  # o uv baixa de novo o que mudou (no Linux, a janela do Qt pode ter ~200 MB)
+
+
+def tool_requirements(platform: str = sys.platform) -> list[str]:
+    """O que a instalação de uma linha põe ao lado do TrackPort (site/instalar.sh): o Deno do yt-dlp e
+    a janela (no Linux, com o Qt). As duas listas têm de andar juntas."""
+    window = "pywebview[qt]>=5.3" if platform.startswith("linux") else "pywebview>=5.3"
+    return ["yt-dlp[deno]", window]
+
+
+def uv_tool_env(prefix: str = sys.prefix) -> bool:
+    """True se este Python é o ambiente que o `uv tool install` criou (ele deixa o recibo ali)."""
+    return (Path(prefix) / "uv-receipt.toml").is_file()
+
+
+def find_uv(environ: Mapping[str, str] = os.environ, home: Path | None = None) -> str | None:
+    """O comando uv. Aberto pelo ícone do menu, o PATH pode não ter a pasta onde a linha o instalou."""
+    found = shutil.which("uv", path=environ.get("PATH"))
+    if found:
+        return found
+    home = home or Path.home()
+    bins = [environ.get("XDG_BIN_HOME"), str(home / ".local" / "bin"), str(home / ".cargo" / "bin")]
+    for folder in filter(None, bins):
+        candidate = Path(folder) / "uv"
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
+
+
+def tool_installable(platform: str = sys.platform, prefix: str = sys.prefix) -> bool:
+    """A janela do Linux ou do Mac que veio da instalação de uma linha, com o uv à mão."""
+    return platform in ("linux", "darwin") and uv_tool_env(prefix) and find_uv() is not None
+
+
+def tool_install_args(uv: str, wheel: Path, requirements: list[str]) -> list[str]:
+    args = [uv, "tool", "install", "--force"]
+    for requirement in requirements:
+        args += ["--with", requirement]
+    return [*args, str(wheel)]
+
+
+def relaunch_args(pid: int, trackport: str, app: Path | None) -> list[str]:
+    """Espera este processo sair e abre o TrackPort de novo (no Mac, pelo .app, para o Dock mostrar
+    o ícone dele); antes, refaz o ícone do menu com a versão nova."""
+    reopen = 'exec open "$3"' if app is not None else 'exec "$2" --app'
+    script = (
+        'while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; '
+        '"$2" --install-shortcut >/dev/null 2>&1; ' + reopen
+    )
+    return ["/bin/sh", "-c", script, "trackport-update", str(pid), trackport, str(app or "")]
+
+
+def install_wheel(
+    installer: Installer,
+    pid: int,
+    run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
+    popen: Callable[..., object] = subprocess.Popen,
+    platform: str = sys.platform,
+    home: Path | None = None,
+) -> None:
+    """Confere de novo o wheel, instala por cima com o uv (como a linha de instalação: sem o Deno para
+    este sistema, vai sem ele) e deixa pronto quem abre o TrackPort de novo quando este processo sair."""
+    uv = find_uv()
+    if uv is None:
+        raise UpdateError("o uv não foi encontrado")
+    with held(installer.path) as f:
+        if not _same(f, installer.size, installer.sha256):
+            raise UpdateError("o pacote mudou depois de conferido")
+        quiet = {"stdin": subprocess.DEVNULL, "capture_output": True, "timeout": UV_SECONDS, "check": False}
+        wanted = tool_requirements(platform)
+        for requirements in (wanted, wanted[1:]):
+            done = run(tool_install_args(uv, installer.path, requirements), **quiet)
+            if done.returncode == 0:
+                break
+            log.warning("o uv não instalou com %s: %s", requirements, done.stderr[-500:])
+        else:
+            raise UpdateError("o uv não conseguiu instalar a versão nova")
+    found = run([uv, "tool", "dir", "--bin"], **quiet)
+    folder = found.stdout.decode("utf-8", "replace").strip() if found.returncode == 0 else ""
+    trackport = Path(folder) / "trackport" if folder else None
+    if trackport is None or not trackport.is_file():
+        raise UpdateError("a versão nova foi instalada, mas o comando trackport não apareceu")
+    app = (home or Path.home()) / "Applications" / "TrackPort.app"
+    popen(
+        relaunch_args(pid, str(trackport), app if platform == "darwin" and app.is_dir() else None),
+        start_new_session=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        close_fds=True,
+    )

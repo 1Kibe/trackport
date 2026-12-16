@@ -212,7 +212,7 @@ export function App() {
                   <div className="banner glass" role="alert">
                     <Icon name="wifiOff" size={18} />
                     <span>
-                      Sem conexão com o TrackPort. Ele ainda está rodando? Inicie com <code>uv run trackport</code>.
+                      Sem conexão com o TrackPort. Ele ainda está aberto? Abra de novo pelo ícone ou com <code>trackport</code> no terminal.
                     </span>
                   </div>
                 </motion.div>

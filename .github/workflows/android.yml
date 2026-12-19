@@ -155,7 +155,7 @@ jobs:
 
       # o gradle-wrapper.jar do repositório é o que confere o Gradle baixado: ele mesmo precisa bater
       # com um dos publicados pelo gradle.org
-      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       # Sem cache do Gradle de propósito: nada do build de release fica guardado fora do job.
       # Os repositórios às vezes falham de passagem ("could not resolve plugin artifact", timeout,
